@@ -16,6 +16,10 @@ var _player_inventories: Dictionary = {}
 
 ## DictStore key prefix
 const _kv_prefix := "inventory:player:"
+## The named store a player's bags live in (T159-SYN-N168D phase 2). The
+## unnamed "default" store is plain memory on a memory backend, so a bag
+## written there died with the client process.
+const STORE_NAME: String = "inventories"
 
 signal item_transferred(from_id: String, to_id: String, item: Item, quantity: int)
 signal gold_transferred(from_id: String, to_id: String, amount: int)
@@ -853,8 +857,11 @@ func _use_cooldown_remaining(player_id: String, item_id: String) -> float:
 
 ## == Persistence ============================================================
 
+func _store() -> DictStore:
+	return DictStore.new(STORE_NAME)
+
 func _load_inventories() -> void:
-	var store := DictStore.new()
+	var store := _store()
 	_player_inventories = {}
 	var keys: Array = store.all_keys()
 	var inventory_keys: Array = []
@@ -871,7 +878,7 @@ func _load_inventories() -> void:
 			_player_inventories[player_id] = InventoryComponent.from_dict(data)
 
 func _persist_inventory(player_id: String) -> void:
-	var store := DictStore.new()
+	var store := _store()
 	if _player_inventories.has(player_id):
 		var inv: InventoryComponent = _player_inventories[player_id]
 		# A null bag (registered for the no-purse law checks, or a slot
@@ -893,7 +900,7 @@ func persist_inventory(player_id: String) -> void:
 
 
 func persist_all_inventories() -> void:
-	var store := DictStore.new()
+	var store := _store()
 	var entries: Dictionary = {}
 	for player_id in _player_inventories.keys():
 		var inv: InventoryComponent = _player_inventories[player_id]

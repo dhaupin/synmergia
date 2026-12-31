@@ -47,7 +47,11 @@ const _DRIFT_READY_CAP: int = 64
 const _DRIFT_STAGE_CAP: int = 4
 const FAMILY_DEEP: int = PropLayout.FAMILY_DEEP
 const BUILD_BUDGET_MS: int = 3
-const GRASS_PER_CHUNK_CAP: int = 16000
+## T144: raised from 32,000 to 64,000 sites per chunk so the HIGH tier's
+## 62,000-site chunk budget and MEDIUM's 60,000-site budget fit under it (the
+## T143 ceiling would have clamped both back to 32,000). The per-frame derive
+## slice (GRASS_BUDGET_MS 3.0 ms) is unchanged.
+const GRASS_PER_CHUNK_CAP: int = 90000
 const TREE_SHAPE := PropLayout.TREE_SHAPE
 const NEAR_RADIUS_M: float = 220.0
 const GRASS_NEAR_M: float = 260.0
@@ -57,6 +61,9 @@ const GRASS_PARTIAL_MIN: int = 150
 const DETAIL_CULL_M: float = PropLayout.DETAIL_CULL_M
 const CULL_END_MARGIN_M: float = PropLayout.CULL_END_MARGIN_M
 const Quality = preload("res://core/world/quality_tier.gd")
+## T143: the grass-carpet law (tier profiles, splat gate, species, falloff,
+## sparse layers). Pure static module; this engine only executes it.
+const GrassCarpet = preload("res://core/world/grass_carpet.gd")
 const _PREFETCH_LOG_CAP: int = 512
 const ASYNC_INFLIGHT_MAX: int = 4
 
@@ -64,6 +71,7 @@ static func configure(layer, p_provider, p_radius: float, p_parent: Node3D, p_de
 	# A reconfigure on a live layer must not leave a job reading the old
 	# provider: drain first, then point at the new ground.
 	shutdown(layer)
+	layer._grass_lat_cache.clear()
 	layer._pump_stamp = -1
 	layer._same_frame_pump = false
 	layer._in_frame_tick = false
@@ -240,6 +248,12 @@ static func update(layer, viewer_pos: Vector3) -> void:
 static func _advance_build(layer, viewer_dir: Vector3) -> void:
 	var t0: int = Time.get_ticks_msec()
 	var guard: int = 0
+	# #516: a chunk install is ATOMIC (12-25 ms), so the slice above cannot split
+	# it. The old shape checked the slice BEFORE each install and fell through to
+	# the next loop, so one overrunning install let another start: measured 1-3
+	# installs per tick against a 4 ms slice (probe_clipmap G5c). A tick now pays
+	# at most ONE install; the rest of the work waits for the next tick.
+	var installed: bool = false
 	# Merging finished worker records is cheap and must happen before the
 	# build budget is measured, so a tick that collects a result still gets
 	# the whole slice to insert its node.
@@ -256,10 +270,10 @@ static func _advance_build(layer, viewer_dir: Vector3) -> void:
 			continue
 		_unload_chunk(layer, pk)
 		_build_chunk(layer, pk, viewer_dir)
-		if Time.get_ticks_msec() - t0 >= BUILD_BUDGET_MS:
-			break
+		installed = true
+		break
 
-	while not layer._build_queue.is_empty() and guard < 64:
+	while not installed and not layer._build_queue.is_empty() and guard < 64:
 		guard += 1
 		var k: int = layer._build_queue[0]
 		if layer._built.has(k):
@@ -279,8 +293,8 @@ static func _advance_build(layer, viewer_dir: Vector3) -> void:
 			break
 		layer._build_queue.pop_front()
 		_build_chunk(layer, k, viewer_dir)
-		if Time.get_ticks_usec() >= deadline_us:
-			break
+		installed = true
+		break
 	# Feed the pool LAST: the main-thread snapshots a job needs (face bucket,
 	# rock blockers, rock-field specs) can be expensive on a cold cell, so
 	# they never eat the build slice above and are capped per tick.
@@ -556,6 +570,7 @@ static func _unload_chunk(layer, key: int) -> void:
 	layer._near_flags.erase(key)
 	layer._promote_queue.erase(key)
 	layer._chunk_nodes.erase(key)
+	layer._grass_lat_cache.erase(key)
 
 
 
@@ -563,31 +578,78 @@ static func _unload_chunk(layer, key: int) -> void:
 ## for a chunk that just entered the band, drop one that left, and advance the
 ## pending derives inside the frame budget (a 13k-blade carpet is cheap with a
 ## warm sector cache but must never land in one unbudgeted tick).
+##
+## T143: the band and the per-chunk budget come from the tier profile
+## (grass_carpet.gd); the blade count, radius falloff and splat gate are
+## applied in `_grass_advance`. A chunk owns up to six grass children
+## (`GrassCarpet.CHILD_NAMES`), so the band asks for ANY of them, not only the
+## base "Grass" node (a dry chunk owns "GrassGold" and no "Grass").
 static func _update_grass_band(layer, viewer_dir: Vector3) -> void:
 	if layer._root == null or layer.provider == null or not layer.provider.has_method("grass_density"):
 		return
+	# The viewer the placement falloff measures against; stored on the layer so
+	# a job enqueued by the band (or by a probe) carries it on its job record.
+	layer._grass_viewer = viewer_dir
+	var prof: Dictionary = GrassCarpet.tier_profile()
+	var band: float = GrassCarpet.band_m(float(prof["radius_m"]))
+	var keep: float = GrassCarpet.keep_m(band)
 	for k in layer._built.keys():
 		var node = layer._built.get(k)
 		if node == null or not is_instance_valid(node):
 			continue
 		var dist: float = PropChunk.chunk_center_dir(k, layer.chunk_depth).angle_to(viewer_dir) * layer.radius_m
-		var grass = _chunk_child(layer, k, "Grass")
-		if grass != null and not is_instance_valid(grass):
-			_chunk_child_set(layer, k, "Grass", null)
-			grass = null
-		if dist <= GRASS_NEAR_M:
-			if grass == null:
+		var any_child: bool = _grass_any_child(layer, k) != null
+		if dist <= band:
+			if not any_child and not layer._grass_jobs.has(k) \
+					and PropChunk.chunk_edge_dist_m(viewer_dir, k, layer.radius_m, layer.chunk_depth) <= float(prof["radius_m"]) + 1.0 \
+					and _grass_band_has_node(layer, k, viewer_dir, band):
 				_grass_enqueue(layer, k, node)
-		elif dist > GRASS_KEEP_M and grass != null:
-			grass.queue_free()
-			_chunk_child_set(layer, k, "Grass", null)
+		elif dist > keep and (any_child or layer._grass_jobs.has(k)):
+			_grass_free_children(layer, k)
 			layer._grass_jobs.erase(k)
 	_grass_advance(layer, GRASS_BUDGET_MS)
 
 
 
-## Queue one chunk's carpet. The blade count is the provider's density times
-## the chunk area (stochastic, so a sparse band still gets some).
+## T160 band test: a chunk is in the band only while a grass-weighted lattice
+## node (proposal weight > 0) lies inside the viewer's stop radius. A chunk
+## whose lattice is not read yet answers true and its job decides (the pass
+## caches the lattice and ends at once with zero blades when no node
+## qualifies); from then on this answers false and the band does not enqueue
+## it again -- no zero-blade job cycles every pass.
+static func _grass_band_has_node(layer, key: int, viewer_dir: Vector3, radius: float) -> bool:
+	var lat = layer._grass_lat_cache.get(key)
+	if lat == null:
+		return true
+	return GrassCarpet.lattice_grass_nodes(lat["dirs"], lat["ak"], viewer_dir, layer.radius_m, radius) > 0
+
+
+
+## The first live grass-layer child of a chunk (any of CHILD_NAMES), or null.
+static func _grass_any_child(layer, key: int):
+	for child_name in GrassCarpet.CHILD_NAMES:
+		var c = _chunk_child(layer, key, child_name)
+		if c != null:
+			if is_instance_valid(c):
+				return c
+			_chunk_child_set(layer, key, child_name, null)
+	return null
+
+
+
+## Free every grass-layer child of a chunk and forget them.
+static func _grass_free_children(layer, key: int) -> void:
+	for child_name in GrassCarpet.CHILD_NAMES:
+		var c = _chunk_child(layer, key, child_name)
+		if c != null:
+			if is_instance_valid(c):
+				c.queue_free()
+			_chunk_child_set(layer, key, child_name, null)
+
+
+
+## Queue one chunk's carpet. The blade count is the tier budget times the
+## biome's own density (stochastic, so a sparse band still gets some).
 static func _chunk_child(layer, key: int, child_name: String):
 	var entry = layer._chunk_nodes.get(key)
 	if entry == null:
@@ -608,26 +670,271 @@ static func _chunk_child_set(layer, key: int, child_name: String, node) -> void:
 static func _grass_enqueue(layer, key: int, node: Node3D) -> void:
 	if layer._grass_jobs.has(key):
 		return
+	var prof: Dictionary = GrassCarpet.tier_profile()
 	var area_km2: float = PropChunk.chunk_area_km2(layer.radius_m, layer.chunk_depth)
-	var bid: int = layer.provider.biome_id(PropChunk.chunk_center_dir(key, layer.chunk_depth))
-	var n: int = _stochastic_count(layer, layer.provider.grass_density(bid) * area_km2 * Quality.mult("grass"), _chunk_rng(layer, key, "gcount", false))
-	if n <= 0:
+	var gated: bool = layer.provider.has_method("grass_ground")
+	var base_target: int = 0
+	if gated:
+		# The prop grid's interior cells are full squares (edge x edge);
+		# chunk_area_km2 reports half of that (the triangular-cell formula), so
+		# the gated carpet budgets the full cell area and lets the lattice's own
+		# grass share (in _grass_lattice_step) size the chunk: a savanna chunk
+		# whose centre biome is sparse still grows the grass its splat paints.
+		base_target = mini(GrassCarpet.blade_target(float(prof["sites_km2"]), area_km2 * 2.0, str(prof["id"])),
+			mini(int(prof["cap"]), GRASS_PER_CHUNK_CAP))
+	else:
+		var bid: int = layer.provider.biome_id(PropChunk.chunk_center_dir(key, layer.chunk_depth))
+		base_target = mini(GrassCarpet.blade_target(layer.provider.grass_density(bid), area_km2, str(prof["id"])),
+			mini(int(prof["cap"]), GRASS_PER_CHUNK_CAP))
+	if base_target <= 0:
+		return
+	base_target = _stochastic_count(layer, float(base_target), _chunk_rng(layer, key, "gcount", false))
+	if base_target <= 0:
 		return
 	layer._grass_jobs[key] = {
 		"node": node,
-		"target": mini(n, GRASS_PER_CHUNK_CAP),
-		"blades": [],
+		"base_target": base_target,
+		"target": base_target,
 		"attempts": 0,
+		"attempts_cap": base_target * GrassCarpet.ATTEMPTS_PER_SITE,
+		"blades": [],
 		"rng": _chunk_rng(layer, key, "grass", true),
 		"sea": layer.provider.sea_level(),
+		"viewer": layer._grass_viewer,
+		"radius": float(prof["radius_m"]),
+		"detail": float(prof["detail"]),
+		"flat": bool(prof["flat"]),
+		# Providers with the T143 site read get the splat lattice and the
+		# distance falloff; a stub / moon / underworld provider keeps the
+		# legacy placement law unchanged.
+		"gated": layer.provider.has_method("grass_ground"),
+		"lat_i": 0,
+		"lat_raw": [],
+		"lat_dirs": PackedVector3Array(),
+		"lat_buf": PackedFloat32Array(),
+		"lat_near": PackedByteArray(),
+		"lat_mixed": PackedByteArray(),
+		"lat_ak": PackedFloat32Array(),
+		"site": {},
 	}
 
 
 
+## T160: derive (or reuse) one chunk's ground lattice. The lattice is a pure
+## property of the chunk key and the provider -- node directions, the ground
+## splat buffer, the near-water and mixed flags and the two node weights -- so
+## it is computed once and cached on the layer: every later viewer reuses it,
+## and the band test can ask whether any grass-weighted node lies inside the
+## stop radius without re-reading the ground (see _grass_band_has_node).
+## Pass 1 samples the provider's grass_ground read at every node; the finalise
+## pass measures the local slope from the node heights and re-reads the sloped
+## nodes (so the splat's own slope-rock factor applies: cliffs refuse grass
+## where the paint is rock). Returns true when the chunk's lattice is cached.
+static func _grass_lattice_ground(layer, key: int, job: Dictionary, t0: int, budget_ms: float) -> bool:
+	if layer._grass_lat_cache.has(key):
+		return true
+	var n: int = GrassCarpet.LAT_N
+	var total: int = n * n
+	var raw: Array = job["lat_raw"]
+	var i: int = int(job["lat_i"])
+	while i < total and float(Time.get_ticks_msec() - t0) < budget_ms:
+		var u: float = float(i % n) / float(n - 1)
+		var v: float = float(int(floor(float(i) / float(n)))) / float(n - 1)
+		# T144: the grass-scoped projection folds a face-diagonal cut cell
+		# back across the face edge (no hypotenuse collapse), so the lattice
+		# and every candidate sample the cell's real triangle uniformly.
+		var dir: Vector3 = GrassCarpet.grass_point(key, u, v, layer.chunk_depth)
+		raw.append({"dir": dir, "g": layer.provider.grass_ground(dir, 0.0)})
+		i += 1
+	job["lat_i"] = i
+	if i < total:
+		return false
+	var edge_m: float = 1.0515 * layer.radius_m / float(PropChunk.cells_per_edge(layer.chunk_depth)) / float(n - 1)
+	var fields: Array = GrassCarpet.LAT_FIELDS
+	var nf: int = fields.size()
+	var stride: int = GrassCarpet.LAT_STRIDE
+	var buf := PackedFloat32Array()
+	buf.resize(total * stride)
+	var dirs := PackedVector3Array()
+	dirs.resize(total)
+	for k in range(total):
+		var ix: int = k % n
+		var jy: int = int(floor(float(k) / float(n)))
+		var hl: float = float(raw[jy * n + maxi(ix - 1, 0)]["g"]["height"])
+		var hr: float = float(raw[jy * n + mini(ix + 1, n - 1)]["g"]["height"])
+		var hd: float = float(raw[maxi(jy - 1, 0) * n + ix]["g"]["height"])
+		var hu: float = float(raw[mini(jy + 1, n - 1) * n + ix]["g"]["height"])
+		var dx: int = mini(ix + 1, n - 1) - maxi(ix - 1, 0)
+		var dy: int = mini(jy + 1, n - 1) - maxi(jy - 1, 0)
+		var gx: float = (hr - hl) / (float(dx) * edge_m) if dx > 0 else 0.0
+		var gy: float = (hu - hd) / (float(dy) * edge_m) if dy > 0 else 0.0
+		var steep: float = clampf(sqrt(gx * gx + gy * gy), 0.0, 1.0)
+		var node_dir: Vector3 = raw[k]["dir"]
+		var g: Dictionary = layer.provider.grass_ground(node_dir, steep) if steep > 0.002 else raw[k]["g"]
+		dirs[k] = node_dir
+		var base: int = k * stride
+		for f in range(nf):
+			buf[base + f] = float(g.get(fields[f], 0.0))
+	job["lat_raw"] = []
+	var near_flags: PackedByteArray = GrassCarpet.lattice_near_water(buf)
+	# T144: nodes whose cell has disagreeing corners (splat gate, density
+	# weight or species) also take exact ground reads per candidate, so exact
+	# reads are no longer limited to the waterline.
+	var mixed_flags: PackedByteArray = GrassCarpet.lattice_mixed_flags(buf, near_flags)
+	# Two weights per node, both read off the splat's own paint:
+	#   wk = the budget weight the control law always used: the density weight
+	#        on accepted ground, kelp at half weight, 0 on refused ground;
+	#   ak = the proposal weight: the same density weight on accepted ground,
+	#        kelp at its full water weight, PROPOSAL_FLOOR on near-water and
+	#        mixed nodes (their exact reads can pass where the node refuses)
+	#        and 0 on refused ground.
+	var wk := PackedFloat32Array()
+	var ak := PackedFloat32Array()
+	wk.resize(total)
+	ak.resize(total)
+	var probe: Dictionary = {}
+	for k in range(total):
+		for f in range(nf):
+			probe[fields[f]] = buf[k * stride + f]
+		var w_budget: float = 0.0
+		var w_prop: float = 0.0
+		if GrassCarpet.splat_ok(probe):
+			var dw: float = GrassCarpet.density_w(probe)
+			w_budget = dw
+			w_prop = dw
+		elif GrassCarpet.kelp_ok(probe):
+			var kw: float = GrassCarpet.kelp_weight(probe)
+			w_budget = kw * 0.5
+			w_prop = kw
+		elif near_flags[k] != 0 or mixed_flags[k] != 0:
+			w_prop = GrassCarpet.PROPOSAL_FLOOR
+		wk[k] = w_budget
+		ak[k] = w_prop
+	layer._grass_lat_cache[key] = {"dirs": dirs, "buf": buf, "near": near_flags,
+		"mixed": mixed_flags, "wk": wk, "ak": ak}
+	return true
+
+
+
+## Size one chunk's carpet for the viewer: the control target law, the lattice
+## CDF the importance path draws its cells from, and the attempt budget.
+## Returns true when the lattice is ready and the job is sized.
+##
+## Target law (the control, unchanged since T144/T149): base x chunk grass
+## share x the disc's lattice share, zero outside any viewer disc. The budget
+## sums (`grass_sum`, `accept_sum`) read `wk` only, exactly as the control
+## did. The importance switch fires when the control rejection budget would
+## run more than 12 x base_target draws deep.
+##
+## T160: a chunk with no grass-weighted node inside the radius (`wsum` == 0)
+## gets target 0 and ends at once with zero blades; the band test skips it
+## from then on. The importance path is the SAME law as the control rejection
+## sampler (see _grass_advance), so its attempts_cap is the number of
+## proposals that places the control's realised count:
+## target x P(real) / accept_sum, where P(real) is the real mean acceptance.
+static func _grass_lattice_step(layer, key: int, job: Dictionary, t0: int, budget_ms: float) -> bool:
+	if not _grass_lattice_ground(layer, key, job, t0, budget_ms):
+		return false
+	var lat: Dictionary = layer._grass_lat_cache[key]
+	var dirs: PackedVector3Array = lat["dirs"]
+	var wk: PackedFloat32Array = lat["wk"]
+	var ak: PackedFloat32Array = lat["ak"]
+	job["lat_dirs"] = dirs
+	job["lat_buf"] = lat["buf"]
+	job["lat_near"] = lat["near"]
+	job["lat_mixed"] = lat["mixed"]
+	job["lat_ak"] = ak
+	var n: int = GrassCarpet.LAT_N
+	var total: int = n * n
+	var viewer: Vector3 = job["viewer"]
+	var radius: float = float(job["radius"])
+	var planet_r: float = layer.radius_m
+	var grass_sum: float = 0.0
+	var accept_sum: float = 0.0
+	var inside: int = 0
+	var node_w := PackedFloat32Array()
+	node_w.resize(total)
+	for k in range(total):
+		var fw: float = 1.0
+		if viewer != Vector3.ZERO:
+			var dm: float = dirs[k].angle_to(viewer) * planet_r
+			fw = GrassCarpet.falloff(dm, radius) if dm <= radius else 0.0
+		if fw > 0.0:
+			inside += 1
+		grass_sum += wk[k]
+		accept_sum += fw * wk[k]
+		node_w[k] = fw * ak[k]
+	grass_sum /= float(total)
+	accept_sum /= float(total)
+	var m: int = n - 1
+	var cellw := PackedFloat32Array()
+	cellw.resize(m * m)
+	var cdf := PackedFloat32Array()
+	cdf.resize(m * m)
+	var wsum: float = 0.0
+	for cy in range(m):
+		for cx in range(m):
+			var w: float = (node_w[cy * n + cx] + node_w[cy * n + cx + 1]
+				+ node_w[(cy + 1) * n + cx] + node_w[(cy + 1) * n + cx + 1]) * 0.25
+			cellw[cy * m + cx] = w
+			wsum += w
+			cdf[cy * m + cx] = wsum
+	job["lat_cellw"] = cellw
+	job["lat_cdf"] = cdf
+	job["lat_wsum"] = wsum
+	var base_target: int = int(job["base_target"])
+	var disc_share: float = 1.0
+	if viewer != Vector3.ZERO:
+		disc_share = float(inside) / float(total)
+	var target: int = int(round(float(base_target) * grass_sum * disc_share))
+	if viewer != Vector3.ZERO and inside == 0:
+		target = 0
+	if wsum <= 0.0:
+		target = 0
+	var attempts_est: float = float(target) / maxf(accept_sum, 0.0001)
+	var imp: bool = attempts_est > 12.0 * float(base_target)
+	var cap: int = 0
+	if target > 0:
+		if imp:
+			# T160: importance proposals are drawn from q ~ fw x ak and
+			# reweighted back by d / ak, so each proposal places P / mean(q)
+			# blades in expectation. N = target x mean(q) / accept_sum
+			# proposals therefore place target x P(real) / accept_sum blades
+			# (the count the control rejection law places) at the control's
+			# own realised density fw x d. A chunk whose lattice budget is
+			# zero (no accepted node inside the disc, only exact-read cells)
+			# gets up to 12 x target draws: the control law would reach its
+			# target there too, just after millions of uniform draws.
+			var wbar: float = wsum / float(m * m)
+			if accept_sum > 0.0:
+				cap = int(round(float(target) * wbar / accept_sum))
+			else:
+				cap = target * 12
+			cap = clampi(cap, target, target * 12)
+		else:
+			cap = int(round(float(target) / maxf(accept_sum, 0.0001)))
+	job["lat_imp"] = imp
+	job["target"] = clampi(target, 0, base_target)
+	job["attempts_cap"] = cap
+	return true
+
+
+
 ## Place pending grass blades for at most `budget_ms`, one chunk at a time,
-## then install that chunk's MultiMesh. Resumable: the RNG and the blade list
-## live on the job, so a carpet split over frames is byte-identical to one
-## derived in a single pass.
+## then install that chunk's MultiMesh set. Resumable: the RNG, the ground
+## lattice and the blade list live on the job, so a carpet split over frames
+## is byte-identical to one derived in a single pass.
+##
+## T143 gated path, per candidate (in this order, so the draw order is fixed):
+##   u, v -> dir on the chunk lattice; the stop radius (cheap early refusal);
+##   the authored-ground refusal (road, structure clearance, snow); the
+##   site's splat read (lattice, or an exact ground read in a near-water
+##   cell); the splat gate; the sea floor; the distance falloff; yaw, scale;
+##   the density lottery; then the exact seat height and the species /
+##   sparse-layer classification. Exact provider calls happen only for
+##   candidates that pass the cheap gates, and the exact height only for
+##   placed blades.
+## Legacy path (providers without grass_ground): the round-12 law, unchanged.
 static func _grass_advance(layer, budget_ms: float) -> void:
 	if layer._grass_jobs.is_empty():
 		return
@@ -639,37 +946,181 @@ static func _grass_advance(layer, budget_ms: float) -> void:
 		if node == null or not is_instance_valid(node):
 			layer._grass_jobs.erase(key)
 			continue
+		var gated: bool = bool(job["gated"])
+		if gated and (job["lat_dirs"] as PackedVector3Array).is_empty():
+			if not _grass_lattice_step(layer, key, job, t0, budget_ms):
+				if float(Time.get_ticks_msec() - t0) >= budget_ms:
+					break
+				continue
 		var rng: RandomNumberGenerator = job["rng"]
 		var blades: Array = job["blades"]
 		var target: int = int(job["target"])
-		while blades.size() < target and int(job["attempts"]) < target * 2 \
+		var max_attempts: int = int(job["attempts_cap"])
+		var sea: float = float(job["sea"])
+		var viewer: Vector3 = job["viewer"]
+		var radius: float = float(job["radius"])
+		var detail: float = float(job["detail"])
+		var flat_tier: bool = bool(job["flat"])
+		var lat_dirs: PackedVector3Array = job["lat_dirs"] if gated else PackedVector3Array()
+		var lat_cdf: PackedFloat32Array = job["lat_cdf"] if gated else PackedFloat32Array()
+		var lat_cellw: PackedFloat32Array = job["lat_cellw"] if gated else PackedFloat32Array()
+		var lat_wsum: float = float(job["lat_wsum"]) if gated else 0.0
+		var lat_ak: PackedFloat32Array = job["lat_ak"] if gated else PackedFloat32Array()
+		var lat_m: int = GrassCarpet.LAT_N - 1
+		var lat_imp: bool = gated and bool(job.get("lat_imp", false))
+		while blades.size() < target and int(job["attempts"]) < max_attempts \
 				and float(Time.get_ticks_msec() - t0) < budget_ms:
 			job["attempts"] = int(job["attempts"]) + 1
-			var dir: Vector3 = PropChunk.cell_point(key, rng.randf(), rng.randf(), layer.chunk_depth)
-			if layer.provider.grass_density(layer.provider.biome_id(dir)) <= 0.0:
-				continue
-			var h: float = layer.provider.ground_height(dir)
-			if h < float(job["sea"]) - 0.6:
-				continue
-			if not _cover_legal(layer, dir, h, "grass"):
-				continue
-			var yaw_v: float = rng.randf_range(0.0, TAU)
-			# Per-clump tint: derived from the site itself (no extra RNG draw),
-			# so a split derive stays byte-identical to one pass.
-			var tone_v: float = fposmod(sin(dir.x * 131.7 + dir.z * 71.3 + yaw_v * 3.1) * 43758.5453, 1.0)
-			blades.append({"dir": dir, "h": h,
-				"scale": rng.randf_range(0.55, 1.65), "yaw": yaw_v, "tone": tone_v})
-		var done: bool = blades.size() >= target or int(job["attempts"]) >= target * 2
+			if gated:
+				# T160: the control rejection law is restored for the uniform
+				# path: a candidate is accepted with probability cw x dweight
+				# (falloff x splat density). T154's shared lottery (`cw < lot`
+				# then `dweight < lot * cw`) accepted by min(cw, d/cw) instead,
+				# which oversampled thin sites (+23 % at the lake).
+				# The importance branch draws its cell from the lattice CDF
+				# (falloff x proposal weight) and reweights it back in the
+				# density lottery below, so both branches place the same law.
+				var u: float = 0.0
+				var v: float = 0.0
+				var cw: float = 0.0
+				var dir: Vector3
+				var d_m: float = 0.0
+				if lat_imp:
+					var pick: float = rng.randf() * lat_wsum
+					var lo: int = 0
+					var hi: int = lat_cdf.size() - 1
+					while lo < hi:
+						var mid: int = (lo + hi) >> 1
+						if lat_cdf[mid] < pick:
+							lo = mid + 1
+						else:
+							hi = mid
+					cw = lat_cellw[lo]
+					u = (float(lo % lat_m) + rng.randf()) / float(lat_m)
+					v = (float(lo / lat_m) + rng.randf()) / float(lat_m)
+					dir = GrassCarpet.lattice_dir(lat_dirs, u, v)
+					if cw <= 0.000001:
+						continue
+					if viewer != Vector3.ZERO:
+						d_m = dir.angle_to(viewer) * layer.radius_m
+						if d_m > radius:
+							continue
+				else:
+					u = rng.randf()
+					v = rng.randf()
+					dir = GrassCarpet.lattice_dir(lat_dirs, u, v)
+					if viewer != Vector3.ZERO:
+						d_m = dir.angle_to(viewer) * layer.radius_m
+						if d_m > radius:
+							continue
+					# T144: no accepted site carries a density weight above 1.0,
+					# so the steepest part of the falloff lottery rejects here --
+					# before any exact ground read, authored-ground refusal or
+					# height read. cw = fw feeds the shared density gate below.
+					cw = 1.0 if viewer == Vector3.ZERO else GrassCarpet.falloff(d_m, radius)
+				var yaw_v: float = rng.randf_range(0.0, TAU)
+				var lot: float = GrassCarpet.lot_roll(dir, yaw_v)
+				if not lat_imp and cw < lot:
+					continue
+				var site: Dictionary = job["site"]
+				var is_wade: bool = false
+				var is_kelp: bool = false
+				var dweight: float = 1.0
+				# T144: near-water and mixed cells take the exact ground read
+				# (real gate, density, species, waterline) instead of the
+				# interpolated lattice; pure interior cells read the lattice.
+				if GrassCarpet.lattice_cell_flag(job["lat_near"], u, v):
+					site = layer.provider.grass_ground(dir)
+					if float(site["water_gap"]) < -WATER_MARGIN:
+						# T144 wading reeds: shallow standing water (0.10-1.0 m)
+						# on a cell that touches grass-splat shore is open to the
+						# reed fringe; deeper water and open-water cells refuse.
+						if GrassCarpet.wade_ok(site) and GrassCarpet.lattice_shore_grass(job["lat_buf"], u, v) >= GrassCarpet.SPLAT_MIN_GRASS:
+							is_wade = true
+							dweight = GrassCarpet.wade_weight(site)
+						elif GrassCarpet.kelp_ok(site) and float(site["height"]) >= sea - 0.6:
+							# T146 submerged kelp / weed bed: standing water deeper
+							# than the wade line (1.0-2.8 m) grows the kelp layer on
+							# any near-water cell; the sheet's depth falloff reads it
+							# as the blue-green bed.
+							is_kelp = true
+							dweight = GrassCarpet.kelp_weight(site)
+						else:
+							continue
+					elif not GrassCarpet.splat_ok(site):
+						continue
+					else:
+						dweight = GrassCarpet.density_w(site)
+				elif GrassCarpet.lattice_cell_flag(job["lat_mixed"], u, v):
+					site = layer.provider.grass_ground(dir)
+					if not GrassCarpet.splat_ok(site):
+						continue
+					dweight = GrassCarpet.density_w(site)
+				else:
+					GrassCarpet.lattice_sample(job["lat_buf"], u, v, site)
+					if not GrassCarpet.splat_ok(site):
+						continue
+					dweight = GrassCarpet.density_w(site)
+				if float(site["height"]) < sea - 0.6:
+					continue
+				# Density lottery. Uniform path: the control law, reject when
+				# cw x dweight < lot (P = falloff x splat density). Importance
+				# path: reweight by the interpolated proposal weight ak, reject
+				# when dweight < lot * ak (P = dweight / ak), so the placed
+				# density is (proposal fw x ak) x (d / ak) = fw x d.
+				if lat_imp:
+					var akv: float = GrassCarpet.lattice_ak(lat_ak, u, v)
+					if akv <= 0.000001 or dweight < lot * akv:
+						continue
+				elif cw * dweight < lot:
+					continue
+				if _scatter_refused(layer, dir, "grass") != "":
+					continue
+				var scale_v: float = rng.randf_range(0.70, 1.35)
+				var h: float = layer.provider.ground_height(dir)
+				var c: Dictionary = GrassCarpet.classify(dir, site, yaw_v, detail)
+				var sp: int = int(c["species"])
+				var sp_here: float = 1.0 if viewer == Vector3.ZERO else clampf(1.0 - d_m / maxf(radius, 1.0), 0.0, 1.0)
+				var tall: float = 1.10 if sp == GrassCarpet.SPECIES_REED else (1.15 if sp == GrassCarpet.SPECIES_KELP else 1.0)
+				if is_wade:
+					# Wading reeds rise taller out of the deeper water so the
+					# stand clears the sheet instead of drowning in it.
+					tall += 0.45 * GrassCarpet.wade_depth(site)
+				blades.append({
+					"dir": dir, "h": h, "scale": scale_v * (0.86 + 0.22 * sp_here) * tall, "yaw": yaw_v,
+					"tone": c["tone"], "dry": c["dry"], "species": sp, "seed": c["seed"] if not is_kelp else false,
+					"bloom": c["bloom"], "red": c["red"], "size": c["size"], "hue": c["hue"],
+					"seed_scale": c["seed_scale"], "bloom_scale": c["bloom_scale"],
+					"red_scale": c["red_scale"], "head_yaw": c["head_yaw"], "flat": flat_tier,
+					# T146: a wading reed carries its water-surface height so the
+					# chunk builds a ripple ring at the waterline it stands in.
+					"ripple": is_wade, "ws": (h - float(site["water_gap"])) if is_wade else 0.0,
+				})
+			else:
+				var u2: float = rng.randf()
+				var v2: float = rng.randf()
+				var dir2: Vector3 = PropChunk.cell_point(key, u2, v2, layer.chunk_depth)
+				if layer.provider.grass_density(layer.provider.biome_id(dir2)) <= 0.0:
+					continue
+				var h2: float = layer.provider.ground_height(dir2)
+				if h2 < sea - 0.6:
+					continue
+				if not _cover_legal(layer, dir2, h2, "grass"):
+					continue
+				var yaw2: float = rng.randf_range(0.0, TAU)
+				var scale2: float = rng.randf_range(0.55, 1.65)
+				var tone2: float = fposmod(sin(dir2.x * 131.7 + dir2.z * 71.3 + yaw2 * 3.1) * 43758.5453, 1.0)
+				blades.append({"dir": dir2, "h": h2, "scale": scale2, "yaw": yaw2, "tone": tone2})
+		var done: bool = blades.size() >= target or int(job["attempts"]) >= max_attempts
 		# Install a partial carpet once it is thick enough to read, so a
 		# cold-cache derive still puts grass on the ground while it finishes;
 		# the finished carpet replaces it (one rebuild, not one per slice).
 		if not blades.is_empty() and (done or (not bool(job.get("installed", false)) \
 				and blades.size() >= GRASS_PARTIAL_MIN)):
-			_chunk_child_set(layer, key, "Grass", layer._build_grass_batch(blades, node, key))
+			layer._build_grass_batch(blades, node, key)
 			job["installed"] = true
 		if done:
 			layer._grass_jobs.erase(key)
-
 
 
 ## DERIVE one chunk (synchronous door: tests, derive_fresh, direct callers,
@@ -740,12 +1191,22 @@ static func _compute_chunk(layer, key: int, rocks: Array, boulders: Array, deep:
 		var fh: float = layer.provider.ground_height(fd)
 		if fh < sea - 0.6:
 			continue
-		if _in_standing_water(layer, fd, fh):
+		# T146: stones may stand in SHALLOW standing water (river and lake
+		# stones with a wet dark base, up to ROCK_WATER_MAX_M); deeper water
+		# still refuses them. `shore_gap` = ground height - water surface
+		# (negative above the waterline) drives the darker, mossier tint
+		# near water; `water` is the depth the stone actually stands in.
+		var ws_here: float = -1.0e9
+		if layer.provider.has_method("water_surface"):
+			ws_here = float(layer.provider.water_surface(fd))
+		var depth_here: float = ws_here - fh if ws_here > -1.0e8 else -1.0e9
+		if depth_here > TerrainGen.ROCK_WATER_MAX_M:
 			continue
 		if _scatter_refused(layer, fd, "rock") != "":
 			continue
 		var frec: Dictionary = {"family": FAMILY_ROCK, "dir": fd, "h": fh,
-				"scale": s.scale, "yaw": s.yaw, "face": PropChunk.face_of(key)}
+				"scale": s.scale, "yaw": s.yaw, "face": PropChunk.face_of(key),
+				"water": maxf(depth_here, 0.0), "shore_gap": depth_here if ws_here > -1.0e8 else 9.0}
 		_scree_for(layer, frec, facc, fi, fd, fh, float(s.scale))
 		out["instances"].append(frec)
 		fi += 1

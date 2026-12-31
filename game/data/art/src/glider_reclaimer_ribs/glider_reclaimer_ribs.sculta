@@ -1,0 +1,85 @@
+# glider_reclaimer_ribs.sculta -- "Reclaimer Ribs": the bone-ribbed wing.
+#
+# Built for the Synmergia model registry (labs/prd-models.md):
+#   res://data/models/gliders/glider_reclaimer_ribs.glb   runtime asset (Y-up)
+#   res://data/models/gliders/glider_reclaimer_ribs.tres  ModelData record
+#
+# A ridged linen wing on a willow frame (the record's own description). The
+# six gliders are the sewn-wing family: MountData kind GLIDER, worn ABOVE the
+# body, not ridden. Every glider authors its grip bar at sculta z = 0, so the
+# export's pivot("base") IS the harness bar the body's hands hold -- the
+# visual lifts the model to shoulder height and the wing sits over the head by
+# construction.
+#
+# Sculta is Z-up and the GLB export maps sculta (x, y, z) -> Godot (x, z, -y),
+# so the NOSE sits at sculta +Y = Godot -Z = the body's forward.
+#
+# THE LAYER LAW (why the parts are four): the airframe slab (keel, crossbar,
+# spars) rides at z 0.55..0.60, the skin rides ON its top face at z 0.60..0.62,
+# and the harness hangs UNDER it, its straps butting the keel's underside at
+# z 0.55. Every contact between parts is therefore a FLUSH tangent, never an
+# interpenetration, and the scene lint stays clean. Members that must cross
+# (straps/bar/grips, ridge/seam/tip into the skin) are boolean-unioned into ONE
+# part instead, because a union is one solid and cannot report a contact.
+#
+# Eval:
+#   sculta eval --scene --critique --json -o glider_reclaimer_ribs.glb \
+#     --render glider_reclaimer_ribs.png --size 512 glider_reclaimer_ribs.sculta
+
+# --- airframe: keel, crossbar, leading-edge spars, nose -------------------
+# --- SPAN LAW: the hang-glider plan ----------------------------------------
+# The first cut spanned 3.38 m over a 1.70 m body and read as a kite.
+# A hang glider wants about four times the pilot's height with a chord near a
+# third of the span, so this family flies at 6.90 m x 2.40 m. The wing
+# scales about the harness origin in PLAN only (z untouched), so the layer law
+# and the grip bar at z 0 both hold and the harness stays human-scale; the
+# leading-edge spars are re-derived rather than scaled, because an anisotropic
+# scale on a diagonal tube thins it (the lint reads it as a thin wall).
+SPAN = 6.9
+CHORD = 2.4
+sx = SPAN / 3.2279
+sy = CHORD / 1.82
+
+keel = box(0.09, 1.72, 0.09) | bevel(top_rim, 0.01) | mat("rib_bone", color=(0.76, 0.72, 0.60), roughness=0.8) | align(z, min, 0.51) | align(y, center, 0.10)
+cross = cyl(0.020, 0.90, segs=10) | rot(0.0, 90.0, 0.0) | mat("rib_bone", color=(0.76, 0.72, 0.60), roughness=0.8) | align(z, center, 0.575) | align(y, center, 0.02)
+spar_r = cyl(0.022, 3.4867, segs=10) | rot(90.0, 0.0, 0.0) | rot(0.0, 0.0, 77.8066) | mat("rib_bone", color=(0.76, 0.72, 0.60), roughness=0.8) | align(z, center, 0.575) | align(x, center, 1.5927) | align(y, center, 0.8440)
+spar_l = cyl(0.022, 3.4867, segs=10) | rot(90.0, 0.0, 0.0) | rot(0.0, 0.0, -77.8066) | mat("rib_bone", color=(0.76, 0.72, 0.60), roughness=0.8) | align(z, center, 0.575) | align(x, center, -1.5927) | align(y, center, 0.8440)
+nose = cone(0.055, 0.012, 0.16, segs=8) | rot(90.0, 0.0, 0.0) | mat("rib_bone", color=(0.76, 0.72, 0.60), roughness=0.8) | align(z, center, 0.575) | align(y, max, 1.06)
+frame = union([keel, cross, nose]) | scale(sx, sy, 1.0)
+frame = union([frame, spar_r, spar_l])
+
+# --- harness: grip bar, grips and straps; the straps butt the keel --------
+bar = cyl(0.022, 0.44, segs=10) | rot(0.0, 90.0, 0.0) | mat("rib_bone", color=(0.76, 0.72, 0.60), roughness=0.8) | align(z, min, 0.0) | align(x, center, 0.0) | align(y, center, 0.16)
+grip_r = cyl(0.030, 0.12, segs=8) | rot(0.0, 90.0, 0.0) | mat("rib_iron", color=(0.28, 0.22, 0.18), roughness=0.85) | align(z, min, 0.0) | align(x, center, 0.25) | align(y, center, 0.16)
+grip_l = cyl(0.030, 0.12, segs=8) | rot(0.0, 90.0, 0.0) | mat("rib_iron", color=(0.28, 0.22, 0.18), roughness=0.85) | align(z, min, 0.0) | align(x, center, -0.25) | align(y, center, 0.16)
+strap_r = box(0.03, 0.03, 0.49) | mat("rib_leather", color=(0.34, 0.26, 0.18), roughness=0.9) | align(z, min, 0.02) | align(x, center, 0.20) | align(y, center, 0.16)
+strap_l = box(0.03, 0.03, 0.49) | mat("rib_leather", color=(0.34, 0.26, 0.18), roughness=0.9) | align(z, min, 0.02) | align(x, center, -0.20) | align(y, center, 0.16)
+strap_c = box(0.03, 0.03, 0.49) | mat("rib_leather", color=(0.34, 0.26, 0.18), roughness=0.9) | align(z, min, 0.02) | align(x, center, 0.0) | align(y, center, 0.16)
+harness = union([bar, grip_r, grip_l, strap_r, strap_l, strap_c])
+
+# --- skin: linen panels ON the airframe, with a willow ridge and a seam ----
+sail_r = box(1.40, 0.74, 0.02) | rot(0.0, 0.0, -24.0) | mat("rib_parchment", color=(0.80, 0.74, 0.56), roughness=0.95) | align(z, min, 0.60) | align(x, center, 0.7800) | align(y, center, 0.28)
+ridge_r = cyl(0.013, 1.24, segs=8) | rot(90.0, 0.0, 0.0) | rot(0.0, 0.0, 71.5) | mat("rib_rust", color=(0.46, 0.28, 0.16), roughness=0.9) | align(z, min, 0.615) | align(x, center, 0.86) | align(y, center, 0.04)
+seam_r = box(1.40, 0.04, 0.012) | rot(0.0, 0.0, -24.0) | mat("rib_ember", color=(0.55, 0.30, 0.16), roughness=0.6) | align(z, min, 0.615) | align(x, center, 0.9300) | align(y, center, 0.62)
+tip_r = box(0.13, 0.17, 0.03) | bevel(top_rim, 0.01) | rot(0.0, 0.0, -24.0) | mat("rib_iron", color=(0.28, 0.22, 0.18), roughness=0.85) | align(z, min, 0.60) | align(x, center, 1.5200) | align(y, center, -0.09)
+rib2_r = cyl(0.012, 1.16, segs=8) | rot(90.0, 0.0, 0.0) | rot(0.0, 0.0, 71.5) | mat("rib_rust", color=(0.46, 0.28, 0.16), roughness=0.9) | align(z, min, 0.612) | align(x, center, 0.83) | align(y, center, 0.30)
+rib3_r = cyl(0.012, 1.10, segs=8) | rot(90.0, 0.0, 0.0) | rot(0.0, 0.0, 71.5) | mat("rib_rust", color=(0.46, 0.28, 0.16), roughness=0.9) | align(z, min, 0.612) | align(x, center, 0.80) | align(y, center, 0.05)
+wing_r = union([sail_r, ridge_r, seam_r, tip_r, rib2_r, rib3_r])
+
+sail_l = box(1.40, 0.74, 0.02) | rot(0.0, 0.0, 24.0) | mat("rib_parchment", color=(0.80, 0.74, 0.56), roughness=0.95) | align(z, min, 0.60) | align(x, center, -0.7800) | align(y, center, 0.28)
+ridge_l = cyl(0.013, 1.24, segs=8) | rot(90.0, 0.0, 0.0) | rot(0.0, 0.0, -71.5) | mat("rib_rust", color=(0.46, 0.28, 0.16), roughness=0.9) | align(z, min, 0.615) | align(x, center, -0.86) | align(y, center, 0.04)
+seam_l = box(1.40, 0.04, 0.012) | rot(0.0, 0.0, 24.0) | mat("rib_ember", color=(0.55, 0.30, 0.16), roughness=0.6) | align(z, min, 0.615) | align(x, center, -0.9300) | align(y, center, 0.62)
+tip_l = box(0.13, 0.17, 0.03) | bevel(top_rim, 0.01) | rot(0.0, 0.0, 24.0) | mat("rib_iron", color=(0.28, 0.22, 0.18), roughness=0.85) | align(z, min, 0.60) | align(x, center, -1.5200) | align(y, center, -0.09)
+rib2_l = cyl(0.012, 1.16, segs=8) | rot(90.0, 0.0, 0.0) | rot(0.0, 0.0, -71.5) | mat("rib_rust", color=(0.46, 0.28, 0.16), roughness=0.9) | align(z, min, 0.612) | align(x, center, -0.83) | align(y, center, 0.30)
+rib3_l = cyl(0.012, 1.10, segs=8) | rot(90.0, 0.0, 0.0) | rot(0.0, 0.0, -71.5) | mat("rib_rust", color=(0.46, 0.28, 0.16), roughness=0.9) | align(z, min, 0.612) | align(x, center, -0.80) | align(y, center, 0.05)
+wing_l = union([sail_l, ridge_l, seam_l, tip_l, rib2_l, rib3_l])
+
+# --- tail fan: butts the keel's rear face, flush ---------------------------
+tail = box(0.44, 0.30, 0.02) | mat("rib_parchment", color=(0.74, 0.68, 0.50), roughness=0.95) | align(z, min, 0.555) | align(y, max, -0.76)
+
+# the flying surfaces take the same plan scale (boxes keep their shape)
+wing_r = wing_r | scale(sx, sy, 1.0)
+wing_l = wing_l | scale(sx, sy, 1.0)
+tail = tail | scale(sx, sy, 1.0)
+
+pivot("base")

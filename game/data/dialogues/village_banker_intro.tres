@@ -15,6 +15,7 @@ nodes = [
             {"text": "Open the vault.", "next_node": 1, "action_type": 7, "action_data": {}},
             {"text": "What do you keep?", "next_node": 2},
             {"text": "Where did the keep's walls come from?", "next_node": 3},
+            {"text": "What lies under the old coast road?", "next_node": 8},
             {"text": "Farewell.", "next_node": -1}
         ]
     },
@@ -71,6 +72,15 @@ nodes = [
     {
         "speaker": "Village Banker",
         "text": "After a year, a keepsake is either returned to a named kin or sold for the keep's roof fund. I write the coin in the same book as the name, so neither goes missing.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Village Banker",
+        "text": "The Sunken Vault is a flooded strongroom under the old coast road, and the water line rings the stone at a traveller's chest. The ledger still hangs nailed to the drowned door, ink run but still readable, and the vault's drowned clerks are the only record of who signed for the store. Read it before the door, and look for the clerk's mark beside the one deposit that was never collected.",
+        "place_id": "zone_dungeon_sunken_vault",
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

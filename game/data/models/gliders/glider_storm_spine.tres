@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "glider_storm_spine"
+display_name = "Storm Spine"
+description = "A steel sail over a ventral spine of four storm-forged struts, arced with teal lightning. Base at the grip bar, wing skin 0.60 m above it."
+kind = 1
+asset_path = "res://data/models/gliders/glider_storm_spine.glb"
+scale = 1.0
+source_path = "game/data/art/src/glider_storm_spine/glider_storm_spine.sculta"
+attachment_points = {"grip": Vector3(0, 0.02, -0.16)}
+generator = "sculta 0.6.0 (sculta eval --scene --critique)"
+license = "MIT"

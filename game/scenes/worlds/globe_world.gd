@@ -332,6 +332,7 @@ const CONTENT_MANIFEST: Array = [
 	"sundered_barque",
 	"garden_binder",
 	"town_npcs",
+	"hub_readables",
 	"wildlife",
 	"zone_spawns",
 	"transit_gates",
@@ -372,6 +373,7 @@ func _boot_waves() -> void:
 	builder.add_family("sundered_barque", _build_sundered_barque)
 	builder.add_family("garden_binder", _install_garden_binder)
 	builder.add_family("town_npcs", _build_town_npcs)
+	builder.add_family("hub_readables", _build_hub_readables)
 	builder.add_family("wildlife", _build_globe_enemies)
 	builder.add_family("zone_spawns", _load_zone_spawn_tables)
 	builder.add_family("transit_gates", _build_globe_gates)
@@ -1965,6 +1967,68 @@ func _build_capitol_monolith() -> void:
 
 
 var starter_village: Node3D = null
+
+
+## ROUND 24: the hub notice boards and lore sources. One ReadableProp per
+## declared record standing near its zone's seat / bind point. Underworld
+## records (zone world_id != main) are placed by globe_underworld; here they
+## are skipped so no readable lands on the surface sphere.
+func _build_hub_readables() -> void:
+	var VP: GDScript = load("res://entities/readable_prop.gd")
+	var ds = get_node_or_null("/root/DataService")
+	if VP == null or ds == null:
+		_log_backend("warn", "GlobeWorld: hub readables idle (DataService or readable_prop missing)")
+		return
+	var made := 0
+	if ds.has_method("get_all_notice_boards"):
+		for board in ds.get_all_notice_boards():
+			if board == null:
+				continue
+			if _spawn_readable_prop(VP, ds, "notice_board", str(board.id), str(board.zone_id), \
+					str(board.display_name), str(board.mount_kind), board.world_offset):
+				made += 1
+	if ds.has_method("get_all_lore_sources"):
+		for src in ds.get_all_lore_sources():
+			if src == null:
+				continue
+			if _spawn_readable_prop(VP, ds, "lore", str(src.id), str(src.zone_id), \
+					str(src.display_name), str(src.kind), src.world_offset):
+				made += 1
+	if ds.has_method("get_all_mail_posts"):
+		for post in ds.get_all_mail_posts():
+			if post == null:
+				continue
+			if _spawn_readable_prop(VP, ds, "mail_post", str(post.id), str(post.zone_id), \
+					str(post.display_name), "mail_post", post.world_offset):
+				made += 1
+	_log_backend("info", "GlobeWorld: hub readables placed (%d)" % made)
+
+
+func _spawn_readable_prop(VP: GDScript, ds, kind: String, record_id: String,
+		zone_id: String, shown_name: String, prop_kind: String, offset: Vector3) -> bool:
+	if ds == null or not ds.has_method("get_zone"):
+		return false
+	var zone = ds.get_zone(zone_id)
+	if zone == null:
+		return false
+	if "world_id" in zone and str(zone.world_id) != "" and str(zone.world_id) != "main":
+		return false
+	var anchor: Vector3
+	if "zone_seat_dir" in zone and (zone.zone_seat_dir as Vector3).length_squared() > 0.25:
+		anchor = (zone.zone_seat_dir as Vector3).normalized() * planet_radius
+	else:
+		anchor = TerrainGenRef.SPAWN_CENTER.normalized() * planet_radius
+	var planar: Vector3 = (zone.bind_point as Vector3) + offset
+	var pos: Vector3 = ZoneSpawnerRef.planar_to_surface(planar, anchor, planet_radius, TILE_LIFT)
+	var node: Node3D = VP.new()
+	node.name = "Readable_" + record_id
+	node.call("setup", kind, record_id, zone_id, shown_name, prop_kind)
+	world_root.add_child(node)
+	node.position = pos
+	var dir: Vector3 = pos.normalized()
+	if dir.length_squared() > 0.0001:
+		_align_radial(node, dir)
+	return true
 ## The village's plaza fill and the law that owns its energy (round 41).
 var _village_fill: OmniLight3D = null
 var _village_law: GDScript = null
@@ -2071,6 +2135,8 @@ func _dress_biome_landmarks() -> void:
 			PL.KIND_FLOWER, PL.KIND_STUMP, PL.KIND_ORE, PL.KIND_BUSH],
 		"tundra_cairn": [PL.KIND_LICHEN, PL.KIND_DRYGRASS, PL.KIND_PANSCRUB, PL.KIND_STUMP,
 			PL.KIND_ORE, PL.KIND_LOG, PL.KIND_BUSH],
+		"swamp_causeway": [PL.KIND_BROADLEAF, PL.KIND_FERN, PL.KIND_MUSHROOM, PL.KIND_REED,
+			PL.KIND_TALLGRASS, PL.KIND_LOG, PL.KIND_LICHEN, PL.KIND_BUSH],
 	}
 	var dress_root := Node3D.new()
 	dress_root.name = "BiomeLandmarkDress"
@@ -2091,12 +2157,43 @@ func _dress_biome_landmarks() -> void:
 			var local: Vector3 = frame.x * (cos(ang) * reach) + frame.z * (sin(ang) * reach)
 			var spot: Vector3 = (dir * planet_radius + local).normalized()
 			var h: float = float(clipmap.walk_surface_h(spot))
+			if kind == "swamp_causeway":
+				# ROUND 31: land dress stays on the mud bank, never underwater.
+				var ws_row: float = float(TerrainGenRef.hydro_water_surface(spot, clipmap.world_seed))
+				if ws_row > -1.0e8 and ws_row > h + 0.05:
+					continue
 			var rec: Dictionary = PL.detail_record(int(row[i]), spot, h,
 				{"yaw": ang * 1.7 + float(i) * 0.6, "tint": 0.35 + 0.15 * float(i), "hue": 0.4 + 0.1 * float(i)})
 			var placed: Node3D = layer.place_detail(rec, dress_root)
 			if placed != null:
 				placed.set_meta("dress_kind", int(row[i]))
 				placed.set_meta("dress_source", "landmark")
+		if kind == "swamp_causeway":
+			# ROUND 31: the reeds/cattails stand in a real belt around the
+			# basin waterline, sampled against the ground + water laws.
+			for i in range(24):
+				var ang_m: float = TAU * float(i) / 24.0 + 0.37
+				var reach_m: float = 4.2 + 22.5 * fposmod(float(i) * 0.6180339 + 0.17, 1.0)
+				var loc_m: Vector3 = frame.x * (cos(ang_m) * reach_m) + frame.z * (sin(ang_m) * reach_m)
+				var spot_m: Vector3 = (dir * planet_radius + loc_m).normalized()
+				var h_m: float = float(clipmap.walk_surface_h(spot_m))
+				var ws_m: float = float(TerrainGenRef.hydro_water_surface(spot_m, clipmap.world_seed))
+				if ws_m < -1.0e8:
+					continue
+				var gap_m: float = h_m - ws_m
+				var mkind: int = -1
+				if gap_m <= 0.12 and gap_m >= -0.78:
+					mkind = PL.KIND_CATTAIL if i % 3 == 0 else PL.KIND_REED
+				elif gap_m > 0.12 and gap_m < 0.85:
+					mkind = PL.KIND_TALLGRASS if i % 2 == 0 else PL.KIND_FERN
+				if mkind < 0:
+					continue
+				var rec_m: Dictionary = PL.detail_record(mkind, spot_m, h_m,
+					{"yaw": ang_m * 1.9 + float(i) * 0.4, "tint": 0.4, "hue": 0.35 + 0.1 * float(i % 4)})
+				var placed_m: Node3D = layer.place_detail(rec_m, dress_root)
+				if placed_m != null:
+					placed_m.set_meta("dress_kind", mkind)
+					placed_m.set_meta("dress_source", "marsh_belt")
 	# Each wrapper holds one leaf per material, so the per-wrapper fold in
 	# place_detail cannot fire; fold the auto-named leaves across the wrappers
 	# and merge the static MultiMesh parts that share a mesh + material into

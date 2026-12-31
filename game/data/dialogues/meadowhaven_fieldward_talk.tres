@@ -1,0 +1,106 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "meadowhaven_fieldward_talk"
+npc_id = "npc_meadowhaven_fieldward"
+display_name = "Maren, the Fieldward"
+nodes = [
+    {
+        "speaker": "Meadowhaven Fieldward",
+        "text": "Keep to the lane and mind the grass, traveller. I walk the fieldward from the fence to the ridge wind, and I know every track that crosses it. Say what you want to ask.",
+        "choices": [
+            {"text": "What is Meadowhaven?", "next_node": 1},
+            {"text": "Where should I walk next?", "next_node": 2},
+            {"text": "Any work for the watch?", "next_node": 3},
+            {"text": "Any word from the Drowned Causeway?", "next_node": 10},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Meadowhaven Fieldward",
+        "text": "Meadowhaven is the wide, quiet meadow on Haven's doorstep, where the grass runs from the village fence to the first slopes of the Home Ring and every road out has to cross it. Before the village raised its fence this was open ground the old roads crossed without a gate, and the meadow still keeps the ruts of carts that came before the Concord set its markers. I walk the lane with the town watch, and the ridge wind bends the grass all one way with wolf tracks and boar rootings written through it like a ledger.",
+        "place_id": "zone_starter_plains",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Meadowhaven Fieldward",
+        "text": "Where should you walk? I know this meadow from fence to ridge, and the record keeps the rest. Read it before you pick a road.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Meadowhaven Fieldward",
+        "text": "The mist is creeping down from the Gloamwood treeline and I need eyes on how far it has come. Walk the Gloamwood Meadow treeline and then come back and tell me what you saw.",
+        "choices": [
+            {"text": "I will walk the treeline.", "next_node": 4, "action_type": 1, "action_data": {"quest_id": "quest_meadow_walk_edge"}},
+            {"text": "I have walked the treeline.", "next_node": 5, "action_type": 2, "action_data": {"quest_id": "quest_meadow_walk_edge"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Meadowhaven Fieldward",
+        "text": "Take the lane south from the fence until the grass gives way to the first trees. Look at the mist line, not the sky.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Meadowhaven Fieldward",
+        "text": "So you saw it: the mist is at the treeline, and the hoppers are down in the lane already. Four of them will strip the grass before the watch can mend the fence. Cull four.",
+        "choices": [
+            {"text": "I will thin the hoppers.", "next_node": 6, "action_type": 1, "action_data": {"quest_id": "quest_meadow_thin_hoppers"}},
+            {"text": "The hoppers are thinned.", "next_node": 7, "action_type": 2, "action_data": {"quest_id": "quest_meadow_thin_hoppers"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Meadowhaven Fieldward",
+        "text": "They scatter when pressed. Keep after them and mind the long legs.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Meadowhaven Fieldward",
+        "text": "The lane will hold for a day. The watch still needs two fresh Moonpetal Flowers for its poultices, and they open after dusk in the grass.",
+        "choices": [
+            {"text": "I will bring the petals.", "next_node": 8, "action_type": 1, "action_data": {"quest_id": "quest_meadow_moonpetal"}},
+            {"text": "I have the petals.", "next_node": 9, "action_type": 2, "action_data": {"quest_id": "quest_meadow_moonpetal"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Meadowhaven Fieldward",
+        "text": "Fresh petals only. Day-old ones are just salad, as the alchemist says.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Meadowhaven Fieldward",
+        "text": "Fresh petals and a quiet lane. The watch will walk easier tonight, and the Alliance will remember the hand.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Meadowhaven Fieldward",
+        "text": "Nell of the Drowned Causeway sends word when the old causeway is kept, and her last letter says the reeds and polies are cleared. The marsh road stands open for the dry weeks, and the watch will know the causeway still holds.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

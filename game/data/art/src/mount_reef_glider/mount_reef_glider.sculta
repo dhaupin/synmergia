@@ -1,0 +1,49 @@
+# mount_reef_glider.sculta -- "Reef Glider": the sewn-wing skiff.
+#
+# Built for the Synmergia model registry (labs/prd-models.md):
+#   res://data/models/mounts/mount_reef_glider.glb   runtime asset (Y-up)
+#   res://data/models/mounts/mount_reef_glider.tres  ModelData record
+#
+# A sewn wing, not a beast (MountKind.GLIDER rides the same door): a leather
+# membrane on stone ribs over a hide hull, a leather saddle tree banded with
+# teal conduit, moss along the spine and one purple crystal at the prow.
+#
+# THE SEAT FRAME (catalog law): the saddle pad top is z = 1.35 m, the rider's
+# hip line once the body rides SADDLE_LIFT above the walk surface. Sculta is
+# Z-up; the GLB export maps (x, y, z) -> Godot (x, z, -y), so the HEAD at
+# sculta +Y faces Godot -Z = the body's forward with no yaw at mount time.
+# Pivot: base centre (z = 0, hull flat).
+#
+# Eval:
+#   sculta eval --scene --critique --json -o mount_reef_glider.glb \
+#     --render mount_reef_glider.png --size 512 mount_reef_glider.sculta
+
+# --- hull (0 -> 0.40) and prow ---------------------------------------
+hull = box(0.46, 0.90, 0.40) | bevel(vertical, 0.08) | mat("glider_hide", color=(0.34, 0.26, 0.18), roughness=0.88) | align(z, min, 0.0)
+prow = box(0.30, 0.16, 0.24) | bevel(vertical, 0.04) | mat("glider_hide", color=(0.30, 0.23, 0.16), roughness=0.88) | align(z, min, 0.06) | move(0.0, 0.53, 0.0)
+eye_r = box(0.02, 0.05, 0.04) | mat("glider_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.16) | move(0.24, 0.40, 0.0)
+eye_l = box(0.02, 0.05, 0.04) | mat("glider_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.16) | move(-0.24, 0.40, 0.0)
+
+# --- moss spine pad (0.40 -> 0.46) and saddle tree (0.46 -> 1.20) ----
+pad = box(0.34, 0.60, 0.06) | bevel(top_rim, 0.02) | mat("glider_moss", color=(0.22, 0.34, 0.16), roughness=0.95) | align(z, min, 0.40)
+tree_lo = box(0.36, 0.50, 0.14) | bevel(vertical, 0.04) | mat("glider_leather", color=(0.26, 0.19, 0.13), roughness=0.9) | align(z, min, 0.46)
+band = box(0.38, 0.52, 0.04) | mat("glider_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.60)
+tree_hi = cone(0.25, 0.19, 0.56, segs=12) | mat("glider_leather", color=(0.26, 0.19, 0.13), roughness=0.9) | align(z, min, 0.64)
+
+# --- saddle (1.20 -> 1.32) and pad (-> 1.35) -------------------------
+saddle = box(0.46, 0.52, 0.12) | bevel(top_rim, 0.03) | mat("glider_leather", color=(0.24, 0.17, 0.12), roughness=0.9) | align(z, min, 1.20)
+seat = box(0.40, 0.46, 0.03) | mat("glider_leather", color=(0.20, 0.14, 0.10), roughness=0.88) | align(z, min, 1.32)
+
+# --- sewn wings: membrane (inner edge x = +-0.23) with stone ribs ----
+wing_r = extrude2d([(0.23, 0.34), (0.86, 0.20), (1.02, -0.12), (0.58, -0.36), (0.23, -0.42)], 0.14, 0.18, plane="xy") | mat("glider_wing", color=(0.30, 0.22, 0.15), roughness=0.92)
+wing_l = extrude2d([(-0.23, 0.34), (-0.86, 0.20), (-1.02, -0.12), (-0.58, -0.36), (-0.23, -0.42)], 0.14, 0.18, plane="xy") | mat("glider_wing", color=(0.30, 0.22, 0.15), roughness=0.92)
+rib_r = box(0.62, 0.04, 0.03) | mat("glider_stone", color=(0.38, 0.40, 0.40), roughness=0.92) | align(z, min, 0.18) | move(0.54, 0.24, 0.0)
+rib_l = box(0.62, 0.04, 0.03) | mat("glider_stone", color=(0.38, 0.40, 0.40), roughness=0.92) | align(z, min, 0.18) | move(-0.54, 0.24, 0.0)
+
+# --- tail vane (butts the hull rear at y = -0.45) --------------------
+tail = extrude2d([(-0.45, 0.30), (-0.45, 0.44), (-0.86, 0.40), (-0.82, 0.28)], -0.02, 0.02, plane="yz") | mat("glider_wing", color=(0.30, 0.22, 0.15), roughness=0.92)
+
+# --- prow crystal ---------------------------------------------------
+gem = cyl(0.05, 0.12, segs=6) | mat("glider_crystal", color=(0.40, 0.20, 0.70), emissive=(0.55, 0.30, 0.90), roughness=0.2) | align(z, min, 0.30) | move(0.0, 0.53, 0.0)
+
+pivot("base")

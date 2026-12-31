@@ -45,7 +45,7 @@ matches, and the same registry doubles as the breach kill switch.
 ## 3. The Registry (`data/gates/`, `gate_` prefix, filename == id)
 
 `WardGateData` fields: `key_role` (the reserved GM role, 0),
-`key_mounts` (the token mounts -- the Skywarden), `key_items` (the
+`key_mount_ids` (the token mounts -- the Skywarden), `key_items` (the
 token items), `opens` (labels of what the gate unlocks -- admin shell
 tiers, warden tools, future multiworld gates), `embargoed_items` (the
 standing breach list), `embargo_reason`.

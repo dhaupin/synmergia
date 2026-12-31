@@ -45,7 +45,7 @@ test('many-edge record: Village Elder panel contents are pinned', () => {
     [
       ['dialogues', 1],
       ['models', 1],
-      ['quests', 13],
+      ['quests', 14],
       ['zones', 1],
     ],
   );
@@ -61,9 +61,9 @@ test('many-edge record: Village Elder panel contents are pinned', () => {
   const total =
     related.outgoing.reduce((n, g) => n + g.links.length, 0) +
     related.incoming.reduce((n, g) => n + g.links.length, 0);
-  assert.equal(total, 32);
+  assert.equal(total, 33);
   // Full contents, so any link, field, name or ordering drift fails.
-  assert.equal(sha256(related), '01ee9855870a1bc82d3db8744e26b6f3c01404b5902cb66924b60cad0e72fcf2');
+  assert.equal(sha256(related), '8a133e2789fa9a2c71e19dbefdec7fc520b74f55cf4885a2cc139953fd504c52');
 
   const byId = (groups, entryId) => groups.flatMap((g) => g.links).find((l) => l.entryId === entryId);
   assert.deepEqual(byId(related.outgoing, 'quests:quest_wolves_hunt'), {
@@ -96,9 +96,9 @@ test('leaf record: sign_the_awakening has no links and renders the plain empty s
 
 test('banker and wolf panels pin both directions', () => {
   const banker = relatedForEntry('npcs:npc_banker_village');
-  assert.equal(sha256(banker), 'c395cfbd43dd948590763ab22a68954cedae36b8aee3fbbc6a3c0b8ab49b2afe');
+  assert.equal(sha256(banker), '51d519c31a56bab2db6fe70f9a0888f75cf27bcc314b028a58a032a1bd3f5d76');
   const wolf = relatedForEntry('enemies:wolf');
-  assert.equal(sha256(wolf), '9ab38be1fd810b9393bdea240813e36501e8a2561589b0e2eddef3699b5fb4ea');
+  assert.equal(sha256(wolf), 'a4e67ad88368892e7db3f4a05bd2f99e45139aacaf393e81a23c51ac1226ceb1');
   assert.deepEqual(
     wolf.outgoing.flatMap((g) => g.links.map((l) => l.entryId)),
     [
@@ -111,8 +111,87 @@ test('banker and wolf panels pin both directions', () => {
   );
   assert.deepEqual(
     wolf.incoming.flatMap((g) => g.links.map((l) => l.entryId)),
-    ['spawn_tables:spawn_starter_plains', 'world_content:main'],
+    ['quests:quest_haven_rib_watch', 'quests:quest_highlands_cairn_count', 'quests:quest_cairn_wolf_watch', 'quests:quest_akkan_ash_oath_count', 'spawn_tables:spawn_starter_plains', 'world_content:main'],
   );
+});
+
+test('round 22 world quest chains link giver npcs and objective target records', () => {
+  const quests = {
+    'quests:quest_haven_rib_line': ['npc', 'npcs:npc_blacksmith_village'],
+    'quests:quest_haven_rib_timber': ['resources', 'resources:res_timber'],
+    'quests:quest_haven_rib_watch': ['enemies', 'enemies:wolf'],
+    'quests:quest_meadow_walk_edge': ['zones', 'zones:zone_forest_meadow'],
+    'quests:quest_meadow_thin_hoppers': ['enemies', 'enemies:field_hopper'],
+    'quests:quest_meadow_moonpetal': ['resources', 'resources:res_moonpetal'],
+    'quests:quest_gloam_boar_cull': ['enemies', 'enemies:thistle_boar'],
+    'quests:quest_gloam_iron_seam': ['resources', 'resources:res_iron_ore'],
+    'quests:quest_gloam_warn_lane': ['npc', 'npcs:npc_meadowhaven_fieldward'],
+  };
+  for (const [questId, [targetFamily, targetId]] of Object.entries(quests)) {
+    const related = relatedForEntry(questId);
+    const giver = related.outgoing
+      .flatMap((g) => g.links)
+      .find((l) => l.fields.includes('giver_npc_id') && l.fields.includes('turn_in_npc_id'));
+    assert.ok(giver, `${questId} has a giver/turn-in NPC link`);
+    assert.ok(giver.entryId.startsWith('npcs:npc_'), `${questId} giver is an NPC record`);
+    const target = related.outgoing.find((g) => g.family === targetFamily);
+    assert.ok(target, `${questId} links its objective target family ${targetFamily}`);
+    const step = target.links.find((l) => l.entryId === targetId);
+    assert.ok(step, `${questId} objective step links to ${targetId}`);
+    assert.ok(step.fields.includes('objectives.record_id'), `${questId} step carries objectives.record_id`);
+    const npcBack = related.incoming.find((g) => g.family === 'npc');
+    assert.ok(
+      npcBack?.links.some((l) => l.fields.includes('includes.quest_ids')),
+      `${questId} is offered by its NPC include`,
+    );
+  }
+  // T157: the two quests that pay Alliance reputation name the faction through
+  // the declared faction_reward edge, not an unchecked string.
+  for (const questId of ['quests:quest_haven_rib_watch', 'quests:quest_meadow_moonpetal']) {
+    const faction = relatedForEntry(questId).outgoing.find((g) => g.family === 'factions');
+    assert.ok(faction, `${questId} links its faction reward`);
+    assert.equal(faction.links[0].entryId, 'factions:faction_human');
+    assert.deepEqual(faction.links[0].fields, ['faction_reward']);
+  }
+});
+
+test('round 23 dialogue actions link their quests through action_data.quest_id', () => {
+  const actionDialogueQuests = [
+    ['dialogues:gull_cairn_watcher_talk', 'quests:quest_gull_cliff_count'],
+    ['dialogues:gull_cairn_watcher_talk', 'quests:quest_gull_nest_break'],
+    ['dialogues:sundered_wreck_diver_talk', 'quests:quest_sea_wreck_word'],
+    ['dialogues:sundered_wreck_diver_talk', 'quests:quest_sea_pearl_tally'],
+    ['dialogues:haven_hull_keeper_talk', 'quests:quest_haven_rib_watch'],
+  ];
+  for (const [dialogueId, questId] of actionDialogueQuests) {
+    const group = relatedForEntry(dialogueId).outgoing.find((g) => g.family === 'quests');
+    const link = group?.links.find((l) => l.entryId === questId);
+    assert.ok(link, `${dialogueId} action links ${questId}`);
+    assert.ok(link.fields.includes('nodes.choices.action_data.quest_id'), `${dialogueId} -> ${questId} uses the action edge`);
+  }
+  for (const questId of [
+    'quests:quest_gull_cliff_count',
+    'quests:quest_gull_kelp_catch',
+    'quests:quest_gull_nest_break',
+    'quests:quest_sea_wreck_word',
+    'quests:quest_sea_diver_count',
+    'quests:quest_sea_pearl_tally',
+  ]) {
+    const related = relatedForEntry(questId);
+    const giver = related.outgoing.flatMap((g) => g.links).find((l) => l.fields.includes('giver_npc_id'));
+    assert.ok(giver, `${questId} has a giver NPC link`);
+    const dialogue = related.incoming.find((g) => g.family === 'dialogues');
+    assert.ok(
+      dialogue?.links.some((l) => l.fields.includes('nodes.choices.action_data.quest_id')),
+      `${questId} is referenced by its dialogue action`,
+    );
+  }
+  for (const questId of ['quests:quest_gull_nest_break', 'quests:quest_sea_pearl_tally']) {
+    const faction = relatedForEntry(questId).outgoing.find((g) => g.family === 'factions');
+    assert.ok(faction, `${questId} links its faction reward`);
+    assert.equal(faction.links[0].entryId, 'factions:faction_human');
+    assert.deepEqual(faction.links[0].fields, ['faction_reward']);
+  }
 });
 
 test('the world-lane weather_event edge appears in the Related panel', () => {
@@ -148,16 +227,57 @@ test('every panel link resolves to a real Codex entry and groups are non-empty',
   assert.ok(links > 3000, `expected the full graph, got ${links} links`);
 });
 
+test('place story beats: dialogue trees link to their real place records', () => {
+  const beats = [
+    ['dialogues:deep_warden_greeting', 'zones:zone_dungeon_forest_depths', 'Gloamwood Depths'],
+    ['dialogues:village_herbalist_intro', 'zones:zone_dungeon_forest_depths', 'Gloamwood Depths'],
+    ['dialogues:village_elder_greeting', 'zones:zone_arena_coliseum', 'Haven Coliseum'],
+    ['dialogues:strand_keeper_greeting', 'zones:zone_arena_coliseum', 'Haven Coliseum'],
+    ['dialogues:concord_herald_intro', 'zones:zone_royale_valley', 'The Sundered Valley'],
+    ['dialogues:strand_keeper_greeting', 'zones:zone_royale_valley', 'The Sundered Valley'],
+    ['dialogues:sundered_salvor_talk', 'zones:zone_dungeon_sunken_vault', 'The Sunken Vault'],
+    ['dialogues:village_banker_intro', 'zones:zone_dungeon_sunken_vault', 'The Sunken Vault'],
+    ['dialogues:deep_warden_greeting', 'zones:zone_deep_root_camp', 'The Root Camp'],
+    ['dialogues:village_herbalist_intro', 'zones:zone_deep_root_camp', 'The Root Camp'],
+    ['dialogues:gull_moor_keeper_talk', 'zones:zone_gull_island', 'Gull Island'],
+    ['dialogues:gull_cairn_watcher_talk', 'zones:zone_gull_island', 'Gull Island'],
+    ['dialogues:highlands_gateward_talk', 'zones:zone_dark_highlands', 'Dark Highlands'],
+    ['dialogues:highlands_stair_keeper_talk', 'zones:zone_dark_highlands', 'Dark Highlands'],
+    ['dialogues:jungle_shrine_keeper_talk', 'zones:zone_biome_jungle_shrine', 'The Verdant Shrine'],
+    ['dialogues:savanna_veldt_herder_talk', 'zones:zone_biome_savanna_totem', 'The Golden Veldt Totem'],
+    ['dialogues:taiga_stela_trapper_talk', 'zones:zone_biome_taiga_stela', 'The Frostpine Stela'],
+    ['dialogues:highlands_stair_keeper_talk', 'zones:zone_biome_tundra_cairn', 'The Pale Cairn'],
+    ['dialogues:meadowhaven_fieldward_talk', 'zones:zone_starter_plains', 'Meadowhaven'],
+    ['dialogues:haven_hull_keeper_talk', 'zones:zone_village_center', 'Haven'],
+    ['dialogues:gloamwood_woodcutter_talk', 'zones:zone_forest_meadow', 'Gloamwood Meadow'],
+    ['dialogues:sundered_wreck_diver_talk', 'zones:zone_sundered_sea', 'Sundered Sea'],
+    ['dialogues:concord_herald_intro', 'zones:zone_nexus_central', 'Nexus Central'],
+    ['dialogues:sundered_ferry_talk', 'zones:zone_sun_pans', 'The Sun Pans'],
+    ['dialogues:savanna_veldt_herder_talk', 'zones:zone_biome_badlands_arch', 'The Emberreach Arch'],
+    ['dialogues:emberreach_archward_talk', 'zones:zone_biome_badlands_arch', 'The Emberreach Arch'],
+    ['dialogues:haven_hull_keeper_talk', 'zones:zone_arena_sandpit', 'Haven Sandpit'],
+    ['dialogues:tundra_cairn_keeper_talk', 'zones:zone_biome_tundra_cairn', 'The Pale Cairn'],
+  ];
+  for (const [dialogueId, placeId, placeName] of beats) {
+    const related = relatedForEntry(dialogueId);
+    const zoneGroup = related.outgoing.find((g) => g.family === 'zones');
+    const link = zoneGroup?.links.find((l) => l.entryId === placeId);
+    assert.ok(link, `${dialogueId} links to ${placeId}`);
+    assert.deepEqual(link.fields, ['nodes.place_id']);
+    assert.equal(link.name, placeName);
+  }
+});
+
 test('graph report totals and family counts match the generated declaration', () => {
   const report = graphReport();
   const decl = loadDeclaration(DECLARATION);
   assert.deepEqual(report.totals, {
-    families: 58,
-    records: 1449,
-    edges: 3625,
-    orphans: 104,
+    families: 62,
+    records: 1730,
+    edges: 7160,
+    orphans: 108,
     checkFirst: 0,
-    leaves: 104,
+    leaves: 108,
     dangling: 0,
     baselined: 0,
     unbaselined: 0,
@@ -176,16 +296,16 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    '3e287cca66dc11552649ed3b5271a1e82c7fffc12ec95865d7bb9bacfda6e8d8',
+    'ff7e999e391afa1df2680e818fd3f99e4c981f71383a7f05a0f2740a5cbd61d1',
   );
 });
 
 test('graph report orphan list is pinned and isolated in both directions', () => {
   const report = graphReport();
-  assert.equal(report.orphans.length, 104);
+  assert.equal(report.orphans.length, 108);
   assert.equal(report.orphans.filter((o) => o.checkFirst).length, 0);
-  assert.equal(report.orphans.filter((o) => o.leaf !== null).length, 104);
-  assert.equal(sha256(report.orphans.map((o) => o.entryId)), 'fa9fd981f3ee92c09aaa461881b19e1561fab203a1608805d64597fb8162b597');
+  assert.equal(report.orphans.filter((o) => o.leaf !== null).length, 108);
+  assert.equal(sha256(report.orphans.map((o) => o.entryId)), '8b2cb3aa78a2d4b6f7252d19506e2a4216658d32c53c131a00bfa0843d1e2287');
   assert.equal(
     sha256(report.orphans.filter((o) => o.checkFirst).map((o) => o.entryId)),
     '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945',
@@ -193,7 +313,7 @@ test('graph report orphan list is pinned and isolated in both directions', () =>
   assert.deepEqual(report.orphans.filter((o) => o.checkFirst).map((o) => o.entryId), []);
   assert.equal(
     sha256(report.orphans.filter((o) => o.leaf !== null).map((o) => [o.entryId, o.leaf])),
-    'aaa7c662a170ceef8d786642447c27fba67fcdc918a24b35fa0ebba24ee0980b',
+    '9f00202618c12cadea0d081da6e18cb6f3614dbccecefdfff1232c76b29bd576',
   );
   const entries = new Set(buildCodex().flatMap((c) => c.entries.map((e) => e.id)));
   const index = relatedIndex();
@@ -265,8 +385,8 @@ test('graph report orphan list is pinned and isolated in both directions', () =>
     assert.ok(!decl.leaves.some((l) => l.record === record), `${record} is not declared`);
   }
   const manifest = JSON.parse(readFileSync(new URL('../game/data/leaf_manifest.json', import.meta.url), 'utf-8'));
-  assert.equal(manifest.leaves.length, 104, 'leaf manifest carries all 104 leaves');
-  assert.equal(decl.leaves.length, 104);
+  assert.equal(manifest.leaves.length, 108, 'leaf manifest carries all 108 leaves');
+  assert.equal(decl.leaves.length, 108);
   for (const record of cutRecords) {
     assert.ok(!manifest.leaves.some((l) => l.path === `game/data/${record}`), `${record} is absent from the manifest`);
   }
@@ -275,8 +395,16 @@ test('graph report orphan list is pinned and isolated in both directions', () =>
     assert.ok(leaf.reader && leaf.reader.file && leaf.reader.symbol, `${leaf.path} names its reader`);
     assert.ok(Number.isInteger(leaf.round) && leaf.round >= 5, `${leaf.path} names its round`);
   }
+  // Round 11: the DEV_ONLY bench leaf names its real runtime scanner reader,
+  // not the test-only GlobeBoot helper that merely uses it in probes.
+  const benchLeaf = manifest.leaves.find((l) => l.path === 'game/data/worlds/world_bench.tres');
+  assert.deepEqual(benchLeaf?.reader, {
+    file: 'game/core/frame/srv/world_registry.gd',
+    symbol: 'load_worlds',
+  });
+  assert.match(benchLeaf?.reason || '', /WorldRegistry\.load_worlds/);
   // Every declared leaf is an orphan, so no leaf is silently ignored.
-  assert.equal(decl.leaves.length, 104);
+  assert.equal(decl.leaves.length, 108);
   for (const leaf of decl.leaves) {
     const rel = (o) => String(o.source || '').replace(/^game\/data\//, '');
     assert.ok(report.orphans.some((o) => o.leaf === leaf.reason && rel(o) === leaf.record), `${leaf.record} is an orphan leaf`);
@@ -293,6 +421,7 @@ test('new declared edges close monster skills, model paths, houses, achievements
   for (const id of ['achievements:ob_wake', 'achievements:ob_first_skill', 'achievements:ob_first_kill', 'achievements:ob_loot', 'achievements:ob_explorer', 'achievements:ob_graduation', 'achievements:waymaker_10', 'achievements:kill_streak_3', 'worlds:moon']) {
     assert.ok(!report.orphans.some((o) => o.entryId === id), `${id} is linked, not an orphan`);
   }
+  assert.equal(report.orphans.find((o) => o.entryId === 'consumables:tea_kelp_broth'), undefined, 'tea_kelp_broth is linked by the Causeway Reliquary loot table, not a leaf');
   const bench = report.orphans.find((o) => o.entryId === 'worlds:bench');
   assert.ok(bench, 'the DEV_ONLY bench world is an orphan leaf');
   assert.equal(bench.checkFirst, false);
@@ -308,8 +437,18 @@ test('new declared edges close monster skills, model paths, houses, achievements
   assert.deepEqual(relatedForEntry('achievements:ob_first_skill').incoming.map((g) => [g.family, g.links.map((l) => l.entryId)]), [
     ['achievements', ['achievements:ob_first_kill']],
   ]);
-  assert.equal(decl.pathEdges.length, 3);
-  assert.ok(decl.pathEdges.every((e) => e.kind === 'virtual' && e.pattern === 'res://data/models/props/<model>.glb'));
+  assert.equal(decl.pathEdges.length, 4);
+  assert.ok(decl.pathEdges.filter((e) => e.family !== 'mounts').every((e) => e.kind === 'virtual' && e.pattern === 'res://data/models/props/<model>.glb'));
+  assert.ok(decl.pathEdges.some((e) => e.family === 'mounts' && e.field === 'model_path' && e.target === 'models' && e.kind === 'virtual' && e.pattern === 'res://data/models/mounts/<model>.glb'));
+  assert.deepEqual(decl.deepEdges, [
+    {
+      family: 'dialogues',
+      field: 'nodes.choices.action_data.quest_id',
+      target: 'quests',
+      kind: 'nested',
+      required: false,
+    },
+  ]);
   for (const id of ['skills:monster_bite', 'skills:monster_void_bolt', 'models:furn_anvil_iron', 'models:house_claim', 'models:interior_hall', 'houses:house_claim']) {
     assert.ok(!report.orphans.some((o) => o.entryId === id), `${id} is linked, not an orphan`);
   }
@@ -379,7 +518,7 @@ test('baseline sections 2 and 4 agree with the graph and the check fails on drif
   assert.equal(docGraphDiff(doc, decl), null, 'current doc matches game/data/relations.json');
   assert.match(doc, /\| `achievements` \| `required_achievements` \| refs \| `achievements` \| yes \|/);
   assert.match(doc, /\| `world_content` \| `structures\.target_world` \| nested \| `worlds` \| yes \|/);
-  assert.match(doc, /### 2\.1 Declared families \(58\)/);
+  assert.match(doc, /### 2\.1 Declared families \(62\)/);
   assert.match(doc, /\| `weather_events` \| `weather_` \| `WeatherEventData` \|/);
   assert.match(doc, /\| `dialogue_variants` \| `weather_event` \| ref \| `weather_events` \| no \|/);
   assert.match(doc, /\| `recipes` \| `inputs\.item_id` \| nested \|/);
@@ -414,8 +553,8 @@ test('baseline sections 2 and 4 agree with the graph and the check fails on drif
 
 test('Codex place rows mark seen once and only for walked places', () => {
   const places = lorePlaces();
-  assert.equal(places.length, 27);
-  assert.equal(new Set(places.map((p) => p.placeId)).size, 27);
+  assert.equal(places.length, 28);
+  assert.equal(new Set(places.map((p) => p.placeId)).size, 28);
   assert.ok(places.some((p) => p.placeId === 'zone_starter_plains' && p.title === 'Meadowhaven'));
   assert.ok(places.some((p) => p.placeId === 'biome_moon_rim' && p.title === 'The Rim'));
   const store = (raw) => ({ getItem: (key) => (key === VISITED_PLACES_KEY ? raw : null) });
@@ -470,7 +609,7 @@ test('Codex and Chronicle next unwalked hint read one ledger and name the same p
   const store = (raw) => ({ getItem: (key) => (key === VISITED_PLACES_KEY ? raw : null) });
   const rowsFor = (ids) => placeRows(readVisitedPlaces(store(JSON.stringify(ids))));
   const all = placeRows(readVisitedPlaces(store(null)));
-  assert.equal(all.length, 27);
+  assert.equal(all.length, 28);
   // Same ledger, same global place order the Chronicle reads from the game.
   assert.equal(nextUnwalkedHint(all), 'Next unwalked: Meadowhaven');
   const mainIds = all.filter((p) => p.world === 'main').map((p) => p.placeId);

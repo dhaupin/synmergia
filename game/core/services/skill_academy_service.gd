@@ -429,6 +429,11 @@ func respec(
 	}
 
 ## Load persisted upgrade data for a player (called on login).
+## The ONE door to this service's rows. Every reader and writer goes through
+## it, so a row can never be written into a different book than it is read from.
+func _store() -> DictStore:
+	return DictStore.new(STORE_NAME)
+
 func load_player_data(player_id: String, spent_pts: int, upgrades: Dictionary) -> void:
 	_player_data[player_id] = {
 		"spent_pts": spent_pts,
@@ -692,8 +697,16 @@ func get_signature_info(skill_data: CharacterData, player_level: int) -> Diction
 
 const _KV_PREFIX: String = "skill_academy:"
 
+## The named store this service's rows live in (T0G0F9-SYN-GKV0M).
+## Learned skills, signatures and switch history are the
+## character's build -- the costliest thing a player owns after the bag.
+## The unnamed "default" store is plain memory on a memory backend, so a row
+## written there died with the client process -- the bag/vault defect one round
+## over.
+const STORE_NAME: String = "player_skills"
+
 func _load_state() -> void:
-	var store := DictStore.new()
+	var store := _store()
 	_player_data = {}
 	var loaded: Dictionary = store.load_prefix(_KV_PREFIX)
 	for key in loaded:
@@ -701,7 +714,7 @@ func _load_state() -> void:
 		_player_data[player_id] = loaded[key]
 
 func _persist_player_data(player_id: String) -> void:
-	var store := DictStore.new()
+	var store := _store()
 	if _player_data.has(player_id):
 		store.set_value(_KV_PREFIX + player_id, _player_data[player_id])
 	else:

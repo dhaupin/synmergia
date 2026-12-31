@@ -47,6 +47,10 @@ const MAX_VISITORS_PER_PLOT: int = 20
 ## both parties. Kept under its own key so a refusal writes nothing to the deed.
 const RECEIPTS_KEY: String = "housing:receipts"
 const MAX_RECEIPTS: int = 200
+## T159-SYN-N168D: the named durable store the three keys above live in. The
+## unnamed "default" store is plain memory on the memory backend, so a deed
+## written there died with the client process.
+const STORE_NAME: String = "housing"
 ## A sale price obeys the same gold floor and ceiling as a market listing.
 const MIN_SALE_PRICE: int = 1
 const MAX_SALE_PRICE: int = 1000000
@@ -177,9 +181,7 @@ const STATION_FUNCTIONS: Dictionary = {
 }
 
 func _ready() -> void:
-	_load_owned()
-	_load_visitors()
-	_load_receipts()
+	_load_all()
 	_ensure_catalog()
 	# A house whose tier the deed remembers is rebuilt once the tree is up, so
 	# the door, the interior and the stored layout survive a reload.
@@ -411,7 +413,7 @@ func purchase_plot(player, plot_id: String) -> Dictionary:
 	# The DEED is written and persisted here, so a purchase made through any
 	# door (chat verb, panel, a scene's own call) survives a restart.
 	_write_deed(plot_id, pid, price, str(plot.get("zone_id", "")), int(plot.get("upkeep_gold", 0)))
-	_save_owned()
+	_commit()
 	plot_purchased.emit(pid, plot_id, price)
 	GameLog.info("HousingService: %s purchased plot %s for %d gold" % [pid, plot_id, price])
 	return {"ok": true, "plot": plot}
@@ -1147,7 +1149,7 @@ func buy_plot(player, plot_id: String) -> Dictionary:
 		return _refusal("insufficient_gold", plot_id)
 	plot["owner_id"] = pid
 	_write_deed(plot_id, pid, price, str(plot.get("zone_id", "")), int(plot.get("upkeep_gold", 0)))
-	_save_owned()
+	_commit()
 	plot_purchased.emit(pid, plot_id, price)
 	var plot_name := str(plot.get("display_name", plot_id))
 	GameLog.info("HousingService: %s bought %s for %d gold" % [pid, plot_id, price])
@@ -1294,7 +1296,7 @@ func pay_upkeep(player, plot_id: String) -> Dictionary:
 	var base_at: int = maxi(_now(), upkeep_paid_until(plot_id))
 	deed["upkeep_paid_until"] = base_at + period
 	_owned[plot_id] = deed
-	_save_owned()
+	_commit()
 	upkeep_paid.emit(pid, plot_id, amount)
 	GameLog.info("HousingService: %s paid %d gold upkeep on %s" % [pid, amount, plot_id])
 	return {"ok": true, "reason": "", "amount": amount,
@@ -1328,7 +1330,7 @@ func note_visitor(plot_id: String, visitor_id: String, visitor_name: String = ""
 	while kept.size() > MAX_VISITORS_PER_PLOT:
 		kept.pop_front()
 	_visitors[plot_id] = kept
-	_save_visitors()
+	_commit()
 	plot_visited.emit(plot_id, visitor_id)
 	return true
 
@@ -1366,15 +1368,24 @@ func visitor_count(plot_id: String) -> int:
 	return (_visitors.get(plot_id, []) as Array).size()
 
 
-func _save_visitors() -> void:
-	var store := DictStore.new()
-	store.set_kv(VISITORS_KEY, _visitors)
+func _store() -> DictStore:
+	return DictStore.new(STORE_NAME)
 
+## ONE write per event: the deed book, the visitor book and the receipt book
+## travel in one batched write, so a sale, a demolish or a refusal lands whole
+## or not at all.
+func _commit() -> void:
+	_store().save_batch({OWNED_KEY: _owned, VISITORS_KEY: _visitors, RECEIPTS_KEY: _receipts})
 
-func _load_visitors() -> void:
+## ONE batched read: the key list and one get_many, mirroring _commit.
+func _load_all() -> void:
+	var bag: Dictionary = _store().get_many([OWNED_KEY, VISITORS_KEY, RECEIPTS_KEY])
+	_load_owned(bag.get(OWNED_KEY, null))
+	_load_visitors(bag.get(VISITORS_KEY, null))
+	_load_receipts(bag.get(RECEIPTS_KEY, null))
+
+func _load_visitors(raw: Variant) -> void:
 	_visitors.clear()
-	var store := DictStore.new()
-	var raw: Variant = store.get_kv(VISITORS_KEY)
 	if not (raw is Dictionary):
 		return
 	for plot_id in (raw as Dictionary):
@@ -1383,16 +1394,9 @@ func _load_visitors() -> void:
 			_visitors[str(plot_id)] = (rows as Array).duplicate(true)
 
 
-## The deed book, through the store every other service rides.
-func _save_owned() -> void:
-	var store := DictStore.new()
-	store.set_kv(OWNED_KEY, _owned)
-
-
-func _load_owned() -> void:
+## The deed book, through the named "housing" store.
+func _load_owned(raw: Variant) -> void:
 	_owned.clear()
-	var store := DictStore.new()
-	var raw: Variant = store.get_kv(OWNED_KEY)
 	if not (raw is Dictionary):
 		return
 	for plot_id in (raw as Dictionary):
@@ -1927,7 +1931,7 @@ func _persist_layout(plot_id: String) -> void:
 	var ankh_id := str(plot.get("ankh_id", ""))
 	deed["ankh"] = {"id": ankh_id} if ankh_id != "" else {}
 	_owned[plot_id] = deed
-	_save_owned()
+	_commit()
 
 
 ## Rebuild the house (outside structure + door) for a plot from its deed.
@@ -2093,13 +2097,9 @@ func _offset_to_deed(offset: Vector3) -> Dictionary:
 
 ## ---------- receipts -------------------------------------------------------
 
-func _save_receipts() -> void:
-	DictStore.new().set_kv(RECEIPTS_KEY, _receipts)
-
-func _load_receipts() -> void:
+func _load_receipts(raw: Variant) -> void:
 	_receipts.clear()
 	_next_receipt_id = 1
-	var raw: Variant = DictStore.new().get_kv(RECEIPTS_KEY, null)
 	if raw is Dictionary:
 		raw = (raw as Dictionary).get("receipts", [])
 	if not (raw is Array):
@@ -2130,7 +2130,6 @@ func _write_receipt(kind: String, ok: bool, reason: String, sentence: String,
 	_receipts.append(receipt)
 	while _receipts.size() > MAX_RECEIPTS:
 		_receipts.pop_front()
-	_save_receipts()
 	return receipt
 
 func _refusal_receipt(code: String, kind: String, plot_id: String, actor_id: String,
@@ -2140,6 +2139,7 @@ func _refusal_receipt(code: String, kind: String, plot_id: String, actor_id: Str
 		sentence = "%s (%s)" % [sentence, plot_id]
 	var receipt := _write_receipt(kind, false, code, sentence, plot_id, deed_id,
 		actor_id, counterparty_id, extra)
+	_commit()
 	return {"ok": false, "reason": code, "sentence": sentence, "plot_id": plot_id,
 		"deed_id": deed_id, "receipt": receipt, "receipt_id": int(receipt["id"])}
 
@@ -2320,11 +2320,11 @@ func list_plot_for_sale(player, plot_id: String, price: int) -> Dictionary:
 		if not p.is_empty():
 			p["for_sale"] = true
 			p["sale_price"] = price
-	_save_owned()
 	var plot_name := str(plot.get("display_name", plot_id))
 	var sentence := "%s is up for sale at %d gold." % [plot_name, price]
 	var receipt := _write_receipt("list", true, "", sentence, plot_id, deed_id, pid, "",
 		{"price": price, "plot_ids": ids})
+	_commit()
 	plot_listed.emit(pid, plot_id, price)
 	return {"ok": true, "reason": "", "sentence": sentence, "plot_id": plot_id,
 		"deed_id": deed_id, "price": price, "receipt": receipt, "receipt_id": int(receipt["id"])}
@@ -2355,10 +2355,10 @@ func unlist_plot(player, plot_id: String) -> Dictionary:
 		if not p.is_empty():
 			p["for_sale"] = false
 			p["sale_price"] = 0
-	_save_owned()
 	var sentence := "%s is no longer for sale." % str(plot.get("display_name", plot_id))
 	var receipt := _write_receipt("unlist", true, "", sentence, plot_id, deed_id, pid, "",
 		{"plot_ids": ids})
+	_commit()
 	plot_unlisted.emit(pid, plot_id)
 	return {"ok": true, "reason": "", "sentence": sentence, "plot_id": plot_id,
 		"deed_id": deed_id, "receipt": receipt, "receipt_id": int(receipt["id"])}
@@ -2420,13 +2420,12 @@ func buy_listed_plot(buyer, plot_id: String) -> Dictionary:
 			p["sale_price"] = 0
 			_transfer_plot_access(pid_s, p, buyer_id)
 		_visitors.erase(pid_s)
-	_save_owned()
-	_save_visitors()
 	var plot_name := str(plot.get("display_name", plot_id))
 	var buyer_name := str(buyer.display_name) if "display_name" in buyer and str(buyer.display_name) != "" else buyer_id
 	var sentence := "Sold %s to %s for %d gold; the whole deed moved." % [plot_name, buyer_name, price]
 	var receipt := _write_receipt("sale", true, "", sentence, plot_id, deed_id, buyer_id, seller_id,
 		{"seller_id": seller_id, "buyer_id": buyer_id, "price": price, "moved": moved})
+	_commit()
 	plot_sold.emit(plot_id, seller_id, buyer_id, price, int(receipt["id"]))
 	GameLog.info("HousingService: %s sold deed %s (%d plot(s)) to %s for %d gold (receipt #%d)" % [
 		seller_id, deed_id, ids.size(), buyer_id, price, int(receipt["id"])])
@@ -2513,12 +2512,11 @@ func _demolish_group(pid: String, plot_id: String, deed_id: String, ids: Array) 
 			p["building_offset"] = Vector3.ZERO
 			if p.has("access") and p["access"] != null:
 				p["access"].owner_id = ""
-	_save_owned()
-	_save_visitors()
 	var plot_name := str(_plots.get(plot_id, {}).get("display_name", plot_id))
 	var sentence := "Demolished the deed for %s (%d plot(s))." % [plot_name, ids.size()]
 	var receipt := _write_receipt("demolish", true, "", sentence, plot_id, deed_id, pid, "",
 		{"plot_ids": ids, "moved": moved})
+	_commit()
 	deed_demolished.emit(pid, deed_id, ids)
 	GameLog.info("HousingService: %s demolished deed %s (%d plot(s)); receipt #%d" % [pid, deed_id, ids.size(), int(receipt["id"])])
 	return {"ok": true, "reason": "", "sentence": sentence, "plot_id": plot_id,
@@ -2612,11 +2610,11 @@ func relocate_building(player, plot_id: String, offset: Vector3) -> Dictionary:
 			var live = _house_nodes.get(pid_s, null)
 			if live != null and is_instance_valid(live):
 				_seat_node(live, p, offset)
-	_save_owned()
 	var plot_name := str(plot.get("display_name", plot_id))
 	var sentence := "Moved the building on %s to (%.1f, %.1f)." % [plot_name, offset.x, offset.z]
 	var receipt := _write_receipt("relocate", true, "", sentence, plot_id, deed_id, pid, "",
 		{"plot_ids": ids, "offset": _offset_to_deed(offset)})
+	_commit()
 	building_relocated.emit(pid, plot_id, offset)
 	return {"ok": true, "reason": "", "sentence": sentence, "plot_id": plot_id,
 		"deed_id": deed_id, "plot_ids": ids, "offset": offset,

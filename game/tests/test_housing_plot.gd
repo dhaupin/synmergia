@@ -5,7 +5,7 @@
 ## every deed) and no surface listed a plot at all. What is graded here:
 ##
 ##   A. THE CATALOG.  `data/balance/housing_catalog.tres` is a valid record:
-##      three plots, each with a real zone, a price and a seat on the globe.
+##      four plots, each with a real zone, a price and a seat on the globe.
 ##   B. THE SALE.     Buying takes the price EXACTLY once and writes a deed.
 ##   C. THE STORE.    A second service instance reading the same DictStore key
 ##      (a restart in miniature) knows who owns the plot.
@@ -79,6 +79,9 @@
 ## Exit 0 = every leg passed, 1 = a leg failed, 2 = too few legs ran (a compile
 ## error still exits 0, so the run itself must be graded).
 extends SceneTree
+
+const StoreProbe = preload("res://tests/store_probe.gd")
+const HOUSING_SVC := "res://core/services/housing_service.gd"
 
 const SERVICE_PATH := "res://core/services/housing_service.gd"
 const PANEL_PATH := "res://ui/components/housing_ui.gd"
@@ -182,7 +185,7 @@ func _run() -> void:
 	var problems: Array = record.problems()
 	_check(problems.is_empty(), "the record is valid (no fault in any row)",
 		"problems=%s" % str(problems))
-	_check(record.plots.size() == 3, "it lists three plots",
+	_check(record.plots.size() == 4, "it lists four plots",
 		"plots=%d ids=%s" % [record.plots.size(), str(record.ids())])
 	var zones_ok := true
 	var zone_detail := ""
@@ -203,14 +206,14 @@ func _run() -> void:
 	await process_frame
 	# A shared store keeps a deed from an earlier run; start clean, then hand
 	# the catalog back (clear_test_state wipes the seams too).
-	DictStore.new().set_kv("housing:owned", {})
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:owned", {})
 	_svc.clear_test_state()
 	var stub := CatalogStub.new()
 	stub.record = record
 	_svc.set_service_override("DataService", stub)
 
 	var plots: Dictionary = _svc.get_plots()
-	_check(plots.size() == 3, "the service registers every authored plot",
+	_check(plots.size() == 4, "the service registers every authored plot",
 		"registered=%d" % plots.size())
 	var first_id := str(record.plots[0].get("id", ""))
 	var first_price := int(record.plots[0].get("price", 0))
@@ -249,7 +252,7 @@ func _run() -> void:
 	var stub2 := CatalogStub.new()
 	stub2.record = record
 	second.set_service_override("DataService", stub2)
-	second._load_owned()
+	second._load_all()
 	var restarted: Dictionary = second.get_plots()
 	_check(str(restarted.get(first_id, {}).get("owner_id", "")) == "housing_alice",
 		"restart -- a second instance reads the deed from the store",
@@ -301,7 +304,7 @@ func _run() -> void:
 		await process_frame
 		panel.refresh()
 		await process_frame
-		_check(panel.row_count() == 3, "panel -- one row per authored plot",
+		_check(panel.row_count() == 4, "panel -- one row per authored plot",
 			"rows=%d" % panel.row_count())
 		panel._on_buy_pressed(second_id)
 		await process_frame
@@ -321,7 +324,7 @@ func _run() -> void:
 		Vector3(0.0, 20000.0, 0.0), 10.0, 50000)
 	_check(not world_plot.is_empty(), "frame -- a scene may still register its own ring",
 		"plot=%s" % str(world_plot.get("id", "")))
-	_check(_svc.authored_plots().size() == 3 and _svc.world_plot_count() == 1,
+	_check(_svc.authored_plots().size() == 4 and _svc.world_plot_count() == 1,
 		"frame -- the catalog's plots and a scene ring are told apart",
 		"authored=%d world=%d" % [_svc.authored_plots().size(), _svc.world_plot_count()])
 
@@ -422,7 +425,7 @@ func _run() -> void:
 				str(deed_rect), str(status_rect)])
 
 		# G6: the scene ring is NOT a row, and the board says where it is sold.
-		_check(frame_panel.row_count() == 3,
+		_check(frame_panel.row_count() == 4,
 			"frame -- a scene ring is not listed as a catalog row",
 			"rows=%d" % frame_panel.row_count())
 		_check(frame_panel.note_line().contains("world plot")
@@ -718,5 +721,5 @@ func _run() -> void:
 	_svc._plots.erase("probe_planar_frame")
 
 	# Leave the shared store clean for the next run.
-	DictStore.new().set_kv("housing:owned", {})
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:owned", {})
 	_finish()

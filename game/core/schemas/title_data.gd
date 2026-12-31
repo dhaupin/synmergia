@@ -38,6 +38,7 @@ enum UnlockMethod {
 	PURCHASE,     # Purchased from a shop
 	ACCOUNT,      # Account-level achievement
 	LEVEL,        # Unlocked on reaching a character level
+	FACTION_RANK, # Unlocked on reaching a rank in an authored faction
 }
 
 ## Core identification
@@ -58,6 +59,10 @@ enum UnlockMethod {
 @export var unlock_source: String = ""  # achievement_id, quest_id, etc.
 ## Character level that grants a LEVEL-method title (0 = not level-gated).
 @export var unlock_level: int = 0
+## Faction whose rank grants a FACTION_RANK-method title (empty = not a rank title).
+@export var unlock_faction: String = ""
+## 1-based rank index in unlock_faction that grants the title (1 = first earned rank).
+@export var unlock_rank: int = 0
 
 ## Title scope (character vs account)
 @export var is_account_title: bool = false

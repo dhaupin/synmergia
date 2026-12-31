@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="TitleData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/title_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "alliance_allied"
+display_name = "Allied of the Alliance"
+description = "The Human Alliance names you Allied, a friend of its halls and its top-rank quartermaster."
+prefix_form = "Allied of the Alliance"
+suffix_form = "allied of the Alliance"
+category = 1
+rarity = 2
+unlock_method = 9
+unlock_faction = "faction_human"
+unlock_rank = 3
+is_account_title = false
+icon_path = ""
+sort_order = 132

@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_veldt_totem_watch"
+display_name = "The Sow at the Totem Foot"
+description = "A tusker sow has been feeding at the foot of the Golden Veldt Totem and uprooting the drying racks. Sefa asks you to put her down before the herd scatters."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_savanna_veldt_herder"
+turn_in_npc_id = "npc_savanna_veldt_herder"
+next_quest_id = "quest_veldt_ochre_pot"
+previous_quest_id = "quest_veldt_cord_and_sinew"
+min_level = 1
+max_level = 10
+required_quests = ["quest_veldt_cord_and_sinew"]
+objectives = [{"id": "fell_sow", "type": 0, "target": "tusker_sow", "record_id": "tusker_sow", "count": 1, "description": "Put down the tusker sow at the totem foot"}]
+rewards = [{"type": "gold", "id": "", "quantity": 105}, {"type": "experience", "id": "", "quantity": 255}, {"type": "item", "id": "potion_health_small", "quantity": 1, "chance": 1.0}]
+gold_reward = 105
+xp_reward = 255
+faction_reward = "faction_human"
+faction_amount = 25
+completion_reaction = "The herd is safe and the racks stand whole. Sefa will say the Human Alliance kept its word at the Golden Veldt."
+icon_path = "res://icons/quests/wolf_hunt.png"
+map_marker = "kill"

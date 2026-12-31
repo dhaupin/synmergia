@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="RecipeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/recipe_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "recipe_verdant_resin_salve"
+display_name = "Work a Verdant Resin Salve"
+description = "Resin and crushed shrine petal folded into a sinew-wrapped pad on the workbench. The salve keeps its warmth for a full day of travel."
+station = 2
+inputs = [{"item_id": "res_verdant_resin", "qty": 2}, {"item_id": "res_shrine_petal", "qty": 2}, {"item_id": "res_sinew_thread", "qty": 1}]
+output = {"item_id": "salve_verdant_resin", "qty": 1}
+byproducts = [{"item_id": "res_slag", "qty": 1}]
+craft_time_sec = 0.0
+required_level = 5
+failure_rate = 0.10

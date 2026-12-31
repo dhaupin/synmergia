@@ -668,6 +668,9 @@ func _create_expanded_panel() -> void:
 		{"id": "mail", "text": "Mail"},
 		{"id": "friends", "text": "Friends"},
 		{"id": "quests", "text": "Quests"},
+		# Round 24: the lore shelf (read and unread sources) is a real panel
+		# door for keyboard, touch and web players alike.
+		{"id": "lore", "text": "Lore"},
 		{"id": "bank", "text": "Bank/Vault"},
 		{"id": "mounts", "text": "Mounts"},
 		{"id": "blacksmith", "text": "Blacksmith"},

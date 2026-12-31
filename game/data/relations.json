@@ -191,6 +191,20 @@
       "codexCategory": "loot_tables"
     },
     {
+      "key": "lore_sources",
+      "schema": "LoreSourceData",
+      "idPrefix": "",
+      "category": "lore_sources",
+      "codexCategory": "lore_sources"
+    },
+    {
+      "key": "mail_posts",
+      "schema": "MailPostData",
+      "idPrefix": "",
+      "category": "mail_posts",
+      "codexCategory": "mail_posts"
+    },
+    {
       "key": "models",
       "schema": "ModelData",
       "idPrefix": "",
@@ -217,6 +231,13 @@
       "idPrefix": "",
       "category": "mysteries",
       "codexCategory": "mysteries"
+    },
+    {
+      "key": "notice_boards",
+      "schema": "NoticeBoardData",
+      "idPrefix": "",
+      "category": "notice_boards",
+      "codexCategory": "notice_boards"
     },
     {
       "key": "npc",
@@ -266,6 +287,13 @@
       "idPrefix": "",
       "category": "recipes",
       "codexCategory": "recipes"
+    },
+    {
+      "key": "reputation_sources",
+      "schema": "ReputationSourceData",
+      "idPrefix": "",
+      "category": "reputation_sources",
+      "codexCategory": "reputation_sources"
     },
     {
       "key": "resources",
@@ -630,6 +658,16 @@
     },
     {
       "family": "dialogues",
+      "field": "nodes.place_id",
+      "target": [
+        "zones",
+        "biomes"
+      ],
+      "kind": "nested",
+      "required": false
+    },
+    {
+      "family": "dialogues",
       "field": "npc_id",
       "target": "npc",
       "kind": "ref",
@@ -696,10 +734,23 @@
     },
     {
       "family": "events",
+      "field": "affected_zones",
+      "target": "zones",
+      "kind": "refs",
+      "required": false
+    },
+    {
+      "family": "events",
       "field": "rewards.id",
       "target": "items",
       "kind": "nested",
       "required": true
+    },
+    {
+      "family": "factions",
+      "field": "rival_faction_id",
+      "kind": "literal",
+      "required": false
     },
     {
       "family": "factions",
@@ -731,9 +782,9 @@
     },
     {
       "family": "gates",
-      "field": "key_mounts",
+      "field": "key_mount_ids",
       "target": "mounts",
-      "kind": "nested",
+      "kind": "refs",
       "required": true
     },
     {
@@ -875,6 +926,69 @@
       "required": true
     },
     {
+      "family": "lore_sources",
+      "field": "faction_id",
+      "target": "factions",
+      "kind": "ref",
+      "required": false
+    },
+    {
+      "family": "lore_sources",
+      "field": "npc_id",
+      "target": "npc",
+      "kind": "ref",
+      "required": false
+    },
+    {
+      "family": "lore_sources",
+      "field": "quest_id",
+      "target": "quests",
+      "kind": "ref",
+      "required": false
+    },
+    {
+      "family": "lore_sources",
+      "field": "zone_id",
+      "target": "zones",
+      "kind": "ref",
+      "required": true
+    },
+    {
+      "family": "mail_posts",
+      "field": "delivery_id",
+      "kind": "literal",
+      "required": false
+    },
+    {
+      "family": "mail_posts",
+      "field": "parcel.item_id",
+      "target": [
+        "weapons",
+        "armors",
+        "accessories",
+        "resources",
+        "items",
+        "consumables",
+        "gliders"
+      ],
+      "kind": "nested",
+      "required": false
+    },
+    {
+      "family": "mail_posts",
+      "field": "requires_quest",
+      "target": "quests",
+      "kind": "ref",
+      "required": false
+    },
+    {
+      "family": "mail_posts",
+      "field": "zone_id",
+      "target": "zones",
+      "kind": "ref",
+      "required": true
+    },
+    {
       "family": "mounts",
       "field": "currency_id",
       "target": "currencies",
@@ -924,6 +1038,13 @@
       "required": true
     },
     {
+      "family": "notice_boards",
+      "field": "zone_id",
+      "target": "zones",
+      "kind": "ref",
+      "required": true
+    },
+    {
       "family": "npc_offerings",
       "field": "catalog_items.currency_id",
       "target": "currencies",
@@ -944,6 +1065,13 @@
       ],
       "kind": "nested",
       "required": true
+    },
+    {
+      "family": "npc_offerings",
+      "field": "faction_id",
+      "target": "factions",
+      "kind": "ref",
+      "required": false
     },
     {
       "family": "npc_offerings",
@@ -994,6 +1122,13 @@
     },
     {
       "family": "quests",
+      "field": "faction_reward",
+      "target": "factions",
+      "kind": "ref",
+      "required": false
+    },
+    {
+      "family": "quests",
       "field": "giver_npc_id",
       "target": "npc",
       "kind": "ref",
@@ -1012,6 +1147,26 @@
       "target": "items",
       "kind": "nested",
       "required": true
+    },
+    {
+      "family": "quests",
+      "field": "objectives.record_id",
+      "target": [
+        "weapons",
+        "armors",
+        "accessories",
+        "resources",
+        "items",
+        "consumables",
+        "gliders",
+        "enemies",
+        "zones",
+        "biomes",
+        "npc",
+        "recipes"
+      ],
+      "kind": "nested",
+      "required": false
     },
     {
       "family": "quests",
@@ -1039,6 +1194,13 @@
       ],
       "kind": "nested",
       "required": true
+    },
+    {
+      "family": "quests",
+      "field": "title_reward",
+      "target": "titles",
+      "kind": "ref",
+      "required": false
     },
     {
       "family": "quests",
@@ -1097,6 +1259,42 @@
         "gliders"
       ],
       "kind": "nested",
+      "required": true
+    },
+    {
+      "family": "reputation_sources",
+      "field": "faction_id",
+      "target": "factions",
+      "kind": "ref",
+      "required": true
+    },
+    {
+      "family": "reputation_sources",
+      "field": "item_id",
+      "target": [
+        "weapons",
+        "armors",
+        "accessories",
+        "resources",
+        "items",
+        "consumables",
+        "gliders"
+      ],
+      "kind": "nested",
+      "required": true
+    },
+    {
+      "family": "reputation_sources",
+      "field": "lore_source_id",
+      "target": "lore_sources",
+      "kind": "ref",
+      "required": false
+    },
+    {
+      "family": "reputation_sources",
+      "field": "npc_id",
+      "target": "npc",
+      "kind": "ref",
       "required": true
     },
     {
@@ -1209,10 +1407,18 @@
     },
     {
       "family": "titles",
+      "field": "unlock_faction",
+      "target": "factions",
+      "kind": "ref",
+      "required": false
+    },
+    {
+      "family": "titles",
       "field": "unlock_source",
       "target": [
         "achievements",
-        "mysteries"
+        "mysteries",
+        "quests"
       ],
       "kind": "ref",
       "required": true
@@ -1552,16 +1758,8 @@
       "reason": "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists"
     },
     {
-      "record": "consumables/tea_kelp_broth.tres",
-      "reason": "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists"
-    },
-    {
       "record": "containers/container_configs.tres",
       "reason": "code-owned: DataService.load_containers installs ContainerConfigData.current(); SlotService and InventoryComponent read it by ContainerType, no data record names it"
-    },
-    {
-      "record": "factions/faction_neutral.tres",
-      "reason": "referenced as a map key in other factions' relations and shown by FactionUI._refresh_factions via FactionManager.get_all_factions; no data record points at it"
     },
     {
       "record": "hitbox_profiles/hitbox_npc.tres",
@@ -1570,6 +1768,30 @@
     {
       "record": "hitbox_profiles/hitbox_player.tres",
       "reason": "code-owned default: playable species resolve 'hitbox_player' through DataService.resolve_player_hitbox_profile (core/services/data_service.gd:1270); no data record names it"
+    },
+    {
+      "record": "models/gliders/glider_drift_kite.tres",
+      "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
+    },
+    {
+      "record": "models/gliders/glider_gullwing_shade.tres",
+      "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
+    },
+    {
+      "record": "models/gliders/glider_reclaimer_ribs.tres",
+      "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
+    },
+    {
+      "record": "models/gliders/glider_sewn_swallow.tres",
+      "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
+    },
+    {
+      "record": "models/gliders/glider_storm_spine.tres",
+      "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
+    },
+    {
+      "record": "models/gliders/glider_weaver_kite.tres",
+      "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
     },
     {
       "record": "models/markers/marker_ancient_door.tres",
@@ -1785,7 +2007,7 @@
     },
     {
       "record": "worlds/world_bench.tres",
-      "reason": "code-owned: DEV_ONLY 100 m test bench booted by GlobeBoot in tests/probes ('bench'); content_world points at main and no data record targets it"
+      "reason": "DEV_ONLY 100 m test bench: WorldService._bind_registry_seed calls WorldRegistry.load_worlds, which scans data/worlds at boot; GlobeWorld._world_data reads it when a test boots world id 'bench' (content_world points at main and no data record targets it)"
     }
   ],
   "virtualFamilies": {
@@ -1815,6 +2037,23 @@
       "kind": "virtual",
       "pattern": "res://data/models/props/<model>.glb",
       "required": true
+    },
+    {
+      "family": "mounts",
+      "field": "model_path",
+      "target": "models",
+      "kind": "virtual",
+      "pattern": "res://data/models/mounts/<model>.glb",
+      "required": true
+    }
+  ],
+  "deepEdges": [
+    {
+      "family": "dialogues",
+      "field": "nodes.choices.action_data.quest_id",
+      "target": "quests",
+      "kind": "nested",
+      "required": false
     }
   ]
 }

@@ -38,17 +38,20 @@ const KINDS: Array[String] = [
 	"taiga_stela",
 	"savanna_totem",
 	"tundra_cairn",
+	"swamp_causeway",
 ]
 
 ## One warning per unknown kind (a world boot asks once per atlas row).
 static var _warned: Dictionary = {}
 
 # -- palettes ----------------------------------------------------------------
-# Badlands: rust rock, ochre sand, shadow strata, pale caprock.
-static var _BAD_ROCK: StandardMaterial3D = _make_mat(Color(0.62, 0.30, 0.20))
-static var _BAD_SAND: StandardMaterial3D = _make_mat(Color(0.78, 0.55, 0.34))
-static var _BAD_DARK: StandardMaterial3D = _make_mat(Color(0.38, 0.20, 0.15))
-static var _BAD_PALE: StandardMaterial3D = _make_mat(Color(0.86, 0.72, 0.50))
+# Badlands: one procedural weathered sandstone shader for every arch stone
+# part (round 32), with earth/pale apron shell materials and the shadow.
+const STONE_SHADER: Shader = preload("res://data/shaders/badlands_stone.gdshader")
+static var _BAD_STONE: ShaderMaterial = _make_stone_shader()
+static var _BAD_BASE: StandardMaterial3D = _make_shell_mat(Color(0.66, 0.44, 0.28))
+static var _BAD_EDGE: StandardMaterial3D = _make_shell_mat(Color(0.43, 0.24, 0.17))
+static var _SHADOW: ShaderMaterial = _make_shadow()
 
 # Jungle shrine: moss-grey stone, deep moss, dark basalt, gilt trim, ember glow.
 static var _JUN_STONE: StandardMaterial3D = _make_mat(Color(0.45, 0.48, 0.40))
@@ -82,6 +85,14 @@ static var _TUN_LICHEN: StandardMaterial3D = _make_mat(Color(0.78, 0.72, 0.36))
 static var _TUN_WOOD: StandardMaterial3D = _make_mat(Color(0.36, 0.26, 0.18))
 static var _TUN_GLOW: StandardMaterial3D = _make_glow(Color(0.95, 0.76, 0.38), Color(1.0, 0.62, 0.22), 1.0)
 
+# Swamp causeway: wet timber, dark timber, marsh reed, mossy stone, amber lantern.
+static var _SWA_TIMBER: StandardMaterial3D = _make_mat(Color(0.34, 0.26, 0.18))
+static var _SWA_TIMBER_DARK: StandardMaterial3D = _make_mat(Color(0.22, 0.17, 0.12))
+static var _SWA_REED: StandardMaterial3D = _make_mat(Color(0.42, 0.50, 0.24))
+static var _SWA_STONE: StandardMaterial3D = _make_mat(Color(0.42, 0.45, 0.40))
+static var _SWA_BANK: StandardMaterial3D = _make_shell_mat(Color(0.30, 0.28, 0.21))
+static var _SWA_GLOW: StandardMaterial3D = _make_glow(Color(0.95, 0.72, 0.40), Color(1.0, 0.58, 0.22), 1.0)
+
 
 ## The kind slug a landmark id names, or "" when the id is not a biome
 ## landmark or names a kind this builder does not own.
@@ -98,7 +109,7 @@ static func kind_for_landmark(id: String) -> String:
 static func palette(kind: String) -> Array:
 	match kind:
 		"badlands_arch":
-			return [_BAD_ROCK, _BAD_SAND, _BAD_DARK, _BAD_PALE]
+			return [_BAD_STONE, _BAD_BASE, _BAD_EDGE, _SHADOW]
 		"jungle_shrine":
 			return [_JUN_STONE, _JUN_MOSS, _JUN_DARK, _JUN_GOLD, _JUN_VINE, _JUN_GLOW]
 		"taiga_stela":
@@ -107,6 +118,8 @@ static func palette(kind: String) -> Array:
 			return [_SAV_WOOD, _SAV_WOOD_DARK, _SAV_OCHRE, _SAV_RED, _SAV_TEAL, _SAV_GOLD, _SAV_SUN]
 		"tundra_cairn":
 			return [_TUN_STONE, _TUN_PALE, _TUN_DARK, _TUN_LICHEN, _TUN_WOOD, _TUN_GLOW]
+		"swamp_causeway":
+			return [_SWA_TIMBER, _SWA_TIMBER_DARK, _SWA_REED, _SWA_STONE, _SWA_BANK, _SHADOW, _SWA_GLOW]
 	return []
 
 
@@ -135,6 +148,8 @@ static func seed_for_kind(kind: String) -> int:
 			return 53
 		"tundra_cairn":
 			return 71
+		"swamp_causeway":
+			return 89
 	return 0
 
 
@@ -145,7 +160,7 @@ static func seed_for_kind(kind: String) -> int:
 ## ride), so the base stands on the DRAWN surface, not under it. Returns the
 ## built Node3D, or null for an unknown kind / empty dir (logged once).
 static func build(parent: Node3D, kind: String, planet_radius: float, ground_lift: float,
-		dir: Vector3, ground_h: float, seed_i: int) -> Node3D:
+		dir: Vector3, ground_h: float, seed_i: int, ground_h_at: Callable = Callable()) -> Node3D:
 	if parent == null:
 		return null
 	if not KINDS.has(kind):
@@ -163,9 +178,12 @@ static func build(parent: Node3D, kind: String, planet_radius: float, ground_lif
 	node.basis = surface_basis(u)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_i * 7919 + seed_for_kind(kind) * 131 + 17
+	# Local ground heights for terrain-conforming bases / reeds. Without a
+	# callback (bare probes) the ground is the flat seat plane (local y = 0).
+	var g: Callable = _ground_fn(u, node.basis, planet_radius, ground_h, ground_h_at)
 	match kind:
 		"badlands_arch":
-			_build_badlands_arch(node, rng)
+			_build_badlands_arch(node, rng, g)
 		"jungle_shrine":
 			_build_jungle_shrine(node, rng)
 		"taiga_stela":
@@ -174,6 +192,8 @@ static func build(parent: Node3D, kind: String, planet_radius: float, ground_lif
 			_build_savanna_totem(node, rng)
 		"tundra_cairn":
 			_build_tundra_cairn(node, rng)
+		"swamp_causeway":
+			_build_swamp_causeway(node, rng, g)
 	PropCollider.attach(node)
 	# THE DRESS MERGE: every landmark part is an auto-named leaf sharing one of
 	# the kind's 4-7 palette materials, so the whole structure folds to one draw
@@ -217,7 +237,7 @@ static func place_landmarks(parent: Node3D, rows: Array, planet_radius: float,
 		if ground_h_at.is_valid():
 			gh = float(ground_h_at.call(dir))
 		var s: int = seed_base + seed_for_kind(kind)
-		var node: Node3D = build(parent, kind, planet_radius, ground_lift, dir, gh, s)
+		var node: Node3D = build(parent, kind, planet_radius, ground_lift, dir, gh, s, ground_h_at)
 		if node == null:
 			continue
 		node.name = id
@@ -245,53 +265,97 @@ static func _row_dir(row: Variant) -> Variant:
 # apart -- on the 200-300 m horizon it read as a low bench. The stance is now
 # 7.2 m wide (±3.6 m pillars) and the left hoodoo tops out at ~13.4 m, with the
 # broken span stretched to bridge the taller gap.
-static func _build_badlands_arch(root: Node3D, rng: RandomNumberGenerator) -> void:
-	_box(root, "ArchLedge", Vector3(0, 0.35, 0), Vector3(10.6, 0.7, 6.2), _BAD_SAND)
-	_box(root, "ArchLedgeTrim", Vector3(0, 0.78, 0), Vector3(9.8, 0.16, 5.4), _BAD_DARK)
-	# Left pillar: taller, six heavier strata.
+static func _build_badlands_arch(root: Node3D, rng: RandomNumberGenerator, g: Callable) -> void:
+	# ROUND 31: the arch sits IN its ground. ROUND 32: every stone part uses
+	# one procedural sandstone shader (`_BAD_STONE`) so colour/roughness vary
+	# continuously up each column with no hard box-to-box bands, and chipped
+	# weathered fragments break the silhouette at each base and capital.
+	_conform_shell(root, g, -5.4, 5.4, -3.4, 3.4, 6, 4, 0.16, 0.85, _BAD_BASE, _BAD_EDGE, rng)
+	var l_base: float = float(g.call(-3.6, 0.0)) + 0.14
+	var r_base: float = float(g.call(3.6, 0.0)) + 0.14
+	# Left pillar: taller, six heavier strata (all one stone material).
 	var lw: Array = [3.1, 2.9, 2.7, 2.4, 2.05, 1.75]
 	var ld: Array = [2.9, 2.7, 2.5, 2.2, 1.9, 1.6]
 	var lh: Array = [2.0, 1.9, 1.8, 1.65, 1.5, 1.35]
-	var lm: Array = [_BAD_ROCK, _BAD_DARK, _BAD_SAND, _BAD_ROCK, _BAD_DARK, _BAD_PALE]
-	var cy: float = 0.86
+	var cy: float = l_base
 	for i in range(lw.size()):
 		var h: float = float(lh[i])
-		var jx: float = rng.randf_range(-0.09, 0.09)
-		var jz: float = rng.randf_range(-0.08, 0.08)
+		var jx: float = rng.randf_range(-0.12, 0.12)
+		var jz: float = rng.randf_range(-0.10, 0.10)
 		_box(root, "ArchStrataL%d" % i, Vector3(-3.6 + jx, cy + h * 0.5, jz),
-			Vector3(float(lw[i]), h, float(ld[i])), lm[i], Vector3(0, rng.randf_range(-0.06, 0.06), 0))
+			Vector3(float(lw[i]), h, float(ld[i])), _BAD_STONE,
+			Vector3(rng.randf_range(-0.018, 0.018), rng.randf_range(-0.07, 0.07), rng.randf_range(-0.022, 0.022)))
 		cy += h
+	var ltop: float = cy
 	# Right pillar: shorter, five strata.
 	var rw: Array = [2.8, 2.6, 2.35, 2.05, 1.75]
-	var rd: Array = [2.7, 2.5, 2.25, 1.95, 1.65]
+	var rd: Array = [2.7, 2.45, 2.2, 1.9, 1.6]
 	var rh: Array = [1.9, 1.8, 1.6, 1.4, 1.2]
-	var rm: Array = [_BAD_ROCK, _BAD_SAND, _BAD_DARK, _BAD_ROCK, _BAD_PALE]
-	var ry: float = 0.86
+	var ry: float = r_base
 	for i in range(rw.size()):
 		var h2: float = float(rh[i])
-		var jx2: float = rng.randf_range(-0.09, 0.09)
-		var jz2: float = rng.randf_range(-0.08, 0.08)
+		var jx2: float = rng.randf_range(-0.12, 0.12)
+		var jz2: float = rng.randf_range(-0.10, 0.10)
 		_box(root, "ArchStrataR%d" % i, Vector3(3.6 + jx2, ry + h2 * 0.5, jz2),
-			Vector3(float(rw[i]), h2, float(rd[i])), rm[i], Vector3(0, rng.randf_range(-0.06, 0.06), 0))
+			Vector3(float(rw[i]), h2, float(rd[i])), _BAD_STONE,
+			Vector3(rng.randf_range(-0.018, 0.018), rng.randf_range(-0.07, 0.07), rng.randf_range(-0.022, 0.022)))
 		ry += h2
-	# The broken span: three weathered slabs bridging the taller gap.
-	_box(root, "ArchSpanL", Vector3(-1.9, 10.55, 0), Vector3(2.8, 0.95, 2.2), _BAD_ROCK, Vector3(0, 0, -0.28))
-	_box(root, "ArchKeystone", Vector3(0.1, 9.75, 0), Vector3(2.4, 1.0, 2.0), _BAD_PALE, Vector3(0, 0, -0.16))
-	_box(root, "ArchSpanR", Vector3(1.9, 8.95, 0), Vector3(2.5, 0.9, 1.95), _BAD_SAND, Vector3(0, 0, 0.2))
+	var rtop: float = ry
+	# Broken, weathered capitals and chipped base skirts on both pillars.
+	_arch_capital(root, rng, -3.6, ltop, 2.06, 1.92)
+	_arch_capital(root, rng, 3.6, rtop, 1.84, 1.70)
+	_arch_base_chips(root, rng, g, -3.6, 0.0)
+	_arch_base_chips(root, rng, g, 3.6, 0.0)
+	# The broken span: three weathered slabs bridging the taller gap,
+	# shifted with the pillar feet so both ends stay seated.
+	var span_shift: float = (l_base + r_base) * 0.5 - 0.86
+	_box(root, "ArchSpanL", Vector3(-1.9, 10.55 + span_shift, 0), Vector3(2.8, 0.95, 2.2), _BAD_STONE, Vector3(0.03, 0, -0.28))
+	_box(root, "ArchKeystone", Vector3(0.1, 9.75 + span_shift, 0), Vector3(2.4, 1.0, 2.0), _BAD_STONE, Vector3(-0.04, 0.05, -0.16))
+	_box(root, "ArchSpanR", Vector3(1.9, 8.95 + span_shift, 0), Vector3(2.5, 0.9, 1.95), _BAD_STONE, Vector3(0.03, -0.04, 0.2))
 	# Hoodoo spires crowning each pillar (the left one is the skyline cap).
-	_cyl(root, "HoodooLNeck", Vector3(-3.6, 11.88, 0), 0.55, 1.05, 1.5, _BAD_ROCK)
-	_sphere(root, "HoodooLCap", Vector3(-3.6, 12.82, 0), 0.62, _BAD_PALE, Vector3(1.0, 0.86, 1.0))
-	_cyl(root, "HoodooRNeck", Vector3(3.6, 9.44, 0), 0.42, 0.9, 1.25, _BAD_ROCK)
-	_sphere(root, "HoodooRCap", Vector3(3.6, 10.2, 0), 0.5, _BAD_PALE, Vector3(1.0, 0.86, 1.0))
-	# Fallen slabs and rubble around the base (readable from a distance).
-	_box(root, "ArchFallenSlab", Vector3(1.6, 0.5, 4.2), Vector3(4.2, 0.55, 1.8), _BAD_ROCK, Vector3(0.12, 0.35, 0.18))
-	_box(root, "ArchFallenSlab2", Vector3(-2.9, 0.42, 3.8), Vector3(2.0, 0.45, 1.3), _BAD_DARK, Vector3(0.05, -0.4, 0.1))
+	_cyl(root, "HoodooLNeck", Vector3(-3.6, ltop + 0.86, 0), 0.55, 1.05, 1.5, _BAD_STONE)
+	_sphere(root, "HoodooLCap", Vector3(-3.6, ltop + 1.80, 0), 0.62, _BAD_STONE, Vector3(1.0, 0.86, 1.0))
+	_cyl(root, "HoodooRNeck", Vector3(3.6, rtop + 0.72, 0), 0.42, 0.9, 1.25, _BAD_STONE)
+	_sphere(root, "HoodooRCap", Vector3(3.6, rtop + 1.48, 0), 0.5, _BAD_STONE, Vector3(1.0, 0.86, 1.0))
+	# Fallen slabs and rubble around the base, each seated on the local slope.
+	_box_on_ground(root, g, 1.6, 4.2, Vector3(4.2, 0.55, 1.8), _BAD_STONE, 0.35, 0.16)
+	_box_on_ground(root, g, -2.9, 3.8, Vector3(2.0, 0.45, 1.3), _BAD_STONE, -0.4, 0.14)
 	for i in range(4):
 		var ang: float = TAU * float(i) / 4.0 + 0.6 + rng.randf_range(-0.2, 0.2)
 		var rad: float = 5.0 + rng.randf_range(-0.4, 0.6)
-		_box(root, "ArchRubble%d" % i, Vector3(cos(ang) * rad, 0.28, sin(ang) * rad),
-			Vector3(0.95, 0.55, 0.8), _BAD_SAND if i % 2 == 0 else _BAD_ROCK,
-			Vector3(0, ang, rng.randf_range(-0.12, 0.12)))
+		_box_on_ground(root, g, cos(ang) * rad, sin(ang) * rad, Vector3(0.95, 0.55, 0.8),
+			_BAD_STONE, ang, 0.14)
+	_contact_shadow(root, g, 0.0, 0.2, 6.6, 4.4, _SHADOW, 0.62, -100.0, 16, 10)
+
+
+## A broken overhanging capital plus loose chipped rim stones, all the same
+## weathered stone material so only the silhouette reads as fractured rock.
+static func _arch_capital(root: Node3D, rng: RandomNumberGenerator, cx: float, top_y: float, w: float, d: float) -> void:
+	_box(root, "ArchCapital", Vector3(cx + rng.randf_range(-0.08, 0.08), top_y + 0.16, rng.randf_range(-0.07, 0.07)),
+		Vector3(w, 0.46, d), _BAD_STONE,
+		Vector3(rng.randf_range(-0.03, 0.03), rng.randf_range(-0.11, 0.11), rng.randf_range(-0.04, 0.04)))
+	for i in range(7):
+		var ang: float = TAU * float(i) / 7.0 + rng.randf_range(-0.22, 0.22)
+		var rad: float = rng.randf_range(0.62, 1.08)
+		var px: float = cx + cos(ang) * rad * (w / 2.0)
+		var pz: float = sin(ang) * rad * (d / 2.0)
+		var sz := Vector3(rng.randf_range(0.34, 0.66), rng.randf_range(0.24, 0.52), rng.randf_range(0.32, 0.62))
+		_box(root, "ArchCapitalChip%d" % i, Vector3(px, top_y + rng.randf_range(0.02, 0.40), pz), sz, _BAD_STONE,
+			Vector3(rng.randf_range(-0.48, 0.48), rng.randf_range(-0.7, 0.7), rng.randf_range(-0.42, 0.42)))
+
+
+## Chipped stones and broken blocks seated around a pillar foot on the apron,
+## half buried so the base reads weathered into the ground.
+static func _arch_base_chips(root: Node3D, rng: RandomNumberGenerator, g: Callable, cx: float, cz: float) -> void:
+	for i in range(8):
+		var ang: float = TAU * float(i) / 8.0 + rng.randf_range(-0.28, 0.28)
+		var rad: float = rng.randf_range(1.48, 2.30)
+		var sx: float = cx + cos(ang) * rad
+		var sz: float = cz + sin(ang) * rad * 0.86
+		var size := Vector3(rng.randf_range(0.38, 0.82), rng.randf_range(0.26, 0.56), rng.randf_range(0.36, 0.72))
+		_box_on_ground(root, g, sx, sz, size, _BAD_STONE, rng.randf_range(-0.9, 0.9), size.y * 0.38)
+	_box_on_ground(root, g, cx + 1.35, cz + 0.85, Vector3(1.05, 0.62, 0.88), _BAD_STONE, 0.42, 0.22)
+	_box_on_ground(root, g, cx - 1.42, cz - 0.78, Vector3(0.92, 0.52, 0.74), _BAD_STONE, -0.55, 0.20)
 
 
 # -- jungle_shrine -------------------------------------------------------------
@@ -491,6 +555,220 @@ static func _build_tundra_cairn(root: Node3D, rng: RandomNumberGenerator) -> voi
 		_box(root, "CairnLichenCap%d" % i, Vector3(px, 1.05, pz), Vector3(1.15, 0.11, 0.92), _TUN_LICHEN, Vector3(0, ang, 0))
 
 
+# -- swamp_causeway -----------------------------------------------------------
+# A broken timber causeway stepping out into the low marsh: a stone abutment,
+# three pairs of leaning pilings, a split plank deck with one span given way,
+# reed clumps at the edges, and a tall waymarker post with a board and an
+# amber lantern topping out near 7 m.
+static func _build_swamp_causeway(root: Node3D, rng: RandomNumberGenerator, g: Callable) -> void:
+	# ROUND 31: the Drowned Causeway is a broken crossing over marsh water.
+	# The old grey plinth slab is gone: irregular bank footing stones meet
+	# the mud, pilings run down into the pond bed, the left deck lands on a
+	# rough timber approach ramp, a reed/cattail belt stands at the waterline
+	# (sampled from the ground callback), and a soft contact shadow grounds
+	# deck and bank. Local waterline matches TerrainGen.SWAMP_SITE_WATER_DROP
+	# (the node origin sits on the pad at the site seat).
+	var water_y: float = -0.26
+	# Irregular footing stones on the mud bank under the abutment end.
+	_box_on_ground(root, g, -3.7, 0.65, Vector3(1.5, 0.78, 1.3), _SWA_STONE, 0.25, 0.24)
+	_box_on_ground(root, g, -4.7, -0.9, Vector3(1.25, 0.66, 1.05), _SWA_STONE, -0.3, 0.22)
+	_box_on_ground(root, g, -3.2, 1.65, Vector3(1.05, 0.58, 0.95), _SWA_STONE, 0.5, 0.2)
+	_box_on_ground(root, g, -5.0, 0.55, Vector3(0.95, 0.52, 1.0), _SWA_STONE, -0.2, 0.2)
+	# Pilings: from below the pond bed (or bank root) up to the deck.
+	for i in range(3):
+		var x: float = -2.9 + 2.9 * float(i)
+		var h: float = 2.7 + 0.5 * float(i) + rng.randf_range(-0.12, 0.12)
+		var gy_a: float = float(g.call(x, 0.95))
+		var bot_a: float = gy_a - 0.65
+		var ha: float = h - bot_a
+		_box(root, "CausewayPilingA%d" % i, Vector3(x, bot_a + ha * 0.5, 0.95),
+			Vector3(0.44, ha, 0.44), _SWA_TIMBER, Vector3(0, 0, rng.randf_range(-0.05, 0.05)))
+		var gy_b: float = float(g.call(x, -0.95))
+		var bot_b: float = gy_b - 0.65
+		var top_b: float = h - 0.3
+		var hb: float = top_b - bot_b
+		_box(root, "CausewayPilingB%d" % i, Vector3(x, bot_b + hb * 0.5, -0.95),
+			Vector3(0.4, hb, 0.4), _SWA_TIMBER_DARK, Vector3(0, 0, rng.randf_range(-0.06, 0.06)))
+	# Split timber deck.
+	_box(root, "CausewayDeckL", Vector3(-2.2, 2.75, 0), Vector3(3.2, 0.28, 3.1), _SWA_TIMBER)
+	_box(root, "CausewayDeckM", Vector3(0.9, 2.95, 0), Vector3(2.8, 0.26, 3.0), _SWA_TIMBER, Vector3(0, 0.03, -0.03))
+	_box(root, "CausewayDeckR", Vector3(3.7, 2.55, 0.1), Vector3(2.1, 0.24, 2.9), _SWA_TIMBER_DARK, Vector3(0, -0.05, 0.08))
+	# Timber approach ramp from the mud bank up to the left deck edge.
+	var ramp_gy: float = float(g.call(-5.85, 0.0))
+	_box(root, "CausewayRamp", Vector3(-5.85, ramp_gy + 1.42, 0), Vector3(4.3, 0.18, 1.5), _SWA_TIMBER, Vector3(0, 0, 0.68))
+	_box_on_ground(root, g, -6.45, 0.66, Vector3(0.2, 1.3, 0.2), _SWA_TIMBER_DARK, 0.0, 0.08)
+	_box_on_ground(root, g, -6.45, -0.66, Vector3(0.2, 1.3, 0.2), _SWA_TIMBER_DARK, 0.0, 0.08)
+	# Given-way plank floating half-sunk at the waterline.
+	_box(root, "CausewayFallenPlank", Vector3(4.4, water_y - 0.02, 1.2), Vector3(2.6, 0.2, 0.9), _SWA_TIMBER, Vector3(0.12, 0.35, 0.06))
+	# Reed and cattail belt along the waterline, sampled on the real ground.
+	for i in range(56):
+		var ang: float = TAU * float(i) / 56.0 + rng.randf_range(-0.16, 0.16)
+		var rad: float = rng.randf_range(3.6, 27.8)
+		var cx: float = 0.6 + cos(ang) * rad
+		var cz: float = sin(ang) * rad * 0.82
+		var cgy: float = float(g.call(cx, cz))
+		var gap: float = cgy - water_y
+		if gap > 0.2 or gap < -0.82:
+			continue
+		var stalks: int = rng.randi_range(3, 5)
+		for j in range(stalks):
+			var sx: float = cx + rng.randf_range(-0.38, 0.38)
+			var sz: float = cz + rng.randf_range(-0.38, 0.38)
+			var sy: float = float(g.call(sx, sz))
+			if sy > water_y + 0.15:
+				continue
+			var tall: float = 1.05 + rng.randf_range(0.0, 0.75)
+			var bottom: float = sy - 0.08
+			var top: float = sy + tall
+			var hh: float = top - bottom
+			_cyl(root, "CausewayReed%d_%d" % [i, j], Vector3(sx, bottom + hh * 0.5, sz),
+				0.018, 0.036, hh, _SWA_REED,
+				Vector3(rng.randf_range(-0.06, 0.06), 0, rng.randf_range(-0.06, 0.06)))
+			if j == 0 and i % 3 == 0:
+				_sphere(root, "CausewayCattail%d" % i, Vector3(sx, top + 0.02, sz),
+					0.058, _SWA_TIMBER_DARK, Vector3(0.8, 2.5, 0.8))
+	# Tall waymarker post on the mud bank, clear of the ramp.
+	var post_base := Vector3(-4.6, float(g.call(-4.6, -1.9)), -1.9)
+	var post_basis := Basis.from_euler(Vector3(0, 0, -0.14))
+	_box(root, "CausewayMarkerPost", post_base + post_basis * Vector3(0, 3.4, 0), Vector3(0.32, 6.8, 0.32),
+		_SWA_TIMBER_DARK, post_basis.get_euler())
+	var board_pos: Vector3 = post_base + post_basis * Vector3(0, 5.5, 0)
+	_box(root, "CausewayMarkerBoard", board_pos, Vector3(2.4, 0.9, 0.18), _SWA_TIMBER, post_basis.get_euler())
+	_box(root, "CausewayMarkerBand", board_pos + Vector3(0, 0, 0.12), Vector3(2.05, 0.16, 0.06), _SWA_REED, post_basis.get_euler())
+	var lantern_pos: Vector3 = post_base + post_basis * Vector3(1.5, 5.8, 0)
+	_box(root, "CausewayLanternArm", lantern_pos + Vector3(-0.6, 0.1, 0), Vector3(1.3, 0.14, 0.14), _SWA_TIMBER_DARK)
+	_sphere(root, "CausewayLantern", lantern_pos, 0.28, _SWA_GLOW)
+	# Contact shadow across deck, bank and pond surface.
+	_contact_shadow(root, g, 0.4, 0.0, 5.6, 3.4, _SHADOW, 0.48, water_y, 16, 10)
+
+
+# -- terrain-conforming helpers ------------------------------------------------
+# A local ground callable: metres relative to the landmark seat (local 0).
+static func _ground_fn(site_dir: Vector3, frame: Basis, planet_radius: float, site_gh: float, ground_h_at: Callable) -> Callable:
+	if not ground_h_at.is_valid():
+		return func(_x: float, _z: float) -> float:
+			return 0.0
+	return func(x: float, z: float) -> float:
+		var wd: Vector3 = (site_dir * planet_radius + frame.x * x + frame.z * z).normalized()
+		return float(ground_h_at.call(wd)) - site_gh
+
+
+## A box basis whose +Y follows the local slope, yawed by `yaw`.
+static func _ground_basis(g: Callable, x: float, z: float, yaw: float) -> Basis:
+	var e: float = 0.45
+	var hx: float = float(g.call(x + e, z)) - float(g.call(x - e, z))
+	var hz: float = float(g.call(x, z + e)) - float(g.call(x, z - e))
+	var n: Vector3 = Vector3(-hx / (2.0 * e), 1.0, -hz / (2.0 * e)).normalized()
+	var yaw_b := Basis(Vector3.UP, yaw)
+	var x0: Vector3 = yaw_b * Vector3.RIGHT
+	var bx: Vector3 = (x0 - n * x0.dot(n)).normalized()
+	var bz: Vector3 = bx.cross(n).normalized()
+	return Basis(bx, n, bz)
+
+
+static func _box_on_ground(parent: Node3D, g: Callable, x: float, z: float, size: Vector3,
+		mat: Material, yaw: float = 0.0, embed: float = 0.15) -> MeshInstance3D:
+	var gy: float = float(g.call(x, z))
+	var mi: MeshInstance3D = _box(parent, "", Vector3.ZERO, size, mat)
+	mi.position = Vector3(x, gy + size.y * 0.5 - embed, z)
+	mi.basis = _ground_basis(g, x, z, yaw)
+	return mi
+
+
+## A terrain-conforming stone/earth apron: a grid top following local ground
+## plus a skirt that runs below the ground on every edge, so no corner can
+## hover over a slope (the round-30 pasted ledge).
+static func _conform_shell(root: Node3D, g: Callable, x0: float, x1: float, z0: float, z1: float,
+		nx: int, nz: int, top_raise: float, skirt: float, top_mat: Material, edge_mat: Material,
+		rng: RandomNumberGenerator) -> void:
+	var pts: Array = []
+	for iz in range(nz + 1):
+		var row: Array = []
+		var z: float = lerpf(z0, z1, float(iz) / float(nz))
+		for ix in range(nx + 1):
+			var x: float = lerpf(x0, x1, float(ix) / float(nx))
+			var y: float = float(g.call(x, z)) + top_raise + rng.randf_range(-0.035, 0.035)
+			row.append(Vector3(x, y, z))
+		pts.append(row)
+	var top_st := SurfaceTool.new()
+	top_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for iz in range(nz):
+		for ix in range(nx):
+			var a: Vector3 = pts[iz][ix]
+			var b: Vector3 = pts[iz][ix + 1]
+			var c: Vector3 = pts[iz + 1][ix]
+			var d: Vector3 = pts[iz + 1][ix + 1]
+			for v in [a, c, b, b, c, d]:
+				top_st.set_normal(Vector3.UP)
+				top_st.add_vertex(v as Vector3)
+	var top_mesh: ArrayMesh = top_st.commit()
+	var top_mi := MeshInstance3D.new()
+	top_mi.mesh = top_mesh
+	top_mi.material_override = top_mat
+	root.add_child(top_mi)
+	var edge_st := SurfaceTool.new()
+	edge_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for ix in range(nx):
+		_skirt_quad(edge_st, g, pts[0][ix], pts[0][ix + 1], Vector3(0, 0, -1), skirt)
+		_skirt_quad(edge_st, g, pts[nz][ix + 1], pts[nz][ix], Vector3(0, 0, 1), skirt)
+	for iz in range(nz):
+		_skirt_quad(edge_st, g, pts[iz + 1][0], pts[iz][0], Vector3(-1, 0, 0), skirt)
+		_skirt_quad(edge_st, g, pts[iz][nx], pts[iz + 1][nx], Vector3(1, 0, 0), skirt)
+	var edge_mesh: ArrayMesh = edge_st.commit()
+	var edge_mi := MeshInstance3D.new()
+	edge_mi.mesh = edge_mesh
+	edge_mi.material_override = edge_mat
+	root.add_child(edge_mi)
+
+
+static func _skirt_quad(st: SurfaceTool, g: Callable, a: Vector3, b: Vector3, normal: Vector3, skirt: float) -> void:
+	var a2 := Vector3(a.x, float(g.call(a.x, a.z)) - skirt, a.z)
+	var b2 := Vector3(b.x, float(g.call(b.x, b.z)) - skirt, b.z)
+	for v in [a, a2, b, b, a2, b2]:
+		st.set_normal(normal)
+		st.add_vertex(v as Vector3)
+
+
+## Soft vertex-alpha contact shadow that follows the ground (or the pond
+## surface, when `floor_y` is set) under a landmark footprint.
+static func _contact_shadow(root: Node3D, g: Callable, cx: float, cz: float, hx: float, hz: float,
+		mat: Material, strength: float, floor_y: float, nx: int, nz: int) -> void:
+	var pts: Array = []
+	for iz in range(nz + 1):
+		var row: Array = []
+		var tz: float = float(iz) / float(nz)
+		var z: float = cz + lerpf(-hz, hz, tz)
+		for ix in range(nx + 1):
+			var tx: float = float(ix) / float(nx)
+			var x: float = cx + lerpf(-hx, hx, tx)
+			var gy: float = float(g.call(x, z)) + 0.035
+			if floor_y > -50.0:
+				gy = maxf(gy, floor_y + 0.025)
+			var r: float = sqrt((x - cx) * (x - cx) / (hx * hx) + (z - cz) * (z - cz) / (hz * hz))
+			row.append([Vector3(x, gy, z), r])
+		pts.append(row)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for iz in range(nz):
+		for ix in range(nx):
+			var a: Array = pts[iz][ix]
+			var b: Array = pts[iz][ix + 1]
+			var c: Array = pts[iz + 1][ix]
+			var d: Array = pts[iz + 1][ix + 1]
+			for v in [a, c, b, b, c, d]:
+				var vv: Array = v
+				var alpha: float = strength * (1.0 - smoothstep(0.55, 1.02, float(vv[1])))
+				st.set_color(Color(0.008, 0.007, 0.006, alpha))
+				st.set_normal(Vector3.UP)
+				st.add_vertex(vv[0] as Vector3)
+	var mesh: ArrayMesh = st.commit()
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+
+
 # -- primitive helpers ---------------------------------------------------------
 # `_pname` is the piece label (documentation only): leaves are NOT named, so a
 # NAMED node stays reserved for real reference handles and DressMerge folds
@@ -558,6 +836,29 @@ static func _make_mat(c: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
 	m.roughness = 0.9
+	return m
+
+
+static func _make_stone_shader() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = STONE_SHADER
+	return m
+
+
+static func _make_shell_mat(c: Color) -> StandardMaterial3D:
+	var m: StandardMaterial3D = _make_mat(c)
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
+
+
+static func _make_shadow() -> ShaderMaterial:
+	# Explicit vertex-alpha shader: the StandardMaterial3D vertex-color path
+	# did not carry the alpha per vertex reliably and the swamp shadow drew
+	# as a pale rectangular patch on the pond. Unshaded, depth-write off.
+	var sh := Shader.new()
+	sh.code = "shader_type spatial;\nrender_mode unshaded, cull_disabled, depth_draw_never, blend_mix, shadows_disabled;\nvarying vec4 v_col;\nvoid vertex() { v_col = COLOR; }\nvoid fragment() { ALBEDO = v_col.rgb; ALPHA = v_col.a; }\n"
+	var m := ShaderMaterial.new()
+	m.shader = sh
 	return m
 
 

@@ -1691,22 +1691,30 @@ func spawn_all_offering_npcs() -> void:
 		if not zone_world.is_empty() and zone_world != "main":
 			continue
 		# The authored point is PLANAR (metres from the zone's origin); the
-		# body stands on a globe. One door does the conversion -- the zone
-		# spawner's own bearing/reach law -- and a zone with no landmark
-		# anchor keeps the planar frame with the reason in the log, never a
-		# silent 123 m walk for the player.
+		# body stands on a globe. Every main-world zone with a seat frame
+		# anchors its placed NPCs on that frame -- bind_point + spawn_offset
+		# around zone_seat_dir, the same law a gateway lands with. That keeps
+		# every placed offering NPC inside its own zone disc and a short walk
+		# from the waypoint landing. The atlas landmark is only a fallback for
+		# a zone with no seat frame; with neither, the planar frame keeps the
+		# body with the reason in the log, never a silent 123 m walk.
 		var planar_pos: Vector3 = zone_data.bind_point + npc_data.spawn_offset
 		var spawn_pos: Vector3 = planar_pos
-		var zone_anchor: Variant = ZonePins.zone_globe_position(zone_id)
-		if zone_anchor is Vector3:
-			# The landmark answers a DIRECTION; the radius is the world's own,
-			# the same setting the globe boot consumes.
-			var world_radius: float = ZoneSpawner.world_radius()
-			var anchor_pos: Vector3 = (zone_anchor as Vector3).normalized() * world_radius
-			spawn_pos = ZoneSpawner.planar_to_surface(planar_pos, anchor_pos, world_radius)
+		if zone_data.zone_seat_dir.length_squared() > 0.25:
+			var seat_radius: float = ZoneSpawner.world_radius()
+			var seat_pos: Vector3 = zone_data.zone_seat_dir.normalized() * seat_radius
+			spawn_pos = ZoneSpawner.planar_to_surface(planar_pos, seat_pos, seat_radius)
 		else:
-			GameLog.info("SpawnService: NPC '%s' in '%s' has no landmark anchor -- placed in the planar frame" % [
-				npc_data.id, zone_id])
+			var zone_anchor: Variant = ZonePins.zone_globe_position(zone_id)
+			if zone_anchor is Vector3:
+				# The landmark answers a DIRECTION; the radius is the world's own,
+				# the same setting the globe boot consumes.
+				var world_radius: float = ZoneSpawner.world_radius()
+				var anchor_pos: Vector3 = (zone_anchor as Vector3).normalized() * world_radius
+				spawn_pos = ZoneSpawner.planar_to_surface(planar_pos, anchor_pos, world_radius)
+			else:
+				GameLog.info("SpawnService: NPC '%s' in '%s' has no seat or landmark anchor -- placed in the planar frame" % [
+					npc_data.id, zone_id])
 		var entity := spawn_npc_entity(zone_id, spawn_pos, npc_data)
 		if entity != null:
 			claim_npc(npc_data.id, entity)

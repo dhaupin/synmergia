@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_cairn_timber_brace"
+display_name = "The Split Windbreak"
+description = "The wind has split the windbreak slats at the Pale Cairn. Sela wants two lengths of dry timber from the lower ledge to brace them before the next storm."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_tundra_cairn_keeper"
+turn_in_npc_id = "npc_tundra_cairn_keeper"
+next_quest_id = "quest_cairn_stela_word"
+previous_quest_id = "quest_cairn_wolf_watch"
+min_level = 1
+max_level = 10
+required_quests = ["quest_cairn_wolf_watch"]
+objectives = [{"id": "gather_timber", "type": 1, "target": "res_timber", "record_id": "res_timber", "count": 2, "description": "Gather 2 lengths of timber from the lower ledge"}]
+rewards = [{"type": "gold", "id": "", "quantity": 70}, {"type": "experience", "id": "", "quantity": 170}]
+gold_reward = 70
+xp_reward = 170
+completion_reaction = "The windbreak will hold now and the cairn is quiet."
+icon_path = "res://icons/quests/herb.png"
+map_marker = "collect"

@@ -2,7 +2,7 @@
 ##
 ## Step 1 of labs/prd-tres.md is the declaration. This test freezes the
 ## cleaned artifacts so they cannot drift back:
-##   - game/data/relations.json: 58 families, 129 edges + 3 path edges, exact canonical set
+##   - game/data/relations.json: 58 families, 132 edges + 3 path edges + 1 deep edge, exact canonical set
 ##     (sha256 of the sorted rows) and the dialogue_variants row with no
 ##     bogus id prefix.
 ##   - game/core/data/relation_families.gd is the same table the loader reads.
@@ -18,11 +18,13 @@ extends SceneTree
 
 const Families = preload("res://core/data/relation_families.gd")
 const DECL_PATH := "res://data/relations.json"
-const FAMILY_COUNT := 58
-const EDGE_COUNT := 132
-const LEAF_COUNT := 104
-const FAMILY_HASH := "1677976a68b0578827bc1b771047c4f8b88ebf807026e202006d5a244cf34eb4"
-const EDGE_HASH := "24af6fd9931d7fac92378064641cd8d06310b5be74bc4aadf7cd7d6bbfe705ae"
+const FAMILY_COUNT := 62
+const EDGE_COUNT := 155
+const LEAF_COUNT := 108
+const FAMILY_HASH := "6c1c43c0880e716c07e69111171c216a4d34ef9bc8e0bb3d3a208218fa1abff7"
+## Round 14 added mail_posts delivery/parcel/quest edges and events.affected_zones;
+## tea_kelp_broth is now linked by the Causeway Reliquary loot table (108 leaves).
+const EDGE_HASH := "84cb0bace3021e23e39c8234fd6a1a8fa821171970e8be94964c9def8940383c"
 
 const KEPT_RESIDUE := {
 	"enemies.secondary_loot_table_id": ["ref", "loot_tables"],
@@ -42,6 +44,7 @@ const KEPT_RESIDUE := {
 	"balance.skus.sku_id": ["literal", ""],
 	"worlds.terrain_backend_id": ["literal", ""],
 	"zones.horde_config_id": ["ref", "hordes"],
+	"factions.rival_faction_id": ["literal", ""],
 }
 
 const REMOVED_RESIDUE := {
@@ -119,6 +122,7 @@ func _run() -> void:
 	var edges: Array = []
 	edges.append_array(decl.get("edges", []))
 	edges.append_array(decl.get("pathEdges", []))
+	edges.append_array(decl.get("deepEdges", []))
 	var baselines: Array = decl.get("baselines", [])
 	var leaves: Array = decl.get("leaves", [])
 	_check("relations.json has %d families" % FAMILY_COUNT, families.size() == FAMILY_COUNT)
@@ -182,6 +186,19 @@ func _run() -> void:
 		edge_map.get("dialogue_variants.lore_zone", []) == ["ref", "zones", false])
 	_check("dialogue variants carry an optional last_band -> biomes ref (T131)",
 		edge_map.get("dialogue_variants.last_band", []) == ["ref", "biomes", false])
+	_check("dialogue nodes carry an optional place_id -> zones/biomes nested edge (T151)",
+		edge_map.get("dialogues.nodes.place_id", []) == ["nested", "zones+biomes", false])
+	_check("quest steps carry an optional record_id -> item/enemy/place/recipe families nested edge (T156)",
+		edge_map.get("quests.objectives.record_id", []) == ["nested", "weapons+armors+accessories+resources+items+consumables+gliders+enemies+zones+biomes+npc+recipes", false])
+	_check("quest records carry an optional faction_reward -> factions ref (T157)",
+		edge_map.get("quests.faction_reward", []) == ["ref", "factions", false])
+	_check("mail posts carry a literal once-only delivery key (round 14)",
+		edge_map.get("mail_posts.delivery_id", []) == ["literal", "", false])
+	_check("mail posts carry optional parcel item refs and quest gate (round 14)",
+		edge_map.get("mail_posts.parcel.item_id", []) == ["nested", "weapons+armors+accessories+resources+items+consumables+gliders", false]
+			and edge_map.get("mail_posts.requires_quest", []) == ["ref", "quests", false])
+	_check("events carry optional affected_zones refs (round 14)",
+		edge_map.get("events.affected_zones", []) == ["refs", "zones", false])
 
 	_check("currency split: loot_tables.currency_id -> currencies ref",
 		edge_map.get("loot_tables.currency_id", []) == ["ref", "currencies", true])
@@ -215,8 +232,8 @@ func _run() -> void:
 		for row in drops:
 			if row.has("currency_id"):
 				split_bad.append("%s: row still embeds currency_id" % path)
-	_check("all 7 currency-carrying loot tables name their currency once on the record (1 conduit shard) and no row embeds it",
-		carrying == 7 and non_gold == 1 and split_bad.is_empty())
+	_check("all 14 currency-carrying loot tables name their currency once on the record (1 conduit shard) and no row embeds it",
+		carrying == 14 and non_gold == 1 and split_bad.is_empty())
 	if not split_bad.is_empty():
 		print("    split issues: " + str(split_bad))
 

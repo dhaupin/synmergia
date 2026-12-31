@@ -66,8 +66,22 @@ const CURATED = {
   'dialogue_variants.lore_zone': { target: 'zones', kind: 'ref', required: false },
   // Optional band the local player walked most recently for a reactive line (T131).
   'dialogue_variants.last_band': { target: 'biomes', kind: 'ref', required: false },
+  // Optional place a dialogue beat speaks about (T151): a ZoneData or a
+  // BiomeBand id held on the node dict; empty/absent = no place beat.
+  'dialogues.nodes.place_id': { target: ['zones', 'biomes'], kind: 'nested', required: false },
   // Host-owned, not references:
+  // T161 (round 26): the rival pair is deliberately symmetric (Human<->Akkan,
+  // Synthetic<->Neutral), so it is a standing lookup, not a DAG graph edge.
+  'factions.rival_faction_id': { literal: true, required: false, note: 'a mutual rival pair id (symmetric ring, not a DAG edge)' },
   'npc_offerings.service_id': { literal: true, note: 'a service class name (PremiumShopService), not a record id' },
+  // T160 (round 25): a quartermaster offering names the faction whose rank
+  // gates its wares (optional; ordinary vendors leave it empty).
+  'npc_offerings.faction_id': { target: 'factions', kind: 'ref', required: false },
+  // T160: a reputation source names its faction, NPC, item and optional lore tie.
+  'reputation_sources.faction_id': { target: 'factions', kind: 'ref' },
+  'reputation_sources.npc_id': { target: 'npc', kind: 'ref' },
+  'reputation_sources.item_id': { target: ITEM_FAMILIES, kind: 'nested' },
+  'reputation_sources.lore_source_id': { target: 'lore_sources', kind: 'ref', required: false },
   'worlds.terrain_backend_id': { literal: true, note: 'a terrain backend key (sundered), not a content record' },
   'territories.active_war_id': { literal: true, note: 'empty until a war is declared' },
   'territories.boss_ids': { literal: true, note: 'empty; bosses are named on the horde, not the territory' },
@@ -78,6 +92,28 @@ const CURATED = {
   'dialogues.nodes.choices': { literal: true, note: 'not a reference: enum/display text, judged by hand' },
   'hordes.instance_scope': { literal: true, note: 'not a reference: enum/display text, judged by hand' },
   'quests.objectives.target': { literal: true, note: 'not a reference: enum/display text, judged by hand' },
+  // T156: canonical record/place reference for a quest step (enemy, item,
+  // zone, biome, NPC or recipe id); optional for legacy authored steps.
+  'quests.objectives.record_id': { target: [...ITEM_FAMILIES, 'enemies', 'zones', 'biomes', 'npc', 'recipes'], kind: 'nested', required: false },
+  // T157: the scalar reputation reward names a faction record; legacy quests
+  // leave it empty, so the edge stays optional.
+  'quests.faction_reward': { target: 'factions', kind: 'ref', required: false },
+  // T159 (round 24): hub notice boards name their zone; lore sources name
+  // their hub, and optionally the quest / NPC / faction their prose ties to.
+  'notice_boards.zone_id': { target: 'zones', kind: 'ref' },
+  // T0G06T (round 27): a hub letter post names the zone it stands in.
+  'mail_posts.zone_id': { target: 'zones', kind: 'ref' },
+  // Round 14: an authored post delivery is keyed once-only and may gate on a
+  // completed quest and carry a parcel of real items.
+  'mail_posts.delivery_id': { literal: true, required: false, note: 'once-only delivery key for a world post, not a record id' },
+  'mail_posts.requires_quest': { target: 'quests', kind: 'ref', required: false },
+  'mail_posts.parcel.item_id': { target: ITEM_FAMILIES, kind: 'nested', required: false },
+  // T0G06T: a quest may grant a title by id (optional; most quests leave it empty).
+  'quests.title_reward': { target: 'titles', kind: 'ref', required: false },
+  'lore_sources.zone_id': { target: 'zones', kind: 'ref' },
+  'lore_sources.quest_id': { target: 'quests', kind: 'ref', required: false },
+  'lore_sources.npc_id': { target: 'npc', kind: 'ref', required: false },
+  'lore_sources.faction_id': { target: 'factions', kind: 'ref', required: false },
 
   // Residue the rule could not name a target for. Each is a real reference the
   // human resolves; a `literal` row above is the opposite decision.
@@ -89,8 +125,11 @@ const CURATED = {
   'classes.skill_tree_unlocks': { target: 'skills', kind: 'nested' },
   'classes.starting_skills': { target: 'skills', kind: 'nested' },
   'events.rewards.id': { target: 'items', kind: 'nested' },
+  // Round 14: a zone-scoped ambient event names the hub zone whose kills/loot
+  // it modifies; empty means every zone (the shipped weekend event).
+  'events.affected_zones': { target: 'zones', kind: 'refs', required: false },
   'furnishings.dismantle_returns.id': { target: 'resources', kind: 'nested' },
-  'gates.key_mounts': { target: 'mounts', kind: 'nested' },
+  'gates.key_mount_ids': { target: 'mounts', kind: 'refs' },
   'mounts.source_ref': { target: 'loot_tables', kind: 'ref' },
   'npc.includes.ref_id': { target: 'npc_offerings', kind: 'nested' },
   // A quest reward names any item id (`item_gear_cloak_canon`,
@@ -105,7 +144,11 @@ const CURATED = {
   'territories.claimants.id': { target: 'factions', kind: 'nested' },
   // Achievement/quest source ids. Purchase and level titles leave the field
   // empty; their real grants are the sigil sink rows and TitleService level hook.
-  'titles.unlock_source': { target: ['achievements', 'mysteries'], kind: 'ref' },
+  // T0G06T: a QUEST-method title names the quest whose title_reward grants it.
+  'titles.unlock_source': { target: ['achievements', 'mysteries', 'quests'], kind: 'ref' },
+  // Round 16: a faction rank title names the faction whose rank grants it;
+  // every other title leaves the field empty.
+  'titles.unlock_faction': { target: 'factions', kind: 'ref', required: false },
   'vehicles.route_gateways': { target: 'gateways', kind: 'nested' },
   'weapons.required_class': { target: 'classes', kind: 'ref' },
   'weather_events.stir_horde_config': { target: 'hordes', kind: 'ref' },
@@ -225,12 +268,6 @@ const LEAVES = [
     round: 5,
   },
   {
-    record: "consumables/tea_kelp_broth.tres",
-    reason: "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists",
-    reader: { file: "game/core/services/vendor_service.gd", symbol: "_get_items_by_categories" },
-    round: 5,
-  },
-  {
     record: "skills/general/general_purge.tres",
     reason: "class-agnostic shared verb: DataService.get_general_skills grants it to every class by code; no class record lists it",
     reader: { file: "game/core/services/data_service.gd", symbol: "get_general_skills" },
@@ -289,6 +326,42 @@ const LEAVES = [
     reason: "code-only: entities/waystone.gd mounts it through its exported model_id; no data record names it",
     reader: { file: "game/entities/waystone.gd", symbol: "_build_visuals" },
     round: 5,
+  },
+  {
+    record: "models/gliders/glider_drift_kite.tres",
+    reason: "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row",
+    reader: { file: "game/entities/glider_visual.gd", symbol: "model_for" },
+    round: 16,
+  },
+  {
+    record: "models/gliders/glider_gullwing_shade.tres",
+    reason: "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row",
+    reader: { file: "game/entities/glider_visual.gd", symbol: "model_for" },
+    round: 16,
+  },
+  {
+    record: "models/gliders/glider_reclaimer_ribs.tres",
+    reason: "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row",
+    reader: { file: "game/entities/glider_visual.gd", symbol: "model_for" },
+    round: 16,
+  },
+  {
+    record: "models/gliders/glider_sewn_swallow.tres",
+    reason: "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row",
+    reader: { file: "game/entities/glider_visual.gd", symbol: "model_for" },
+    round: 16,
+  },
+  {
+    record: "models/gliders/glider_storm_spine.tres",
+    reason: "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row",
+    reader: { file: "game/entities/glider_visual.gd", symbol: "model_for" },
+    round: 16,
+  },
+  {
+    record: "models/gliders/glider_weaver_kite.tres",
+    reason: "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row",
+    reader: { file: "game/entities/glider_visual.gd", symbol: "model_for" },
+    round: 16,
   },
   {
     record: "achievements/achievement_first_chat.tres",
@@ -399,15 +472,9 @@ const LEAVES = [
     round: 6,
   },
   {
-    record: "factions/faction_neutral.tres",
-    reason: "referenced as a map key in other factions' relations and shown by FactionUI._refresh_factions via FactionManager.get_all_factions; no data record points at it",
-    reader: { file: "game/ui/social/faction_ui.gd", symbol: "_refresh_factions" },
-    round: 6,
-  },
-  {
     record: "worlds/world_bench.tres",
-    reason: "code-owned: DEV_ONLY 100 m test bench booted by GlobeBoot in tests/probes ('bench'); content_world points at main and no data record targets it",
-    reader: { file: "game/tests/support/globe_boot.gd", symbol: "boot" },
+    reason: "DEV_ONLY 100 m test bench: WorldService._bind_registry_seed calls WorldRegistry.load_worlds, which scans data/worlds at boot; GlobeWorld._world_data reads it when a test boots world id 'bench' (content_world points at main and no data record targets it)",
+    reader: { file: "game/core/frame/srv/world_registry.gd", symbol: "load_worlds" },
     round: 6,
   },
   {
@@ -850,10 +917,38 @@ const PATH_EDGES = [
     pattern: 'res://data/models/props/<model>.glb',
     required: true,
   },
+  {
+    // A mount's ridden body (art/models round 1). Required: the field existed
+    // with ZERO readers and every record left it empty, so no mount rendered a
+    // model at all. The pattern keeps the mount family's own model directory,
+    // because a mount is not a prop.
+    family: 'mounts',
+    field: 'model_path',
+    target: 'models',
+    kind: 'virtual',
+    pattern: 'res://data/models/mounts/<model>.glb',
+    required: true,
+  },
 ];
 
 // A path edge pattern's <stem> maps to a declared family.
 const VIRTUAL_FAMILIES = { model: 'models' };
+
+// Deep nested-path references: tresridge v1.2.0 lint only accepts a top-level
+// field or ONE dict level, so a path through two list-of-dict layers lives in
+// its own declaration list (same pattern as PATH_EDGES). The graph walker and
+// the web Codex read all three lists; the runtime and docs checks read the
+// generated declaration. T158: a dialogue choice action can offer or turn in
+// a quest through action_data.quest_id; every authored quest_id resolves.
+const DEEP_EDGES = [
+  {
+    family: 'dialogues',
+    field: 'nodes.choices.action_data.quest_id',
+    target: 'quests',
+    kind: 'nested',
+    required: false,
+  },
+];
 
 // The acknowledged breaks. A baseline names the code, the record, a non-empty
 // reason, and an expiry - there is no `--ignore` (SPEC section 9).
@@ -888,6 +983,7 @@ for (const [key, rule] of Object.entries(CURATED)) {
     if (existing) {
       existing.kind = 'literal';
       delete existing.target;
+      if (rule.required !== undefined) existing.required = rule.required;
     } else {
       declaration.edges.push({ family, field, kind: 'literal' });
     }
@@ -932,6 +1028,7 @@ declaration.leaves = LEAVES.slice()
   .map(({ record, reason }) => ({ record, reason }));
 declaration.virtualFamilies = VIRTUAL_FAMILIES;
 declaration.pathEdges = PATH_EDGES.slice().sort((a, b) => `${a.family}.${a.field}`.localeCompare(`${b.family}.${b.field}`));
+declaration.deepEdges = DEEP_EDGES.slice().sort((a, b) => `${a.family}.${a.field}`.localeCompare(`${b.family}.${b.field}`));
 declaration.edges.sort((a, b) => `${a.family}.${a.field}`.localeCompare(`${b.family}.${b.field}`));
 
 const json = JSON.stringify(declaration, null, 2) + '\n';
@@ -998,7 +1095,7 @@ if (process.argv.includes('--write')) {
     console.error(`gen-relations: could not update ${BASELINE_DOC}: ${err.message}`);
     process.exitCode = 1;
   }
-  console.error(`wrote ${OUT}, ${LEAF_MANIFEST}, ${GD_OUT} and the sections 2 and 4 tables of the baseline doc: ${declaration.families.length} families, ${declaration.edges.length} edges + ${declaration.pathEdges.length} path edges, ${declaration.leaves.length} declared leaves`);
+  console.error(`wrote ${OUT}, ${LEAF_MANIFEST}, ${GD_OUT} and the sections 2 and 4 tables of the baseline doc: ${declaration.families.length} families, ${declaration.edges.length} edges + ${declaration.pathEdges.length} path edges + ${declaration.deepEdges.length} deep edges, ${declaration.leaves.length} declared leaves`);
 } else {
   process.stdout.write(json);
 }

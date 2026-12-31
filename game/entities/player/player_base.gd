@@ -26,6 +26,7 @@ const HealthComponent = preload("res://core/components/health_component.gd")
 const StatId = preload("res://core/schemas/stat_id.gd")
 const ItemScript = preload("res://core/schemas/item.gd")
 const WorldHazard = preload("res://core/schemas/world_hazard.gd")
+const BiomeHazard = preload("res://core/world/biome_hazard.gd")
 
 ## THE PROGRESSION RATIO LAW: the cap and the curve live in ONE authority;
 ## the body consults it, never forks it.
@@ -553,6 +554,20 @@ func _setup_gm_indicator() -> void:
 	ind.name = "GMIndicator"
 	ind.set_script(load("res://entities/player/components/gm_indicator.gd"))
 	add_child(ind)
+
+## Decimal accumulator for the biome-gated environmental hazard (round 29).
+var _biome_hazard_debt: float = 0.0
+
+## Advance the biome hazard while the body stands at `up_dir` on the globe.
+## Returns the whole damage points sent through take_damage (0 on safe ground).
+## The heat ward still mitigates inside take_damage via WorldHazard.
+func tick_biome_hazard(delta: float, up_dir: Vector3) -> int:
+	var step: Dictionary = BiomeHazard.step(_biome_hazard_debt, delta, up_dir)
+	_biome_hazard_debt = float(step.get("debt", 0.0))
+	var dmg: int = int(step.get("damage", 0))
+	if dmg > 0:
+		take_damage(dmg, null, str(step.get("hazard", "")))
+	return dmg
 
 # --- World mitigation -----------------------------------------------------
 ## The equipped tablet's ward for a named environmental hazard. This is the

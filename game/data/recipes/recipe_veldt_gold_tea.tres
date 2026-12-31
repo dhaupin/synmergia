@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="RecipeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/recipe_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "recipe_veldt_gold_tea"
+display_name = "Brew Veldt Gold Tea"
+description = "Golden grass cut at the totem's foot and a moonpetal steeped slow over the cauldron. The tea is sweet, bright, and steadying on a long walk."
+station = 3
+inputs = [{"item_id": "res_golden_grass", "qty": 2}, {"item_id": "res_moonpetal", "qty": 1}]
+output = {"item_id": "tea_veldt_gold", "qty": 1}
+byproducts = []
+craft_time_sec = 0.0
+required_level = 5
+failure_rate = 0.06

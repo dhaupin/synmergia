@@ -33,6 +33,7 @@ const DIRS := {
 	"taiga_stela": Vector3(-0.6, 0.35, 0.72),
 	"savanna_totem": Vector3(-0.55, 0.15, 0.82),
 	"tundra_cairn": Vector3(0, 1, 0),
+	"swamp_causeway": Vector3(0.927186, 0.363125, -0.092008),
 }
 
 var _pass: int = 0
@@ -116,11 +117,35 @@ func _leg_kind(BL: GDScript, host: Node3D, kind: String) -> void:
 	_check("B1 %s only fold outputs carry names; loose leaves stay auto-named (%d odd)" % [kind, odd_named], odd_named == 0)
 	_check("B1 %s every mesh part reads a kind palette material (%d off)" % [kind, off_palette], off_palette == 0)
 	_check("B1 %s palette has >= 2 distinct albedo colours (got %d)" % [kind, colours.size()], colours.size() >= 2)
+	if kind == "badlands_arch":
+		# ROUND 32: arch stone reads as stone: one procedural sandstone shader
+		# covers the columns/spans, and chipped base + capital pieces exist.
+		var stone_n: int = 0
+		var chip_n: int = 0
+		for m in meshes:
+			var smi: MeshInstance3D = m
+			if smi.material_override == BL._BAD_STONE:
+				stone_n += 1
+			if int(smi.get_meta("merged_from", 0)) > 0:
+				chip_n += 1
+		var sh: Shader = load("res://data/shaders/badlands_stone.gdshader") as Shader
+		var ssrc: String = FileAccess.get_file_as_string("res://data/shaders/badlands_stone.gdshader")
+		_check("B1 badlands stone uses one procedural sand shader (stone nodes %d, shader %s, continuous strata/grain/base, no colour-band materials)" % [stone_n, str(sh != null)],
+			stone_n >= 1 and sh != null and ssrc.contains("v_pos") and ssrc.contains("_s_fbm") and ssrc.contains("base_w")
+			and BL.palette(kind).has(BL._BAD_STONE) and chip_n >= 1)
+		var chips: int = 0
+		for c in node.get_children():
+			if c is MeshInstance3D and str(c.name).begins_with("MergedDress"):
+				chips += 1
+		_check("B1 badlands arch has chipped base/capital geometry folded into the stone draw (%d stone folds)" % chips, chips >= 1)
 
 	var box: AABB = _mesh_aabb(node)
 	_check("B2 %s radial height in 6..14 m (got %.2f m)" % [kind, box.size.y], box.size.y >= 6.0 and box.size.y <= 14.0)
-	_check("B2 %s base stands within 0.5 m of the seat (local base y %.2f)" % [kind, box.position.y],
-		absf(box.position.y) <= 0.5)
+	# ROUND 31: bases now root INTO the ground (skirt / pilings below the
+	# seat plane), so the local base may sit up to 2 m below the seat while
+	# the structure top still rises from it.
+	_check("B2 %s base stands at or rooted below the seat (local base y %.2f)" % [kind, box.position.y],
+		box.position.y <= 0.5 and box.position.y >= -2.0)
 	_check("B3 %s node sits at dir * (R + lift + ground_h) (err %.3f m)" % [kind, node.global_position.distance_to(seat)],
 		node.global_position.distance_to(seat) < 0.05)
 	var tilt: float = rad_to_deg(node.global_transform.basis.y.normalized().angle_to(dir))

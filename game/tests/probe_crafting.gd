@@ -180,13 +180,16 @@ func _run() -> void:
 	_body("craft_kite", 5)
 	var kite: Dictionary = cs.craft("craft_kite", "recipe_weaver_kite")
 	var ride = root.get_node_or_null("RideService")
-	var owns: bool = ride != null and ride.has_method("owns_mount") \
-		and ride.owns_mount("craft_kite", "glider_weaver_kite")
-	_check("the weaver's kite crafts a MOUNT into the ownership ledger", \
-		bool(kite["ok"]) and owns)
+	# A WING is owned by the BAG now (a GLIDER-slot item), and the ride
+	# ledger stays beast-only -- one acquisition law, two homes.
+	var carried: bool = _count_id(kite_bag, "glider_weaver_kite") == 1
+	var owned: bool = ride != null and ride.has_method("owns_record") \
+			and bool(ride.owns_record("craft_kite", "glider_weaver_kite"))
+	_check("the weaver's kite crafts a WING into the bag", \
+			bool(kite["ok"]) and carried and owned)
 	_check("the kite bill consumed timber + stone exactly", \
-		_count_id(kite_bag, "res_timber") == 0 and _count_id(kite_bag, "res_stone") == 0 \
-		and _count_id(kite_bag, "glider_weaver_kite") == 0)  # a mount NEVER lands in the bag
+			_count_id(kite_bag, "res_timber") == 0 and _count_id(kite_bag, "res_stone") == 0 \
+			and not ride.owns_mount("craft_kite", "glider_weaver_kite"))  # never on the ride ledger
 
 	# 3. Short purse: the kite gate refuses BEFORE anything eats.
 	kite_bag.add_item(ds.get_item("res_timber"), 5)

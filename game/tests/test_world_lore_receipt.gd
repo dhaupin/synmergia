@@ -16,6 +16,9 @@
 # through DialogService, the deed sealed through the real HousingService door.
 extends SceneTree
 
+const StoreProbe = preload("res://tests/store_probe.gd")
+const HOUSING_SVC := "res://core/services/housing_service.gd"
+
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
 
 ## A local body for the deed receipt: the housing door and DialogService both
@@ -44,6 +47,7 @@ const LORE_PINS := {
 	"zone_biome_savanna_totem": ["lore_zone_biome_savanna_totem", "The Golden Veldt Totem"],
 	"zone_biome_taiga_stela": ["lore_zone_biome_taiga_stela", "The Frostpine Stela"],
 	"zone_biome_tundra_cairn": ["lore_zone_biome_tundra_cairn", "The Pale Cairn"],
+	"zone_biome_swamp_causeway": ["lore_zone_biome_swamp_causeway", "The Drowned Causeway"],
 	"zone_dungeon_forest_depths": ["lore_zone_dungeon_forest_depths", "Gloamwood Depths"],
 	"zone_dungeon_sunken_vault": ["lore_zone_dungeon_sunken_vault", "The Sunken Vault"],
 	"zone_arena_sandpit": ["lore_zone_arena_sandpit", "Haven Sandpit"],
@@ -66,19 +70,19 @@ const BAND_PINS := {
 
 ## Rows carried by each record in the world content family.
 const LORE_PER_RECORD := {
-	"main": 16,
+	"main": 17,
 	"moon": 3,
 	"underworld": 6,
 	"zone_arena_sandpit": 1,
 	"zone_arena_coliseum": 1,
 }
-const LORE_TOTAL := 27
+const LORE_TOTAL := 28
 const LORE_FIELDS := ["title", "overview", "people", "first_sight", "history", "hook"]
 const VOICE_FORBIDDEN := ["tech", "magic", "god", "ai ", " sentience", "pvp"]
 const TREE_NODES := {
 	"armory_capital_intro": 8,
 	"master_trainer_intro": 8,
-	"strand_keeper_greeting": 8,
+	"strand_keeper_greeting": 10,
 }
 const HERALD_BASE_N1 := "A ledger that happens to be made of stone. Steed deeds and degree stakes are sealed at this pillar - proof you did the thing, not a promise that you will. The sigils the webhook armor delivers go out from here. Never bartered. Never buried."
 const HERALD_BASE_N2 := "The Concord keeps attention, not verdicts. A clean sheet is a record too - we file those the same as the rest. If you want meaning, wait for the lock to come back. If you want a record, do the work and I will write it down."
@@ -246,7 +250,7 @@ func _run() -> void:
 	var house_svc = Svc.new()
 	house_svc.name = "LoreHeraldDeedHousingSvc"
 	root.add_child(house_svc)
-	DictStore.new().set_kv("housing:owned", {})
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:owned", {})
 	house_svc.clear_test_state()
 	house_svc._ensure_catalog()
 	if pm != null and pm.has_method("set_local_player"):
@@ -282,7 +286,7 @@ func _run() -> void:
 	_check(deep_n2 == HERALD_DEEP_N2 and deep_n2 != base_n2,
 		"the Herald's second deep answer changes on a held deed")
 	# Deed lost: both answers return to the authored lines.
-	DictStore.new().set_kv("housing:owned", {})
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:owned", {})
 	dlg.reset_talk_memory()
 	dlg.start_dialogue("npc_concord_herald", "concord_herald_intro")
 	dlg.select_choice(0)
@@ -295,7 +299,7 @@ func _run() -> void:
 	dlg.end_dialogue()
 	_check(lost_n1 == base_n1 and lost_n2 == base_n2,
 		"the Herald's deep answers fall back when the deed is gone")
-	DictStore.new().set_kv("housing:owned", {})
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:owned", {})
 	if pm != null and pm.has_method("set_local_player"):
 		pm.set_local_player(null)
 	house_svc.queue_free()

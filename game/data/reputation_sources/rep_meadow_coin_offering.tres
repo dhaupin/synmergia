@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ReputationSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/reputation_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "rep_meadow_coin_offering"
+display_name = "Ancient coin for the free road fund"
+description = "The quartermaster takes gathered goods for the faction stores and records the standing it earns."
+faction_id = "faction_neutral"
+npc_id = "npc_gloamwood_quartermaster"
+item_id = "item_ancient_coin"
+item_qty = 1
+reputation = 15
+kind = "hand_in"
+once = false
+cooldown_hours = 24.0
+lore_source_id = "lore_gloamwood_woodcutter_log"

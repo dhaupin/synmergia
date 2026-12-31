@@ -19,6 +19,9 @@
 # name the variant or dialogue id.
 extends SceneTree
 
+const StoreProbe = preload("res://tests/store_probe.gd")
+const HOUSING_SVC := "res://core/services/housing_service.gd"
+
 const WeatherScript = preload("res://core/frame/srv/weather.gd")
 const SphericalScript = preload("res://core/frame/math/spherical.gd")
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
@@ -184,13 +187,49 @@ const PINS := {
 	"variant_jeweler_next_place": "Where should you walk, dear? I know where the sea pays and where the bench pays, and neither one is a road. The record says: {next_unwalked}. Go and see what it is worth.",
 	"variant_jeweler_next_place_b": "You are asking a jeweler where to walk? Walk where the ground has not seen you yet, dear. The record says: {next_unwalked}. Lift your heels and come back with something to show.",
 	"variant_jeweler_next_place_done": "Every place the record keeps has seen your heels, dear. The record says: {next_unwalked}. That is a rarer thing than a clean pearl.",
-	"variant_warden_hint_back": "You asked where to walk, and you went to {hinted_place}. I keep the count of walked ground, and the count has moved since you stood here. That is how it should be.",
-	"variant_elder_hint_back": "You went out to {hinted_place}, young one? The fence looks different after a walk like that. Come in and tell me what you saw.",
-	"variant_herald_hint_back": "You asked the pillar where to walk, and {hinted_place} is on your page now. The Concord writes a walked place the same as any other, but I remember who asked first.",
-	"variant_ferryman_hint_back": "Back at the moor pin already? You walked to {hinted_place}, then. Good. The tide keeps its word for those who keep theirs.",
-	"variant_ferryman_hint_back_b": "You took the road I named -- {hinted_place}. Dry ground under your boots and a story for the crossing. I will take that trade.",
-	"variant_jeweler_hint_back": "You went to {hinted_place}? Good. A road walked is worth more than a road talked about, and I do not say that to everyone who leans on this bench.",
-	"variant_jeweler_hint_back_b": "Back from {hinted_place}, dear? Then you have seen something worth the walking. Do not drip on the pearl.",
+	"variant_warden_hint_back": "You asked where to walk, and you went to {hinted_place} -- {hinted_detail}. I keep the count of walked ground, and the count has moved since you stood here. That is how it should be.",
+	"variant_elder_hint_back": "You went out to {hinted_place} -- {hinted_detail} -- and came back, young one? The fence looks different after a walk like that. Come in and tell me what you saw.",
+	"variant_herald_hint_back": "You asked the pillar where to walk, and {hinted_place} is on your page now -- {hinted_detail}. The Concord writes a walked place the same as any other, but I remember who asked first.",
+	"variant_ferryman_hint_back": "Back at the moor pin already? You walked to {hinted_place}, then -- {hinted_detail}. Good. The tide keeps its word for those who keep theirs.",
+	"variant_ferryman_hint_back_b": "You took the road I named -- {hinted_place} -- {hinted_detail}. Dry ground under your boots and a story for the crossing. I will take that trade.",
+	"variant_jeweler_hint_back": "You went to {hinted_place} -- {hinted_detail}? Good. A road walked is worth more than a road talked about, and I do not say that to everyone who leans on this bench.",
+	"variant_jeweler_hint_back_b": "Back from {hinted_place} -- {hinted_detail}, dear? Then you have seen something worth the walking. Do not drip on the pearl.",
+	"variant_warden_next_place_b": "You ask again, and the record still keeps an unwalked place. It says: {next_unwalked}. I count what is walked; only your boots can make the count move.",
+	"variant_elder_next_place_b": "Still restless, young one? There is ground past the fence that has not met your feet. Read it plainly: {next_unwalked}.",
+	"variant_herald_next_place_b": "The pillar does not change its answer for a second asking. The record says: {next_unwalked}. A walked place writes its own line.",
+	"variant_salvor_next_place": "Where should you walk? I only know what the tide gives back, and that is no road. The record says: {next_unwalked}. Walk it on dry ground and come back with something to show.",
+	"variant_salvor_next_place_done": "Every place the record keeps has seen your boots, and I have nothing left to haul from it. The record says: {next_unwalked}. Sit down before the tide changes its mind.",
+	"variant_salvor_hint_back": "You asked where to walk and you went to {hinted_place} -- {hinted_detail}. Good. I trust a pair of boots that come back muddy more than a promise that stays dry.",
+	"variant_tidewright_next_place": "Where should you walk? I know the yard and the moor bank and the fence that keeps them apart, and that is about the reach of me. The record says: {next_unwalked}. Go and see what stands there, and come back with your boots dry.",
+	"variant_tidewright_next_place_done": "You have walked every place the record keeps -- more ground than my fence ever held. The record says: {next_unwalked}. Rest your boots while the timber dries.",
+	"variant_tidewright_hint_back": "You asked where to walk and came back from {hinted_place} -- {hinted_detail}. Good. I have fitted a fence to less sure feet than yours. Sit by the tar bucket and tell me what the road is like.",
+	"variant_moor_keeper_next_place": "Where should you walk? I know the gulls and the moor pin and the black sand, and the rest is beyond my rock. The record says: {next_unwalked}. Go put your boots on it and come back and tell me what the wind left there.",
+	"variant_moor_keeper_next_place_done": "You have walked every place the record keeps, and the gulls have seen more of it than I have. The record says: {next_unwalked}. Sit by the moor pin and let the wind rest you.",
+	"variant_moor_keeper_hint_back": "You asked where to walk, and you went to {hinted_place} -- {hinted_detail}. The gulls kept their ledges while you were gone. That is a fair trade for a walk.",
+	"variant_cairn_watcher_next_place": "The plateau is quiet, but the world past it is not. I keep the cairns, not the map, so read the record: {next_unwalked}. Climb down and walk it, then come back and tell me what you saw.",
+	"variant_cairn_watcher_next_place_done": "Every place the record keeps has known your steps. The record says: {next_unwalked}. Stay on the plateau a while and watch the strait with me.",
+	"variant_cairn_watcher_hint_back": "You went to {hinted_place} -- {hinted_detail}. The cairns on this plateau do not move, but a person who has walked that far comes back with different eyes. Tell me what you saw out there.",
+	"variant_gateward_next_place": "The gate is watched, not the whole road. I know the cairns and the holds, and the record keeps the rest: {next_unwalked}. Walk it, and the gate will hear your boots on the way back.",
+	"variant_gateward_next_place_done": "You have walked every place the record keeps, and the road has fewer corners for you now. The record says: {next_unwalked}. Stand a while by the gate and let the wind pass.",
+	"variant_gateward_hint_back": "You asked where to walk, and you went to {hinted_place} -- {hinted_detail}. The gate does not open for everyone, but it notes who comes back. You came back.",
+	"variant_stair_keeper_next_place": "The stair climbs higher than my lantern reaches, and the record keeps the places beyond it. Read what it says: {next_unwalked}. Go and walk it, then warm your hands by the embers.",
+	"variant_stair_keeper_next_place_done": "You have walked every place the record keeps, higher and lower than my stair. The record says: {next_unwalked}. Rest by the embers; the wind can wait for once.",
+	"variant_stair_keeper_hint_back": "You went out to {hinted_place} -- {hinted_detail}. The embers had burned low by the time you came back. Sit down and tell me what the road showed you.",
+	"variant_haven_hull_keeper_next_place": "Where should you walk? I know the rib line and the amber windows, and the lane out toward the old Concord road, but the record keeps the rest. Read it: {next_unwalked}. Go and see what stands beyond the fence, then come back and tell me whether the shutters held.",
+	"variant_haven_hull_keeper_next_place_done": "You have walked every place the record keeps, and more ground than the hull ever sheltered. The record says: {next_unwalked}. Rest here by the rib line while the lamps burn low.",
+	"variant_haven_hull_keeper_hint_back": "You asked where to walk, and you went to {hinted_place} -- {hinted_detail}. The lamps in the amber windows were still lit when you came back. Sit on the step and tell me what the road showed you.",
+	"variant_meadowhaven_fieldward_next_place": "Where should you walk? I know the fence, the lane and the wolf tracks through the grass, and the record keeps the rest of the ground. It says: {next_unwalked}. Walk it, then come back and tell me what the wind left there.",
+	"variant_meadowhaven_fieldward_next_place_done": "Every place the record keeps has felt your boots, and the meadow has fewer tracks left to show you. The record says: {next_unwalked}. Stay out of the grass a while and let the ridge wind pass.",
+	"variant_meadowhaven_fieldward_hint_back": "You asked where to walk, and you went to {hinted_place} -- {hinted_detail}. The wolf tracks were still fresh when you came back. Tell me what the road showed you.",
+	"variant_gloamwood_woodcutter_next_place": "Where should you walk? I know the cutting paths and the treeline, and the mist hides the rest from me. The record says: {next_unwalked}. Walk it before dusk, then come back and tell me what you saw.",
+	"variant_gloamwood_woodcutter_next_place_done": "You have walked every place the record keeps, and the forest has no path left to hide from you. The record says: {next_unwalked}. Rest your legs while the mist thins.",
+	"variant_gloamwood_woodcutter_hint_back": "You went out to {hinted_place} -- {hinted_detail}. The mist had lifted a little when you came back. Sit on the woodpile and tell me what the path was like.",
+	"variant_wreck_diver_next_place": "Where should you walk? I know the channel, the shoal and the headland path, and the rest is dry ground I leave to you. The record says: {next_unwalked}. Walk it and come back with the salt still on your boots.",
+	"variant_wreck_diver_next_place_done": "You have walked every place the record keeps, and the channel has fewer secrets than your boots have miles. The record says: {next_unwalked}. Sit on the moor post and watch the tide turn.",
+	"variant_wreck_diver_hint_back": "You asked where to walk, and you went to {hinted_place} -- {hinted_detail}. The ferry bell was still carrying when you came back. Tell me what the dry road showed you.",
+	"variant_veldt_herder_next_place": "Where should you walk? I know the veldt and the totem and the road the herders take, but the record keeps the rest of the ground. It says: {next_unwalked}. Walk it, then come back and tell me what grew there.",
+	"variant_veldt_herder_next_place_done": "You have walked every place the record keeps, and the grass has seen more of you than it has of my herd. The record says: {next_unwalked}. Rest by the totem while the animals graze.",
+	"variant_veldt_herder_hint_back": "You asked where to walk, and you went to {hinted_place} -- {hinted_detail}. The herd had moved to the high grass by the time you came back. Sit and tell me what the road showed you.",
 }
 
 const VOICE_FORBIDDEN := ["tech", "magic", "god", "ai ", " sentience", "pvp"]
@@ -316,6 +355,9 @@ func _run() -> void:
 			bad_fields.append("%s hint_return=%s" % [vid, hint_return])
 		if hint_return != "" and txt.find("{hinted_place}") < 0:
 			bad_fields.append("%s callback line has no {hinted_place}" % vid)
+		if hint_return != "" and txt.find("{hinted_detail}") >= 0:
+			if not ds.has_method("get_place_detail") or str(ds.get_place_detail(str(ds.next_unwalked_place([]).get("place_id", "")))) == "":
+				bad_fields.append("%s callback detail empty" % vid)
 		if event_id != "" and not event_ids.has(event_id):
 			bad_fields.append("%s event=%s" % [vid, event_id])
 		if event_id == "" and band != "" and band != "clear" and deed_plot == "":
@@ -407,9 +449,9 @@ func _run() -> void:
 		var idx: int = int(row.get("node_index"))
 		var tree_res = dlg.get_dialogue(tree)
 		if deed_plot != "":
-			DictStore.new().set_kv("housing:owned", {deed_plot: {"plot_id": deed_plot, "owner_id": "dialogue_deed_probe"}})
+			StoreProbe.of(HOUSING_SVC).set_kv("housing:owned", {deed_plot: {"plot_id": deed_plot, "owner_id": "dialogue_deed_probe"}})
 		else:
-			DictStore.new().set_kv("housing:owned", {})
+			StoreProbe.of(HOUSING_SVC).set_kv("housing:owned", {})
 		if seam_pm != null and seam_pm.has_method("set_local_player"):
 			seam_pm.set_local_player(seam_deed_body if deed_plot != "" or next_unwalked != "" or hint_return != "" else null)
 		var seam_zm = root.get_node_or_null("ZoneManager")
@@ -472,7 +514,7 @@ func _run() -> void:
 			var seam_visited: Array = seam_zm.visited_place_ids("dialogue_deed_probe") if seam_zm != null else []
 			expected_text = row.resolved_text("", str(ds.next_unwalked_hint(seam_visited)))
 		if hint_return != "":
-			expected_text = row.resolved_text("", "", str(seam_hint_place.get("title", "")))
+			expected_text = row.resolved_text("", "", str(seam_hint_place.get("title", "")), str(ds.get_place_detail(str(seam_hint_place.get("place_id", "")))))
 		if str(seen.get("text", "")) != expected_text:
 			swap_bad.append("%s text=%s" % [vid, str(seen.get("text", "")).substr(0, 30)])
 		if str(seen_again.get("text", "")) != str(seen.get("text", "")):
@@ -482,7 +524,7 @@ func _run() -> void:
 		if (seen.get("choices", []) as Array).size() != (base_node.get("choices", []) as Array).size():
 			swap_bad.append("%s choices changed" % vid)
 		dlg.end_dialogue()
-	DictStore.new().set_kv("housing:owned", {})
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:owned", {})
 	if seam_pm != null and seam_pm.has_method("set_local_player"):
 		seam_pm.set_local_player(null)
 	dlg.set_local_place_override("")
@@ -688,7 +730,7 @@ func _run() -> void:
 	var house_svc = Svc.new()
 	house_svc.name = "HeraldDeedHousingSvc"
 	root.add_child(house_svc)
-	DictStore.new().set_kv("housing:owned", {})
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:owned", {})
 	house_svc.clear_test_state()
 	house_svc._ensure_catalog()
 	if deed_pm != null and deed_pm.has_method("set_local_player"):
@@ -726,7 +768,7 @@ func _run() -> void:
 	_check(herald_deep_2 == str(PINS["variant_herald_deed_hearthstone_n2"]) and herald_deep_2 != herald_deep_base_2,
 		"the Herald's second deep answer changes on the Hearthstone Meadow deed")
 	# Lost deed: remove it from the durable deed book the housing work uses.
-	DictStore.new().set_kv("housing:owned", {})
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:owned", {})
 	dlg.reset_talk_memory()
 	dlg.start_dialogue("npc_concord_herald", "concord_herald_intro")
 	var herald_lost := str(dlg.get_current_node().get("text", ""))
@@ -765,7 +807,7 @@ func _run() -> void:
 	_check(herald_deep_salt_1 == str(PINS["variant_herald_deed_saltwind_n1"])
 		and herald_deep_salt_1 != herald_deep_1,
 		"the Herald's deep answer follows the deed when it moves to Saltwind Shelf")
-	DictStore.new().set_kv("housing:owned", {})
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:owned", {})
 	if deed_pm != null and deed_pm.has_method("set_local_player"):
 		deed_pm.set_local_player(null)
 	house_svc.queue_free()

@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_cairn_watcher_next_place"
+next_unwalked = "some"
+dialogue_id = "gull_cairn_watcher_talk"
+node_index = 2
+speaker = "Cairn Watcher"
+priority = -1
+text = "The plateau is quiet, but the world past it is not. I keep the cairns, not the map, so read the record: {next_unwalked}. Climb down and walk it, then come back and tell me what you saw."

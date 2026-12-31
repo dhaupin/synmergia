@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="NPCData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "npc_meadowhaven_fieldward"
+model_id = "npc_merchant_general"
+icon_path = "res://icons/npcs/merchant_general.png"
+display_name = "Maren, the Fieldward"
+description = "She walks the meadow lane with the town watch from the village fence to the first slopes of the Home Ring."
+level = 1
+faction = "friendly"
+scene_path = "res://scenes/npcs/merchant_general.tscn"
+greeting = "Keep to the lane and mind the grass, traveller. I walk the fieldward from the fence to the ridge wind, and I know every track that crosses it. Say what you want to ask."
+farewell = "Watch for wolf tracks past the ridge marker."
+location_type = 1
+buy_multiplier = 0.5
+sell_multiplier = 1.0
+spawn_offset = Vector3(4, 0, -2)
+zone_id = "zone_starter_plains"
+includes = [
+  {"type": "dialogue", "dialogue_id": "meadowhaven_fieldward_talk"},
+  {"type": "quest", "quest_ids": ["quest_meadow_walk_edge", "quest_meadow_thin_hoppers", "quest_meadow_moonpetal"]}
+]

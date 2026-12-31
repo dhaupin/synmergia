@@ -60,6 +60,25 @@ func _run() -> void:
 	compass.call("_on_waypoint_deactivated", "", "")
 	_check("deactivating a waypoint leaves the tape up", compass.visible)
 
+	# C6: the band follows the HUD canvas when a parent CanvasLayer hides
+	# (menu / loading / bare world boot) -- no empty dark top-centre bar.
+	var parent_canvas := CanvasLayer.new()
+	root.add_child(parent_canvas)
+	var child = cs.new()
+	parent_canvas.add_child(child)
+	await process_frame
+	var child_band: CanvasLayer = child.get_node_or_null("TapeBandLayer") as CanvasLayer
+	_check("C6 a visible compass band is shown under a visible HUD canvas",
+		child_band != null and child_band.visible)
+	parent_canvas.visible = false
+	child.call("_process", 0.0)
+	_check("C6 hiding the HUD canvas hides the band layer",
+		child_band != null and not child_band.visible)
+	parent_canvas.visible = true
+	child.call("_process", 0.0)
+	_check("C6 showing the HUD canvas brings the band back",
+		child_band != null and child_band.visible)
+	parent_canvas.queue_free()
 	compass.queue_free()
 	print("--- COMPASS ALWAYS ON: %d passed, %d failed ---" % [_checks - _fails, _fails])
 	quit(0 if _fails == 0 else 1)

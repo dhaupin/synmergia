@@ -8,7 +8,7 @@
 ##   3. the product resolves as real data (so the bag entry is usable);
 ##   4. a FULL bag refuses BEFORE the forge eats the inputs -- the old order
 ##      consumed the ore and dropped a failed grant while answering ok;
-##   5. a mount output still rides the ownership ledger, not the bag.
+##   5. a wing output lands in the bag; a beast still rides the ledger.
 extends SceneTree
 
 var _checks: int = 0
@@ -166,13 +166,17 @@ func _run() -> void:
 	kite_bag.add_item(ds.get_item("res_timber"), 6)
 	kite_bag.add_item(ds.get_item("res_stone"), 1)
 	var kite: Dictionary = cs.craft("craft_loop_e", "recipe_weaver_kite")
-	var ride = root.get_node_or_null("RideService")
-	var owns: bool = ride != null and ride.has_method("owns_mount") \
-		and bool(ride.owns_mount("craft_loop_e", "glider_weaver_kite"))
-	_check("a mount output lands in the ownership ledger, never in the bag",
-		bool(kite.get("ok", false)) and owns and _count_id(kite_bag, "glider_weaver_kite") == 0,
-		"ok=%s owned=%s in_bag=%d" % [
-			str(kite.get("ok", false)), str(owns), _count_id(kite_bag, "glider_weaver_kite")])
+	var rides = root.get_node_or_null("RideService")
+	# A WING is owned by the BAG (it is a GLIDER-slot item now); a BEAST
+	# still rides the ownership ledger. One acquisition law, two homes.
+	var carried: bool = _count_id(kite_bag, "glider_weaver_kite") == 1
+	var owned_wing: bool = rides != null and rides.has_method("owns_record") \
+			and bool(rides.owns_record("craft_loop_e", "glider_weaver_kite"))
+	var on_ledger: bool = rides != null and bool(rides.owns_mount("craft_loop_e", "glider_weaver_kite"))
+	_check("a wing output lands in the bag as a GLIDER item, never on the ride ledger",
+		bool(kite.get("ok", false)) and carried and owned_wing and not on_ledger,
+		"ok=%s carried=%s owned=%s ledger=%s" % [str(kite.get("ok", false)),
+			str(carried), str(owned_wing), str(on_ledger)])
 
 	# ---- 7. the citizen law: no crafter, no craft ----------------------
 	var nobody: Dictionary = cs.craft("", "recipe_reed_breather")

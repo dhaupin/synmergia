@@ -1,0 +1,97 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "gloamwood_woodcutter_talk"
+npc_id = "npc_gloamwood_woodcutter"
+display_name = "Edda, the Woodcutter"
+nodes = [
+    {
+        "speaker": "Gloamwood Woodcutter",
+        "text": "Mind the axe and stay on the path. The mist is thick at the treeline today, and I am not done counting the grey wolves. Say what you came to ask.",
+        "choices": [
+            {"text": "What is Gloamwood Meadow?", "next_node": 1},
+            {"text": "Where should I walk next?", "next_node": 2},
+            {"text": "Any work at the cutting path?", "next_node": 3},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Gloamwood Woodcutter",
+        "text": "Gloamwood Meadow is the misty meadow pressed against the edge of Gloamwood Forest, soft underfoot and quiet except for the wind turning in the high branches. The meadow was cleared by hand generations ago, and the forest has been trying to take it back ever since; when the Bloom stirs in warm rain, the treeline moves faster than any axe. I cut timber out here by day and leave before dusk, when the grey wolves start hunting in packs along the treeline and pale eyes watch from the shade.",
+        "place_id": "zone_forest_meadow",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Gloamwood Woodcutter",
+        "text": "Where should you walk? I know the cutting paths and the treeline, and the rest lies beyond my axe. Read the record before the mist thickens.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Gloamwood Woodcutter",
+        "text": "Thistle boars are rooting my cutting paths and pushing the treeline right up to the stacks. Put down two boars and I can get back to work.",
+        "choices": [
+            {"text": "I will cull the boars.", "next_node": 4, "action_type": 1, "action_data": {"quest_id": "quest_gloam_boar_cull"}},
+            {"text": "The boars are down.", "next_node": 5, "action_type": 2, "action_data": {"quest_id": "quest_gloam_boar_cull"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Gloamwood Woodcutter",
+        "text": "They fight harder with mooncap roots in their bellies. Mind the tusks.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Gloamwood Woodcutter",
+        "text": "That clears the path a little. But the roots are dragging iron up out of the old burrows, and I want to know where the seam runs. Bring me three pieces of iron ore from the gloam litter.",
+        "choices": [
+            {"text": "I will gather the iron.", "next_node": 6, "action_type": 1, "action_data": {"quest_id": "quest_gloam_iron_seam"}},
+            {"text": "I have the iron.", "next_node": 7, "action_type": 2, "action_data": {"quest_id": "quest_gloam_iron_seam"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Gloamwood Woodcutter",
+        "text": "The boars and the whisp-moths both turn it up. Check what the gloam leaves behind.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Gloamwood Woodcutter",
+        "text": "That is seam iron. Maren should hear the treeline is moving before the mist reaches her lane. Carry the word to the Fieldward in Meadowhaven.",
+        "choices": [
+            {"text": "I will carry the word.", "next_node": 8, "action_type": 1, "action_data": {"quest_id": "quest_gloam_warn_lane"}},
+            {"text": "Maren has the word.", "next_node": 9, "action_type": 2, "action_data": {"quest_id": "quest_gloam_warn_lane"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Gloamwood Woodcutter",
+        "text": "She walks the lane from the fence to the ridge. Tell her plain.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Gloamwood Woodcutter",
+        "text": "Maren has the word now. Keep to the lane when the mist comes down, and thank you for the tusks.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

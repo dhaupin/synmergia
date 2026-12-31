@@ -46,6 +46,12 @@ class_name NPCOffering
 ## Array of ItemCategory enum values as integers.
 @export var buy_categories: Array[int] = []
 
+## Which faction's standing gates the catalog entries (a factions record id;
+## empty = ordinary vendor with no rank gate or rank discount). An entry may
+## carry `min_rank` (0-based index into that faction's rank list), `one_time`
+## (true = may be claimed once per player), and `qty`. Round 25, T160.
+@export var faction_id: String = ""
+
 ## Explicit item list. Each entry: {item_id, qty, price_override}
 ## Used when stock_mode is "by_item_id" or "mixed".
 @export var catalog_items: Array[Dictionary] = []

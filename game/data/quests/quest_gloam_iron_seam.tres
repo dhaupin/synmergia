@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_gloam_iron_seam"
+display_name = "What the Roots Bite"
+description = "The boars and whisp-moths drag iron ore up out of the old field burrows in the gloam litter. Edda wants three pieces to show the smithy where the seam runs."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_gloamwood_woodcutter"
+turn_in_npc_id = "npc_gloamwood_woodcutter"
+next_quest_id = "quest_gloam_warn_lane"
+previous_quest_id = "quest_gloam_boar_cull"
+min_level = 1
+max_level = 10
+required_quests = ["quest_gloam_boar_cull"]
+objectives = [{"id": "gather_iron", "type": 1, "target": "res_iron_ore", "record_id": "res_iron_ore", "count": 3, "description": "Gather 3 Iron Ore in the gloam"}]
+rewards = [{"type": "gold", "id": "", "quantity": 50}, {"type": "experience", "id": "", "quantity": 120}]
+gold_reward = 50
+xp_reward = 120
+completion_reaction = "That is seam iron, sure enough. Maren should hear the treeline is moving."
+icon_path = "res://icons/quests/herb.png"
+map_marker = "collect"

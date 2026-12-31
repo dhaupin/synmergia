@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="MailPostData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/mail_post_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "mail_post_meadowhaven"
+display_name = "Meadowhaven Letter Post"
+zone_id = "zone_starter_plains"
+world_offset = Vector3(14, 0, 18)
+delivery_id = "post_meadow_followup"
+sender_name = "Fieldward's Runner"
+subject = "After the Meadow Watch"
+letter = "You walked the treeline and gathered the petals for the watch, so the lane is yours. The fieldward set this aside for you."
+parcel = [{
+"item_id": "tea_mooncap_steep",
+"quantity": 1
+}]
+cash = 15
+requires_quest = "quest_meadow_moonpetal"

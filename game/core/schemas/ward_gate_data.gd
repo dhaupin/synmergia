@@ -23,7 +23,7 @@ class_name WardGateData
 ## (RideService.owns_mount). The Skywarden is the warden's key: it is
 ## fail-closed to grant for non-GM riders, so its presence in the
 ## ledger is itself a second, independently-verified signal.
-@export var key_mounts: Array[String] = []
+@export var key_mount_ids: Array[String] = []
 
 ## Token items that must sit in the holder's inventory. Checked
 ## through the defensive lookup (InventoryService grows the method,

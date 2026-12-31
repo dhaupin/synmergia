@@ -27,6 +27,7 @@ const LANDMARK_PINS := {
 	"landmark_biome_badlands_arch": "A wind-cut sandstone arch ringed by hoodoo spines in the broken red country beyond the Home Ring, where the wind has worn a way through the stone.",
 	"landmark_biome_savanna_totem": "A carved totem pole standing in the open golden grass of the veldt, where the hot savanna holds its ground between the rainforest and the desert.",
 	"landmark_biome_taiga_stela": "A carved standing stone on the cold blue-green taiga shoulder of the Home Ring, where the pines grow thin against the snowline.",
+	"landmark_biome_swamp_causeway": "A broken timber causeway running out into the low marsh, where reed beds close around a leaning waymarker post and the water stands still on either side.",
 	"landmark_gloamwood_meadow": "A misty meadow at the edge of the Gloamwood, where thistle boars root in the grass and whisp-moths drift along the treeline.",
 	"landmark_gull_island": "The offshore plateau across the Sundered Strait, held by the ferry and reached only by its crossing.",
 	"landmark_haven_shore": "The level shore where the village of Haven stands, the first ground every tablet-bearer walks.",
@@ -71,13 +72,28 @@ const VOICE_FORBIDDEN := ["tech", "magic", "god", "ai ", " sentience"]
 ## Village Elder, Concord Herald, Old Brack, Haven Jeweler) gain a
 ## hint_return "arrived" callback on their opening node -- Old Brack and the
 ## Jeweler also get a second-walk alternate (7 opening rows).
-const VARIANT_TOTAL := 134
-const VARIANT_SPEAKERS := 20
-const VARIANT_NEW_SPEAKERS := 15
-const VARIANT_OPENING_ROWS := 57
-const VARIANT_NON_OPENING_ROWS := 77
-const VARIANT_BAND_COUNTS := {"clear": 1, "cloudy": 19, "rain": 8, "storm": 35, "aurora": 23, "": 48}
-const VARIANT_EVENT_COUNTS := {"storm_pack": 31, "fog_mystery": 19, "aurora_window": 9, "kp_gate": 14, "bloom_stir": 12, "": 49}
+## T150 adds 9 rows: Mag the Salvor (sundered_salvor_talk node 9) and Haven
+## Tidewright (tidewright_fenwick_intro node 5) each gain the Where should I
+## walk next node with a some row and a none row (4 non-opening rows), both
+## gain a hint_return "arrived" callback on node 0 (2 opening rows), and the
+## round 14 three (Deep Warden, Village Elder, Concord Herald) each gain a
+## second-talk some alternate (3 non-opening rows).
+## T154 adds 12 rows: the four round 19 residents (Moor Keeper, Cairn Watcher,
+## Highlands Gateward, High Tarn Stair Keeper) each gain a Where should I walk
+## next node with a some row and a none row (8 non-opening rows) and a
+## hint_return "arrived" callback on node 0 (4 opening rows).
+## T155 adds 15 rows: four new local residents (Haven Hull Keeper,
+## Meadowhaven Fieldward, Gloamwood Woodcutter, Wreck Diver) plus the Veldt
+## Herder each gain a Where should I walk next node with a some row and a
+## none row (10 non-opening rows) and a hint_return "arrived" callback on
+## node 0 (5 opening rows).
+const VARIANT_TOTAL := 170
+const VARIANT_SPEAKERS := 29
+const VARIANT_NEW_SPEAKERS := 24
+const VARIANT_OPENING_ROWS := 68
+const VARIANT_NON_OPENING_ROWS := 102
+const VARIANT_BAND_COUNTS := {"clear": 1, "cloudy": 19, "rain": 8, "storm": 35, "aurora": 23, "": 84}
+const VARIANT_EVENT_COUNTS := {"storm_pack": 31, "fog_mystery": 19, "aurora_window": 9, "kp_gate": 14, "bloom_stir": 12, "": 85}
 ## T119 kp_gate depth on the two most-visited speakers (row counts per speaker).
 const KP_GATE_ELDER := 6
 const KP_GATE_DEEP_WARDEN := 6
@@ -100,23 +116,28 @@ const T123_NEW_ROW_IDS := [
 ]
 const T123_HERALD_DEED_ROWS := 9
 ## Deeper trees: nodes added after the choices lead into more to ask.
-const HERBALIST_NODES := 13
-const DEEP_WARDEN_NODES := 12
-const ELDER_NODES := 10
-const MAG_NODES := 9
-const BRACK_NODES := 10
+const HERBALIST_NODES := 15
+const DEEP_WARDEN_NODES := 21
+const ELDER_NODES := 11
+const MAG_NODES := 12
+const BRACK_NODES := 11
 const JEWELER_NODES := 6
-const VILLAGE_BANKER_NODES := 8
+const TIDEWRIGHT_NODES := 6
+const HERALD_NODES := 14
+const VILLAGE_BANKER_NODES := 9
 const CONCORD_BANKER_NODES := 8
 const VILLAGE_SMITHY_NODES := 10
 const ARMORY_NODES := 8
 const MASTER_TRAINER_NODES := 8
-const STRAND_KEEPER_NODES := 8
+const STRAND_KEEPER_NODES := 10
 const VARIANT_NEW_SPEAKER_NAMES := [
-	"Concord Banker", "Concord Smithy", "Deep Warden", "Haven Jeweler",
-	"Haven Tidewright", "Mag", "Master Trainer", "Royal Armorer",
-	"Strand Apothecary", "Strand Keeper", "Strand Merchant", "Underdeck Fixer",
-	"Village Banker", "Village Smithy", "Warden Trainer",
+	"Cairn Watcher", "Concord Banker", "Concord Smithy", "Deep Warden",
+	"Gloamwood Woodcutter", "Haven Hull Keeper", "Haven Jeweler",
+	"Haven Tidewright", "High Tarn Stair Keeper", "Highlands Gateward",
+	"Mag", "Master Trainer", "Meadowhaven Fieldward", "Moor Keeper",
+	"Royal Armorer", "Strand Apothecary", "Strand Keeper", "Strand Merchant",
+	"Underdeck Fixer", "Veldt Herder", "Village Banker", "Village Smithy",
+	"Warden Trainer", "Wreck Diver",
 ]
 
 
@@ -292,6 +313,8 @@ func _run() -> void:
 	var mag = dlg_svc.get_dialogue("sundered_salvor_talk") if dlg_svc != null else null
 	var brack = dlg_svc.get_dialogue("sundered_ferry_talk") if dlg_svc != null else null
 	var jeweler = dlg_svc.get_dialogue("jeweler_haven_intro") if dlg_svc != null else null
+	var tidewright = dlg_svc.get_dialogue("tidewright_fenwick_intro") if dlg_svc != null else null
+	var herald = dlg_svc.get_dialogue("concord_herald_intro") if dlg_svc != null else null
 	var vbank = dlg_svc.get_dialogue("village_banker_intro") if dlg_svc != null else null
 	var cbank = dlg_svc.get_dialogue("concord_banker_intro") if dlg_svc != null else null
 	var vsmith = dlg_svc.get_dialogue("blacksmith_village_intro") if dlg_svc != null else null
@@ -304,6 +327,8 @@ func _run() -> void:
 	_check("Mag tree has %d nodes" % MAG_NODES, mag != null and mag.nodes.size() == MAG_NODES)
 	_check("Old Brack tree has %d nodes" % BRACK_NODES, brack != null and brack.nodes.size() == BRACK_NODES)
 	_check("Haven Jeweler tree has %d nodes" % JEWELER_NODES, jeweler != null and jeweler.nodes.size() == JEWELER_NODES)
+	_check("Haven Tidewright tree has %d nodes" % TIDEWRIGHT_NODES, tidewright != null and tidewright.nodes.size() == TIDEWRIGHT_NODES)
+	_check("Concord Herald tree has %d nodes" % HERALD_NODES, herald != null and herald.nodes.size() == HERALD_NODES)
 	_check("Village Banker tree has %d nodes" % VILLAGE_BANKER_NODES, vbank != null and vbank.nodes.size() == VILLAGE_BANKER_NODES)
 	_check("Concord Banker tree has %d nodes" % CONCORD_BANKER_NODES, cbank != null and cbank.nodes.size() == CONCORD_BANKER_NODES)
 	_check("Village Smithy tree has %d nodes" % VILLAGE_SMITHY_NODES, vsmith != null and vsmith.nodes.size() == VILLAGE_SMITHY_NODES)

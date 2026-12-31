@@ -131,6 +131,18 @@ func _check_shape() -> void:
 		# no way out is a body stuck in a dance until it is hit.
 		if kind == "hold" and not c.has("ends_on_move"):
 			errors.append("clip '%s' is a hold with no ends_on_move" % cid)
+		# A seat names the bone the pad meets; a typo there would silently put
+		# the rider at the model origin, so it is refused by name.
+		if c.has("mount_seat"):
+			var seat: Dictionary = c.get("mount_seat", {})
+			if not names.has(str(seat.get("anchor_bone", ""))):
+				errors.append("clip '%s' seats on '%s', which is not a bone" % [cid, str(seat.get("anchor_bone", ""))])
+			if float(seat.get("clearance_m", 0.0)) < 0.0:
+				errors.append("clip '%s' has a negative seat clearance" % cid)
+			if float(seat.get("blend_s", 0.0)) < 0.0:
+				errors.append("clip '%s' has a negative seat blend" % cid)
+			if seat.has("base_width_m") and float(seat.get("base_width_m", 0.0)) <= 0.0:
+				errors.append("clip '%s' authors a seat base_width_m that is not > 0" % cid)
 	_check_locomotion_bands()
 	for e in emotes.get("emotes", []):
 		var eid := str(e.get("id", ""))
@@ -341,6 +353,52 @@ func hold_ends_on_move(clip_id: String) -> bool:
 	if c.is_empty() or str(c.get("kind", "")) != "hold":
 		return false
 	return bool(c.get("ends_on_move", false))
+
+
+## The seat a MOUNTED body holds this pose at, or {} when the clip authors
+## none (a dance is not a seat). `anchor_bone` is the bone the pad meets,
+## `clearance_m` is how far that bone's own flesh reaches below it (the pelvis
+## bottom), and `blend_s` is how long the pose takes to settle. ONE reader: the
+## seat law (GlobeWorldPlayer._seat_species_model) and its probes.
+func mount_seat(clip_id: String) -> Dictionary:
+	var c := clip(clip_id)
+	if c.is_empty():
+		return {}
+	var seat: Dictionary = c.get("mount_seat", {})
+	if seat.is_empty():
+		return {}
+	if not bone_names().has(str(seat.get("anchor_bone", ""))):
+		_refuse("clip '%s' seats on '%s', which is not a bone" % [clip_id, str(seat.get("anchor_bone", ""))])
+		return {}
+	return seat
+
+
+## The saddle width the seat pose was AUTHORED for, in metres: the knee span
+## the shipped clip bakes. A mount's own `ModelData.seat_width_m` is measured
+## against this, so the splay is a delta from the pose and not from a guess.
+## A seat record that authors none answers SeatSplay's default (one number).
+func seat_base_width() -> float:
+	var clip := seat_clip()
+	if clip.is_empty():
+		return SeatSplay.DEFAULT_BASE_WIDTH_M
+	var seat := mount_seat(clip)
+	var w := float(seat.get("base_width_m", 0.0))
+	return w if w > 0.0 else SeatSplay.DEFAULT_BASE_WIDTH_M
+
+
+## The clip the catalog marks as a MOUNT SEAT (the pose a mounted body holds),
+## or "" when the catalog declares none. One source: a seat is whatever authors
+## `mount_seat`, so the ride pose is never named in gameplay code.
+func seat_clip() -> String:
+	var found := ""
+	for c in clips.get("clips", []):
+		if c.has("mount_seat") and not (c.get("mount_seat", {}) as Dictionary).is_empty():
+			if not found.is_empty():
+				_refuse("two clips author a mount_seat ('%s' and '%s'); the seat is one pose" % [
+					found, str(c.get("id", ""))])
+				return ""
+			found = str(c.get("id", ""))
+	return found
 
 
 func is_one_shot(clip_id: String) -> bool:

@@ -12,6 +12,14 @@ const GuardData = preload("res://core/schemas/guard_data.gd")
 const NotifKind = preload("res://core/notifications/notification_kind.gd").NotifKind
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
 const _kv_death_stats := "death:stats:"
+
+## The named store this service's rows live in (T0G0F9-SYN-GKV0M).
+## Death stats and kill streaks are the profile numbers a player compares;
+## they are written by the same events that already log the death.
+## The unnamed "default" store is plain memory on a memory backend, so a row
+## written there died with the client process -- the bag/vault defect one round
+## over.
+const STORE_NAME: String = "death_log"
 const _kv_kill_streaks := "kill_streak:"
 
 # Singleton reference
@@ -1016,8 +1024,13 @@ func _cleanup_old_tracking() -> void:
 
 ## == Persistence ============================================================
 
+## The ONE door to this service's rows. Every reader and writer goes through
+## it, so a row can never be written into a different book than it is read from.
+func _store() -> DictStore:
+	return DictStore.new(STORE_NAME)
+
 func _load_state() -> void:
-	var store := DictStore.new()
+	var store := _store()
 	_death_stats = {}
 	_kill_streaks = {}
 	var loaded: Dictionary = store.load_prefix(_kv_death_stats)
@@ -1044,14 +1057,14 @@ func _load_state() -> void:
 		_kill_streaks[killer_id] = streaks[key]
 
 func _persist_death_stats(entity_id: String) -> void:
-	var store := DictStore.new()
+	var store := _store()
 	if _death_stats.has(entity_id):
 		store.set_value(_kv_death_stats + entity_id, _death_stats[entity_id].to_dict())
 	else:
 		store.erase(_kv_death_stats + entity_id)
 
 func _persist_kill_streak(killer_id: String) -> void:
-	var store := DictStore.new()
+	var store := _store()
 	if _kill_streaks.has(killer_id):
 		store.set_value(_kv_kill_streaks + killer_id, _kill_streaks[killer_id])
 	else:

@@ -1,0 +1,103 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "highlands_gateward_talk"
+npc_id = "npc_highlands_gateward"
+display_name = "Bran, the Gateward"
+nodes = [
+    {
+        "speaker": "Highlands Gateward",
+        "text": "You walk the cairn road like someone who means to reach the gate. Say what you want first.",
+        "choices": [
+            {"text": "Tell me about the Dark Highlands.", "next_node": 1},
+            {"text": "Where should I walk next?", "next_node": 2},
+            {"text": "Farewell.", "next_node": -1},
+            {"text": "Have you work along the cairn road?", "next_node": 3},
+            {"text": "What sworn work has the Horde for me?", "next_node": 10}
+        ]
+    },
+    {
+        "speaker": "Highlands Gateward",
+        "text": "The Dark Highlands are a cold, wind-scoured upland of black rock and cairn-marked roads, cut by ember-lit clan holds and the long stair of the High Tarn. The Akkan clans hold these cliffs and guard the old Convergence gates with a suspicion that does not soften for strangers. The road climbs between stacked cairns dusted with ash, and past the last hold a forgotten gate waits in the rock with its door half ajar.",
+        "place_id": "zone_dark_highlands",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Highlands Gateward",
+        "text": "The gate is watched, not the whole road. The record keeps the walked ground, so read it before you choose a path.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Highlands Gateward",
+        "text": "Wolves are pulling down the ash cairns to get at the offerings beneath the stones. Three of them on the road would be three fewer shadows on the gate.",
+        "choices": [
+            {"text": "I will drive the wolves off the cairn road.", "next_node": 4, "action_type": 1, "action_data": {"quest_id": "quest_highlands_cairn_count"}},
+            {"text": "The road is clear.", "next_node": 5, "action_type": 2, "action_data": {"quest_id": "quest_highlands_cairn_count"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Highlands Gateward",
+        "text": "The Gateward's Cairn Plaque by the gate says why the cairns must stand. They den below the stacked cairns, where the ash is thickest. Watch the bend above the old hold.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Highlands Gateward",
+        "text": "The road is quiet again. The cairns stand where the clans left them. The old gate bars have rusted thin. Three pieces of iron ore from the ember seams would brace them before the next clan count.",
+        "choices": [
+            {"text": "I will gather the iron ore.", "next_node": 6, "action_type": 1, "action_data": {"quest_id": "quest_highlands_ember_iron"}},
+            {"text": "I have the iron.", "next_node": 7, "action_type": 2, "action_data": {"quest_id": "quest_highlands_ember_iron"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Highlands Gateward",
+        "text": "Look for the red seams on the black rock, above the road and below the snow line.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Highlands Gateward",
+        "text": "That iron will hold a gate bar for a year. The road count is nearly whole again. The High Tarn must hear that the road is clear again. Carry the word to Ysolde, the Stair Keeper, and tell her the gate count stands.",
+        "choices": [
+            {"text": "I will carry your word to Ysolde.", "next_node": 8, "action_type": 1, "action_data": {"quest_id": "quest_highlands_gate_oath"}},
+            {"text": "Ysolde has the word.", "next_node": 9, "action_type": 2, "action_data": {"quest_id": "quest_highlands_gate_oath"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Highlands Gateward",
+        "text": "Ysolde keeps the long stair and the hearths along it. She is a short climb past the last hold.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Highlands Gateward",
+        "text": "Ysolde has the word now. The stair hearths will burn easier tonight, and the Alliance will remember who carried it.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+,
+    {"speaker": "Highlands Gateward", "text": "The Akkan Horde exists to stand guard at the Convergence gates again, as the old blood did before the Silence. Sworn work waits for those who stand Cairn-Sworn with us: two wolves off the cairn road, iron for the gate stores, and the ash oath before Dagr, the quartermaster. Every point of Horde standing from this work lowers the Human Alliance by half, rounded down, never below 0: a 10-point step lowers them 5, the final 20-point step lowers them 10.", "choices": [{"text": "I will take the first sworn task. (Accept: Wolves on the Ash Oath)", "next_node": 12, "action_type": 1, "action_data": {"quest_id": "quest_akkan_ash_oath_count"}, "faction_id": "faction_akkan", "min_rank": 1}, {"text": "I will take the next sworn task. (Accept: Iron for the Gate Stores)", "next_node": 12, "action_type": 1, "action_data": {"quest_id": "quest_akkan_ash_oath_forge"}, "faction_id": "faction_akkan", "min_rank": 1}, {"text": "I will take the oath. (Accept: Ash Oath at the Quartermaster)", "next_node": 12, "action_type": 1, "action_data": {"quest_id": "quest_akkan_ash_oath_quartermaster"}, "faction_id": "faction_akkan", "min_rank": 1}, {"text": "The first sworn task is done. (Complete)", "next_node": 13, "action_type": 2, "action_data": {"quest_id": "quest_akkan_ash_oath_count"}, "faction_id": "faction_akkan", "min_rank": 1}, {"text": "The next sworn task is done. (Complete)", "next_node": 13, "action_type": 2, "action_data": {"quest_id": "quest_akkan_ash_oath_forge"}, "faction_id": "faction_akkan", "min_rank": 1}, {"text": "The oath is spoken. (Complete)", "next_node": 13, "action_type": 2, "action_data": {"quest_id": "quest_akkan_ash_oath_quartermaster"}, "faction_id": "faction_akkan", "min_rank": 1}, {"text": "I am not yet sworn to you.", "next_node": 11, "faction_id": "faction_akkan", "max_rank": 0}, {"text": "Back.", "next_node": 0}, {"text": "Farewell.", "next_node": -1}]},
+    {"speaker": "Highlands Gateward", "text": "Not yet. The Horde does not hand its sworn work to a stranger. Stand Cairn-Sworn with the Akkan Horde first, and then ask me again.", "choices": [{"text": "Back.", "next_node": 0}, {"text": "Farewell.", "next_node": -1}]},
+    {"speaker": "Highlands Gateward", "text": "Then it is sworn. Do what the task asks and bring the proof back to me.", "choices": [{"text": "Back.", "next_node": 0}, {"text": "Farewell.", "next_node": -1}]},
+    {"speaker": "Highlands Gateward", "text": "It is recorded in the faction ledger. The quartermaster will see your standing.", "choices": [{"text": "Back.", "next_node": 0}, {"text": "Farewell.", "next_node": -1}]}
+]

@@ -15,6 +15,16 @@ const DictStore = preload("res://adapters/persistence/dict_store.gd")
 ## Runtime state survives a reboot: the authored controller is the base
 ## state, and a saved overlay re-applies claims/wars on top of it.
 const _kv_prefix := "territory:state:"
+## The named store the overlay lives in (T167-SYN-12TKW). A guild's claim,
+## its claimants and its war are the same trust class as the guild bank, which
+## already rides the durable "guilds" book -- so this overlay is the player
+## side of the economy, not an authority row.
+const STORE_NAME := "territories"
+
+
+## The ONE door to this service's rows.
+func _store():
+	return DictStore.new(STORE_NAME)
 
 var _territories: Dictionary = {}   # territory_id -> TerritoryData
 var _zone_index: Dictionary = {}    # zone_id -> territory_id
@@ -253,7 +263,7 @@ func _emit(territory) -> void:
 ## Drop the persisted overlay (all territories, or one id). Tests use this
 ## to leave no runtime state behind; operators can use it to reset a shard.
 func clear_persisted(territory_id: String = "") -> void:
-	var store := DictStore.new()
+	var store = _store()
 	if territory_id != "":
 		store.erase(_kv_prefix + territory_id)
 		return
@@ -265,7 +275,7 @@ func clear_persisted(territory_id: String = "") -> void:
 
 
 func _persist(territory) -> void:
-	var store := DictStore.new()
+	var store = _store()
 	store.set_kv(_kv_prefix + str(territory.id), {
 		"controller": int(territory.controller),
 		"controller_id": str(territory.controller_id),
@@ -278,7 +288,7 @@ func _persist(territory) -> void:
 ## are ignored (a deleted territory leaves no phantom), and the stored claim
 ## array is rebuilt as Array[Dictionary] before assignment.
 func _load_runtime_state() -> void:
-	var store := DictStore.new()
+	var store = _store()
 	var loaded: Dictionary = store.load_prefix(_kv_prefix)
 	for ks in loaded:
 		var territory = _territories.get(ks.substr(_kv_prefix.length()))

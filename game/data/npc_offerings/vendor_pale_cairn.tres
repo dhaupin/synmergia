@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="NPCOffering" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_offering.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "vendor_pale_cairn"
+type = "vendor"
+display_name = "Pale Cairn Outfitter"
+stock_mode = "by_item_id"
+sell_categories = []
+buy_categories = [3, 4]
+catalog_items = [{"item_id": "res_cairn_root", "qty": 12}, {"item_id": "tea_pale_cairn", "qty": 6}, {"item_id": "res_timber", "qty": 10}, {"item_id": "potion_health_small", "qty": 4}]
+price_multiplier = 1.05
+unlimited_stock = false
+stock_qty = 5
+restock_trigger = "daily"
+restock_amount = -1

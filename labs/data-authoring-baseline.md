@@ -111,7 +111,7 @@ Rules for the skeleton:
 The id in the file is the file's basename without `.tres`. Filename == id,
 always, for every prefixed family.
 
-### 2.1 Declared families (58)
+### 2.1 Declared families (62)
 
 | Family dir (`game/data/`) | id prefix | Schema |
 |---|---|---|
@@ -142,10 +142,13 @@ always, for every prefixed family.
 | `items` | (none) | (see section 3) |
 | `landmarks` | (none) | `LandmarkData` |
 | `loot_tables` | (none) | `LootTable` |
+| `lore_sources` | (none) | `LoreSourceData` |
+| `mail_posts` | (none) | `MailPostData` |
 | `models` | (none) | `ModelData` |
 | `mounts` | (none) | `MountData` |
 | `movement_profiles` | (none) | `MovementProfile` |
 | `mysteries` | (none) | `MysteryData` |
+| `notice_boards` | (none) | `NoticeBoardData` |
 | `npc` | (none) | `NPCData` |
 | `npc_offerings` | (none) | `NPCOffering` |
 | `oceans` | (none) | `OceanVolume` |
@@ -153,6 +156,7 @@ always, for every prefixed family.
 | `quality` | (none) | `QualityProfile` |
 | `quests` | (none) | `QuestData` |
 | `recipes` | (none) | `RecipeData` |
+| `reputation_sources` | (none) | `ReputationSourceData` |
 | `resources` | (none) | `Item` |
 | `roads` | (none) | `RoadData` |
 | `roots` | (none) | `InstanceTypeDefinition` |
@@ -227,7 +231,7 @@ written in the **same order** the schema exports them.
 | `security/gates/` | `gate_rule_data.gd` |
 
 The two gate families are deliberately separate. `gates/` is the
-`WardGateData` admin-key registry (`key_role`, `key_mounts`, `key_items`,
+`WardGateData` admin-key registry (`key_role`, `key_mount_ids`, `key_items`,
 `opens`). `security/gates/` is the generic `GateRuleData` flood/security
 policy family. Do not put a WardGateData record in `security/gates/`, or a
 GateRuleData record in `gates/`.
@@ -380,7 +384,7 @@ Every column below comes from the declaration the runtime, the loader, the
 data-graph walker and the web Codex read. A reference edge must resolve in the
 tree; a `literal` field is explicitly not a reference.
 
-### 4.1 Declared references (121)
+### 4.1 Declared references (142)
 
 | Family | Field | Kind | Target | Required |
 |---|---|---|---|---|
@@ -410,6 +414,8 @@ tree; a `literal` field is explicitly not a reference.
 | `dialogue_variants` | `last_band` | ref | `biomes` | no |
 | `dialogue_variants` | `lore_zone` | ref | `zones` | no |
 | `dialogue_variants` | `weather_event` | ref | `weather_events` | no |
+| `dialogues` | `nodes.choices.action_data.quest_id` | nested | `quests` | no |
+| `dialogues` | `nodes.place_id` | nested | `zones`, `biomes` | no |
 | `dialogues` | `npc_id` | ref | `npc` | yes |
 | `enemies` | `equipment_ids` | refs | `weapons`, `armors` | yes |
 | `enemies` | `hitbox_profile_id` | ref | `hitbox_profiles` | yes |
@@ -419,13 +425,14 @@ tree; a `literal` field is explicitly not a reference.
 | `enemies` | `secondary_loot_table_id` | ref | `loot_tables` | yes |
 | `enemies` | `skills` | refs | `skills` | yes |
 | `enemies` | `species_id` | ref | `species` | yes |
+| `events` | `affected_zones` | refs | `zones` | no |
 | `events` | `rewards.id` | nested | `items` | yes |
 | `factions` | `species_id` | ref | `species` | yes |
 | `furnishings` | `dismantle_returns.id` | nested | `resources` | yes |
 | `furnishings` | `event_id` | ref | `events` | yes |
 | `furnishings` | `model_path` | virtual | `models` | yes |
 | `furnishings` | `use_skill_id` | ref | `skills` | yes |
-| `gates` | `key_mounts` | nested | `mounts` | yes |
+| `gates` | `key_mount_ids` | refs | `mounts` | yes |
 | `gateways` | `destination_zone_id` | ref | `zones` | yes |
 | `gateways` | `reverse_gateway_id` | ref | `gateways` | yes |
 | `gateways` | `source_zone_id` | ref | `zones` | yes |
@@ -445,31 +452,48 @@ tree; a `literal` field is explicitly not a reference.
 | `landmarks` | `zone_id` | ref | `zones` | yes |
 | `loot_tables` | `currency_id` | ref | `currencies` | yes |
 | `loot_tables` | `entries.item_id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders` | yes |
+| `lore_sources` | `faction_id` | ref | `factions` | no |
+| `lore_sources` | `npc_id` | ref | `npc` | no |
+| `lore_sources` | `quest_id` | ref | `quests` | no |
+| `lore_sources` | `zone_id` | ref | `zones` | yes |
+| `mail_posts` | `parcel.item_id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders` | no |
+| `mail_posts` | `requires_quest` | ref | `quests` | no |
+| `mail_posts` | `zone_id` | ref | `zones` | yes |
 | `mounts` | `currency_id` | ref | `currencies` | yes |
 | `mounts` | `faction_id` | ref | `factions` | yes |
 | `mounts` | `hitbox_profile_id` | ref | `hitbox_profiles` | yes |
+| `mounts` | `model_path` | virtual | `models` | yes |
 | `mounts` | `movement_profile_id` | ref | `movement_profiles` | yes |
 | `mounts` | `source_ref` | ref | `loot_tables` | yes |
 | `mysteries` | `gate_act_id` | ref | `acts` | yes |
 | `mysteries` | `reward_title_id` | ref | `titles` | yes |
+| `notice_boards` | `zone_id` | ref | `zones` | yes |
 | `npc_offerings` | `catalog_items.currency_id` | nested | `currencies` | yes |
 | `npc_offerings` | `catalog_items.item_id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders` | yes |
+| `npc_offerings` | `faction_id` | ref | `factions` | no |
 | `npc_offerings` | `quest_ids` | refs | `quests` | yes |
 | `npc` | `includes.dialogue_id` | nested | `dialogues` | yes |
 | `npc` | `includes.quest_ids` | nested | `quests` | yes |
 | `npc` | `includes.ref_id` | nested | `npc_offerings` | yes |
 | `npc` | `model_id` | ref | `models` | yes |
 | `npc` | `zone_id` | ref | `zones` | yes |
+| `quests` | `faction_reward` | ref | `factions` | no |
 | `quests` | `giver_npc_id` | ref | `npc` | yes |
 | `quests` | `next_quest_id` | ref | `quests` | yes |
 | `quests` | `objectives.item_id` | nested | `items` | yes |
+| `quests` | `objectives.record_id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders`, `enemies`, `zones`, `biomes`, `npc`, `recipes` | no |
 | `quests` | `previous_quest_id` | ref | `quests` | yes |
 | `quests` | `rewards.id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders` | yes |
+| `quests` | `title_reward` | ref | `titles` | no |
 | `quests` | `turn_in_npc_id` | ref | `npc` | yes |
 | `quests` | `zone_restriction` | ref | `zones` | yes |
 | `recipes` | `byproducts.item_id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders` | yes |
 | `recipes` | `inputs.item_id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders` | yes |
 | `recipes` | `output.item_id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders` | yes |
+| `reputation_sources` | `faction_id` | ref | `factions` | yes |
+| `reputation_sources` | `item_id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders` | yes |
+| `reputation_sources` | `lore_source_id` | ref | `lore_sources` | no |
+| `reputation_sources` | `npc_id` | ref | `npc` | yes |
 | `skills` | `effects.effect_id` | nested | `status_effects` | yes |
 | `skills` | `required_class` | ref | `classes` | yes |
 | `spawn_tables` | `entries.template_id` | nested | `enemies` | yes |
@@ -484,7 +508,8 @@ tree; a `literal` field is explicitly not a reference.
 | `territories` | `zone_ids` | refs | `zones` | yes |
 | `thermals` | `world_id` | ref | `worlds` | yes |
 | `thermals` | `zone_id` | ref | `zones` | yes |
-| `titles` | `unlock_source` | ref | `achievements`, `mysteries` | yes |
+| `titles` | `unlock_faction` | ref | `factions` | no |
+| `titles` | `unlock_source` | ref | `achievements`, `mysteries`, `quests` | yes |
 | `vehicles` | `currency_id` | ref | `currencies` | yes |
 | `vehicles` | `route_gateways` | nested | `gateways` | yes |
 | `weapons` | `gear_model_id` | ref | `models` | yes |
@@ -506,7 +531,7 @@ tree; a `literal` field is explicitly not a reference.
 | `zones` | `npcs` | nested | `models`, `npc` | yes |
 | `zones` | `world_id` | ref | `worlds` | yes |
 
-### 4.2 Literal fields (not references) (11)
+### 4.2 Literal fields (not references) (13)
 
 | Family | Field |
 |---|---|
@@ -515,7 +540,9 @@ tree; a `literal` field is explicitly not a reference.
 | `balance` | `sinks.offer_id` |
 | `balance` | `skus.sku_id` |
 | `dialogues` | `nodes.choices` |
+| `factions` | `rival_faction_id` |
 | `hordes` | `instance_scope` |
+| `mail_posts` | `delivery_id` |
 | `npc_offerings` | `service_id` |
 | `quests` | `objectives.target` |
 | `territories` | `active_war_id` |

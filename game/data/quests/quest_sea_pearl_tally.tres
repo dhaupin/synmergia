@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_sea_pearl_tally"
+display_name = "Pearls from the Wreck Ribs"
+description = "The tidecursed divers and the drowned custodians drag abyss pearls up from the wreck shoal. Bring Corwin two whole pearls to settle his debt with the barque."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_sundered_wreck_diver"
+turn_in_npc_id = "npc_sundered_wreck_diver"
+next_quest_id = ""
+previous_quest_id = "quest_sea_diver_count"
+min_level = 1
+max_level = 10
+required_quests = ["quest_sea_diver_count"]
+objectives = [{"id": "gather_pearls", "type": 1, "target": "res_abyss_pearl", "record_id": "res_abyss_pearl", "count": 2, "description": "Gather 2 abyss pearls from the wreck shoal"}]
+rewards = [{"type": "gold", "id": "", "quantity": 100}, {"type": "experience", "id": "", "quantity": 260}, {"type": "item", "id": "potion_health_small", "quantity": 1, "chance": 1.0}]
+gold_reward = 100
+xp_reward = 260
+faction_reward = "faction_human"
+faction_amount = 30
+completion_reaction = "Two clean pearls, and the shoal is quieter with them. The Alliance counts you a friend of the channel."
+icon_path = "res://icons/quests/deep_toll.png"
+map_marker = "collect"

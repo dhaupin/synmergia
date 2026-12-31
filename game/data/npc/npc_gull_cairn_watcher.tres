@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="NPCData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "npc_gull_cairn_watcher"
+model_id = "npc_tidewright_fenwick"
+icon_path = "res://icons/npcs/tidewright_fenwick.png"
+display_name = "Nessa, the Cairn Watcher"
+description = "She walks the old survey cairns on the Gull Island plateau. From the highest cairn she can name every shoal in the strait."
+level = 1
+faction = "friendly"
+scene_path = "res://scenes/npcs/merchant_general.tscn"
+greeting = "You climbed off the black sand, good. The plateau is quieter once the cliff gulls settle."
+farewell = "Climb to the highest cairn before you leave. You can see the whole strait from there."
+location_type = 1
+buy_multiplier = 0.5
+sell_multiplier = 1.0
+spawn_offset = Vector3(5, 0, -3)
+zone_id = "zone_gull_island"
+includes = [
+  {"type": "dialogue", "dialogue_id": "gull_cairn_watcher_talk"},
+  {"type": "quest", "quest_ids": ["quest_gull_cliff_count", "quest_gull_kelp_catch", "quest_gull_nest_break"]}
+]

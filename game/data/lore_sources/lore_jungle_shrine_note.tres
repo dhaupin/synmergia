@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_jungle_shrine_note"
+display_name = "Note Left at the Verdant Shrine"
+kind = "note"
+zone_id = "zone_biome_jungle_shrine"
+quest_id = "quest_shrine_outer_briars"
+npc_id = "npc_jungle_shrine_keeper"
+faction_id = ""
+body = "Oren, the Shrine Keeper, left this note under the offering stone for anyone who comes early. Blight lizards have pushed into the outer court and are nesting in the cut stones, so three of them must go before pilgrims can walk the steps. Mooncap grows in the shade behind the old wall, and two caps steeped in water make a poultice that will do for a keeper bruised hands. Do not touch the oldest stones; they were here before the shrine had a roof. The warm green remembers a kind hand and does not forget a careless one."
+world_offset = Vector3(7, 0, -13)

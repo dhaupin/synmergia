@@ -7,6 +7,8 @@ script = ExtResource("1")
 id = "faction_human"
 display_name = "Human Alliance"
 description = "Survivors of the eastern plains, builders and menders who raise their halls against fallen machine limbs. The Alliance means to wake the old network and set it turning again."
+purpose = "The Human Alliance exists to mend what the old machine left broken: to wake the old network and set it turning for the living again."
+ranks = [{"name": "Neutral", "threshold": 0}, {"name": "Trusted", "threshold": 100}, {"name": "Honoured", "threshold": 250}, {"name": "Allied", "threshold": 500}]
 faction_type = 0
 icon_path = "res://icons/factions/human.png"
 pvp_rule = 0
@@ -17,7 +19,10 @@ relations = {
 "faction_synthetic": 0,
 "faction_neutral": 1
 }
-shop_discount = 0.0
+rival_faction_id = "faction_akkan"
+rival_loss_fraction = 0.5
+rival_floor = 0
+shop_discount = 0.05
 quest_rewards_bonus = 0.0
 is_joinable = true
 is_default = true

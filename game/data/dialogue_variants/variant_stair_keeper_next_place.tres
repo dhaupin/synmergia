@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_stair_keeper_next_place"
+next_unwalked = "some"
+dialogue_id = "highlands_stair_keeper_talk"
+node_index = 2
+speaker = "High Tarn Stair Keeper"
+priority = -1
+text = "The stair climbs higher than my lantern reaches, and the record keeps the places beyond it. Read what it says: {next_unwalked}. Go and walk it, then warm your hands by the embers."

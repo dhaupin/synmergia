@@ -364,11 +364,17 @@ func stages() -> void:
 		level_guard += 1
 	var passed: Dictionary = _ws.use_gateway(gw_id, _player)
 	var zone_after_door := str(_zm.get_entity_zone_id(_player))
+	# An instanced destination stands the hero in a ROOM of its own, so the body's
+	# zone id is the room's ('instance_0'); the zone it belongs to is the record's
+	# base. Compare the BASE, never the raw id.
+	var zone_after_base := zone_after_door
+	if _zm.is_room_id(zone_after_door):
+		zone_after_base = str(_zm.get_instance(zone_after_door).get("base_zone_id", zone_after_door))
 	_check("door -- the same door opens once the level is met and moves the hero",
 		str(passed.get("zone_id", "")) == str(gw_record.destination_zone_id)
-			and zone_after_door == str(gw_record.destination_zone_id),
-		"level=%d (needed %d) dest='%s' zone=%s" % [
-			int(_player.level), gw_level, str(passed.get("zone_id", "")), zone_after_door])
+			and zone_after_base == str(gw_record.destination_zone_id),
+		"level=%d (needed %d) dest='%s' zone=%s (base=%s)" % [
+			int(_player.level), gw_level, str(passed.get("zone_id", "")), zone_after_door, zone_after_base])
 
 	# --- 12. INSTANCE BOSS -------------------------------------------------
 	# The dungeon zone is instanced, so its boss arrives with the room. Kill it
@@ -650,7 +656,13 @@ func stages() -> void:
 		# service's registry entry while the body still held the old
 		# component, and the engine aborted in cleanup with heap
 		# corruption; the read is what the beat actually claims.)
-		var store := DictStore.new()
+		# THE BAG LIVES IN A NAMED STORE. InventoryService.STORE_NAME is
+		# 'inventories' (a DURABLE_STORES entry, T159 phase 2), and a hand-built
+		# DictStore.new() is the UNNAMED 'default' store: plain RAM on a memory
+		# backend, and a different name from the one the row was written
+		# through. The read answered nothing (reloaded=-1) while the row was
+		# really persisted. Read through the service's own store door instead.
+		var store = _ivs._store()
 		var raw_record: Dictionary = store.get_many([_ivs._kv_prefix + pid])
 		var saved: Variant = raw_record.get(_ivs._kv_prefix + pid, {})
 		var reloaded_bag = InventoryComponent.from_dict(saved) if saved is Dictionary else null

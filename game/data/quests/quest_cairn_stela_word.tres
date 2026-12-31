@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_cairn_stela_word"
+display_name = "Word for the Trapper"
+description = "Sela keeps the Pale Cairn for travellers on the old road over the Home Ring. Carry word of the plateau to Torv, the Stela Trapper, below the snowline."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_tundra_cairn_keeper"
+turn_in_npc_id = "npc_tundra_cairn_keeper"
+next_quest_id = ""
+previous_quest_id = "quest_cairn_timber_brace"
+min_level = 1
+max_level = 10
+required_quests = ["quest_cairn_timber_brace"]
+objectives = [{"id": "tell_trapper", "type": 5, "target": "npc_taiga_stela_trapper", "record_id": "npc_taiga_stela_trapper", "count": 1, "description": "Carry Sela's word to Torv, the Stela Trapper"}]
+rewards = [{"type": "gold", "id": "", "quantity": 100}, {"type": "experience", "id": "", "quantity": 250}, {"type": "item", "id": "potion_health_small", "quantity": 1, "chance": 1.0}]
+gold_reward = 100
+xp_reward = 250
+faction_reward = "faction_human"
+faction_amount = 25
+completion_reaction = "The Pale Cairn road will hear the plateau is kept. The Human Alliance will remember the hand."
+icon_path = "res://icons/quests/tide_salvage.png"
+map_marker = "talk"

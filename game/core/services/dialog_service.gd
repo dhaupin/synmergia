@@ -5,8 +5,12 @@ extends Node
 const QoSService = preload("res://core/autoload/qos_service.gd")
 
 ## The durable deed book the housing service writes (`housing:owned`).
-## Dialogue reads the same store instead of keeping a copy or new state.
+## Dialogue reads the same store instead of keeping a copy or new state -- and
+## it asks the SERVICE where that store lives, because a reader that spells the
+## unnamed "default" store reads a different book the moment housing names one
+## (T159-SYN-N168D: the Herald's deep answers stopped seeing a held deed).
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
+const HousingSvc = preload("res://core/services/housing_service.gd")
 
 ## Tree-safe GameLog lookup (script-mode-safe; the bare identifier
 ## fails compile when autoloads are absent -- script mode has no autoloads).
@@ -18,6 +22,52 @@ func _glog() -> Node:
 func _quest_svc() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("QuestService")) if tree and tree.root else null
+
+## Tree-safe FactionManager lookup (round 25: rank-gated choices and
+## reputation source hand-ins).
+func _faction_svc() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("FactionManager")) if tree and tree.root else null
+
+## One law for choice visibility: a choice with no condition fields is
+## visible (every existing tree unchanged). Optional fields:
+##   faction_id + min_rank / max_rank : standing rung gate (0-based)
+##   requires_rep_source              : visible only while that authored
+##                                      source can be handed in right now
+## Both filters apply when both are present. A missing service or faction
+## refuses closed so a gate never leaks open.
+func _choice_allowed(choice: Dictionary) -> bool:
+	var player_id := get_local_player_id()
+	var fsvc := _faction_svc()
+	var rep_src: String = str(choice.get("requires_rep_source", ""))
+	if rep_src != "":
+		if fsvc == null or not fsvc.has_method("can_turn_in_source"):
+			return false
+		if not bool(fsvc.can_turn_in_source(player_id, rep_src)):
+			return false
+	var fid: String = str(choice.get("faction_id", ""))
+	if fid != "":
+		var min_rank: int = int(choice.get("min_rank", 0))
+		var max_rank: int = int(choice.get("max_rank", -1))
+		if fsvc == null or not fsvc.has_method("rank_index"):
+			return false
+		var rep: int = int(fsvc.get_reputation(player_id, fid))
+		var rung: int = int(fsvc.rank_index(fid, rep))
+		if rung < min_rank:
+			return false
+		if max_rank >= 0 and rung > max_rank:
+			return false
+	return true
+
+## The choices a player may pick on a node right now, in authored order.
+func _visible_choices(node_index: int) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if _current_dialogue == null:
+		return out
+	for choice in _current_dialogue.get_choices(node_index):
+		if _choice_allowed(choice):
+			out.append(choice)
+	return out
 
 ## Tree-safe FollowService lookup (script-mode-safe).
 func _follow_svc() -> Node:
@@ -204,7 +254,7 @@ func _local_deed_plot() -> String:
 	var pid := get_local_player_id()
 	if pid == "":
 		return ""
-	var raw: Variant = DictStore.new().get_kv("housing:owned")
+	var raw: Variant = DictStore.new(str(HousingSvc.STORE_NAME)).get_kv("housing:owned")
 	if not (raw is Dictionary):
 		return ""
 	var plots: Array = (raw as Dictionary).keys()
@@ -318,12 +368,15 @@ func _weather_variant_text(node: Dictionary, base_text: String, remember := true
 	# callback line's `{hinted_place}`.
 	var hint_state := ""
 	var hinted_title := ""
+	var hinted_detail := ""
 	var pending_hint: Dictionary = _hint_choices.get(tree_id, {})
 	if not pending_hint.is_empty():
 		var hinted_id := str(pending_hint.get("place_id", ""))
 		if hinted_id != "" and next_visited.has(hinted_id):
 			hint_state = "arrived"
 			hinted_title = str(pending_hint.get("title", hinted_id))
+			if ds.has_method("get_place_detail"):
+				hinted_detail = str(ds.get_place_detail(hinted_id))
 	var candidates: Array = []
 	for row in ds.get_all_dialogue_variants():
 		if row == null or not row.has_method("applies_to"):
@@ -371,7 +424,7 @@ func _weather_variant_text(node: Dictionary, base_text: String, remember := true
 	if lore_source != "" and ds.has_method("get_lore_detail"):
 		lore_detail = str(ds.get_lore_detail(lore_source))
 	if chosen.has_method("resolved_text"):
-		return str(chosen.resolved_text(lore_detail, next_hint, hinted_title))
+		return str(chosen.resolved_text(lore_detail, next_hint, hinted_title, hinted_detail))
 	return str(chosen.get("text"))
 
 func _variant_rank(row) -> Array:
@@ -447,7 +500,7 @@ func advance() -> Dictionary:
 func select_choice(choice_index: int) -> Dictionary:
 	if _current_dialogue == null:
 		return {}
-	var choices: Array[Dictionary] = _current_dialogue.get_choices(_current_node)
+	var choices: Array[Dictionary] = _visible_choices(_current_node)
 	if choice_index < 0 or choice_index >= choices.size():
 		return {}
 	var next: int = choices[choice_index].get("next_node", -1)
@@ -501,16 +554,45 @@ func _node_to_dict(node: Dictionary, remember := true) -> Dictionary:
 	var choices: Array[Dictionary] = []
 	if node.has("choices"):
 		for choice: Dictionary in node["choices"]:
+			if not choice is Dictionary:
+				continue
+			# Conditional choices (round 25): hidden while the standing
+			# or source cadence refuses. Unconditional choices pass as before.
+			if not _choice_allowed(choice):
+				continue
 			choices.append({
 				"text": choice.get("text", ""),
 				"next": choice.get("next_node", -1)
 			})
 	var speaker: String = str(node.get("speaker", ""))
+	var text: String = _weather_variant_text(node, str(node.get("text", "")), remember)
+	text = _rank_reaction_text(node, text)
 	return {
 		"speaker": speaker,
-		"text": _weather_variant_text(node, str(node.get("text", "")), remember),
+		"text": text,
 		"choices": choices
 	}
+
+## Rank-keyed greeting reactions (round 26). A node may carry
+## reaction_faction, friendly_rank (default 2), friendly_text, cold_rank
+## (default 0) and cold_text. At or above friendly_rank the friend line is
+## spoken; at or below cold_rank the cold line is spoken; between them the
+## node's own text stays. The rank comes from the one FactionManager ladder.
+func _rank_reaction_text(node: Dictionary, base_text: String) -> String:
+	var fid := str(node.get("reaction_faction", ""))
+	if fid == "":
+		return base_text
+	var fsvc := _faction_svc()
+	if fsvc == null or not fsvc.has_method("rank_index"):
+		return base_text
+	var pid := get_local_player_id()
+	var rep: int = int(fsvc.get_reputation(pid, fid)) if pid != "" else 0
+	var idx: int = int(fsvc.rank_index(fid, rep))
+	if idx >= int(node.get("friendly_rank", 2)) and str(node.get("friendly_text", "")) != "":
+		return str(node.get("friendly_text", ""))
+	if idx <= int(node.get("cold_rank", 0)) and str(node.get("cold_text", "")) != "":
+		return str(node.get("cold_text", ""))
+	return base_text
 
 func end_dialogue() -> void:
 	var npc_id: String = _current_npc_id
@@ -758,6 +840,16 @@ func execute_action(action_type: int, action_data: Dictionary, player_id: String
 			if TradeMenu:
 				TradeMenu.open_menu("trade")
 				return true
+			return false
+		DialogActionType.TURN_IN_REPUTATION:
+			# Hand in an authored reputation source (round 25). The ledger
+			# refuses a used one-time deed, a cooling repeatable offering or a
+			# missing item; only a real success adds standing.
+			var source_id: String = str(action_data.get("source_id", ""))
+			var fsvc := _faction_svc()
+			if fsvc != null and source_id != "" and fsvc.has_method("turn_in_reputation_source"):
+				var res: Dictionary = fsvc.turn_in_reputation_source(player_id, source_id)
+				return bool(res.get("success", false))
 			return false
 		_:
 			var _gl := _glog()

@@ -633,8 +633,11 @@ func _get_player_level_internal(player_id: String) -> int:
 	# Check SecurityService first
 	if SecurityService:
 		level = SecurityService.get_player_permission_level(player_id)
-	# A GM-class character carries admin rights: the class record is Role.GM,
-	# reserved for admins and guarded at login (`CharacterData.play_accepted`).
+	# A GM-class character carries admin rights. NOTE (security round 1):
+	# `CharacterData.play_accepted` -- the law that reserves a GM class for
+	# an admin level -- has NO caller, and no independent "this account is
+	# an admin" source exists yet, so holding a GM class IS the admin grant.
+	# Do not read the line above as a gate: this is the whole gate.
 	if level < Level.ADMIN and is_gm(player_id):
 		level = Level.ADMIN
 	return level

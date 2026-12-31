@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_meadow_walk_edge"
+display_name = "Walk the Treeline"
+description = "Maren walks the fieldward from the fence to the ridge and wants to know how far the Gloamwood mist has crept into the meadow. Walk the Gloamwood Meadow treeline and see for yourself."
+quest_type = 1
+difficulty = 0
+giver_npc_id = "npc_meadowhaven_fieldward"
+turn_in_npc_id = "npc_meadowhaven_fieldward"
+next_quest_id = "quest_meadow_thin_hoppers"
+previous_quest_id = ""
+min_level = 1
+max_level = 10
+objectives = [{"id": "walk_treeline", "type": 4, "target": "zone_forest_meadow", "record_id": "zone_forest_meadow", "count": 1, "description": "Walk the Gloamwood Meadow treeline"}]
+rewards = [{"type": "gold", "id": "", "quantity": 25}, {"type": "experience", "id": "", "quantity": 40}]
+gold_reward = 25
+xp_reward = 40
+completion_reaction = "So the mist is at the treeline. The hoppers will be down in the lane by now."
+icon_path = "res://icons/quests/waypoint.png"
+map_marker = "explore"

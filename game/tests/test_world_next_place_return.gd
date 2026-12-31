@@ -53,6 +53,39 @@ const SPEAKERS := [
 		"some": "variant_jeweler_next_place", "some_b": "variant_jeweler_next_place_b",
 		"none": "variant_jeweler_next_place_done",
 		"back": "variant_jeweler_hint_back", "back_b": "variant_jeweler_hint_back_b"},
+	{"tree": "sundered_salvor_talk", "speaker": "Mag", "node": 9,
+		"some": "variant_salvor_next_place", "none": "variant_salvor_next_place_done",
+		"back": "variant_salvor_hint_back", "back_b": ""},
+	{"tree": "tidewright_fenwick_intro", "speaker": "Haven Tidewright", "node": 5,
+		"some": "variant_tidewright_next_place", "none": "variant_tidewright_next_place_done",
+		"back": "variant_tidewright_hint_back", "back_b": ""},
+	{"tree": "gull_moor_keeper_talk", "speaker": "Moor Keeper", "node": 2,
+		"some": "variant_moor_keeper_next_place", "none": "variant_moor_keeper_next_place_done",
+		"back": "variant_moor_keeper_hint_back", "back_b": ""},
+	{"tree": "gull_cairn_watcher_talk", "speaker": "Cairn Watcher", "node": 2,
+		"some": "variant_cairn_watcher_next_place", "none": "variant_cairn_watcher_next_place_done",
+		"back": "variant_cairn_watcher_hint_back", "back_b": ""},
+	{"tree": "highlands_gateward_talk", "speaker": "Highlands Gateward", "node": 2,
+		"some": "variant_gateward_next_place", "none": "variant_gateward_next_place_done",
+		"back": "variant_gateward_hint_back", "back_b": ""},
+	{"tree": "highlands_stair_keeper_talk", "speaker": "High Tarn Stair Keeper", "node": 2,
+		"some": "variant_stair_keeper_next_place", "none": "variant_stair_keeper_next_place_done",
+		"back": "variant_stair_keeper_hint_back", "back_b": ""},
+	{"tree": "haven_hull_keeper_talk", "speaker": "Haven Hull Keeper", "node": 2,
+		"some": "variant_haven_hull_keeper_next_place", "none": "variant_haven_hull_keeper_next_place_done",
+		"back": "variant_haven_hull_keeper_hint_back", "back_b": ""},
+	{"tree": "meadowhaven_fieldward_talk", "speaker": "Meadowhaven Fieldward", "node": 2,
+		"some": "variant_meadowhaven_fieldward_next_place", "none": "variant_meadowhaven_fieldward_next_place_done",
+		"back": "variant_meadowhaven_fieldward_hint_back", "back_b": ""},
+	{"tree": "gloamwood_woodcutter_talk", "speaker": "Gloamwood Woodcutter", "node": 2,
+		"some": "variant_gloamwood_woodcutter_next_place", "none": "variant_gloamwood_woodcutter_next_place_done",
+		"back": "variant_gloamwood_woodcutter_hint_back", "back_b": ""},
+	{"tree": "sundered_wreck_diver_talk", "speaker": "Wreck Diver", "node": 2,
+		"some": "variant_wreck_diver_next_place", "none": "variant_wreck_diver_next_place_done",
+		"back": "variant_wreck_diver_hint_back", "back_b": ""},
+	{"tree": "savanna_veldt_herder_talk", "speaker": "Veldt Herder", "node": 2,
+		"some": "variant_veldt_herder_next_place", "none": "variant_veldt_herder_next_place_done",
+		"back": "variant_veldt_herder_hint_back", "back_b": ""},
 ]
 const T142_ROWS := [
 	"variant_ferryman_next_place", "variant_ferryman_next_place_b", "variant_ferryman_next_place_done",
@@ -162,7 +195,7 @@ func _run() -> void:
 	for row in ds.get_all_dialogue_variants():
 		if str(row.get("hint_return")) != "":
 			hint_back_rows.append(row)
-	_check(hint_back_rows.size() == 7, "exactly seven rows carry the hint_return condition",
+	_check(hint_back_rows.size() == 18, "exactly eighteen rows carry the hint_return condition",
 		"%d rows" % hint_back_rows.size())
 	var bad_rows: Array = []
 	for rid in T142_ROWS:
@@ -211,7 +244,7 @@ func _run() -> void:
 				elif str(alt_row.get("speaker")) != str(spec.speaker) or str(alt_row.get("dialogue_id")) != str(spec.tree):
 					wiring_bad.append("%s alternate speaker/tree" % alt_id)
 	_check(bad_rows.is_empty(), "every T142 row carries its condition, placeholder and clean ASCII voice", str(bad_rows))
-	_check(wiring_bad.is_empty(), "five speakers own their hint, callback and alternate rows on the right nodes", str(wiring_bad))
+	_check(wiring_bad.is_empty(), "every listed speaker owns its hint, callback and alternate rows on the right nodes", str(wiring_bad))
 	var t138_ok := true
 	for rid in T138_HINT_ROWS:
 		var row = rows_by_id.get(rid)
@@ -230,10 +263,10 @@ func _run() -> void:
 		var node: Dictionary = tree_res.get_node(int(spec.node))
 		if str(node.get("speaker", "")) != str(spec.speaker):
 			trees_ok = false
-		if str(spec.tree) in ["sundered_ferry_talk", "jeweler_haven_intro"]:
+		if str(spec.tree) in ["sundered_ferry_talk", "jeweler_haven_intro", "sundered_salvor_talk", "tidewright_fenwick_intro"]:
 			if (node.get("choices", []) as Array).is_empty():
 				trees_ok = false
-	_check(trees_ok, "all five trees offer Where should I walk next and reach their hint node with the right speaker")
+	_check(trees_ok, "all %d trees offer Where should I walk next and reach their hint node with the right speaker" % SPEAKERS.size())
 
 	# --- Setup the local player body and ledger -----------------------------
 	if zm.get_zone(FIRST_PLACE_ID) == null:
@@ -288,7 +321,7 @@ func _run() -> void:
 		# Walk the hinted place and arrive back at the speaker.
 		zm.note_place_visit(FIRST_PLACE_ID, PLAYER_ID)
 		var back_row = rows_by_id[str(spec.back)]
-		var want_back := str(back_row.resolved_text("", "", FIRST_PLACE_TITLE))
+		var want_back := str(back_row.resolved_text("", "", FIRST_PLACE_TITLE, ds.get_place_detail(FIRST_PLACE_ID)))
 		if not _start(dlg, tree):
 			receipt_bad.append("%s start for callback" % tree)
 			continue
@@ -351,7 +384,7 @@ func _run() -> void:
 		zm.note_place_visit(SECOND_PLACE_ID, PLAYER_ID)
 		_start(dlg, tree)
 		var second_back := str(dlg.get_current_node().get("text", ""))
-		var want_second_back := str(rows_by_id[str(spec.back_b)].resolved_text("", "", SECOND_PLACE_TITLE))
+		var want_second_back := str(rows_by_id[str(spec.back_b)].resolved_text("", "", SECOND_PLACE_TITLE, ds.get_place_detail(SECOND_PLACE_ID)))
 		if second_back != want_second_back or second_back == first_back or second_back.find(SECOND_PLACE_TITLE) < 0:
 			second_bad.append("%s second callback '%s'" % [tree, second_back.substr(0, 40)])
 		dlg.end_dialogue()
@@ -380,7 +413,7 @@ func _run() -> void:
 	zm.note_place_visit(FIRST_PLACE_ID, PLAYER_ID)
 	_start(dlg, "sundered_ferry_talk")
 	var callback_line := str(dlg.get_current_node().get("text", ""))
-	var want_callback := str(rows_by_id["variant_ferryman_hint_back"].resolved_text("", "", FIRST_PLACE_TITLE))
+	var want_callback := str(rows_by_id["variant_ferryman_hint_back"].resolved_text("", "", FIRST_PLACE_TITLE, ds.get_place_detail(FIRST_PLACE_ID)))
 	_check(callback_line == want_callback and callback_line != cloudy_line,
 		"an arrived callback speaks ahead of the weather line, then the weather line returns",
 		callback_line.substr(0, 40))

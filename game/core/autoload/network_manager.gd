@@ -13,17 +13,37 @@ signal server_stopped
 signal world_state_received(tick: int, diff: Array)
 signal full_state_sync_requested  # Client requested full resync due to hash divergence
 signal full_state_sync_received(tick: int, scope_size: int)  # Client received full resync
+## Join queue at the hard cap (scale round 4 item 2): a guest that arrives
+## while the session is full waits in a bounded FIFO queue; the oldest waiter
+## is promoted as soon as a seat frees, or refused by name on timeout.
+signal peer_queued(peer_id: int)
+signal peer_queue_promoted(peer_id: int)
+signal peer_queue_refused(peer_id: int, reason: String, timed_out: bool)
 
 # Firewall instance
 var _firewall: AppFirewall
 
 var DEFAULT_PORT: int = 10555
 ## THE PER-PROCESS ENet CEILING (mirrors GameConfig.Network.MAX_PLAYERS = 100).
-## The server listens with REFUSAL_SLOTS on top so the peer past the cap is
-## accepted at the socket and refused by name in _on_server_peer_connected,
-## never dropped silently by the engine.
+## The server listens with REFUSAL_SLOTS on top so a peer past the cap is
+## accepted at the socket, queued or refused by name in
+## _on_server_peer_connected, never dropped silently by the engine.
 var MAX_PLAYERS: int = 100
 const REFUSAL_SLOTS: int = 8
+## JOIN QUEUE AT THE CAP (scale round 4 item 2). A guest that arrives while
+## connected_peers is at MAX_PLAYERS waits in a bounded FIFO queue
+## (max_join_queue entries) until a seat frees (the oldest waiter is admitted
+## through the same _admit_peer door), or until join_queue_timeout_ms passes
+## and it gets the named refusal "server full (N players)". A guest that
+## arrives with the queue already full gets the same named refusal at once.
+const DEFAULT_JOIN_QUEUE_TIMEOUT_MS: int = 2000
+var join_queue_timeout_ms: int = DEFAULT_JOIN_QUEUE_TIMEOUT_MS
+var max_join_queue: int = REFUSAL_SLOTS
+var _join_queue: Array = []  # waiting peer ids, oldest first
+var _waiting_peers: Dictionary = {}  # peer_id -> {since, deadline, ip}
+## Set while disconnect_all_peers is draining: no queue promotion may run
+## between the maintenance RPC and the force-close timer.
+var _close_all_pending: bool = false
 ## SERVER JOIN PACING. Godot's ENetMultiplayerPeer.poll() handles ONE ENet
 ## event per call and SceneTree polls it once per frame (~60/s at 60 fps), so
 ## a 100-seat join wave was handshaken at ~60 joins/s: the last guests waited
@@ -77,6 +97,10 @@ var is_server: bool = false
 var is_client: bool = false
 var peer_id: int = 0
 var connected_peers: Dictionary = {}
+## Per-peer baseline for scoped broadcasts: peer_id -> {row path: row JSON
+## string} of the last rows that peer was sent. Pruned on disconnect and on
+## stop_server; empty while broadcast_world_state_scoped runs with delta=false.
+var _aoi_baselines: Dictionary = {}
 
 var _cache: CacheWrapper = CacheWrapper.new()
 const _kv_prefix := "peer:"
@@ -221,6 +245,8 @@ func _process(_delta: float) -> void:
 			# TickService drives the authoritative tick loop; NetworkManager
 			# handles transport and drains extra transport polls (join pacing).
 			_drain_server_polls()
+			_expire_join_queue()
+			_drain_join_queue()
 
 
 ## SERVER: drain up to SERVER_POLL_BURST extra transport polls per frame.
@@ -541,14 +567,36 @@ func _handle_character_select(peer_id: int, data: Dictionary) -> void:
 		if receipt:
 			_send_seed_receipt(peer_id, character_id, receipt)
 		else:
-			_log("error", "Character select: failed to build seed receipt for %s" % character_id)
-			rpc_id(peer_id, "_receive_seed_receipt_failed", "Failed to build seed receipt")
+			# The refusal carries its CAUSE (LoginService names it), so a peer is
+			# told the server has no signing key instead of a bare "failed".
+			var why := "the server refused to build a seed receipt"
+			if LoginService.seed_receipt_refusal != "":
+				why = str(LoginService.seed_receipt_refusal)
+			_log("error", "Character select: failed to build seed receipt for %s: %s" % [character_id, why])
+			rpc_id(peer_id, "_receive_seed_receipt_failed", "Failed to build seed receipt: " + why)
+
+## True when a peer is still admitted AND its transport can accept an RPC
+## right now. A peer closing gracefully stays in connected_peers until its
+## peer_disconnected signal arrives, but its ENet packet peer is already in the
+## disconnect handshake (PEER_STATE_DISCONNECTING / 0 channels); sending to it
+## logs "Unable to send packet on channel 0, max channels: 0". Callers skip
+## that peer for the tick and leave its state alone until disconnect cleanup.
+func _peer_can_receive(peer_id: int) -> bool:
+	if not connected_peers.has(peer_id):
+		return false
+	var mp: MultiplayerPeer = multiplayer.multiplayer_peer
+	if mp is ENetMultiplayerPeer:
+		var packet_peer: ENetPacketPeer = (mp as ENetMultiplayerPeer).get_peer(peer_id)
+		if packet_peer == null:
+			return false
+		return packet_peer.get_state() == ENetPacketPeer.STATE_CONNECTED
+	return true
 
 ## SERVER: Send already-built chunks to one connected peer.
-func _send_chunks_to_peer(peer_id: int, chunks: Array) -> void:
+func _send_chunks_to_peer(peer_id: int, chunks: Array, receive_checked: bool = false) -> void:
 	if not is_server:
 		return
-	if not connected_peers.has(peer_id):
+	if not receive_checked and not _peer_can_receive(peer_id):
 		return
 	for chunk in chunks:
 		rpc_id(peer_id, "_receive_chunked_world_state", chunk)
@@ -557,7 +605,7 @@ func _send_chunks_to_peer(peer_id: int, chunks: Array) -> void:
 func _send_chunked_to_peer(peer_id: int, diff_payload: Dictionary, chunk_type: int) -> void:
 	if not is_server:
 		return
-	if not connected_peers.has(peer_id):
+	if not _peer_can_receive(peer_id):
 		return
 
 	_send_chunks_to_peer(peer_id, _chunk_payload(diff_payload, chunk_type))
@@ -591,6 +639,14 @@ func start_server(port: int = DEFAULT_PORT) -> bool:
 		_log("error", "Failed to start %s server on port %d" % [edge_transport, port])
 		return false
 
+	# Synmergia sends every RPC through NetworkManager.rpc_id(peer) (all
+	# server<->client; there is no peer-to-peer relay). SceneMultiplayer's
+	# server_relay defaults on and broadcasts ADD_PEER system packets to every
+	# tracked peer on each join; under churn it writes to ENet peers already in
+	# the disconnect handshake and floods "Unable to send packet on channel 0,
+	# max channels: 0" engine errors. Direct server/client RPCs do not use the
+	# relay, so keep it off for the server.
+	multiplayer.server_relay = false
 	multiplayer.multiplayer_peer = peer
 	connection_state = ConnectionState.SERVER
 	is_server = true
@@ -608,6 +664,96 @@ func start_server(port: int = DEFAULT_PORT) -> bool:
 	server_started.emit()
 	return true
 
+## The ONE named refusal for a full server; carried by queue timeout and
+## queue-full refusals (the scale harness gates on this exact phrase).
+func _server_full_reason() -> String:
+	return "server full (%d players)" % MAX_PLAYERS
+
+## Waiting-queue position of a peer, 1 = oldest; -1 when not queued.
+func get_join_queue_position(peer_id: int) -> int:
+	var index: int = _join_queue.find(peer_id)
+	if index < 0:
+		return -1
+	return index + 1
+
+func get_join_queue_size() -> int:
+	return _join_queue.size()
+
+## Drop a peer from the waiting queue without admitting it.
+func _remove_waiting_peer(id: int) -> void:
+	_join_queue.erase(id)
+	_waiting_peers.erase(id)
+
+## One admission door for a free seat: used by _on_server_peer_connected and
+## by queue promotion (_drain_join_queue), so both take the same path.
+func _admit_peer(id: int, ip: String) -> void:
+	_log("info", "Client connected: %d" % id)
+	connected_peers[id] = {"joined": Time.get_ticks_msec(), "ip": ip}
+	_firewall.register_connection("peer_%d" % id, ip)
+	_persist_peer_mapping(id, "")
+	peer_connected.emit(id)
+
+	# Register client with TickService for diff emission
+	if TickService:
+		TickService.register_client(id)
+
+## Send the named refusal RPC to a peer that was never admitted, emit the
+## refusal signal, and disconnect it after 0.2 s so the RPC can arrive.
+func _refuse_queued_peer(id: int, timed_out: bool) -> void:
+	var full_reason: String = _server_full_reason()
+	if timed_out:
+		_log("warn", "Refusing peer %d after join queue timeout (%d ms): %s" % [
+			id, join_queue_timeout_ms, full_reason])
+	else:
+		_log("warn", "Refusing peer %d: %s (join queue full)" % [id, full_reason])
+	peer_queue_refused.emit(id, full_reason, timed_out)
+	if multiplayer.multiplayer_peer != null:
+		rpc_id(id, "_receive_maintenance_disconnect", full_reason)
+	var t := Timer.new()
+	t.one_shot = true
+	t.wait_time = 0.2
+	add_child(t)
+	t.timeout.connect(_disconnect_overflow_peer.bind(id))
+	t.timeout.connect(t.queue_free)
+	t.start()
+
+## SERVER: a waiter whose deadline passed gets the named refusal and leaves
+## the queue. Runs every server frame from _process.
+func _expire_join_queue() -> void:
+	if _join_queue.is_empty():
+		return
+	var now: int = Time.get_ticks_msec()
+	for raw in _join_queue.duplicate():
+		var id: int = int(raw)
+		if not _waiting_peers.has(id):
+			_join_queue.erase(id)
+			continue
+		var wait: Dictionary = _waiting_peers[id]
+		if now >= int(wait.get("deadline", 0)):
+			_remove_waiting_peer(id)
+			_refuse_queued_peer(id, true)
+
+## SERVER: seat reservation. While a seat is free, pop the oldest waiter and
+## admit it through _admit_peer; expansion of a freed seat happens in
+## _on_server_peer_disconnected. Expired waiters are refused first so a
+## timeout is never turned into an admission.
+func _drain_join_queue() -> void:
+	if _join_queue.is_empty() or connected_peers.size() >= MAX_PLAYERS:
+		return
+	if _close_all_pending:
+		return
+	_expire_join_queue()
+	while connected_peers.size() < MAX_PLAYERS and not _join_queue.is_empty():
+		var id: int = int(_join_queue.pop_front())
+		var wait: Dictionary = _waiting_peers.get(id, {})
+		_waiting_peers.erase(id)
+		if wait.is_empty():
+			continue
+		_log("info", "Promoting peer %d from join queue (waited %d ms)" % [
+			id, Time.get_ticks_msec() - int(wait.get("since", 0))])
+		_admit_peer(id, str(wait.get("ip", "unknown")))
+		peer_queue_promoted.emit(id)
+
 func _on_server_peer_connected(id: int) -> void:
 	# Resolve the peer's remote address when the transport exposes it. The old
 	# path used "peer_N" as the IP, so bans and per-IP limits never matched a
@@ -621,50 +767,77 @@ func _on_server_peer_connected(id: int) -> void:
 		multiplayer.multiplayer_peer.disconnect_peer(id, true)
 		return
 
-	# THE TRANSPORT CEILING. The refusal slot lets this peer reach the handler
-	# so it hears a NAMED refusal (and the server logs it); a silent engine
-	# drop is exactly what this guard exists to stop.
+	# THE TRANSPORT CEILING. The refusal slots let this peer reach the handler
+	# so it waits in the bounded join queue, or is refused by name when the
+	# queue is full; a silent engine drop is what this guard exists to stop.
 	if connected_peers.size() >= MAX_PLAYERS:
-		var full_reason := "server full (%d players)" % MAX_PLAYERS
-		_log("warn", "Refusing peer %d: %s" % [id, full_reason])
-		rpc_id(id, "_receive_maintenance_disconnect", full_reason)
-		var t := Timer.new()
-		t.one_shot = true
-		t.wait_time = 0.2
-		add_child(t)
-		t.timeout.connect(_disconnect_overflow_peer.bind(id))
-		t.start()
+		if _join_queue.size() < max_join_queue:
+			var now: int = Time.get_ticks_msec()
+			_join_queue.append(id)
+			_waiting_peers[id] = {
+				"since": now,
+				"deadline": now + join_queue_timeout_ms,
+				"ip": ip,
+			}
+			_log("info", "Queueing peer %d: %s, queue position %d, timeout %d ms" % [
+				id, _server_full_reason(), _join_queue.size(), join_queue_timeout_ms])
+			peer_queued.emit(id)
+			return
+		_refuse_queued_peer(id, false)
 		return
 
-	_log("info", "Client connected: %d" % id)
-	connected_peers[id] = {"joined": Time.get_ticks_msec(), "ip": ip}
-	_firewall.register_connection("peer_%d" % id, ip)
-	_persist_peer_mapping(id, "")
-	peer_connected.emit(id)
-
-	# Register client with TickService for diff emission
-	if TickService:
-		TickService.register_client(id)
+	_admit_peer(id, ip)
 
 ## Finish a named overflow refusal: the peer was never in connected_peers.
+## Use SceneMultiplayer.disconnect_peer(), not the raw ENet disconnect_peer(id,
+## true): the force path erases the raw peer without emitting peer_disconnected,
+## so SceneMultiplayer keeps the id in connected_peers and every later poll
+## sends to the dead target ("Invalid target peer" engine errors). The
+## SceneMultiplayer door drops the id from its peer set first, then queues a
+## graceful ENet DISCONNECT that the next poll completes with the normal
+## peer_disconnected signal. Skip when the peer already left on its own so the
+## raw transport never gets a disconnect for an unknown id.
 func _disconnect_overflow_peer(id: int) -> void:
 	if not is_server or multiplayer.multiplayer_peer == null:
 		return
-	if not connected_peers.has(id):
-		multiplayer.multiplayer_peer.disconnect_peer(id, true)
+	if connected_peers.has(id):
+		return
+	# SceneMultiplayer.get_peers() lists the ids it still tracks; when a peer
+	# closed on its own, the ENet poll already removed it from that set (and
+	# from the raw peer map) before this 0.2 s timer can fire. Skipping those
+	# avoids a raw disconnect_peer() call for an unknown id.
+	if not multiplayer.get_peers().has(id):
+		return
+	multiplayer.disconnect_peer(id)
 
 func _on_server_peer_disconnected(id: int) -> void:
+	# A waiter that closed before admission leaves the queue quietly: it was
+	# never admitted, so no peer_disconnected, firewall or TickService cleanup.
+	if _waiting_peers.has(id) or _join_queue.has(id):
+		_remove_waiting_peer(id)
+		_log("info", "Queued peer %d left before admission" % id)
+		return
+	# A peer refused from the queue (timeout or queue full) is disconnected
+	# here by the 0.2 s timer; it was never in connected_peers, so it must not
+	# emit peer_disconnected, touch the firewall registry, or free a seat.
+	if not connected_peers.has(id):
+		_log("info", "Refused peer %d disconnected" % id)
+		return
 	_log("info", "Client disconnected: %d" % id)
 	# Cleanup firewall tracking
 	var ip = connected_peers.get(id, {}).get("ip", "unknown")
 	_firewall.unregister_connection("peer_%d" % id)
 	_persist_peer_mapping(id, "")
 	connected_peers.erase(id)
+	_aoi_baselines.erase(id)
 	peer_disconnected.emit(id)
 
 	# Unregister client from TickService
 	if TickService:
 		TickService.unregister_client(id)
+
+	# Seat reservation: the freed seat goes to the oldest waiting guest now.
+	_drain_join_queue()
 
 ## SERVER TRANSPORT METHODS (called by TickService)
 
@@ -710,6 +883,498 @@ func broadcast_world_state(diff_payload: Dictionary) -> Dictionary:
 ## Uses chunking to enforce MAX_PACKET_SIZE (64KB) for WASM safety.
 func _broadcast_world_state(diff_payload: Dictionary) -> void:
 	broadcast_world_state(diff_payload)
+
+## Accepts a Vector3 or an [x, y, z] Array as a world position; null when the
+## value is neither (no position known).
+static func _aoi_vec3(raw: Variant) -> Variant:
+	if raw is Vector3:
+		return raw
+	if raw is Array and raw.size() >= 3:
+		return Vector3(float(raw[0]), float(raw[1]), float(raw[2]))
+	return null
+
+## Rows one peer can see in a scoped broadcast, in original payload order.
+## A row whose path is not in row_anchors is GLOBAL and always visible. A
+## peer_view of null or an aoi_radius <= 0 sees every row. An anchored row is
+## visible when its distance to the peer view is <= aoi_radius (own and
+## co-located rows are distance 0, so they stay visible).
+func scoped_visible_rows(diff_payload: Dictionary, peer_view: Variant, row_anchors: Dictionary, aoi_radius: float) -> Array:
+	var rows: Array = diff_payload.get("diff", [])
+	var view: Variant = _aoi_vec3(peer_view)
+	if view == null or aoi_radius <= 0.0:
+		return rows.duplicate()
+	var out: Array = []
+	var view_v: Vector3 = view
+	for row in rows:
+		if not (row is Dictionary):
+			out.append(row)
+			continue
+		var path: String = str(row.get("path", ""))
+		if path == "" or not row_anchors.has(path):
+			out.append(row)
+			continue
+		var anchor: Variant = _aoi_vec3(row_anchors.get(path))
+		if anchor == null:
+			out.append(row)
+			continue
+		if (anchor as Vector3).distance_to(view_v) <= aoi_radius:
+			out.append(row)
+	return out
+
+## One tick of per-peer delta rows against that peer's baseline.
+## prev_baseline is {path: row JSON string}. Returns
+## {"diff": Array, "baseline": Dictionary}.
+## - A visible row whose JSON differs from the baseline (or is new, or has no
+##   path) is sent, in visible order; the baseline keeps its row JSON.
+## - A baseline path no longer visible sends {"op": "del", "path": path}
+##   (sorted) so the client drops rows that left its view.
+## - Rows without a path are always sent and never stored in the baseline.
+## Inputs are never mutated. row_json_cache (optional, filled by the caller)
+## holds {path: row JSON} so a row shared by many peers is stringified once
+## per tick instead of once per peer.
+## Shared delta law over row indices. `rows` holds the payload row objects,
+## `indices` the visible row indices in payload order, `paths[i]` the cached
+## path ("" for pathless rows) and `jsons[i]` the cached JSON of row i.
+## Unchanged peers return prev_baseline itself and allocate no Dictionary;
+## inputs are never mutated and a changed peer rebuilds its baseline from the
+## visible set.
+static func _delta_rows_by_indices(prev_baseline: Dictionary, rows: Array, indices: PackedInt32Array, paths: PackedStringArray, jsons: PackedStringArray) -> Dictionary:
+	var out: Array = []
+	var prev_size: int = prev_baseline.size()
+	var seen_paths: int = 0
+	var changed: bool = false
+	for raw_idx in indices:
+		var i: int = int(raw_idx)
+		var row: Variant = rows[i]
+		var path: String = paths[i] if i < paths.size() else ""
+		if not (row is Dictionary) or path == "":
+			out.append(row)
+			continue
+		seen_paths += 1
+		var row_json: String = jsons[i] if i < jsons.size() else JSON.stringify(row)
+		if not prev_baseline.has(path):
+			out.append(row)
+			changed = true
+		elif str(prev_baseline[path]) != row_json:
+			out.append(row)
+			changed = true
+	# No path row changed or entered the view and the visible path count is
+	# unchanged: baseline equals prev_baseline, so no del rows can exist.
+	if not changed and prev_size == seen_paths:
+		return {"diff": out, "baseline": prev_baseline}
+	var baseline: Dictionary = {}
+	for raw_idx in indices:
+		var i: int = int(raw_idx)
+		var path: String = paths[i] if i < paths.size() else ""
+		if path != "":
+			baseline[path] = jsons[i] if i < jsons.size() else JSON.stringify(rows[i])
+	var removed: Array = []
+	for raw_path in prev_baseline.keys():
+		var path: String = str(raw_path)
+		if not baseline.has(path):
+			removed.append(path)
+	removed.sort()
+	for path in removed:
+		out.append({"op": "del", "path": path})
+	return {"diff": out, "baseline": baseline}
+
+
+static func scoped_delta_rows(prev_baseline: Dictionary, visible_rows: Array, row_json_cache: Dictionary = {}) -> Dictionary:
+	var n: int = visible_rows.size()
+	var indices: PackedInt32Array = PackedInt32Array()
+	indices.resize(n)
+	var paths: PackedStringArray = PackedStringArray()
+	paths.resize(n)
+	var jsons: PackedStringArray = PackedStringArray()
+	jsons.resize(n)
+	var cache: Dictionary = row_json_cache
+	for i in range(n):
+		indices[i] = i
+		var row: Variant = visible_rows[i]
+		if row is Dictionary:
+			var path: String = str(row.get("path", ""))
+			paths[i] = path
+			if path != "":
+				if cache.has(path):
+					jsons[i] = str(cache[path])
+				else:
+					var text: String = JSON.stringify(row)
+					jsons[i] = text
+					cache[path] = text
+	return _delta_rows_by_indices(prev_baseline, visible_rows, indices, paths, jsons)
+
+## JSON text for one scoped row; path rows are cached for the tick so a row
+## shared by several peers is encoded once.
+static func _scoped_row_json(row: Variant, cache: Dictionary) -> String:
+	if row is Dictionary:
+		var path: String = str(row.get("path", ""))
+		if path != "":
+			if cache.has(path):
+				return str(cache[path])
+			var text: String = JSON.stringify(row)
+			cache[path] = text
+			return text
+	return JSON.stringify(row)
+
+## Build the once-per-tick spatial index used by the scoped broadcast: resolve
+## each row's anchor (if any) into flat coordinates and bucket anchored rows
+## into square cells of side ~aoi_radius. A row without a path/anchor is global
+## and kept in `globals`. cell_size is slightly larger than aoi_radius so a row
+## within aoi_radius of any view is always in the view's cell or one of its 8
+## neighbours.
+## Returns {rows, anchored, ax, ay, az, cells, globals, cell_size}.
+func _build_scoped_row_index(diff_rows: Array, row_anchors: Dictionary, aoi_radius: float) -> Dictionary:
+	var row_count: int = diff_rows.size()
+	var anchored: PackedByteArray = PackedByteArray()
+	anchored.resize(row_count)
+	var paths: PackedStringArray = PackedStringArray()
+	paths.resize(row_count)
+	var ax: PackedFloat64Array = PackedFloat64Array()
+	var ay: PackedFloat64Array = PackedFloat64Array()
+	var az: PackedFloat64Array = PackedFloat64Array()
+	ax.resize(row_count)
+	ay.resize(row_count)
+	az.resize(row_count)
+	var globals: PackedInt32Array = PackedInt32Array()
+	var cells: Dictionary = {}
+	var cell_size: float = maxf(aoi_radius, 0.000001) * 1.000001
+	for i in range(row_count):
+		var row: Variant = diff_rows[i]
+		if row is Dictionary:
+			var row_path: String = str(row.get("path", ""))
+			paths[i] = row_path
+			if row_path != "" and row_anchors.has(row_path):
+				var anchor_raw: Variant = _aoi_vec3(row_anchors[row_path])
+				if anchor_raw != null:
+					var av: Vector3 = anchor_raw
+					anchored[i] = 1
+					ax[i] = av.x
+					ay[i] = av.y
+					az[i] = av.z
+					if aoi_radius > 0.0:
+						var key := Vector2i(int(floor(av.x / cell_size)), int(floor(av.z / cell_size)))
+						if cells.has(key):
+							var arr: PackedInt32Array = cells[key]
+							arr.append(i)
+							cells[key] = arr
+						else:
+							cells[key] = PackedInt32Array([i])
+						continue
+		# Pathless, unanchored or null-anchor rows are global.
+		globals.append(i)
+	var all_indices: PackedInt32Array = PackedInt32Array()
+	all_indices.resize(row_count)
+	for i in range(row_count):
+		all_indices[i] = i
+	return {
+		"rows": diff_rows, "anchored": anchored, "paths": paths,
+		"ax": ax, "ay": ay, "az": az,
+		"cells": cells, "globals": globals, "all": all_indices,
+		"cell_size": cell_size,
+	}
+
+## Visible row indices for one peer from a prebuilt spatial index, in payload
+## order. A null view or aoi_radius <= 0 returns every row. Anchored rows are
+## checked only from the view's 3x3 neighbour cells and then filtered by exact
+## squared distance, so the result equals the brute-force scoped_visible_rows.
+func _scoped_visible_indices(index: Dictionary, peer_view: Variant, aoi_radius: float) -> PackedInt32Array:
+	var view_raw: Variant = _aoi_vec3(peer_view)
+	if view_raw == null or aoi_radius <= 0.0:
+		return index["all"]
+	var anchored: PackedByteArray = index["anchored"]
+	var ax: PackedFloat64Array = index["ax"]
+	var ay: PackedFloat64Array = index["ay"]
+	var az: PackedFloat64Array = index["az"]
+	var cells: Dictionary = index["cells"]
+	var globals: PackedInt32Array = index["globals"]
+	var cell_size: float = float(index["cell_size"])
+	var vv: Vector3 = view_raw
+	var pcx: int = int(floor(vv.x / cell_size))
+	var pcz: int = int(floor(vv.z / cell_size))
+	var candidates: PackedInt32Array = PackedInt32Array()
+	candidates.append_array(globals)
+	for ox in range(-1, 2):
+		for oz in range(-1, 2):
+			var cell := Vector2i(pcx + ox, pcz + oz)
+			if cells.has(cell):
+				var arr: PackedInt32Array = cells[cell]
+				candidates.append_array(arr)
+	candidates.sort()
+	var visible: PackedInt32Array = PackedInt32Array()
+	var radius_sq: float = aoi_radius * aoi_radius
+	for raw_idx in candidates:
+		var i: int = int(raw_idx)
+		if anchored[i] == 0:
+			visible.append(i)
+			continue
+		var dx: float = ax[i] - vv.x
+		var dy: float = ay[i] - vv.y
+		var dz: float = az[i] - vv.z
+		if dx * dx + dy * dy + dz * dz <= radius_sq:
+			visible.append(i)
+	return visible
+
+## Visible rows for one peer from a prebuilt spatial index, in payload order.
+## Kept for the AOI scope test and external callers; the broadcast loop uses
+## _scoped_visible_indices directly to skip the per-peer row Array allocation.
+func _scoped_visible_indexed(index: Dictionary, peer_view: Variant, aoi_radius: float) -> Array:
+	var diff_rows: Array = index["rows"]
+	var ids: PackedInt32Array = _scoped_visible_indices(index, peer_view, aoi_radius)
+	var visible: Array = []
+	for raw_idx in ids:
+		visible.append(diff_rows[int(raw_idx)])
+	return visible
+
+## Per-peer AOI/diff scoped broadcast of one world snapshot.
+##
+## diff_payload has the same shape as broadcast_world_state: {"tick",
+## "root_hash", "diff": Array, "lod_level"}. Each row may carry a world
+## position through row_anchors[path]; a row without an anchor is global.
+## peer_views maps peer_id -> Vector3 or [x, y, z] (a peer missing from
+## peer_views falls back to every row, never to a blackout). A peer receives
+## only the rows within aoi_radius of its view (plus every global row).
+##
+## With delta=true each peer's last-sent rows are kept in _aoi_baselines and
+## only rows that changed or entered its view are sent, plus {"op": "del",
+## "path": path} rows for rows that left its view; a peer with nothing new is
+## skipped (no packet). A peer with no baseline yet (a join) gets its whole
+## visible set. An is_full_sync payload bypasses delta and clears baselines.
+## With delta=false every peer gets its full visible set each tick.
+##
+## Rows are sent through the existing chunk path (MAX_PACKET_SIZE) and the
+## caller's payload and rows are never mutated. Returns
+## {peers, bytes, chunks, rows, rows_full, peer_bytes_max, skipped, mode}:
+## bytes is the total serialized payload bytes sent to all peers this tick.
+## Time-budgeted slicing (scale round 7, T148-SYN-12RGA): optional trailing
+## args budget_us and slice_state. budget_us <= 0 keeps the original full-pass
+## behavior. With budget_us > 0 the call processes live peers in sorted order
+## from slice_state.cursor, stops once budget_us has elapsed after at least
+## one visited peer, and saves the next peer id and done flag in slice_state;
+## the next call resumes there (if that peer left, it continues from the first
+## live peer >= cursor, wrapping to the start). Only processed/skipped peers
+## update their baselines; an unvisited peer keeps its old baseline and gets
+## its normal delta next time it is visited. The caller's payload/rows are
+## never mutated either way.
+func broadcast_world_state_scoped(diff_payload: Dictionary, peer_views: Dictionary, row_anchors: Dictionary, aoi_radius: float, delta: bool = true, budget_us: int = 0, slice_state: Dictionary = {}) -> Dictionary:
+	var mode: String = "aoi_delta" if delta else "aoi"
+	var rows_full: int = (diff_payload.get("diff", []) as Array).size()
+	var stats: Dictionary = {
+		"peers": 0, "bytes": 0, "chunks": 0, "rows": 0,
+		"rows_full": rows_full, "peer_bytes_max": 0, "skipped": 0, "mode": mode,
+		"processed": 0, "deferred": 0, "slice_done": true, "cursor": 0
+	}
+	if not is_server:
+		return stats
+	# Drop baselines of peers that are gone (disconnect already prunes; this
+	# also guards a missed signal and a stopped/restarted server).
+	for raw in _aoi_baselines.keys():
+		if not connected_peers.has(raw):
+			_aoi_baselines.erase(raw)
+	var full_sync: bool = bool(diff_payload.get("is_full_sync", false))
+	var live: Array = connected_peers.keys()
+	live.sort()
+	var slice_enabled: bool = budget_us > 0
+	var start_idx: int = 0
+	var prior_done: bool = true
+	if slice_enabled:
+		var start_cursor: int = int(slice_state.get("cursor", 0))
+		prior_done = bool(slice_state.get("done", true))
+		if not prior_done and start_cursor > 0:
+			start_idx = -1
+			for k in range(live.size()):
+				if int(live[k]) >= start_cursor:
+					start_idx = k
+					break
+			if start_idx < 0:
+				start_idx = 0
+	elif not slice_state.is_empty():
+		slice_state["cursor"] = 0
+		slice_state["done"] = true
+	var processed: int = 0
+	var deferred_count: int = 0
+	var next_cursor: int = 0
+	var slice_done: bool = true
+	var slice_t0: int = Time.get_ticks_usec()
+	# Build the spatial row index ONCE per tick, then let each peer test only
+	# rows in its 3x3 neighbour cells (plus global rows). This keeps the
+	# per-tick cost near-linear in seats instead of peers x all rows (~90k
+	# distance checks at 300 seats).
+	var diff_rows: Array = diff_payload.get("diff", [])
+	# A sliced pass keeps one payload snapshot over several ticks. Reuse the
+	# spatial index, template string and row JSON caches while the same
+	# payload/anchors objects are passed for the rest of that pass; a new pass
+	# (prior_done) or a changed payload rebuilds them.
+	var prep_cache: Dictionary = {}
+	if slice_enabled and not slice_state.is_empty() and not prior_done:
+		var stored_prep: Variant = slice_state.get("_prep", null)
+		if stored_prep is Dictionary:
+			var sc: Dictionary = stored_prep
+			if is_same(sc.get("payload"), diff_payload) and is_same(sc.get("anchors"), row_anchors):
+				prep_cache = sc
+	var row_index: Dictionary
+	var row_json_cache: Dictionary
+	var del_json_cache: Dictionary
+	var template_str: String = ""
+	var marker: String = "\"diff\":[]"
+	var marker_at: int = -1
+	var splice_ok: bool = false
+	var prefix: String = ""
+	var suffix: String = ""
+	if not prep_cache.is_empty():
+		row_index = prep_cache["row_index"]
+		row_json_cache = prep_cache["row_json_cache"]
+		del_json_cache = prep_cache["del_json_cache"]
+		template_str = str(prep_cache["template_str"])
+		marker_at = int(prep_cache["marker_at"])
+		splice_ok = bool(prep_cache["splice_ok"])
+		prefix = str(prep_cache["prefix"])
+		suffix = str(prep_cache["suffix"])
+	else:
+		row_index = _build_scoped_row_index(diff_rows, row_anchors, aoi_radius)
+		# Encode each row ONCE per pass and splice the per-peer diff into one
+		# template serialization: JSON.stringify of the whole dictionary per peer
+		# (plus one stringify per row per peer) was the tick-cost bill.
+		row_json_cache = {}
+		del_json_cache = {}
+		var template: Dictionary = diff_payload.duplicate()
+		template["diff"] = []
+		template_str = JSON.stringify(template)
+		marker_at = template_str.find(marker)
+		splice_ok = marker_at >= 0
+		if splice_ok:
+			prefix = template_str.substr(0, marker_at + marker.length() - 1)
+			suffix = template_str.substr(marker_at + marker.length() - 1)
+		if slice_enabled and not slice_state.is_empty():
+			prep_cache = {
+				"payload": diff_payload, "anchors": row_anchors,
+				"row_index": row_index, "row_json_cache": row_json_cache,
+				"del_json_cache": del_json_cache, "template_str": template_str,
+				"marker_at": marker_at, "splice_ok": splice_ok,
+				"prefix": prefix, "suffix": suffix,
+			}
+			slice_state["_prep"] = prep_cache
+	# Encode each path row once per broadcast pass and keep its path in a flat
+	# array: the per-peer delta scan then compares baseline strings directly
+	# instead of re-reading row dictionaries and hashing a JSON cache.
+	var diff_paths: PackedStringArray = row_index["paths"]
+	var row_jsons: PackedStringArray
+	if not prep_cache.is_empty() and prep_cache.has("row_jsons"):
+		row_jsons = prep_cache["row_jsons"]
+	else:
+		row_jsons = PackedStringArray()
+		row_jsons.resize(diff_rows.size())
+		for i in range(diff_rows.size()):
+			var row_v: Variant = diff_rows[i]
+			if row_v is Dictionary:
+				var p: String = diff_paths[i]
+				if p != "" and row_json_cache.has(p):
+					row_jsons[i] = str(row_json_cache[p])
+				else:
+					var jt: String = JSON.stringify(row_v)
+					row_jsons[i] = jt
+					if p != "":
+						row_json_cache[p] = jt
+			else:
+				row_jsons[i] = ""
+		if not prep_cache.is_empty():
+			prep_cache["row_jsons"] = row_jsons
+	# Cache the ENet server peer once; per-peer the receive check is one raw
+	# peer lookup + state compare instead of repeated property lookups.
+	var enet_server: ENetMultiplayerPeer = null
+	var mp_peer: MultiplayerPeer = multiplayer.multiplayer_peer
+	if mp_peer is ENetMultiplayerPeer:
+		enet_server = mp_peer as ENetMultiplayerPeer
+	for li in range(start_idx, live.size()):
+		# Check the slice budget between peers (never mid-peer): a peer that
+		# continued above (unchanged delta / disconnecting) still advances the
+		# cursor and the budget check on the next iteration.
+		if slice_enabled and li > start_idx and processed > 0 \
+				and Time.get_ticks_usec() - slice_t0 >= budget_us:
+			next_cursor = int(live[li])
+			deferred_count = live.size() - li
+			slice_done = false
+			break
+		var raw: Variant = live[li]
+		if not connected_peers.has(raw):
+			continue
+		var peer_id: int = int(raw)
+		processed += 1
+		# Skip a peer whose ENet connection is already in the disconnect
+		# handshake: it cannot take packets, and sending would log engine
+		# noise. Its baseline stays untouched until peer_disconnected cleanup.
+		if enet_server != null:
+			var epeer: ENetPacketPeer = enet_server.get_peer(peer_id)
+			if epeer == null or epeer.get_state() != ENetPacketPeer.STATE_CONNECTED:
+				continue
+		elif not _peer_can_receive(peer_id):
+			continue
+		var view: Variant = null
+		if peer_views.has(peer_id):
+			view = peer_views[peer_id]
+		elif peer_views.has(raw):
+			view = peer_views[raw]
+		var visible_ids: PackedInt32Array = _scoped_visible_indices(row_index, view, aoi_radius)
+		var outgoing: Array = []
+		if delta and not full_sync:
+			var prev: Dictionary = _aoi_baselines.get(peer_id, {})
+			var step: Dictionary = _delta_rows_by_indices(prev, diff_rows, visible_ids, diff_paths, row_jsons)
+			outgoing = step["diff"]
+			_aoi_baselines[peer_id] = step["baseline"]
+			if outgoing.is_empty():
+				stats["skipped"] = int(stats["skipped"]) + 1
+				continue
+		else:
+			for raw_vi in visible_ids:
+				outgoing.append(diff_rows[int(raw_vi)])
+			_aoi_baselines.erase(peer_id)
+		var chunk_type: int = CHUNK_TYPE_DIFF if not outgoing.is_empty() else CHUNK_TYPE_FULL_STATE
+		var serialized: PackedByteArray
+		if splice_ok:
+			var pieces: PackedStringArray = PackedStringArray()
+			for row in outgoing:
+				if row is Dictionary and str(row.get("op", "")) == "del" and row.has("path"):
+					var del_path: String = str(row["path"])
+					if not del_json_cache.has(del_path):
+						del_json_cache[del_path] = JSON.stringify({"op": "del", "path": del_path})
+					pieces.append(str(del_json_cache[del_path]))
+				else:
+					pieces.append(_scoped_row_json(row, row_json_cache))
+			serialized = (prefix + ",".join(pieces) + suffix).to_utf8_buffer()
+		else:
+			var peer_payload: Dictionary = diff_payload.duplicate()
+			peer_payload["diff"] = outgoing
+			serialized = _serialize_payload(peer_payload)
+		var chunks_sent: int = 1
+		if serialized.size() <= MAX_CHUNK_PAYLOAD:
+			# Single-packet fast path: send the one chunk dict directly instead
+			# of allocating a chunks Array and looping _send_chunks_to_peer.
+			rpc_id(peer_id, "_receive_chunked_world_state", {
+				"type": chunk_type, "message_id": 0, "chunk_id": 0,
+				"total_chunks": 1, "is_final": true,
+				"payload_bytes": serialized,
+			})
+		else:
+			var chunks: Array = _chunk_serialized(serialized, chunk_type)
+			chunks_sent = chunks.size()
+			# The ENet receive-state check ran at the top of this loop.
+			_send_chunks_to_peer(peer_id, chunks, true)
+		var size: int = serialized.size()
+		stats["peers"] = int(stats["peers"]) + 1
+		stats["bytes"] = int(stats["bytes"]) + size
+		stats["chunks"] = int(stats["chunks"]) + chunks_sent
+		stats["rows"] = int(stats["rows"]) + outgoing.size()
+		if size > int(stats["peer_bytes_max"]):
+			stats["peer_bytes_max"] = size
+	stats["processed"] = processed
+	stats["deferred"] = deferred_count
+	stats["slice_done"] = slice_done
+	stats["cursor"] = next_cursor
+	if slice_enabled and not slice_state.is_empty():
+		slice_state["cursor"] = next_cursor
+		slice_state["done"] = slice_done
+		if slice_done:
+			slice_state.erase("_prep")
+	return stats
 
 ## CLIENT FUNCTIONS
 
@@ -844,6 +1509,10 @@ func stop_server() -> void:
 	connection_state = ConnectionState.DISCONNECTED
 	is_server = false
 	connected_peers.clear()
+	_aoi_baselines.clear()
+	_join_queue.clear()
+	_waiting_peers.clear()
+	_close_all_pending = false
 
 	_log("info", "Server stopped")
 	server_stopped.emit()
@@ -857,10 +1526,14 @@ func disconnect_all_peers(reason: String = "Server maintenance: world state rest
 
 	_log("info", "NetworkManager: Disconnecting all peers: %s" % reason)
 
-	# Send maintenance disconnect RPC to all peers before closing
+	# Send maintenance disconnect RPC to all peers before closing (admitted
+	# peers and waiting-queue guests alike).
+	_close_all_pending = true
 	for peer_id in connected_peers:
 		if connected_peers.has(peer_id):
 			rpc_id(peer_id, "_receive_maintenance_disconnect", reason)
+	for peer_id in _join_queue.duplicate():
+		rpc_id(int(peer_id), "_receive_maintenance_disconnect", reason)
 
 	# Brief delay to let RPCs deliver, then force close
 	var t = Timer.new()
@@ -883,7 +1556,13 @@ func _force_close_all_peers() -> void:
 	for peer_id in connected_peers:
 		if multiplayer.multiplayer_peer:
 			multiplayer.multiplayer_peer.disconnect_peer(peer_id, true)
+	for peer_id in _join_queue.duplicate():
+		if multiplayer.multiplayer_peer:
+			multiplayer.multiplayer_peer.disconnect_peer(int(peer_id), true)
 	connected_peers.clear()
+	_join_queue.clear()
+	_waiting_peers.clear()
+	_close_all_pending = false
 	_log("info", "NetworkManager: All peers force-disconnected")
 
 func is_multiplayer_active() -> bool:
@@ -896,6 +1575,7 @@ func get_connection_info() -> Dictionary:
 		"is_client": is_client,
 		"peer_id": peer_id,
 		"connected_peers": connected_peers.size(),
+		"join_queue": _join_queue.size(),
 		"edge_transport": edge_transport
 	}
 
@@ -1184,18 +1864,21 @@ func _receive_seed_receipt_failed(reason: String) -> void:
 
 ## Gets the server HMAC key embedded in the client.
 ## In production, this would be a binary key shipped with the client.
+## The key this client verifies a receipt against, or EMPTY when none is
+## configured. Same two doors as the server (`Security.SERVER_HMAC_KEY`,
+## then the `SYN_SERVER_HMAC_KEY` env secret), and the same rule: NO
+## derived fallback. A client that invented a key would verify a receipt
+## anyone could have forged with the same public constant.
 func _get_client_server_key() -> PackedByteArray:
-	# Try to load from GameConfig
+	var key_str := ""
 	if GameConfig and GameConfig.has_method("get_server_hmac_key"):
-		var key_str: String = GameConfig.get_server_hmac_key()
-		if key_str != "":
-			return key_str.hex_decode()
-
-	# Fallback: derive from known constant (dev only, must match server)
-	var ctx := HashingContext.new()
-	ctx.start(HashingContext.HASH_SHA256)
-	ctx.update("synmergia_dev_hmac_key".to_utf8_buffer())
-	return ctx.finish()
+		key_str = str(GameConfig.get_server_hmac_key())
+	if key_str == "":
+		key_str = OS.get_environment("SYN_SERVER_HMAC_KEY")
+	var trimmed := key_str.strip_edges()
+	if trimmed == "" or trimmed.length() % 2 != 0 or not trimmed.is_valid_hex_number():
+		return PackedByteArray()
+	return trimmed.hex_decode()
 
 ## Stores the verified seeds in client-side config for later use.
 func _store_client_seeds(character_id: String, receipt: Resource) -> void:
@@ -1217,7 +1900,7 @@ func _store_client_seeds(character_id: String, receipt: Resource) -> void:
 func _connect_seed_receipt_signal() -> void:
 	if not is_server:
 		return
-	if LoginService:
+	if LoginService and not LoginService.seed_receipt_ready.is_connected(_on_seed_receipt_ready):
 		LoginService.seed_receipt_ready.connect(_on_seed_receipt_ready)
 
 func _on_seed_receipt_ready(character_id: String, receipt: Resource) -> void:

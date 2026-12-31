@@ -214,6 +214,25 @@ func _run() -> void:
 					and float(row.get("detail_km2", 0.0)) > 0.0 and float(row.get("stone_km2", 0.0)) > 0.0)
 				_check("world_content SWAMP ground_color is a Color", row.get("ground_color", null) is Color)
 
+	# --- 7. Drowned Causeway marsh basin (round 31) ----------------------
+	var site: Vector3 = TerrainGen.SWAMP_SITE_DIR
+	var frame_b: Basis = TerrainGen.swamp_site_basis()
+	var pond_dir: Vector3 = (site + frame_b.x * (12.0 / 20000.0)).normalized()
+	var ws_site: float = TerrainGen.hydro_water_surface(site, seed_b)
+	var h_site: float = TerrainGen.terrain_height(site, seed_b)
+	var h_pond: float = TerrainGen.terrain_height(pond_dir, seed_b)
+	var ws_pond: float = TerrainGen.hydro_water_surface(pond_dir, seed_b)
+	var mud_site: float = TerrainGen.swamp_site_mud_weight(site, seed_b, h_site)
+	var sk: Dictionary = TerrainGen.splat_skin(site, seed_b, h_site, 0.0)
+	_check("marsh: the Causeway seat stays SWAMP on a dry pad above its own water (h %.2f, ws %.2f)" % [h_site, ws_site],
+		TerrainGen.climate_biome_id(site, seed_b) == TerrainGen.BiomeId.SWAMP
+		and ws_site > -1.0e8 and h_site > ws_site + 0.15)
+	_check("marsh: standing water fills the basin around the structure (pond h %.2f, ws %.2f)" % [h_pond, ws_pond],
+		ws_pond > -1.0e8 and ws_pond > h_pond + 0.25)
+	_check("marsh: the basin paints mud + high wetness (mud %.2f, wet %.2f)" % [mud_site, (sk["tint"] as Color).a],
+		mud_site > 0.6 and float((sk["splat"] as Color).g) > float((sk["splat"] as Color).r)
+		and (sk["tint"] as Color).a > 0.75)
+
 	_finish()
 
 

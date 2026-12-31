@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_veldt_gold_delivery"
+display_name = "Parcel for the Herder"
+description = "Nuru has a Veldt Ochre Parcel ready for Sefa, the Veldt Herder. Carry one parcel to Sefa at the shaded side of the Golden Veldt Totem and hand it over at her door."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_veldt_totem_dyer"
+turn_in_npc_id = "npc_veldt_totem_dyer"
+next_quest_id = "quest_veldt_ochre_bundle"
+previous_quest_id = "quest_veldt_ochre_pot"
+min_level = 1
+max_level = 100
+required_quests = ["quest_veldt_ochre_pot"]
+objectives = [{"id": "deliver_parcel_to_sefa", "type": 6, "target": "npc_savanna_veldt_herder", "item_id": "item_veldt_ochre_parcel", "count": 1, "description": "Deliver one Veldt Ochre Parcel to Sefa, the Veldt Herder"}]
+rewards = [{"type": "gold", "id": "", "quantity": 105}, {"type": "experience", "id": "", "quantity": 230}, {"type": "item", "id": "tea_veldt_gold", "quantity": 1, "chance": 1.0}]
+gold_reward = 105
+xp_reward = 230
+completion_reaction = "Sefa took the parcel and the herd is calmer for it."
+icon_path = "res://icons/quests/tideline.png"
+map_marker = "collect"

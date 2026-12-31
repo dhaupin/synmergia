@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_haven_hull_keeper_next_place_done"
+next_unwalked = "none"
+dialogue_id = "haven_hull_keeper_talk"
+node_index = 2
+speaker = "Haven Hull Keeper"
+priority = -1
+text = "You have walked every place the record keeps, and more ground than the hull ever sheltered. The record says: {next_unwalked}. Rest here by the rib line while the lamps burn low."

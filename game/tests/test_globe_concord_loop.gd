@@ -274,11 +274,15 @@ func _leg_flagship() -> void:
 			_check(prompt_in == "[E] Read the waystone",
 				"the HUD prompt helper names the waystone in reach (got '%s')" % prompt_in)
 			var handled: bool = bool(player.call("_activate_nearby_waystone"))
-			body_node.global_position = saved
 			_check(handled, "the globe waystone leg answers within the 4 m reach")
+			# The spawn seat can sit beside a hub notice board or lore prop; park
+			# the body well clear of every readable (the check is distance-only) so
+			# the cleared-prompt leg tests the prompt, not the seat.
+			body_node.global_position = Vector3(0.0, 500.0, 0.0)
 			var prompt_out: String = str(player.call("nearest_interact_prompt"))
 			_check(prompt_out == "",
-				"the prompt clears when no Concord prop is in reach (got '%s')" % prompt_out)
+				"the prompt clears when no readable prop is in reach (got '%s')" % prompt_out)
+			body_node.global_position = saved
 
 	# The HUD shows the prop's own words: one InteractPrompt label, bottom
 	# centre, fed by the globe body's nearest_interact_prompt().

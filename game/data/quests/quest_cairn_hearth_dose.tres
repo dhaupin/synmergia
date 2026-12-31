@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_cairn_hearth_dose"
+display_name = "A Hearth in the Cold"
+description = "The wind on the plateau takes the warmth out of a body fast. Halla asks you to open one flask of Pale Cairn Hearth Tea at the cairn and prove the batch holds."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_pale_cairn_factor"
+turn_in_npc_id = "npc_pale_cairn_factor"
+next_quest_id = "quest_cairn_cairn_shadow"
+previous_quest_id = "quest_cairn_boundary_walk"
+min_level = 1
+max_level = 100
+required_quests = ["quest_cairn_boundary_walk"]
+objectives = [{"id": "drink_hearth_tea", "type": 7, "target": "Pale Cairn Hearth Tea", "record_id": "tea_pale_cairn", "count": 1, "description": "Use one Pale Cairn Hearth Tea at the Pale Cairn"}]
+rewards = [{"type": "gold", "id": "", "quantity": 65}, {"type": "experience", "id": "", "quantity": 150}]
+gold_reward = 65
+xp_reward = 150
+completion_reaction = "The tea holds its heat all the way down. Your hands remember what warm means."
+icon_path = "res://icons/quests/herb.png"
+map_marker = ""

@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="EventData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/event_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "event_frostpine_stela_quiet"
+display_name = "Frostpine Stela Quiet"
+description = "The pines stand still around the Frostpine Stela, and a quiet hour on the cold shoulder sharpens every lesson."
+event_type = 0
+icon_path = ""
+start_date = ""
+end_date = ""
+is_recurring = false
+recurrence_pattern = ""
+recurrence_day_of_month = 0
+xp_multiplier = 1.1
+gold_multiplier = 1.0
+drop_rate_multiplier = 1.0
+reputation_multiplier = 1.0
+crafting_cost_reduction = 0.0
+pvp_honor_multiplier = 1.0
+affected_zones = Array[String](["zone_biome_taiga_stela"])
+affected_factions = []
+min_level = 0
+max_level = 0
+rewards = []
+event_quests = []
+requirements = []

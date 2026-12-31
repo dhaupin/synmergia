@@ -458,8 +458,11 @@ func add_item(item: Item, quantity: int = 1) -> bool:
 	# -- Place: stack first, then per-slot duplicates --
 	var per_slot: int = item.stack_size if stackable else 1
 	var remaining: int = want
+	var added_total: int = 0
 	if stackable:
-		remaining -= _try_stack_item(item, remaining)
+		var stacked: int = _try_stack_item(item, remaining)
+		remaining -= stacked
+		added_total += stacked
 	while remaining > 0:
 		var empty_slot: int = _find_empty_slot()
 		if empty_slot < 0:
@@ -469,11 +472,15 @@ func add_item(item: Item, quantity: int = 1) -> bool:
 		placed.current_stack = n
 		_inventory[empty_slot] = placed
 		item_added.emit(placed, empty_slot)
-		var hub := _resolve_service("EventHub")
-		if hub:
-			hub.emit_signal("item_picked_up", get_parent(), placed)
 		_update_weight(placed)
 		remaining -= n
+		added_total += n
+	# ONE pickup event per successful add: stacking into an existing bag stack
+	# used to emit nothing, so a COLLECT quest stopped at the first unit.
+	if added_total > 0:
+		var hub := _resolve_service("EventHub")
+		if hub:
+			hub.emit_signal("item_picked_up", get_parent(), item)
 	return true
 
 ## Top up existing stacks of the item; returns how many units were stacked.
@@ -1099,6 +1106,28 @@ func get_world_ward(hazard: String) -> float:
 	if tablet == null or not tablet.is_tablet() or tablet.is_broken():
 		return 0.0
 	return tablet.get_world_ward(hazard)
+
+## The equipped WING. The GLIDER slot holds the ownership row whose
+## `glider_id` names the GliderData record; the body flies that record. A wing
+## moved to any other slot supplies nothing (the slot IS the lane), and a
+## broken wing still flies -- a torn sail is not a different wing.
+func get_equipped_glider() -> Item:
+	var item: Item = _equipment.get(Item.EquipSlot.GLIDER)
+	if item == null or not item.is_glider():
+		return null
+	return item
+
+
+## True when this bag carries a wing anywhere -- worn or in a slot. The
+## starter grant asks this so an UNEQUIPPED wing stays a player's choice.
+func carries_glider() -> bool:
+	if get_equipped_glider() != null:
+		return true
+	for item in _inventory:
+		if item is Item and item.is_glider():
+			return true
+	return false
+
 
 ## The equipped breather. The air layer is its own BREATHER slot; a HEAD
 ## helm is separate armor and never doubles as a tank. No other slot is

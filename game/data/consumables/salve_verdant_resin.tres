@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="Item" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/item.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "salve_verdant_resin"
+display_name = "Verdant Resin Salve"
+description = "Resin and crushed shrine petal worked into a smooth green salve on a sinew-wrapped pad. Vitality +6 for sixty seconds; it warms the skin where the night is damp."
+icon_path = "res://icons/items/elixir_ironblood.png"
+item_category = 3
+rarity = 1
+equip_slot = 0
+stack_size = 10
+sell_price = 30
+buy_price = 118
+item_level = 7
+required_level = 6
+use_skill_id = ""
+cooldown = 8.0
+duration = 0.0
+buff_effects = [{
+"type": "stat_buff",
+"stat": "vitality",
+"value": 6,
+"duration": 60.0
+}]

@@ -56,7 +56,7 @@ func _run() -> void:
 
 func _test_art_on_disk() -> void:
 	var SB = load("res://ui/components/splash_banner.gd")
-	_check("the banner lists 19 zones", SB.ZONE_KEYS.size() == 19, str(SB.ZONE_KEYS.size()))
+	_check("the banner lists 20 zones", SB.ZONE_KEYS.size() == 20, str(SB.ZONE_KEYS.size()))
 	var zone_ok := 0
 	for zid in SB.ZONE_KEYS.keys():
 		var p: String = SB.zone_art_path(zid)

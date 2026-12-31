@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="NPCData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "npc_highlands_quartermaster"
+model_id = "npc_blacksmith_village"
+icon_path = "res://icons/npcs/blacksmith_village.png"
+display_name = "Dagr, the Highlands Quartermaster"
+description = "He keeps the Akkan stores at the edge of the cairn road and opens them only to those the clans count as sworn."
+level = 1
+faction = "friendly"
+scene_path = "res://scenes/npcs/merchant_general.tscn"
+greeting = "The clans do not open the store chest to strangers. Stand well with the cairn and the wares will show themselves."
+farewell = "Keep the ash off your boots."
+location_type = 0
+buy_multiplier = 0.5
+sell_multiplier = 1.0
+spawn_offset = Vector3(-11, 0, 2)
+zone_id = "zone_dark_highlands"
+includes = [
+  {"type": "dialogue", "dialogue_id": "akkan_quartermaster_talk"},
+  {"type": "offering", "ref_id": "vendor_quartermaster_akkan"}
+]

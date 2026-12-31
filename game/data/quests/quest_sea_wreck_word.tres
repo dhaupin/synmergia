@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_sea_wreck_word"
+display_name = "Word for the Salvor"
+description = "The tide is low enough to see the wreck ribs, but Mag the Salvor will not book another dive until she knows the shoal is open. Corwin asks you to carry the word to her at the moor."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_sundered_wreck_diver"
+turn_in_npc_id = "npc_sundered_wreck_diver"
+next_quest_id = "quest_sea_diver_count"
+previous_quest_id = ""
+min_level = 1
+max_level = 10
+objectives = [{"id": "tell_salvor", "type": 5, "target": "npc_salvor_wreck", "record_id": "npc_salvor_wreck", "count": 1, "description": "Carry the word to Mag the Salvor"}]
+rewards = [{"type": "gold", "id": "", "quantity": 55}, {"type": "experience", "id": "", "quantity": 160}]
+gold_reward = 55
+xp_reward = 160
+completion_reaction = "Mag has the word now. She will want the dive tallied before the tide turns."
+icon_path = "res://icons/quests/wreck.png"
+map_marker = "talk"

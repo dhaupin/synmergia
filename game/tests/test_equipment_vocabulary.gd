@@ -53,6 +53,7 @@ func _run() -> void:
 	_check(int(ItemScript.EquipSlot.RING_10) == 24, "RING_10 is the appended ring ceiling")
 	_check(int(ItemScript.EquipSlot.NECKLACE_3) == 26, "NECKLACE_3 is the appended amulet ceiling")
 	_check(int(ItemScript.EquipSlot.CLOAK_3) == 30, "CLOAK_3 is the appended cloak ceiling")
+	_check(int(ItemScript.EquipSlot.GLIDER) == 31, "GLIDER is appended after the cloak ceiling")
 	_check(int(ItemScript.AccessoryType.BREATHER) == 6, "BREATHER keeps its pre-existing value")
 	_check(int(ItemScript.AccessoryType.UNDERWATER_HELM) == 7, "UNDERWATER_HELM is appended")
 	_check(int(ItemScript.AccessoryType.TABLET) == 8, "TABLET accessory type is appended")

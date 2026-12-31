@@ -59,6 +59,10 @@ enum ActivationRequirement {
 @export var activation_requirement: ActivationRequirement = ActivationRequirement.NONE
 @export var requirement_value: String = ""        # Quest ID, level, faction name, etc.
 @export var requirement_value_int: int = 0       # Level needed, faction rank needed
+## In-voice refusal for requirement failures (round 26). Optional placeholders:
+## {rank} = required rank name, {faction} = faction display name, {current} =
+## the player's current rank name. Empty = the plain "Requires ..." sentence.
+@export var refusal_text: String = ""
 
 # Cost
 @export var gold_cost: int = 0                  # Gold to use
@@ -95,6 +99,22 @@ func _init() -> void:
 	if id == "":
 		id = display_name.to_lower().replace(" ", "_")
 
+func _faction_manager():
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("FactionManager")) if tree and tree.root else null
+
+## The faction record behind a rank lookup: the live FactionManager first,
+## then DataService (a direct script test may not have registered factions).
+func _faction_record(fm, fid: String):
+	var fres = fm.get_faction(fid) if fm != null and fm.has_method("get_faction") else null
+	if fres != null:
+		return fres
+	var tree := Engine.get_main_loop() as SceneTree
+	var ds = tree.root.get_node_or_null(NodePath("DataService")) if tree and tree.root else null
+	if ds != null and ds.has_method("get_faction"):
+		return ds.get_faction(fid)
+	return null
+
 ## Check if player meets requirements
 func check_requirements(player) -> Dictionary:
 	# Level check
@@ -103,6 +123,42 @@ func check_requirements(player) -> Dictionary:
 			"can_use": false,
 			"reason": "Level %d required" % min_level
 		}
+
+	# Faction rank check (round 26): the existing FACTION_RANK requirement
+	# reads the one FactionManager ladder. The refusal names the required and
+	# current rank in the door's own voice when refusal_text is authored.
+	if activation_requirement == ActivationRequirement.FACTION_RANK and requirement_value != "":
+		var fm = _faction_manager()
+		var pid := str(player.get("entity_id")) if player != null else ""
+		var rep := 0
+		if fm != null and pid != "" and fm.has_method("get_reputation"):
+			rep = int(fm.get_reputation(pid, requirement_value))
+		var current_idx := 0
+		if fm != null and fm.has_method("rank_index"):
+			current_idx = int(fm.rank_index(requirement_value, rep))
+		if current_idx < requirement_value_int:
+			var faction_name := requirement_value
+			var required_name := str(requirement_value_int)
+			var current_name := "Neutral"
+			var fres = _faction_record(fm, requirement_value)
+			if fres != null:
+				faction_name = str(fres.display_name)
+				var rs: Array = fres.sorted_ranks()
+				if requirement_value_int >= 0 and requirement_value_int < rs.size():
+					required_name = str(rs[requirement_value_int].get("name", required_name))
+				current_name = str(fres.rank_for(rep))
+			var reason := "Requires %s rank %s (you are %s)" % [faction_name, required_name, current_name]
+			if refusal_text != "":
+				reason = refusal_text.replace("{rank}", required_name).replace("{faction}", faction_name).replace("{current}", current_name)
+			return {
+				"can_use": false,
+				"reason": reason,
+				"faction_id": requirement_value,
+				"required_rank": requirement_value_int,
+				"current_rank": current_idx,
+				"required_rank_name": required_name,
+				"current_rank_name": current_name,
+			}
 
 	if player.level > max_level:
 		return {
@@ -167,6 +223,15 @@ func get_activation_summary() -> Dictionary:
 		ActivationRequirement.QUEST_COMPLETE:
 			summary["requirement"] = "Complete quest: %s" % requirement_value
 		ActivationRequirement.FACTION_RANK:
-			summary["requirement"] = "%s rank %d" % [requirement_value, requirement_value_int]
+			var fm = _faction_manager()
+			var fname := requirement_value
+			var rname := str(requirement_value_int)
+			var fres = _faction_record(fm, requirement_value)
+			if fres != null:
+				fname = str(fres.display_name)
+				var rs: Array = fres.sorted_ranks()
+				if requirement_value_int >= 0 and requirement_value_int < rs.size():
+					rname = str(rs[requirement_value_int].get("name", rname))
+			summary["requirement"] = "%s rank %s" % [fname, rname]
 
 	return summary

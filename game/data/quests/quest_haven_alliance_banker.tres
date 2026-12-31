@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_haven_alliance_banker"
+display_name = "Seal of the Alliance Stores"
+description = "The Alliance stores and the village bank settle their ledgers together. Speak with the Village Banker in Haven and confirm the stores are open to a Trusted ally."
+quest_type = 1
+difficulty = 0
+giver_npc_id = "npc_haven_hull_keeper"
+turn_in_npc_id = "npc_haven_hull_keeper"
+next_quest_id = "quest_haven_alliance_oath"
+previous_quest_id = "quest_haven_alliance_ore"
+min_level = 1
+max_level = 10
+required_faction = "faction_human"
+required_faction_rank = 1
+required_quests = ["quest_haven_alliance_ore"]
+objectives = [{"id": "talk_banker", "type": 5, "target": "npc_banker_village", "record_id": "npc_banker_village", "count": 1, "description": "Speak with the Village Banker about the Alliance stores"}]
+rewards = [{"type": "gold", "id": "", "quantity": 45}, {"type": "experience", "id": "", "quantity": 90}]
+gold_reward = 45
+xp_reward = 90
+faction_reward = "faction_human"
+faction_amount = 10
+completion_reaction = "The banker has sealed the ledger. One last step: speak the oath before Maren, the Haven Quartermaster."
+icon_path = "res://icons/quests/intro_core_npcs.png"
+map_marker = "talk"

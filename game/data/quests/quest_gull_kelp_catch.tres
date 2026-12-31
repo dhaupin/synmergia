@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_gull_kelp_catch"
+display_name = "Kelp for the Cairn Rope"
+description = "The survey rope on the highest cairn is frayed through. Nessa asks for three bundles of kelp fiber from the gulls' own leavings on the plateau edge."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_gull_cairn_watcher"
+turn_in_npc_id = "npc_gull_cairn_watcher"
+next_quest_id = "quest_gull_nest_break"
+previous_quest_id = "quest_gull_cliff_count"
+min_level = 1
+max_level = 10
+required_quests = ["quest_gull_cliff_count"]
+objectives = [{"id": "gather_kelp", "type": 1, "target": "res_kelp_fiber", "record_id": "res_kelp_fiber", "count": 3, "description": "Gather 3 kelp fibers from the gull leavings"}]
+rewards = [{"type": "gold", "id": "", "quantity": 55}, {"type": "experience", "id": "", "quantity": 140}]
+gold_reward = 55
+xp_reward = 140
+completion_reaction = "That kelp will hold a rope for a season. The highest cairn is still claimed by one nestmaw."
+icon_path = "res://icons/quests/herb.png"
+map_marker = "collect"

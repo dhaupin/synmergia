@@ -122,6 +122,7 @@ func _ready() -> void:
 	# runs exactly while the tape is on screen.
 	visibility_changed.connect(_sync_visibility_process)
 	_sync_visibility_process()
+	_apply_band_visibility()
 
 	# Connect to WaypointService
 	if WaypointService:
@@ -256,12 +257,35 @@ func _tape_width() -> float:
 ## The process gate of the tape: true while it is visible on screen.
 func _sync_visibility_process() -> void:
 	set_process(visible and _is_visible)
+	_apply_band_visibility()
+
+
+## The band rides its own CanvasLayer, which does not inherit the HUD
+## CanvasLayer's visibility. When the HUD is hidden (menu, loading, cutscene,
+## bare world boot) the band used to stay as an empty dark top-centre strip
+## over the world. A band is only visible while its whole canvas chain is.
+func _canvas_chain_visible() -> bool:
+	if not visible or not _is_visible:
+		return false
+	var n: Node = get_parent()
+	while n != null:
+		if n is CanvasItem and not (n as CanvasItem).visible:
+			return false
+		if n is CanvasLayer and not (n as CanvasLayer).visible:
+			return false
+		n = n.get_parent()
+	return true
+
+
+func _apply_band_visibility() -> void:
+	if _band_layer != null:
+		_band_layer.visible = _canvas_chain_visible()
 
 
 func _process(_delta: float) -> void:
-	# The band rides another layer, so hiding the compass must hide it too.
-	if _band_layer != null:
-		_band_layer.visible = visible and _is_visible
+	# The band rides another layer, so hiding the compass or the HUD canvas
+	# must hide it too.
+	_apply_band_visibility()
 	if not visible or not _is_visible:
 		return
 

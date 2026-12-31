@@ -26,7 +26,9 @@ func _run() -> void:
 		return
 
 	# 1. API + persistence + signals.
-	var store_probe = load("res://adapters/persistence/dict_store.gd").new()
+	# ChatService names its store (T0G0F9-SYN-GKV0M), so the probe reads the SAME
+	# book the service writes -- an unnamed probe reads an empty one.
+	var store_probe = load("res://adapters/persistence/dict_store.gd").new("player_settings")
 	var kv_key := "chat:ignored:probe_ignorer"
 	var before: Variant = store_probe.get_value(kv_key)
 	if before != null and not (before is Array) or (before is Array and (before as Array).has("Rude_One")):

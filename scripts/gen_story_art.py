@@ -67,6 +67,8 @@ ZONES = {
         "Cold blue-green taiga shoulder, snow-dusted pines, a tall black stela carved with faint teal rune lines."),
     "pale_cairn": ("The Pale Cairn", "zone_biome_tundra_cairn",
         "High frozen tundra plateau, stacked pale-stone cairn bound with a ribbon, teal-veined waypoint stone, jagged peaks."),
+    "drowned_causeway": ("The Drowned Causeway", "zone_biome_swamp_causeway",
+        "Low marsh around a broken timber causeway, reed beds closing around leaning waymarker posts, still water on both sides, amber lantern in the mist."),
     "root_camp": ("The Root Camp", "zone_deep_root_camp",
         "Strata-lit shelf in a cavern of giant roots: camp fire, tents, lit Aether-Conduit terminal, ledge path over a glowing chasm."),
     "sunken_vault": ("The Sunken Vault", "zone_dungeon_sunken_vault",

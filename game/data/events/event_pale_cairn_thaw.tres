@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="EventData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/event_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "event_pale_cairn_thaw"
+display_name = "Pale Cairn Thaw"
+description = "A brief thaw opens the ground around the Pale Cairn, and the cairn's hunters find their purses a little heavier."
+event_type = 1
+icon_path = ""
+start_date = ""
+end_date = ""
+is_recurring = false
+recurrence_pattern = ""
+recurrence_day_of_month = 0
+xp_multiplier = 1.0
+gold_multiplier = 1.1
+drop_rate_multiplier = 1.0
+reputation_multiplier = 1.0
+crafting_cost_reduction = 0.0
+pvp_honor_multiplier = 1.0
+affected_zones = Array[String](["zone_biome_tundra_cairn"])
+affected_factions = []
+min_level = 0
+max_level = 0
+rewards = []
+event_quests = []
+requirements = []
