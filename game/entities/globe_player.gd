@@ -683,12 +683,43 @@ func _wear_mount(mount) -> void:
 		add_child(mount_visual)
 	mount_visual.wear(mount)
 	mount_visual.position = Vector3(0.0, -(SKIN + saddle_lift()), 0.0)
+	# R47 seat: the rider SITS. The pose is the clip the rig catalog marks with
+	# a mount_seat, held for as long as the saddle is under the body, and the
+	# body re-seats onto the pose's own anchor (see _seat_root_y).
+	_ensure_seat_pose()
+	if body_model != null:
+		_seat_species_model(body_model)
 
 
-## Back to the whistle: the beast goes with the laws.
+## Back to the whistle: the beast goes with the laws -- and the rider stands,
+## through the SAME animator that held the pose, blended so the seat does not
+## pop back into a stand.
 func _clear_mount() -> void:
 	if mount_visual != null:
 		mount_visual.clear()
+	if rig_animator != null and rig_animator.is_holding():
+		rig_animator.release_hold(0.0)
+	if body_model != null:
+		_seat_species_model(body_model)
+
+
+## The seat pose this body holds while mounted: the clip the rig catalog marks
+## with a `mount_seat`. "" when nothing is in the saddle -- the seat is data,
+## so no clip name is written here.
+func seat_pose_clip() -> String:
+	if not is_mounted():
+		return ""
+	return RigStruct.get_instance().seat_clip()
+
+
+## Hold the seat pose if the body is mounted and the animator is not already
+## posed (a summon can land before the species body, and the body mount path
+## re-runs this).
+func _ensure_seat_pose() -> void:
+	var clip := seat_pose_clip()
+	if clip.is_empty() or rig_animator == null or rig_animator.is_holding():
+		return
+	rig_animator.hold(clip)
 
 
 ## True while the player is typing into a text control (chat input,
@@ -3346,22 +3377,33 @@ func _seat_species_model(root: Node3D) -> void:
 	if root == null:
 		return
 	root.position = Vector3.ZERO
-	var lowest: float = INF
-	var to_self: Transform3D = global_transform.affine_inverse()
-	var stack: Array = [root]
-	while not stack.is_empty():
-		var n: Node = stack.pop_back()
-		for c in n.get_children():
-			stack.append(c)
-		if n is MeshInstance3D and (n as MeshInstance3D).is_visible_in_tree():
-			var mi := n as MeshInstance3D
-			var ab: AABB = mi.get_aabb()
-			var xform: Transform3D = to_self * mi.global_transform
-			for xi in [ab.position.x, ab.end.x]:
-				for yi in [ab.position.y, ab.end.y]:
-					for zi in [ab.position.z, ab.end.z]:
-						var p: Vector3 = xform * Vector3(xi, yi, zi)
-						lowest = minf(lowest, p.y)
+	# A rider in the saddle seats on the POSE (the pad meets the hips); every
+	# other body seats on its own soles, which is the law this function has
+	# always applied.
+	var seat_y: float = _seat_root_y(root)
+	if not is_nan(seat_y):
+		root.position = Vector3(0.0, seat_y, 0.0)
+		return
+	var lowest: float = PlayerBodyModel.lowest_y(root)
 	if lowest != INF:
 		root.position = Vector3(0.0, -SKIN - lowest, 0.0)
+
+
+## The model root's local Y while the body holds the seat pose, or NAN when it
+## holds none (a standing body keeps the soles-on-the-pad law above).
+##
+## THE SEAT LAW: the pad's top is at body-local -SKIN BY CONSTRUCTION --
+## MountVisual rides at -(SKIN + saddle_lift()) and its pad is saddle_lift()
+## above its own base -- so the seat pose's anchor bone (the hips) goes there,
+## raised by the pose's authored clearance (the pelvis flesh between the bone
+## and the pad). The anchor's height comes from the BODY's own skeleton, so a
+## taller species seats correctly with no number per body.
+func _seat_root_y(root: Node3D) -> float:
+	var clip := seat_pose_clip()
+	if clip.is_empty():
+		return NAN
+	var seat: Dictionary = RigStruct.get_instance().mount_seat(clip)
+	if seat.is_empty():
+		return NAN
+	return PlayerBodyModel.seat_root_y(root, seat, -SKIN)
 
