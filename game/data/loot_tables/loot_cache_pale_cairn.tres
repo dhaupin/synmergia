@@ -1,0 +1,53 @@
+[gd_resource type="Resource" script_class="LootTable" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/loot_table.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "loot_cache_pale_cairn"
+name = "Pale Cairn Offering Cache"
+description = "What the cairn keepers leave for the cold road: moonsilver dust, sinew thread, a twist of silver dust and a steep of mooncap."
+entries = [{
+"item_id": "res_moon_dust",
+"min_quantity": 1,
+"max_quantity": 2,
+"drop_rate": 0.55,
+"rarity_weight": 1.3,
+"is_guaranteed": false,
+"conditions": []
+}, {
+"item_id": "res_silver_dust",
+"min_quantity": 1,
+"max_quantity": 2,
+"drop_rate": 0.40,
+"rarity_weight": 1.1,
+"is_guaranteed": false,
+"conditions": []
+}, {
+"item_id": "res_sinew_thread",
+"min_quantity": 1,
+"max_quantity": 2,
+"drop_rate": 0.35,
+"rarity_weight": 1.0,
+"is_guaranteed": false,
+"conditions": []
+}, {
+"item_id": "tea_mooncap_steep",
+"min_quantity": 1,
+"max_quantity": 1,
+"drop_rate": 0.25,
+"rarity_weight": 0.7,
+"is_guaranteed": false,
+"conditions": []
+}]
+currency_id = "currency_gold"
+currency_drops = [{
+"min_amount": 8,
+"max_amount": 18,
+"drop_rate": 0.70,
+"is_guaranteed": false
+}]
+base_drop_chance = 1.0
+min_items_dropped = 2
+max_items_dropped = 4
+level = 6

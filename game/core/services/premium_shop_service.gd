@@ -230,6 +230,24 @@ func poll_purchase(player_id: String) -> Dictionary:
 	var status := str(provider_result.get("status", "refused"))
 	match status:
 		"complete":
+			# THE AMOUNT AUTHORITY. The processor is the authority for the
+			# amount, not the order row and not the client: a "complete" must
+			# state the sigils it authorises, and they must agree with the
+			# figure the buyer was quoted at open time. A missing or different
+			# figure is refused with the order LEFT OPEN -- a corrected report
+			# can then settle it, and nothing is buried or overpaid.
+			var quoted_sigils := int(order.get("sigils", 0))
+			var authorised_sigils := int(provider_result.get("sigils", -1))
+			if quoted_sigils <= 0 or authorised_sigils != quoted_sigils:
+				var amount_gl = _glog()
+				if amount_gl:
+					amount_gl.warn("PremiumShopService: order %s reports %d sigils but %d were quoted; grant refused" % [purchase_id, authorised_sigils, quoted_sigils])
+				return {
+					"status": "mismatch",
+					"message": "The processor's amount does not match the quoted order; nothing was granted.",
+					"quoted": quoted_sigils,
+					"authorised": authorised_sigils,
+				}
 			# GRANT BEFORE CLOSE. The old order buried a paid checkout on
 			# any grant failure: the close-then-grant sequencing erased a
 			# genuinely-paid order and returned "failed" with no recourse.
@@ -239,7 +257,7 @@ func poll_purchase(player_id: String) -> Dictionary:
 			# crash window is between add_currency and _close_order; on
 			# that reboot the retry errs CREDIT-SIDE (the player may see a
 			# re-credited paid order rather than a buried one).
-			var granted_sigils := _grant_sigils(player_id, str(order.get("sku_id", "")), int(order.get("sigils", 0)))
+			var granted_sigils := _grant_sigils(player_id, str(order.get("sku_id", "")), quoted_sigils)
 			if granted_sigils <= 0:
 				return {"status": "failed", "message": "Grant refused this pass; the paid order stays open on the books."}
 			_close_order(player_id)

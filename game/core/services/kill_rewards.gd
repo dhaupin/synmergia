@@ -156,8 +156,9 @@ static func award_kill_detailed(entity, killer) -> Dictionary:
 	# the first consumer of the EventData catalog -- get_event() and the
 	# multiplier getters had zero callers before.
 	var entity_level := int(entity.level) if "level" in entity else 0
-	var ev_xp := EventService.xp_multiplier(entity_level)
-	var ev_gold := EventService.gold_multiplier(entity_level)
+	var zone_id := _entity_zone_id(entity)
+	var ev_xp := EventService.xp_multiplier(entity_level, zone_id)
+	var ev_gold := EventService.gold_multiplier(entity_level, zone_id)
 	if ev_xp != 1.0:
 		xp = int(float(xp) * ev_xp)
 	if ev_gold != 1.0:
@@ -366,6 +367,21 @@ static func _find_player_node(member_id: String, pm):
 # --- Service lookups (script-mode safe) ----------------------------------
 # --script tests do not pre-load autoloads; resolve via the tree, with
 # a bare-identifier fallback for full boot. Same convention as tests.
+
+## The zone a body stands in for zone-scoped events: an explicit property wins,
+## then ZoneManager's tracked roster ("" when the body is untracked).
+static func _entity_zone_id(entity) -> String:
+	if entity == null:
+		return ""
+	if "zone_id" in entity:
+		var direct := str(entity.zone_id).strip_edges()
+		if direct != "":
+			return direct
+	var zm := _resolve_autoload("ZoneManager")
+	if zm != null and zm.has_method("get_entity_zone_id") and "entity_id" in entity:
+		return str(zm.get_entity_zone_id(entity))
+	return ""
+
 
 static func _event_hub() -> Node:
 	return _resolve_autoload("EventHub")

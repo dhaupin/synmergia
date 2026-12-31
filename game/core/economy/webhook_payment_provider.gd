@@ -133,7 +133,7 @@ func poll_purchase(purchase_id: String, _player_id: String = "") -> Dictionary:
 		return {"status": "refused", "purchase_id": purchase_id, "reason": "Unknown purchase."}
 	var state := str(order.get("state", "pending"))
 	if state == "completed":
-		return {"status": "complete", "purchase_id": purchase_id}
+		return {"status": "complete", "purchase_id": purchase_id, "sigils": int(order.get("sigils", 0))}
 	if state == "cancelled":
 		return {"status": "cancelled", "purchase_id": purchase_id}
 	return {"status": "pending", "purchase_id": purchase_id}
@@ -211,7 +211,7 @@ func handle_webhook(payload_bytes: PackedByteArray, headers: Dictionary) -> Dict
 	var state := str(order.get("state", "pending"))
 	if state != "pending":
 		if state == "completed" and event == "checkout.completed":
-			return {"status": "complete", "purchase_id": purchase_id, "already_processed": true}
+			return {"status": "complete", "purchase_id": purchase_id, "already_processed": true, "sigils": int(order.get("sigils", 0))}
 		if state == "cancelled" and (event == "checkout.expired" or event == "checkout.cancelled"):
 			return {"status": "cancelled", "purchase_id": purchase_id, "already_processed": true}
 		return {"status": "refused", "reason": "That delivery conflicts with the order's settled state ('%s'); refusing." % state}
@@ -220,7 +220,7 @@ func handle_webhook(payload_bytes: PackedByteArray, headers: Dictionary) -> Dict
 		"checkout.completed":
 			order["state"] = "completed"
 			_persist_order(purchase_id)
-			return {"status": "complete", "purchase_id": purchase_id}
+			return {"status": "complete", "purchase_id": purchase_id, "sigils": int(order.get("sigils", 0))}
 		"checkout.expired", "checkout.cancelled":
 			order["state"] = "cancelled"
 			_persist_order(purchase_id)
@@ -236,7 +236,7 @@ func fulfill_purchase(purchase_id: String) -> Dictionary:
 		return {"status": "refused", "purchase_id": purchase_id, "reason": "Unknown purchase."}
 	order["state"] = "completed"
 	_persist_order(purchase_id)
-	return {"status": "complete", "purchase_id": purchase_id}
+	return {"status": "complete", "purchase_id": purchase_id, "sigils": int(order.get("sigils", 0))}
 
 ## ---------------------------------------------------------------------------
 

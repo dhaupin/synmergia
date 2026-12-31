@@ -13,7 +13,13 @@
 ## begin_purchase/poll_purchase and are the ONLY place real money
 ## talk would ever live. Purchase statuses across the seam:
 ##   "pending"   -- checkout opened, awaiting the processor
-##   "complete"  -- processor confirmed; the shop grants the sigils
+##   "complete"  -- processor confirmed. Carries "sigils": the AMOUNT the
+##                  processor authorises for this order. The processor is the
+##                  AUTHORITY for the amount, not the client: the shop credits
+##                  the order's quoted figure only when the two agree, and a
+##                  "complete" with no figure (or a different one) is refused
+##                  with the order left open, so a corrected report can settle
+##                  it. A provider that cannot state an amount cannot pay out.
 ##   "cancelled" -- the buyer walked away
 ##   "refused"   -- the processor said no (carries "reason")
 extends RefCounted

@@ -19,12 +19,12 @@ extends SceneTree
 const Families = preload("res://core/data/relation_families.gd")
 const DECL_PATH := "res://data/relations.json"
 const FAMILY_COUNT := 62
-const EDGE_COUNT := 150
-const LEAF_COUNT := 109
+const EDGE_COUNT := 154
+const LEAF_COUNT := 108
 const FAMILY_HASH := "6c1c43c0880e716c07e69111171c216a4d34ef9bc8e0bb3d3a208218fa1abff7"
-## T0G06T-SYN-2MQPM added the mail_posts family, quests.title_reward and the
-## quests target for titles.unlock_source: the merged table is 150 edges.
-const EDGE_HASH := "02b611fd59decf115999f54dbb90cbc84bf0b2290fc4301b00434ee74b699c90"
+## Round 14 added mail_posts delivery/parcel/quest edges and events.affected_zones;
+## tea_kelp_broth is now linked by the Causeway Reliquary loot table (108 leaves).
+const EDGE_HASH := "c17266bbc43878354a6a317346a611c0ddd6581b8b1b4a1f30ac52e20af51342"
 
 const KEPT_RESIDUE := {
 	"enemies.secondary_loot_table_id": ["ref", "loot_tables"],
@@ -192,6 +192,13 @@ func _run() -> void:
 		edge_map.get("quests.objectives.record_id", []) == ["nested", "weapons+armors+accessories+resources+items+consumables+gliders+enemies+zones+biomes+npc+recipes", false])
 	_check("quest records carry an optional faction_reward -> factions ref (T157)",
 		edge_map.get("quests.faction_reward", []) == ["ref", "factions", false])
+	_check("mail posts carry a literal once-only delivery key (round 14)",
+		edge_map.get("mail_posts.delivery_id", []) == ["literal", "", false])
+	_check("mail posts carry optional parcel item refs and quest gate (round 14)",
+		edge_map.get("mail_posts.parcel.item_id", []) == ["nested", "weapons+armors+accessories+resources+items+consumables+gliders", false]
+			and edge_map.get("mail_posts.requires_quest", []) == ["ref", "quests", false])
+	_check("events carry optional affected_zones refs (round 14)",
+		edge_map.get("events.affected_zones", []) == ["refs", "zones", false])
 
 	_check("currency split: loot_tables.currency_id -> currencies ref",
 		edge_map.get("loot_tables.currency_id", []) == ["ref", "currencies", true])
@@ -225,8 +232,8 @@ func _run() -> void:
 		for row in drops:
 			if row.has("currency_id"):
 				split_bad.append("%s: row still embeds currency_id" % path)
-	_check("all 7 currency-carrying loot tables name their currency once on the record (1 conduit shard) and no row embeds it",
-		carrying == 7 and non_gold == 1 and split_bad.is_empty())
+	_check("all 14 currency-carrying loot tables name their currency once on the record (1 conduit shard) and no row embeds it",
+		carrying == 14 and non_gold == 1 and split_bad.is_empty())
 	if not split_bad.is_empty():
 		print("    split issues: " + str(split_bad))
 
