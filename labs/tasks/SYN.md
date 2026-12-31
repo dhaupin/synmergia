@@ -22,4 +22,4 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G0BK-SYN-F3VQH | ART: glider span and silhouette pass, then an in-world gliding receipt | done | art-openhands | 2026-12-31 | #508 |
 | T0G0CT-SYN-3JZ8F | DATA: the next hub and biome content pass -- NPCs, chains and resource spread | done | data-buffy | 2026-12-31 | #509 |
 | T0G0DB-SYN-XN3YJ | WORLD: the next biome hub and the lore hooks around it | done | world-freebuff | 2026-12-31 | #510 |
-| T0G0F6-SYN-AK5V0 | WORLD: the next thin biome hub, plus rendered frames of the last two | in progress | world-freebuff | 2026-12-31 | - |
+| T0G0F6-SYN-AK5V0 | WORLD: the next thin biome hub, plus rendered frames of the last two | done | world-freebuff | 2026-12-31 | #515 |
