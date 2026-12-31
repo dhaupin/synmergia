@@ -1,7 +1,7 @@
 # T0G08Q-SYN-6515B -- the soak's derived cap reads the p99, not the worst tick
 
 Task key: `T0G08Q-SYN-6515B`. Lane: SYN (SCALE). Branch
-`scale/T0G08Q-SYN-6515B-soak-cap-p99` off `cairn` `7f3de879`. Row links `#488`.
+`scale/T0G08Q-SYN-6515B-soak-cap-p99` off `cairn` `7f3de879`. Row links `#488`. PR #497.
 
 ## What was wrong, measured
 
