@@ -117,6 +117,7 @@ func _run() -> void:
 	_leg_fit(panel)
 	_leg_summary_and_rows()
 	_leg_row_shapes()
+	await _leg_rival_line()
 	await _leg_live_refresh()
 	await _leg_empty_states()
 	await _leg_small_glass()
@@ -246,6 +247,17 @@ func _leg_summary_and_rows() -> void:
 		_check("the top-rank quartermaster discount is named with its rank",
 			perks_h != null and perks_h.text == "Perks: 5% quartermaster discount at Allied rank.",
 			perks_h.text if perks_h != null else "<no perks>")
+		var rival_h := _label(human, "RowRival")
+		_check("the Human card names its rival, the half-loss rule and the floor in words",
+			rival_h != null and rival_h.text.begins_with("Rival: Akkan Horde.")
+				and rival_h.text.contains("half, rounded down, never below 0")
+				and rival_h.text.contains("lowers it by 7")
+				and rival_h.text.contains("by 20") and rival_h.text.ends_with("Akkan Horde standing now: 0."),
+			rival_h.text if rival_h != null else "<no rival>")
+		_check("the rival line is a wrapping caption with its sentence as tooltip",
+			rival_h != null and String(rival_h.theme_type_variation) == "CaptionLabel"
+				and rival_h.autowrap_mode == TextServer.AUTOWRAP_WORD_SMART
+				and rival_h.tooltip_text == rival_h.text)
 
 	var akkan := _row_named("Akkan Horde")
 	if akkan != null:
@@ -256,6 +268,11 @@ func _leg_summary_and_rows() -> void:
 		var rank_a := _label(akkan, "RowRank")
 		_check("zero reputation is Neutral in the faction's own ladder",
 			rank_a != null and rank_a.text == "Neutral", rank_a.text if rank_a != null else "<no rank>")
+		var rival_a := _label(akkan, "RowRival")
+		_check("the Akkan card names the Human Alliance as its rival and their standing",
+			rival_a != null and rival_a.text.begins_with("Rival: Human Alliance.")
+				and rival_a.text.ends_with("Human Alliance standing now: 1500."),
+			rival_a.text if rival_a != null else "<no rival>")
 		var prog_a := _label(akkan, "RowProgress")
 		_check("the next rank and what is left are plain words",
 			prog_a != null and prog_a.text == "Next rank: Cairn-Sworn at 100 reputation (100 more).",
@@ -307,6 +324,50 @@ func _leg_row_shapes() -> void:
 		anon_name.text if anon_name != null else "<no name>")
 	perk_row.free()
 	anon.free()
+
+
+func _leg_rival_line() -> void:
+	# The pane's rival wording is the applied rule, not a separate story: seed
+	# Akkan at 40, read the row, apply +15 Human, and check the drop is the 7
+	# the row promised; then check the floor at 0.
+	_fm.set_reputation(PLAYER, "faction_human", 100)
+	_fm.set_reputation(PLAYER, "faction_akkan", 40)
+	_ui._refresh_factions()
+	await _frames(2)
+	var human := _row_named("Human Alliance")
+	var rival_h := _label(human, "RowRival")
+	var line := rival_h.text if rival_h != null else ""
+	var loss15: int = _fm.rival_loss("faction_human", 15)
+	var loss40: int = _fm.rival_loss("faction_human", 40)
+	_check("the pane states the applied numbers for the 15 and 40 point turn-ins",
+		loss15 == 7 and loss40 == 20 and line.contains("a 15-point hand-in lowers it by 7")
+			and line.contains("a 40-point deed by 20") and line.contains("Akkan Horde standing now: 40."), line)
+	_fm.modify_reputation(PLAYER, "faction_human", 15)
+	await _frames(2)
+	var akkan_after: int = _fm.get_reputation(PLAYER, "faction_akkan")
+	_check("applying +15 Human lowers Akkan by exactly the 7 the pane named",
+		akkan_after == 40 - loss15 and akkan_after == 33, "akkan=%d" % akkan_after)
+	human = _row_named("Human Alliance")
+	rival_h = _label(human, "RowRival")
+	_check("the open pane refreshes the rival's standing after the gain",
+		rival_h != null and rival_h.text.ends_with("Akkan Horde standing now: 33."),
+		rival_h.text if rival_h != null else "<no rival>")
+	_fm.set_reputation(PLAYER, "faction_akkan", 3)
+	_ui._refresh_factions()
+	await _frames(2)
+	_fm.modify_reputation(PLAYER, "faction_human", 40)
+	await _frames(2)
+	human = _row_named("Human Alliance")
+	rival_h = _label(human, "RowRival")
+	_check("the floor is 0 on the pane and in the applied standing",
+		_fm.get_reputation(PLAYER, "faction_akkan") == 0 and rival_h != null
+			and rival_h.text.contains("never below 0") and rival_h.text.ends_with("Akkan Horde standing now: 0."),
+		rival_h.text if rival_h != null else "<no rival>")
+	# Restore the standing the rest of the panel receipt reads.
+	_fm.set_reputation(PLAYER, "faction_human", 1500)
+	_fm.set_reputation(PLAYER, "faction_akkan", 0)
+	_ui._refresh_factions()
+	await _frames(2)
 
 
 func _leg_live_refresh() -> void:

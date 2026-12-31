@@ -734,6 +734,12 @@
     },
     {
       "family": "factions",
+      "field": "rival_faction_id",
+      "kind": "literal",
+      "required": false
+    },
+    {
+      "family": "factions",
       "field": "species_id",
       "target": "species",
       "kind": "ref",

@@ -19,10 +19,10 @@ extends SceneTree
 const Families = preload("res://core/data/relation_families.gd")
 const DECL_PATH := "res://data/relations.json"
 const FAMILY_COUNT := 61
-const EDGE_COUNT := 147
+const EDGE_COUNT := 148
 const LEAF_COUNT := 103
 const FAMILY_HASH := "78e578e6c7c51c165c8c548cd8ea2522ffb09edc6addc71292b6e8219f0f939c"
-const EDGE_HASH := "e46d7deb0565e47df6a3ebca0388336c18a4cd5b2fe816b6eb4e8ef09d1d5670"
+const EDGE_HASH := "6a1fc17762052784dd23941a0fc72d17b7dddd57b9e9eae0cb23b33bfe5bd732"
 
 const KEPT_RESIDUE := {
 	"enemies.secondary_loot_table_id": ["ref", "loot_tables"],
@@ -42,6 +42,7 @@ const KEPT_RESIDUE := {
 	"balance.skus.sku_id": ["literal", ""],
 	"worlds.terrain_backend_id": ["literal", ""],
 	"zones.horde_config_id": ["ref", "hordes"],
+	"factions.rival_faction_id": ["literal", ""],
 }
 
 const REMOVED_RESIDUE := {

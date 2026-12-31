@@ -342,6 +342,22 @@ func _create_faction_row(faction) -> Control:
 		perk_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		detail.add_child(perk_lbl)
 
+	# Rival standing in plain words (round 26): the rule, the floor and the
+	# exact loss of every turn-in in reach, shown BEFORE the player commits.
+	var rival_text: String = ""
+	var svc := _factionmanager()
+	if _player_id != "" and svc != null and svc.has_method("rival_line"):
+		rival_text = str(svc.rival_line(fid, _player_id))
+	if rival_text != "":
+		var rival_lbl := Label.new()
+		rival_lbl.name = "RowRival"
+		rival_lbl.text = rival_text
+		rival_lbl.theme_type_variation = "CaptionLabel"
+		rival_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		rival_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rival_lbl.tooltip_text = rival_text
+		detail.add_child(rival_lbl)
+
 	return panel
 
 ## The standing word from the service's own ladder (Neutral .. Exalted), so
