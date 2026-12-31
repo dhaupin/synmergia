@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_cairn_boundary_walk"
+display_name = "The Boundary Road"
+description = "Halla, the Cairn Factor, keeps the last supply post below the Pale Cairn. She asks you to walk the old boundary path down to the Frostpine Stela and see the stone still stands clear."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_pale_cairn_factor"
+turn_in_npc_id = "npc_pale_cairn_factor"
+next_quest_id = "quest_cairn_hearth_dose"
+previous_quest_id = ""
+min_level = 1
+max_level = 100
+objectives = [{"id": "walk_boundary", "type": 4, "target": "zone_biome_taiga_stela", "record_id": "zone_biome_taiga_stela", "count": 1, "description": "Walk the old boundary path to the Frostpine Stela"}]
+rewards = [{"type": "gold", "id": "", "quantity": 55}, {"type": "experience", "id": "", "quantity": 130}]
+gold_reward = 55
+xp_reward = 130
+completion_reaction = "The stela still stands clear. The old road between taiga and tundra is open."
+icon_path = "res://icons/quests/herb.png"
+map_marker = "explore"
