@@ -254,6 +254,7 @@ test('place story beats: dialogue trees link to their real place records', () =>
     ['dialogues:concord_herald_intro', 'zones:zone_nexus_central', 'Nexus Central'],
     ['dialogues:sundered_ferry_talk', 'zones:zone_sun_pans', 'The Sun Pans'],
     ['dialogues:savanna_veldt_herder_talk', 'zones:zone_biome_badlands_arch', 'The Emberreach Arch'],
+    ['dialogues:emberreach_archward_talk', 'zones:zone_biome_badlands_arch', 'The Emberreach Arch'],
     ['dialogues:haven_hull_keeper_talk', 'zones:zone_arena_sandpit', 'Haven Sandpit'],
   ];
   for (const [dialogueId, placeId, placeName] of beats) {
@@ -271,8 +272,8 @@ test('graph report totals and family counts match the generated declaration', ()
   const decl = loadDeclaration(DECLARATION);
   assert.deepEqual(report.totals, {
     families: 62,
-    records: 1672,
-    edges: 6540,
+    records: 1680,
+    edges: 6680,
     orphans: 109,
     checkFirst: 0,
     leaves: 109,
@@ -294,7 +295,7 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    '5a9b92e071b3af5d78d76f94e562454a9c9e4297b25b9a10ce295d24cac8544f',
+    '6db1d54d63b5f43bde95924efa06533830d83dfdc366eb9756e081d1b9a1a504',
   );
 });
 

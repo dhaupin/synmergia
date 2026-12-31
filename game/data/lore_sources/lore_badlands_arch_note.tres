@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_badlands_arch_note"
+display_name = "Note at the Emberreach Arch"
+kind = "note"
+zone_id = "zone_biome_badlands_arch"
+quest_id = "quest_arch_hound_clearing"
+npc_id = "npc_emberreach_archward"
+faction_id = ""
+body = "The Emberreach Arch keeps a note pinned beneath the wind-bitten board for anyone who climbs the red road. Corren, the Archward, asks for two mirage hounds to be driven back from the shade under the span before the goats are scattered. The hounds came up from the Sun Pans when the salt crust cracked, and they run the dry edge where the grass turns gold. Corren has also marked a red iron seam at the foot of the arch, where a measure of ore can be gathered for the road fund. Leave the loose stone where it lies, and do not camp beneath the span when the wind turns."
+world_offset = Vector3(7, 0, -13)

@@ -1,8 +1,9 @@
 # T0G0CT-SYN-3JZ8F -- DATA content depth: Verdant Shrine and Golden Veldt chains, biome resources and stock
 
 Task key: `T0G0CT-SYN-3JZ8F`. Branch `freebuff/data-r12` off `cairn`
-`c2bf351b` (after PR #503), merged with `cairn` `a5b71a22` (PR #504). PR #509
-into `cairn`.
+`c2bf351b` (after PR #503), merged with `cairn` `a5b71a22` (PR #504),
+`7d5ee058` (PR #491) and `bd1732ea` (Emberreach Arch, PR #510). PR #509 into
+`cairn`.
 
 The round asked for content in the next thin biome hubs: local NPCs and chains
 on different quest systems than the kill/collect/talk chain of round 11,
@@ -27,14 +28,15 @@ recipe spread and reachable vendor stock.
 
 - Regenerated `src/data/godot_data.json` with `bun run sync:data`.
 - Merged `cairn` `a5b71a22` (swamp causeway and glider leaf pins) into the branch.
-- Codex graph: 62 families, 1672 records, 6540 edges, 109 orphans/leaves,
-  0 dangling.
-- `scripts/test_codex_graph.mjs`: totals updated to 1672 records / 6540 edges,
+- Codex graph after the base merges: 62 families, 1680 records, 6680 edges,
+  109 orphans/leaves, 0 dangling.
+- `scripts/test_codex_graph.mjs`: totals updated to 1680 records / 6680 edges,
   family hash updated to
-  `5a9b92e071b3af5d78d76f94e562454a9c9e4297b25b9a10ce295d24cac8544f`.
+  `6db1d54d63b5f43bde95924efa06533830d83dfdc366eb9756e081d1b9a1a504`.
 - `game/tests/test_world_place_stories.gd`: placed main-world offering NPC pin
-  updated to 38 (36 after the merged swamp NPC plus the two new local NPCs).
-- `game/tests/test_npc_anim_roots.gd`: NPC registry count pin updated to 39.
+  updated to 39 (36 after the merged swamp NPC, plus the two new local NPCs,
+  plus the Emberreach Archward).
+- `game/tests/test_npc_anim_roots.gd`: NPC registry count pin updated to 40.
 - No new accessories or rings, so `probe_gear_library.gd` is unchanged.
 
 ## Gates run

@@ -20,3 +20,4 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G09F-SYN-P6RNN | WORLD: swamp biome site -- The Drowned Causeway (landmark, lore and hub chain) | done | world-freebuff | 2026-12-31 | #504 |
 | T0G09G-SYN-4ZZY9 | DATA: content depth -- quests, items and recipes the hubs and biomes do not have yet | done | data-buffy | 2026-12-31 | #503 |
 | T0G0CT-SYN-3JZ8F | DATA: the next hub and biome content pass -- NPCs, chains and resource spread | done | data-buffy | 2026-12-31 | #509 |
+| T0G0DB-SYN-XN3YJ | WORLD: the next biome hub and the lore hooks around it | done | world-freebuff | 2026-12-31 | #510 |

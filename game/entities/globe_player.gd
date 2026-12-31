@@ -1454,6 +1454,11 @@ func _physics_process(delta: float) -> void:
 	if is_sprinting:
 		_spend_movement_stamina(_sprint_stamina_per_s * delta)
 
+	# THE BIOME HAZARD STEP (round 29): the BADLANDS biome is dry heat --
+	# the body pays fractional heat damage through take_damage (warded by a
+	# heat tablet), and stepping into any other biome clears the debt.
+	tick_biome_hazard(delta, up)
+
 	# THE SEA STEP (S14.7.2): deep water outranks the walk --
 	# the water owns the body, the ford law never sees it.
 	if _sea_swim_step(delta, up, wish):
