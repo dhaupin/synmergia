@@ -86,9 +86,10 @@ func _grant(inv, item_id: String, qty: int) -> bool:
 	var item = ds_here.get_item(item_id)
 	if item != null:
 		return bool(inv.add_item(item, qty))
-	# Mount-type outputs (gliders, water mounts): the grant rides the
-	# RideService OWNERSHIP ledger, not the bag -- a wing is not a
-	# thing you carry, it is a thing you own.
+	# Mount-type outputs: a WING resolves as an ITEM first (DataService derives
+	# its GLIDER-slot ownership row from the record), so it lands in the bag and
+	# is worn in the GLIDER slot. A BEAST has no item row, so it rides the
+	# RideService OWNERSHIP ledger -- one acquisition law, two homes.
 	var mount = ds_here.get_mount(item_id)
 	if mount != null:
 		var ride = get_node_or_null("/root/RideService")

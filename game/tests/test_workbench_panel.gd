@@ -294,8 +294,11 @@ func _run() -> void:
 		("'%s' vis=%s" % [status.text, str(status.visible)]) if status != null else "-")
 	_check(status != null and status.get_theme_color("font_color") == UIStyles.COLORS.success,
 		"a crafted answer is inked in the success colour")
-	_check(ride.owns_mount(PID, "glider_weaver_kite"),
-		"the kite lands in the RideService ledger (the gate ran)")
+	# A wing is a GLIDER-slot ITEM now: the gate hands it to the BAG, and the
+	# ride ledger stays beast-only (one acquisition law, two homes).
+	_check(ride.owns_record(PID, "glider_weaver_kite")
+			and not ride.owns_mount(PID, "glider_weaver_kite"),
+			"the kite is owned in the bag, never on the ride ledger (the gate ran)")
 	_check(bag.count_item("res_timber") == 0 and bag.count_item("res_stone") == 0,
 		"the bill left the bag through the gate")
 	_check(status != null and int(status.get("accessibility_live")) == UIStyles.LIVE_POLITE,

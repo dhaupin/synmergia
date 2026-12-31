@@ -223,10 +223,14 @@ func _run() -> void:
 	wb.open_for_player("ui_kite_crafter", int(RecipeDataScript.Station.WORKBENCH))
 	await process_frame
 	wb._on_craft_pressed("recipe_weaver_kite")
-	_check("UI kite craft: mount in the RideService ledger", ride_svc.owns_mount("ui_kite_crafter", "glider_weaver_kite"))
-	_check("UI kite craft: the bag NEVER held a mount", \
-		_count_id(kite_ui_bag, "glider_weaver_kite") == 0 \
-		and _count_id(kite_ui_bag, "res_timber") == 0 and _count_id(kite_ui_bag, "res_stone") == 0)
+	# A wing is a GLIDER-slot item now: it lands in the bag, and the ride
+	# ledger stays beast-only (one acquisition law, two homes).
+	_check("UI kite craft: the wing is owned in the bag", \
+			_count_id(kite_ui_bag, "glider_weaver_kite") == 1 \
+			and ride_svc.owns_record("ui_kite_crafter", "glider_weaver_kite") \
+			and not ride_svc.owns_mount("ui_kite_crafter", "glider_weaver_kite"))
+	_check("UI kite craft: the bill was consumed", \
+			_count_id(kite_ui_bag, "res_timber") == 0 and _count_id(kite_ui_bag, "res_stone") == 0)
 
 	# ---- F. the UI maps EVERY reason the gate can emit --------------------
 	# Every reason CraftingService can emit, read off the service: an

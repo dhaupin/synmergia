@@ -381,12 +381,25 @@ func _leg_wiring() -> void:
 ## The default glider id, read off the body source (a static read, so the leg
 ## still works in --script mode where the body cannot be instanced).
 func _default_glider_id(src: String) -> String:
-	var marker := "var glider_id: String = \""
+	# The field may name its default literally or through the ONE constant
+	# that holds it (the fallback wing). Either way the answer is the id the
+	# body really starts with, so this read cannot drift from the body.
+	var marker := "var glider_id: String = "
 	var at := src.find(marker)
 	if at < 0:
 		return ""
 	var rest := src.substr(at + marker.length())
-	var end := rest.find("\"")
-	if end < 0:
+	var line_end := rest.find("\n")
+	var token := (rest.substr(0, line_end) if line_end >= 0 else rest).strip_edges()
+	if token.begins_with("\""):
+		var end := token.find("\"", 1)
+		return "" if end < 0 else token.substr(1, end - 1)
+	if token.is_empty():
 		return ""
-	return rest.substr(0, end)
+	var const_marker := "const %s: String = \"" % token
+	var cat := src.find(const_marker)
+	if cat < 0:
+		return ""
+	var crest := src.substr(cat + const_marker.length())
+	var cend := crest.find("\"")
+	return "" if cend < 0 else crest.substr(0, cend)

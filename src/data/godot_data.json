@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-31T12:34:49.128Z",
+  "lastSyncedAt": "2026-12-31T13:10:44.716Z",
   "counts": {
     "accessories": 54,
     "achievements": 40,
@@ -389,7 +389,8 @@
         "BELT_2",
         "BELT_3",
         "CLOAK_2",
-        "CLOAK_3"
+        "CLOAK_3",
+        "GLIDER"
       ],
       "TabletDomain": [
         "WORLD",
@@ -24990,6 +24991,8 @@
       "icon_path": "res://icons/mounts/gullwing.png",
       "model_path": "res://data/models/gliders/glider_drift_kite.glb",
       "kind": 4,
+      "span_m": 6.598,
+      "lift_m": 0.641,
       "speed_multiplier": 1.25,
       "movement_profile_id": "movement_glider",
       "required_level": 5,
@@ -24998,6 +25001,9 @@
       "currency_id": "currency_gold",
       "cost": 120,
       "source_ref": "",
+      "sink_mps": 4.5,
+      "level_speed_mps": 7,
+      "dive_speed_mps": 16,
       "soulbound": false,
       "tint": {
         "r": 0.72,
@@ -25006,7 +25012,7 @@
         "a": 1
       },
       "_sourceFile": "game/data/gliders/glider_drift_kite.tres",
-      "_scriptClass": "MountData"
+      "_scriptClass": "GliderData"
     },
     "glider_gullwing_shade": {
       "script": {
@@ -25018,6 +25024,8 @@
       "icon_path": "res://icons/mounts/gullwing.png",
       "model_path": "res://data/models/gliders/glider_gullwing_shade.glb",
       "kind": 4,
+      "span_m": 6.2,
+      "lift_m": 0.988,
       "speed_multiplier": 1.65,
       "movement_profile_id": "movement_glider",
       "required_level": 25,
@@ -25026,6 +25034,9 @@
       "currency_id": "currency_gold",
       "cost": 1100,
       "source_ref": "",
+      "sink_mps": 3.8,
+      "level_speed_mps": 9.2,
+      "dive_speed_mps": 19,
       "soulbound": false,
       "tint": {
         "r": 0.55,
@@ -25034,7 +25045,7 @@
         "a": 1
       },
       "_sourceFile": "game/data/gliders/glider_gullwing_shade.tres",
-      "_scriptClass": "MountData"
+      "_scriptClass": "GliderData"
     },
     "glider_reclaimer_ribs": {
       "script": {
@@ -25046,6 +25057,8 @@
       "icon_path": "res://icons/mounts/gullwing.png",
       "model_path": "res://data/models/gliders/glider_reclaimer_ribs.glb",
       "kind": 4,
+      "span_m": 6.9,
+      "lift_m": 0.641,
       "speed_multiplier": 1.8,
       "movement_profile_id": "movement_glider",
       "required_level": 30,
@@ -25054,6 +25067,9 @@
       "currency_id": "currency_reclaimer_favor",
       "cost": 400,
       "source_ref": "",
+      "sink_mps": 3.6,
+      "level_speed_mps": 10,
+      "dive_speed_mps": 20.5,
       "soulbound": true,
       "tint": {
         "r": 0.5,
@@ -25062,7 +25078,7 @@
         "a": 1
       },
       "_sourceFile": "game/data/gliders/glider_reclaimer_ribs.tres",
-      "_scriptClass": "MountData"
+      "_scriptClass": "GliderData"
     },
     "glider_sewn_swallow": {
       "script": {
@@ -25074,6 +25090,8 @@
       "icon_path": "res://icons/mounts/gullwing.png",
       "model_path": "res://data/models/gliders/glider_sewn_swallow.glb",
       "kind": 4,
+      "span_m": 6.798,
+      "lift_m": 0.641,
       "speed_multiplier": 1.45,
       "movement_profile_id": "movement_glider",
       "required_level": 15,
@@ -25082,6 +25100,9 @@
       "currency_id": "currency_gold",
       "cost": 450,
       "source_ref": "",
+      "sink_mps": 4.1,
+      "level_speed_mps": 8.1,
+      "dive_speed_mps": 17.5,
       "soulbound": false,
       "tint": {
         "r": 0.62,
@@ -25090,7 +25111,7 @@
         "a": 1
       },
       "_sourceFile": "game/data/gliders/glider_sewn_swallow.tres",
-      "_scriptClass": "MountData"
+      "_scriptClass": "GliderData"
     },
     "glider_storm_spine": {
       "script": {
@@ -25102,6 +25123,8 @@
       "icon_path": "res://icons/mounts/gullwing.png",
       "model_path": "res://data/models/gliders/glider_storm_spine.glb",
       "kind": 4,
+      "span_m": 6.998,
+      "lift_m": 0.642,
       "speed_multiplier": 1.95,
       "movement_profile_id": "movement_glider",
       "required_level": 35,
@@ -25110,6 +25133,9 @@
       "currency_id": "currency_gold",
       "cost": 0,
       "source_ref": "",
+      "sink_mps": 3.2,
+      "level_speed_mps": 11,
+      "dive_speed_mps": 23,
       "soulbound": true,
       "tint": {
         "r": 0.45,
@@ -25118,7 +25144,7 @@
         "a": 1
       },
       "_sourceFile": "game/data/gliders/glider_storm_spine.tres",
-      "_scriptClass": "MountData"
+      "_scriptClass": "GliderData"
     },
     "glider_weaver_kite": {
       "script": {
@@ -25130,6 +25156,8 @@
       "icon_path": "res://icons/mounts/gullwing.png",
       "model_path": "res://data/models/gliders/glider_weaver_kite.glb",
       "kind": 4,
+      "span_m": 6.398,
+      "lift_m": 0.641,
       "speed_multiplier": 1.25,
       "movement_profile_id": "movement_glider",
       "required_level": 5,
@@ -25138,6 +25166,9 @@
       "currency_id": "",
       "cost": 0,
       "source_ref": "",
+      "sink_mps": 4.6,
+      "level_speed_mps": 6.9,
+      "dive_speed_mps": 15.5,
       "soulbound": false,
       "tint": {
         "r": 0.68,
@@ -25146,7 +25177,7 @@
         "a": 1
       },
       "_sourceFile": "game/data/gliders/glider_weaver_kite.tres",
-      "_scriptClass": "MountData"
+      "_scriptClass": "GliderData"
     }
   },
   "guards": {

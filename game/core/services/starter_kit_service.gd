@@ -7,6 +7,11 @@ static var instance: StarterKitService
 const ItemScript = preload("res://core/schemas/item.gd")
 const DATA_ID := "starter_kits"
 const STARTER_TABLET_ID := "acc_tablet_wayfarer"
+## The wing every hero is given: the fallback the body flies unequipped, made
+## real in the bag so a fresh character's wing comes from EQUIPMENT (the GLIDER
+## slot) rather than from a constant. A body with no wing still glides on the
+## fallback -- this grant is the ownership row, not the ability.
+const STARTER_WING_ID := "glider_drift_kite"
 var _kit_cache: StarterKitData = null
 
 ## Resolve the role-keyed grant tables from DataService. The service owns
@@ -72,6 +77,28 @@ func _on_player_entered_world(player_id: String, character_data) -> void:
 	# The interaction-layer backstop runs for returning characters too: a
 	# tabletless bag earns the soulbound Wayfarer tablet, never a soft lock.
 	ensure_tablet(player_id)
+	# ...and a wingless bag earns the starter wing, so the GLIDER slot is the
+	# body's own answer for a fresh hero too.
+	ensure_wing(player_id)
+
+
+## Guarantee one wing. A hero who already carries any wing -- worn or in the
+## bag -- is left alone: an unequipped wing is a CHOICE, not a gap. The starter
+## wing is worn when the slot is empty, exactly as the kit arms its weapons.
+func ensure_wing(player_id: String) -> void:
+	if InventoryService == null or not InventoryService.has_inventory(player_id):
+		var tree := get_tree()
+		if tree != null:
+			await tree.create_timer(0.5).timeout
+			ensure_wing(player_id)
+		return
+	var inv: Node = InventoryService.get_inventory(player_id)
+	if inv == null:
+		return
+	if inv.has_method("carries_glider") and inv.carries_glider():
+		return
+	if not _give_starter_item(player_id, STARTER_WING_ID):
+		GameLog.warn("StarterKitService: could not grant the starter wing to %s" % player_id)
 
 ## Guarantee one tablet. Fresh kits already carry the guaranteed record;
 ## returning characters who somehow have no tablet receive it here. A tablet
@@ -208,13 +235,15 @@ func _give_starter_item(player_id: String, item_id: String) -> bool:
 		if ResourceLoader.exists(candidate):
 			item_path = candidate
 			break
-	if item_path.is_empty():
-		push_warning("StarterKitService: Item not found: %s" % item_id)
-		return false
-
-	var item_res := load(item_path)
+	var item_res = null
+	if not item_path.is_empty():
+		item_res = load(item_path)
+	if item_res == null and DataService != null and DataService.has_method("get_item"):
+		# A DERIVED record (a wing's ownership row is built from its GliderData)
+		# has no .tres to scan for; the catalog is the one door to it.
+		item_res = DataService.get_item(item_id)
 	if item_res == null:
-		push_warning("StarterKitService: Failed to load item: %s" % item_path)
+		push_warning("StarterKitService: Item not found: %s" % item_id)
 		return false
 
 	# Create a new instance through the schema's one serializer. The old

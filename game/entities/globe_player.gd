@@ -553,11 +553,15 @@ var _glide_up: Vector3 = Vector3.UP  # up vector captured per frame
 var _glide_session_active: bool = false
 var _glide_session_distance: float = 0.0
 ## The glider this body wears while it glides, and the node that draws it.
-## Gliders are not equippable yet -- no slot, no acquisition door -- and the
-## state machine lets every body glide, so every body wears the starter wing
-## (which is what the Drift Kite's own record says it is). An equip system
-## overrides `glider_id`; the renderer reads nothing else.
-var glider_id: String = "glider_drift_kite"
+## The wing comes from EQUIPMENT: the GLIDER slot's item names the GliderData
+## record that owns the mesh and the flight numbers (see equipped_glider_id).
+## The fallback below is what an UNEQUIPPED body flies -- the state machine
+## lets every body glide, so a bag with no wing must not ground anyone, and
+## `glider_id` is also what a probe sets to photograph a specific wing.
+const FALLBACK_GLIDER_ID: String = "glider_drift_kite"
+var glider_id: String = FALLBACK_GLIDER_ID
+## The worn wing's measured skin height above its grip bar, cached at wear.
+var _worn_wing_lift_m: float = 0.0
 var glider_visual = null  # GliderVisual: the worn wing (null until a glide)
 
 # R45 saddle: the riding layer (labs/prd-mounts.md sec 9). The body
@@ -588,8 +592,21 @@ const MOUNT_CAMERA_SEAT: Vector3 = Vector3(0, 3.4, 7.0)
 ## over the feet), so at the walk seat the camera sits INSIDE the wing plane:
 ## measured frames showed the wing across the whole frame with the horizon
 ## behind it. Higher than the wing (so the camera looks down over it) and
-## further back (so a 7 m span fits with margin) is the whole change.
+## further back (so the span fits with margin) is the whole change.
+##
+## The seat is DERIVED from the wing's own measured span, the way saddle_lift()
+## reads a mount's authored seat height: WIDEST_GLIDER_SPAN_M is the wing the
+## receipted framing was shot on (the Storm Spine), and it reproduces that
+## framing exactly. A narrower wing pulls the camera in and down by the same
+## proportion -- a 6.2 m gull does not need a 7 m kite's seat.
 const GLIDE_CAMERA_SEAT: Vector3 = Vector3(0, 3.9, 9.5)
+const WIDEST_GLIDER_SPAN_M: float = 7.0
+## The clearance kept between the camera and the wing's skin, on top of the
+## seat's own height (a frame with the wing at the eye is not a frame).
+const GLIDE_SEAT_SKIN_CLEARANCE_M: float = 0.35
+## The body's crown: where the grip bar rides, measured on the hero rig. The
+## wing skin stands `lift_m` above it.
+const GLIDE_SEAT_CROWN_M: float = 2.32
 ## Fixed framing pitch (degrees; negative looks down). The pivot orbits at
 ## eye level, so without a downward tilt a 1.7 m body sits below the
 ## camera forward and the action bar covers it.
@@ -687,8 +704,30 @@ func camera_seat_for_state() -> Vector3:
 	if is_mounted():
 		return MOUNT_CAMERA_SEAT
 	if is_gliding():
-		return GLIDE_CAMERA_SEAT
+		return glide_camera_seat()
 	return CAMERA_SEAT
+
+
+## The glide seat for the wing under this body: scaled by its own measured
+## span, and never lower than the wing's own skin. The widest wing (7.0 m)
+## reproduces the receipted GLIDE_CAMERA_SEAT exactly; an unauthored span is
+## treated as the widest, because a seat too far back shows the world and a
+## seat too close shows only sailcloth.
+func glide_camera_seat() -> Vector3:
+	var span: float = float(glider.span_m) if glider != null and float(glider.span_m) > 0.0 else WIDEST_GLIDER_SPAN_M
+	var ratio: float = clampf(span / WIDEST_GLIDER_SPAN_M, 0.5, 1.0)
+	var seat := Vector3(0.0,
+		GLIDE_CAMERA_SEAT.y - (1.0 - ratio) * 0.9,
+		GLIDE_CAMERA_SEAT.z * ratio)
+	var skin_top: float = GLIDE_SEAT_CROWN_M + _worn_wing_lift()
+	seat.y = maxf(seat.y, skin_top + GLIDE_SEAT_SKIN_CLEARANCE_M)
+	return seat
+
+
+## The worn wing's measured skin height above the grip bar, cached when the
+## wing was put on (0.0 when the body wears no record).
+func _worn_wing_lift() -> float:
+	return _worn_wing_lift_m
 
 
 ## The rider's lift above the surface law while mounted: the seat the mount's
@@ -747,12 +786,45 @@ func _wear_glider() -> void:
 		add_child(glider_visual)
 	var tree := Engine.get_main_loop() as SceneTree
 	var ds = tree.root.get_node_or_null("DataService") if tree != null and tree.root != null else null
-	var record = ds.get_mount(glider_id) if ds != null and ds.has_method("get_mount") else null
+	# The equipment lane is the answer, read FRESH on every wear: a wing left
+	# behind by an unequip must not outrank an empty slot (the same stale-copy
+	# bug a constant default had).
+	var worn := _worn_glider_id()
+	var record = ds.get_mount(worn) if ds != null and ds.has_method("get_mount") else null
+	# The wing's own flight numbers, stamped on the machine that flies it. A
+	# record that authors none (or no record at all) leaves the shipped
+	# constants in charge -- the same no-data-gets-nothing-worse law as a
+	# missing scope band.
+	if record != null and record.has_method("sink"):
+		_worn_wing_lift_m = float(record.lift_m)
+		if glider != null:
+			glider.stamp_wing(record.sink(), record.level_speed(), record.dive_speed(),
+				float(record.span_m))
 	glider_visual.wear(record, ds)
 	# The seat is MEASURED off this body, not assumed: a body's node origin is
 	# wherever its model was authored around (the hero's is its waist), so the
 	# grip bar lands on this body's own crown.
 	glider_visual.seat_on_body(self)
+
+
+## The wing the EQUIPMENT lane says this body wears ("" when nothing is
+## equipped). The bag is the body's own component, so this is a dictionary
+## read, not a service round trip.
+func equipped_glider_id() -> String:
+	if inventory_component == null or not is_instance_valid(inventory_component):
+		return ""
+	if not inventory_component.has_method("get_equipped_glider"):
+		return ""
+	var wing = inventory_component.get_equipped_glider()
+	return "" if wing == null else str(wing.glider_id)
+
+
+## The wing this body actually wears: equipment first, then whatever the body
+## already had (the fallback, or a probe's explicit set). A wing is never
+## forced on a body that has none equipped.
+func _worn_glider_id() -> String:
+	var equipped := equipped_glider_id()
+	return equipped if equipped != "" else glider_id
 
 
 ## Stow the wing: the drawn mesh goes away, the glide numbers do not (the state
