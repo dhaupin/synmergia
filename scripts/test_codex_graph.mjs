@@ -45,7 +45,7 @@ test('many-edge record: Village Elder panel contents are pinned', () => {
     [
       ['dialogues', 1],
       ['models', 1],
-      ['quests', 13],
+      ['quests', 14],
       ['zones', 1],
     ],
   );
@@ -61,9 +61,9 @@ test('many-edge record: Village Elder panel contents are pinned', () => {
   const total =
     related.outgoing.reduce((n, g) => n + g.links.length, 0) +
     related.incoming.reduce((n, g) => n + g.links.length, 0);
-  assert.equal(total, 32);
+  assert.equal(total, 33);
   // Full contents, so any link, field, name or ordering drift fails.
-  assert.equal(sha256(related), '4e065d326358d1a780b7384f0973b90d6c498791d3109d5991d6773693d914d4');
+  assert.equal(sha256(related), '8a133e2789fa9a2c71e19dbefdec7fc520b74f55cf4885a2cc139953fd504c52');
 
   const byId = (groups, entryId) => groups.flatMap((g) => g.links).find((l) => l.entryId === entryId);
   assert.deepEqual(byId(related.outgoing, 'quests:quest_wolves_hunt'), {
@@ -272,7 +272,7 @@ test('graph report totals and family counts match the generated declaration', ()
   assert.deepEqual(report.totals, {
     families: 62,
     records: 1615,
-    edges: 5894,
+    edges: 5902,
     orphans: 103,
     checkFirst: 0,
     leaves: 103,
@@ -294,7 +294,7 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    'c0e52fdd4a9ac4eafcb8786a61d2dd3a7390af35161184514babb21d94cab42b',
+    'cfe68171ba348b008aa8c48909c5cda881cd30ad1767e3c27f6efa68e100e73b',
   );
 });
 
