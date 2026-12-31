@@ -45,18 +45,31 @@ signal purchase_failed(player_id: String, sku_id: String, reason: String)
 ## complete/cancelled), so the panel refreshes on truth.
 signal purchase_state_changed(player_id: String, purchase_id: String, status: String)
 
+## The named store this service's rows live in (T167-SYN-12TKW). An open
+## checkout is the BUYER's own row: the row says what was quoted, and the
+## GRANT is decided by the provider on poll (`poll_purchase` refuses an id its
+## own book does not know), never by the row. So the row is safe to snapshot --
+## and until this name existed the REBOOT LAW below was a claim the store could
+## not keep: the unnamed "default" store is plain memory.
+const STORE_NAME := "premium_orders"
+
 ## player_id -> {purchase_id, sku_id, provider_id}. REBOOT LAW: open
-## orders ride the DictStore KV door (chat book pattern), so a reboot
-## hydrates them back -- a checkout mid-flight survives the process
-## and can still be fulfilled honestly after.
+## orders ride the named "premium_orders" book, so a reboot hydrates them
+## back -- a checkout mid-flight survives the process and can still be
+## fulfilled honestly after (the provider's own book must survive too, or the
+## next poll closes the order as cancelled rather than paying it out).
 var _open_orders := {}
 const KV_ORDER_PREFIX := "premium:order:"
+
+## The ONE door to this service's rows.
+func _store():
+	return DictStore.new(STORE_NAME)
 
 func _init() -> void:
 	_hydrate_orders()
 
 func _hydrate_orders() -> void:
-	var store := DictStore.new()
+	var store = _store()
 	var loaded: Dictionary = store.load_prefix(KV_ORDER_PREFIX)
 	for key in loaded:
 		var order = loaded[key]
@@ -64,7 +77,7 @@ func _hydrate_orders() -> void:
 			_open_orders[key.substr(KV_ORDER_PREFIX.length())] = order
 
 func _persist_open_order(player_id: String) -> void:
-	var store := DictStore.new()
+	var store = _store()
 	var order: Dictionary = _open_orders.get(player_id, {})
 	if order.is_empty():
 		store.erase(KV_ORDER_PREFIX + player_id)

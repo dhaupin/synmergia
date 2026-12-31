@@ -137,6 +137,21 @@ Facts from that log that still shape every round:
   written to a file, `SYN_DURABLE=1`, a per-run `SYN_SNAPSHOT_ROOT`) and the
   second process reads the row back; the same two processes on `"default"` must
   LOSE it, which is what makes the receipt non-vacuous.
+- **A durable store is `user://`, so ask WHO MAY WRITE the row, not how
+  valuable it is.** `DURABLE_STORES` means "snapshot to a file the player owns"
+  (IndexedDB on web, a JSON file on desktop). That is right for a row the
+  player already authored -- a bag, a quest counter, an OPEN CHECKOUT, a
+  completed trade, a guild's land claim -- and wrong for a row that decides
+  what the player MAY do (a role, a ban, a trust score, an embargo) or that
+  arbitrates money against a third party (the provider's order book): naming
+  one puts the decision in the player's own file, where erasing a ban is
+  editing JSON. The authority rows therefore stay UNNAMED, and that is honest
+  -- an unenforceable ban reads as unenforceable, while a durable one is a
+  false receipt a cheater deletes. They need `STORAGE_BACKEND=postgres`, not a
+  snapshot. `test_durable_stores` leg G pins the ten authority files WITH their
+  reason (`AUTHORITY_UNNAMED`), so naming one without a decision reds the gate;
+  `labs/tasks/reports/T167-SYN-12TKW_ADMIN_MONEY_STORES.md` carries the table
+  and the audit path for each (GameLog / the admin notification).
   **Round 5 (T0G06V-SYN-2MJ1T) finished the player-owned half of that list.**
   `InventoryService` and `VaultService` were the two services whose rows a
   player notices first, and both still built `DictStore.new()` -- so
@@ -856,6 +871,20 @@ next to a styled one. The audit and the migration ladder live in
   of the two is wrong -- and if the law is right, change the number, not the
   content it exists to protect.
 
+- **An A/B pixel receipt must FREEZE the clock, and a probe that measures must
+  state a verdict.** `probe_kelp_bed_frames` rendered two frames and printed
+  nothing, so the vacuous guard refused it (#513) -- and once it did measure, the
+  metric was still wrong: the water shader animates off `TIME`, so the ON and OFF
+  frames differed by **4.8%** of samples with every effect uniform PINNED to a
+  constant (it was measuring the ripple). `Engine.time_scale = 0.0` freezes the
+  shader clock, a same-state pair then reads **0.0% / 0.00**, and the real effect
+  measures **1.5% / 3.42**; a pinned switch reads zero and the leg reds. A
+  headless `DisplayServer` never emits `frame_post_draw`, so the pixel half is
+  skipped by `_has_renderer()` and the structural half (constants live, every
+  bound uniform DECLARED -- an undeclared one makes `set_shader_parameter` a
+  no-op -- and the texture loads) is the whole verdict there. The probe states
+  which half it ran instead of claiming a pass for pixels it never drew.
+
 - **A plate is stamped by the BODY, and restamped on the signal.**
   `FloatingName.player_text` existed with NO caller, so the world never drew a
   player nameplate at all -- a title and its colour could only live in a pane.
@@ -882,6 +911,41 @@ next to a styled one. The audit and the migration ladder live in
   span and the pad; `probe_mount_frames` shoots side/behind frames per mount
   as a baked-vs-authored pair.
 
+- **A WING is owned by the BAG, and its record is the flight law.**
+  A glider used to be a constant (`GlobePlayer.glider_id` was a literal), so
+  six authored wings were unreachable: no slot to wear one in, no door to
+  buy one, and no number that made one fly differently from another. Three
+  pieces, each in its one home:
+  - `Item.EquipSlot.GLIDER` (appended, value 31 -- appending keeps every old
+    value; `test_equipment_vocabulary` pins the ladder) and
+    `Item.glider_id`, the id of the wing's record. `EquipmentLaw` refuses a
+    non-wing in the lane as a SUSPICIOUS `glider_identity`, the same shape
+    BREATHER and TABLET already had.
+  - `GliderData` (`extends MountData`) owns `span_m`, `lift_m` (MEASURED off
+    the GLB -- `test_glider_equip` re-measures every mesh and fails a record
+    that disagrees, negative control included) and `sink_mps` /
+    `level_speed_mps` / `dive_speed_mps`. `GliderState.stamp_wing` puts those
+    on the machine the body flies; 0.0 means "the shipped constant", so an
+    unequipped body glides exactly as the mechanic always has.
+  - The OWNERSHIP row is DERIVED (`DataService.get_glider_item`), never
+    authored a second time, and the stable's existing `purchase_mount` hands
+    a glider record to the BAG instead of the ride ledger (arming an empty
+    slot, refunding a duplicate) -- one door, no new UI. `StarterKitService.
+    ensure_wing` gives a wingless bag the starter wing and leaves an
+    UNEQUIPPED wing alone (a choice, not a gap).
+  A glider is a MOUNT record and a WING item at once, and that is deliberate:
+  `is_glider()` on the record decides which door it leaves by, and no record
+  is written twice. The glide camera seat is derived from the same span
+  (`GlobePlayer.glide_camera_seat`), anchored so the widest wing reproduces
+  the receipted `(0, 3.9, 9.5)` exactly.
+  Two consequences worth keeping: the stable's shop asks ONE question
+  (`RideService.owns_record`, ledger OR bag) -- asking only the ledger left a
+  bought wing's "Buy" row lit forever -- and a CRAFTED wing resolves as an
+  item first (`DataService.get_item` falls back to the glider catalog), so it
+  lands in the bag while a crafted beast still rides the ledger. The body
+  reads the equipped wing FRESH on every wear (`_worn_glider_id`), so an
+  unequip cannot leave the last wing in charge of the machine.
+
 ## READ FIRST
 
 Four things that have caused repeated agent damage in this
@@ -907,6 +971,26 @@ repo. If you only read one section of this file, read these:
    keeps creeping back from copied briefs. Never reintroduce it.
 
 ---
+
+## The task store has ONE honest door: `scripts/tasks_gate.sh`
+
+`npx @creadev.org/tasks@0.5.0 <verb>` executes NOTHING and exits 0. The package
+decides whether to run by matching `process.argv[1]` against `/cli\.(js|ts)$/`,
+and npm installs the bin as a symlink named `creadev-tasks`, so every `npx`
+spelling -- `check`, `index`, `fmt` -- is a silent no-op that reports success.
+`scripts/tasks_gate.sh` resolves the real `dist/cli.js`, refuses to report a
+pass unless `--version` answers `0.5.0`, then runs `check labs/tasks --strict`.
+
+The same trap ate two things in one round: a "strict gate PASS" that was the
+no-op, and an `index` that never rewrote `labs/tasks/README.md` (CI's `check`
+job then reds on `[stale-index]`). To write the index, resolve the CLI the way
+the gate does and pass the store:
+
+```bash
+CLI=$(npm exec --yes --package=@creadev.org/tasks@0.5.0 -- \
+  sh -c 'readlink -f "$(command -v creadev-tasks)"' | tail -n 1)
+node "$CLI" index labs/tasks && sh scripts/tasks_gate.sh
+```
 
 ## Task keys (new work)
 

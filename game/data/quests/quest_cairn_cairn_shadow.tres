@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_cairn_cairn_shadow"
+display_name = "Down the Cairn's Shadow"
+description = "The cairn's shadow points down toward the highland road. Halla asks you to follow it into the Dark Highlands and see the holds are still lit."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_pale_cairn_factor"
+turn_in_npc_id = "npc_pale_cairn_factor"
+next_quest_id = ""
+previous_quest_id = "quest_cairn_hearth_dose"
+min_level = 1
+max_level = 100
+required_quests = ["quest_cairn_hearth_dose"]
+objectives = [{"id": "follow_cairn_shadow", "type": 4, "target": "zone_dark_highlands", "record_id": "zone_dark_highlands", "count": 1, "description": "Follow the cairn's shadow to the Dark Highlands"}]
+rewards = [{"type": "gold", "id": "", "quantity": 90}, {"type": "experience", "id": "", "quantity": 210}, {"type": "item", "id": "tea_pale_cairn", "quantity": 1, "chance": 1.0}]
+gold_reward = 90
+xp_reward = 210
+completion_reaction = "The highland holds are lit. The old waymark still serves every traveller who climbs."
+icon_path = "res://icons/quests/arena_trial.png"
+map_marker = "explore"

@@ -1107,6 +1107,28 @@ func get_world_ward(hazard: String) -> float:
 		return 0.0
 	return tablet.get_world_ward(hazard)
 
+## The equipped WING. The GLIDER slot holds the ownership row whose
+## `glider_id` names the GliderData record; the body flies that record. A wing
+## moved to any other slot supplies nothing (the slot IS the lane), and a
+## broken wing still flies -- a torn sail is not a different wing.
+func get_equipped_glider() -> Item:
+	var item: Item = _equipment.get(Item.EquipSlot.GLIDER)
+	if item == null or not item.is_glider():
+		return null
+	return item
+
+
+## True when this bag carries a wing anywhere -- worn or in a slot. The
+## starter grant asks this so an UNEQUIPPED wing stays a player's choice.
+func carries_glider() -> bool:
+	if get_equipped_glider() != null:
+		return true
+	for item in _inventory:
+		if item is Item and item.is_glider():
+			return true
+	return false
+
+
 ## The equipped breather. The air layer is its own BREATHER slot; a HEAD
 ## helm is separate armor and never doubles as a tank. No other slot is
 ## read, so a breather moved to NECKLACE/HEAD can never supply air.

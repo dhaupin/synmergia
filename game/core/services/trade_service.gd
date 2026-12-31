@@ -710,6 +710,16 @@ var _trade_history: Dictionary = {}
 
 ## DictStore key prefix for trade history
 const _kv_prefix := "trade:history:"
+## The named store this service's rows live in (T167-SYN-12TKW). The manifest
+## already named TradeService as a consumer of "trade_history" (beside the
+## vendor's once-claimed rows) while every write went through the unnamed
+## "default" store -- so the history died with the process.
+const STORE_NAME := "trade_history"
+
+
+## The ONE door to this service's rows.
+func _store():
+	return DictStore.new(STORE_NAME)
 
 # Max history per player
 const MAX_HISTORY: int = GameConfig.Trade.MAX_HISTORY
@@ -975,7 +985,7 @@ func _verify_player_owns_item(player_id: String, item_id: String) -> bool:
 ## == Persistence ============================================================
 
 func _load_trade_history() -> void:
-	var store := DictStore.new()
+	var store = _store()
 	_trade_history = {}
 	var keys: Array = store.all_keys()
 	var trade_keys: Array = []
@@ -990,7 +1000,7 @@ func _load_trade_history() -> void:
 			_trade_history[player_id] = results.get(key, {})
 
 func _persist_trade_history(player_id: String) -> void:
-	var store := DictStore.new()
+	var store = _store()
 	if _trade_history.has(player_id):
 		store.set_kv(_kv_prefix + player_id, _trade_history[player_id])
 	else:
@@ -998,7 +1008,7 @@ func _persist_trade_history(player_id: String) -> void:
 
 
 func persist_all() -> void:
-	var store := DictStore.new()
+	var store = _store()
 	var entries: Dictionary = {}
 	for player_id in _trade_history.keys():
 		entries[_kv_prefix + player_id] = _trade_history[player_id]
