@@ -147,3 +147,46 @@ the xvfb recipe in the comment).
 | `test_combat_feedback_bridge` | 1/0 |
 | `node scripts/gen_fleet_packs.mjs` | regenerated, 685 unfiled |
 | `scripts/tasks_gate.sh` | PASS (10 tasks, 9 open, 0 errors) |
+
+## 7. What the full CI run found -- a CI bug, not a test bug
+
+The PR's diff selects `all` (`scripts/testsets.conf` is an `all` path), so
+`godot-ci.yml` ran the **whole sweep in eight groups** on the PR. Seven groups
+were green; `godot (g3)` was red on exactly one test -- `test_grain_texture_import`,
+the one this round had just promoted:
+
+```
+FAILED: G1 every grain .import is VRAM compressed (compress/mode=2):
+        bad=["plaster","plaster_n","roof","roof_n","stone","stone_n","wood","wood_n","stone_grain","stone_grain_n"]
+FAILED: G1 every grain .import generates mipmaps (mipmaps/generate=true): bad=[... all 10 ...]
+FAILED: G1 grain normals are normal maps (normal_map=1 => RGTC_RG): bad=[... the 5 normals ...]
+```
+
+It is green locally, in a fresh worktree, after a clean `--import`. So the test
+was right and **CI was lying**:
+
+- `godot-ci.yml` caches `game/**/*.import` as a "sidecar" alongside
+  `game/.godot`, with `restore-keys: godot-import-4.7.2-` -- a **prefix** match.
+- 25 of those `.import` files are **tracked and carry policy** (15 terrain
+  skins from R4, 10 grain tiles from T108): `compress/mode=2`, mipmaps on, the
+  normals as `normal_map=1`.
+- The exact key is `hashFiles('game/**')`, which any game change busts, so the
+  near-miss path is the common one -- and it hands back a cache made **before**
+  the grain policy landed. The checkout's files were silently replaced by
+  lossless ones, and `godot --headless --path game --import` then saw them as
+  valid and left them alone. (Terrain passed only because its policy is older
+  than the cache entry.)
+
+Reproduced by hand in a throwaway worktree -- clobber the 10 grain `.import`
+with the pre-policy settings and the test fails with **the same three lines and
+the same `bad` lists**; `git checkout -- '*.import'` restores them and the same
+test goes **13/0**.
+
+The fix is two steps in `godot-ci.yml` (the test matrix AND the mesh soak job):
+after the cache restore, `git checkout -- '*.import' '*.uid'` -- the **checkout
+is authoritative**, and the cache may only fill in the untracked sidecars.
+
+This is the round's real lesson: a gate is honest only if the tree the gate
+reads is the tree in git. A cache that shadows tracked files turns a green local
+run and a red CI run into a coin toss, and the test that catches it is worth
+more than the speed the cache buys.
