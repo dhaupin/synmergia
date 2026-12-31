@@ -138,6 +138,16 @@ func _ready() -> void:
 	# Initialize RulesEngine
 	_rules_engine = RulesEngineScript.new()
 	_load_bans()
+	# Name the ledger at boot. A process whose 'bans' store is missing still
+	# boots (the client shares this autoload), but it must SAY so here rather
+	# than discover it the first time a ban silently evaporates.
+	var st := ledger_status()
+	if not bool(st.get("ok", false)):
+		var why := str(st.get("reason", "unknown"))
+		GameLog.error("AppFirewall: ban ledger NOT available: %s" % why)
+		push_error("AppFirewall: ban ledger NOT available: %s" % why)
+	else:
+		GameLog.info("AppFirewall: ban ledger ready (%s via %s)" % [st.get("store", ""), st.get("backend", "")])
 
 	# Create scopes root-first: IP_Scope is the ROOT (no parent) and each
 	# following scope is a child of the previous, so WorldScope is the
@@ -645,6 +655,45 @@ func get_ip_players(ip: String) -> Array:
 func _ban_store() -> DictStore:
 	return DictStore.new(BAN_STORE_NAME)
 
+## The ledger's readiness, stated by name. `DictStore._ensure_store` falls
+## back to a process-local memory store when the named store is not
+## registered -- and even registers that fallback under the name -- so a
+## deployment missing `bans` looks healthy while every ban dies with the
+## process. This asks the registry directly, before that fallback can lie.
+## `registry` is an explicit seam so a receipt can prove the missing case.
+func ledger_status(registry: Variant = null) -> Dictionary:
+	var reg: Variant = registry
+	if reg == null:
+		var loop := Engine.get_main_loop() as SceneTree
+		if loop == null or loop.root == null:
+			return {"ok": false, "store": BAN_STORE_NAME, "reason": "no scene tree to resolve the ban ledger"}
+		reg = loop.root.get_node_or_null(NodePath("AdapterRegistry"))
+	if reg == null:
+		return {"ok": false, "store": BAN_STORE_NAME, "reason": "no AdapterRegistry, so the '%s' store cannot be resolved" % BAN_STORE_NAME}
+	if not reg.has_method("get_persistence"):
+		return {"ok": false, "store": BAN_STORE_NAME, "reason": "AdapterRegistry has no get_persistence door"}
+	var store: Variant = reg.call("get_persistence", BAN_STORE_NAME)
+	if store == null:
+		return {
+			"ok": false,
+			"store": BAN_STORE_NAME,
+			"reason": "the named '%s' store is not registered (BackendFactory STORE_MANIFEST + DURABLE_STORES); bans would fall back to process-local memory and die with the process" % BAN_STORE_NAME
+		}
+	var backend := str(store.get_class())
+	var script = store.get_script() if store is Object else null
+	if script != null and script.resource_path != "":
+		backend = script.resource_path.get_file()
+	return {"ok": true, "store": BAN_STORE_NAME, "backend": backend}
+
+
+## "" when the ledger can hold a ban, else the named refusal. The server door
+## and the character door both read this one function.
+func ledger_refusal() -> String:
+	var st := ledger_status()
+	if bool(st.get("ok", false)):
+		return ""
+	return str(st.get("reason", "the ban ledger is unavailable"))
+
 ## The account a ban id belongs to, or "" when it cannot be resolved (script
 ## mode, an unknown id, or a ban issued before the account existed). An
 ## unresolvable id keys on itself: a ban must never evaporate because a
@@ -681,6 +730,12 @@ func ids_sharing_ban(id: String) -> Array:
 func _load_bans() -> void:
 	var store := _ban_store()
 	var now: float = Time.get_unix_time_from_system()
+	# A LOAD, not a merge. The store is the source of truth and memory is its
+	# cache, so a row the store no longer holds must leave memory too -- an
+	# unban written by another shard was never seen here, and the sweep kept
+	# dropping the player it had freed.
+	_permanent_bans.clear()
+	_temporary_bans.clear()
 	_unreadable_bans.clear()
 	var permanent: Dictionary = store.load_prefix(KV_PERM_BAN_PREFIX)
 	for key in permanent.keys():

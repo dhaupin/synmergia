@@ -724,6 +724,14 @@ func start_server(port: int = DEFAULT_PORT) -> bool:
 	if connection_state != ConnectionState.DISCONNECTED:
 		_log("warn", "Cannot start server: already connected")
 		return false
+	# Fail fast at the ONE door where this process becomes a server. A server
+	# that cannot read a ban is a server that admits banned players, so it
+	# refuses to start rather than serve blind (T162-SYN-8KHHK, owner call).
+	var ledger_why := ban_ledger_refusal()
+	if ledger_why != "":
+		_log("error", "Refusing to start the server: %s" % ledger_why)
+		push_error("NetworkManager: refusing to start the server: %s" % ledger_why)
+		return false
 
 	var peer := _make_server_peer(port)
 	if peer == null:
@@ -1699,6 +1707,34 @@ func ban_player(player_id: String, reason: String, banned_by: String = "system")
 	_firewall.issue_ban(player_id, reason, banned_by, -1)
 	var dropped := enforce_ban(player_id)
 	_log("info", "Permanently banned %s: %s (%d live session(s) dropped)" % [player_id, reason, dropped])
+	return dropped
+
+## "" when the ban ledger can hold a ban, else the named refusal. ONE reader:
+## the server door and the ban doors all ask this, so a missing ledger can
+## never be a default-allow anywhere.
+func ban_ledger_refusal() -> String:
+	if _firewall == null:
+		return "no ban ledger (AppFirewall absent), so a ban could not be checked"
+	if not _firewall.has_method("ledger_refusal"):
+		return "the ban ledger has no readiness door (AppFirewall.ledger_refusal)"
+	return str(_firewall.call("ledger_refusal"))
+
+
+## Issue a TEMPORARY ban (admin function): the same account-keyed row and the
+## same session drop a permanent ban gets, with an expiry. Returns how many
+## live sessions it dropped (0 when it could not be recorded at all).
+func temp_ban_player(player_id: String, duration_seconds: int, reason: String, banned_by: String = "system") -> int:
+	if _firewall == null:
+		_log("error", "temp_ban_player: no ban ledger; refusing to pretend %s was banned" % player_id)
+		return 0
+	if duration_seconds <= 0:
+		_log("error", "temp_ban_player: %s refused a %ds duration (a temp ban needs a positive one)" % [player_id, duration_seconds])
+		return 0
+	var ip = _player_ip_from_id(player_id)
+	_firewall.bind_player_ip(player_id, ip)
+	_firewall.temp_ban_player(player_id, duration_seconds, reason)
+	var dropped := enforce_ban(player_id)
+	_log("info", "Temp-banned %s for %ds: %s (%d live session(s) dropped)" % [player_id, duration_seconds, reason, dropped])
 	return dropped
 
 ## Flag an IP for suspicious activity
