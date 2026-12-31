@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_pale_cairn_note"
+display_name = "Note at the Pale Cairn"
+kind = "note"
+zone_id = "zone_biome_tundra_cairn"
+quest_id = "quest_cairn_boundary_walk"
+npc_id = "npc_pale_cairn_factor"
+faction_id = ""
+body = "The Pale Cairn keeps a note pinned under a flat stone for anyone who climbs the white road above the treeline. Halla, the Cairn Factor, asks travellers to walk the old boundary path down to the Frostpine Stela and see the stone stands clear. She also sells Cairn Root and Pale Cairn Hearth Tea from the last supply post before the snow. The note warns that the wind on the plateau takes the warmth out of a body fast, and the highland holds keep their lanterns lit for those who come down the cairn's shadow. Add one stone to the stack on your way past, and leave the loose stones where they lie."
+world_offset = Vector3(7, 0, -13)
