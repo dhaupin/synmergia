@@ -50,7 +50,13 @@ func begin_purchase(player_id: String, sku_id: String) -> Dictionary:
 
 func poll_purchase(purchase_id: String, _player_id: String = "") -> Dictionary:
 	if _pending.has(purchase_id):
-		return {"status": str(_pending[purchase_id]["status"]), "purchase_id": purchase_id}
+		var status := str(_pending[purchase_id]["status"])
+		var answer := {"status": status, "purchase_id": purchase_id}
+		if status == "complete":
+			# The processor states the amount it authorises (the contract in
+			# payment_provider.gd): the shop credits only an agreeing figure.
+			answer["sigils"] = _sigils_of(purchase_id)
+		return answer
 	return {"status": "refused", "reason": "Unknown purchase.", "purchase_id": purchase_id}
 
 func cancel_purchase(purchase_id: String, _player_id: String = "") -> Dictionary:
@@ -71,5 +77,10 @@ func cancel_purchase(purchase_id: String, _player_id: String = "") -> Dictionary
 func fulfill_purchase(purchase_id: String) -> Dictionary:
 	if _pending.has(purchase_id) and str(_pending[purchase_id]["status"]) == "pending":
 		_pending[purchase_id]["status"] = "complete"
-		return {"status": "complete", "purchase_id": purchase_id}
+		return {"status": "complete", "purchase_id": purchase_id, "sigils": _sigils_of(purchase_id)}
 	return {"status": "refused", "reason": "Unknown or already-settled purchase.", "purchase_id": purchase_id}
+
+## The sigils this order was opened for (the row priced at open time).
+func _sigils_of(purchase_id: String) -> int:
+	var sku: Dictionary = _pending.get(purchase_id, {}).get("sku", {})
+	return int(sku.get("sigils", 0))
