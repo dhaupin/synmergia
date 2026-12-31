@@ -338,6 +338,32 @@ Two more laws learned with it:
   (touch-HUD path), then the camera's `orbit()`, then a raw pivot turn. The
   old synthetic mouse-motion path was a silent no-op: an agent could move
   but never turn.
+- **A camera seat is a property of the STATE, and it is rewritten every
+  frame.** `GlobeWorldPlayer._place_camera_pivot` asks
+  `camera_seat_for_state()` -- mounted > gliding > walking -- instead of a
+  branch moving the seat once. Two defects were both one-way state: the
+  glide branch of the tick RETURNS before the tick's own camera pass (so
+  the pivot kept whatever frame it had when the wing opened -- the look
+  orbit froze mid-air and no seat law could reach a gliding body), and the
+  mount branch never put the walk seat back (a dismounted rider kept the
+  beast's framing for good). A seat law that only ever applies is half a
+  law; write the state selector and let the tick re-seat. Only a camera the
+  rig BUILT is re-seated (`rig_seat`, stamped on the first frame it sits on
+  the walk seat) -- a world scene that places its own camera keeps it.
+- **A worn visual's size is a CAMERA input, not just a model fact.** A sewn
+  glider spans 6.2-7.0 m and rides at the crown (2.32 m), so the walk seat
+  (0, 2.2, 4.5) put the eye INSIDE the wing plane: the span round's own
+  receipt showed sailcloth edge to edge with the horizon behind it. The
+  glide seat is `(0, 3.9, 9.5)`; `test_hero_framing` asserts it clears the
+  worn wing's MEASURED top (1.30 m on a stand-in body), not a constant.
+- **A source-scanning gate must anchor on its own marker.** `probe_riding`
+  located the tick's saddle gate with `gp_src.find("if is_mounted():")` --
+  the FIRST match in the file. A new `camera_seat_for_state()` asking the
+  same question 900 lines earlier moved the window off the tick, and a
+  correct change went red. It anchors on the gate's own
+  `# THE MOUNTED FRAME INTEGRATES` comment now, with the tab-exact
+  assertions unchanged and the negative control re-proven. A generic
+  literal is not an anchor; the marker you wrote for the gate is.
 
 ## The game OS: services + schemas, canonicalized (READ THIS BEFORE A SYSTEM)
 
