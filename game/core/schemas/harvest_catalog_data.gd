@@ -87,6 +87,12 @@ func validate() -> Array[String]:
 			problems.append("%s.kind '%s' is not one of %s" % [where, str(row.get("kind", "")), str(KINDS)])
 		if row.has("requires_hazard") and not WorldHazard.is_hazard(str(row.get("requires_hazard", ""))):
 			problems.append("%s.requires_hazard '%s' is not a WorldHazard key" % [where, str(row.get("requires_hazard", ""))])
+		if row.has("min_hazard_ward"):
+			var ward_v = row.get("min_hazard_ward")
+			if not (ward_v is int or ward_v is float) or float(ward_v) <= 0.0 or float(ward_v) > 0.9:
+				problems.append("%s.min_hazard_ward is %s, expected > 0 and <= 0.9" % [where, str(ward_v)])
+			if not row.has("requires_hazard"):
+				problems.append("%s.min_hazard_ward has no requires_hazard" % where)
 		if row.has("requires_faction") and str(row.get("requires_faction", "")).strip_edges() == "":
 			problems.append("%s.requires_faction is empty" % where)
 		if row.has("min_faction_rank"):

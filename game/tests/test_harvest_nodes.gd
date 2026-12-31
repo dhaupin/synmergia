@@ -14,7 +14,10 @@
 #      unknown loot table is refused by name and registers nothing.
 #   D. THE GATHER: the seam pays real copper ore through the purse chain,
 #      depletes, refuses a second harvest BY NAME, reports the interval the
-#      data authored, and pays again once the clock hand frees it.
+#      data authored, and pays again once the clock hand frees it. A hazard
+#      cache needs a FOCUSED ward threshold (>= 0.10): the starter/general
+#      tablet (0.05) and a cross-domain tablet (0.04) are refused, while the
+#      heat/cold focused tablets (0.14) open them.
 #   F. THE NODES ARE DRAWN: the view seats one named mesh per live node on the
 #      DRAWN surface (record pos + the prop layer's ground_lift), radially,
 #      and rebuilding is idempotent. A zero-lift negative control proves the
@@ -132,6 +135,8 @@ func _run() -> void:
 		cache_zones[cz] = cid
 		if str(r.get("requires_hazard", "")) != "" or str(r.get("requires_faction", "")) != "":
 			cache_gated += 1
+		if str(r.get("requires_hazard", "")) != "" and float(r.get("min_hazard_ward", 0.0)) < 0.10:
+			cache_bad.append("%s: hazard seal has no focused-ward threshold" % cid)
 	_check("the catalog authors a handful of caches across regions (%d)" % cache_rows.size(),
 		cache_rows.size() >= 6)
 	_check("every cache has a display name, its own zone and real contents (%s)" % str(cache_bad),
@@ -213,6 +218,15 @@ func _run() -> void:
 	bad_faction["id"] = "node_ghost_faction"
 	bad_faction["kind"] = "cache"
 	bad_faction["requires_faction"] = "faction_missing"
+	var bad_ward_no_hazard := base.duplicate(true)
+	bad_ward_no_hazard["id"] = "node_ghost_ward_unsealed"
+	bad_ward_no_hazard["kind"] = "cache"
+	bad_ward_no_hazard["min_hazard_ward"] = 0.10
+	var bad_ward_range := base.duplicate(true)
+	bad_ward_range["id"] = "node_ghost_ward_range"
+	bad_ward_range["kind"] = "cache"
+	bad_ward_range["requires_hazard"] = "heat"
+	bad_ward_range["min_hazard_ward"] = 1.5
 	var refuse_zone: Dictionary = hs.install_catalog([bad_zone]) if hs.has_method("install_catalog") else {}
 	var refuse_item: Dictionary = hs.install_catalog([bad_item]) if hs.has_method("install_catalog") else {}
 	var refuse_table: Dictionary = hs.install_catalog([bad_table]) if hs.has_method("install_catalog") else {}
@@ -220,6 +234,8 @@ func _run() -> void:
 	var refuse_kind: Dictionary = hs.install_catalog([bad_kind]) if hs.has_method("install_catalog") else {}
 	var refuse_hazard: Dictionary = hs.install_catalog([bad_hazard]) if hs.has_method("install_catalog") else {}
 	var refuse_faction: Dictionary = hs.install_catalog([bad_faction]) if hs.has_method("install_catalog") else {}
+	var refuse_ward_unsealed: Dictionary = hs.install_catalog([bad_ward_no_hazard]) if hs.has_method("install_catalog") else {}
+	var refuse_ward_range: Dictionary = hs.install_catalog([bad_ward_range]) if hs.has_method("install_catalog") else {}
 	_check("an unknown zone is refused by name (%s)" % str(refuse_zone.get("refused", [])),
 		int(refuse_zone.get("installed", -1)) == 0 and _refused_with(refuse_zone, "unknown-zone"))
 	_check("an unknown item is refused by name (%s)" % str(refuse_item.get("refused", [])),
@@ -234,6 +250,10 @@ func _run() -> void:
 		int(refuse_hazard.get("installed", -1)) == 0 and _refused_with(refuse_hazard, "unknown-hazard"))
 	_check("a cache with an unknown faction is refused by name (%s)" % str(refuse_faction.get("refused", [])),
 		int(refuse_faction.get("installed", -1)) == 0 and _refused_with(refuse_faction, "unknown-faction"))
+	_check("a ward threshold without a hazard seal is refused by name (%s)" % str(refuse_ward_unsealed.get("refused", [])),
+		int(refuse_ward_unsealed.get("installed", -1)) == 0 and _refused_with(refuse_ward_unsealed, "min-hazard-ward-without-hazard"))
+	_check("an out-of-range ward threshold is refused by name (%s)" % str(refuse_ward_range.get("refused", [])),
+		int(refuse_ward_range.get("installed", -1)) == 0 and _refused_with(refuse_ward_range, "bad-min-hazard-ward"))
 	var after: Array = hs.node_ids() if hs.has_method("node_ids") else []
 	_check("a refused row registers nothing (ghost absent)", not after.has("node_ghost"))
 
@@ -278,16 +298,50 @@ func _run() -> void:
 		_loot_for(hs, "node_copper_seam") == "loot_copper_seam")
 
 	# ---- D2. Cache seals: hazard ward and faction standing ------------------
+	var wayfarer_tab = ds.get_item("acc_tablet_wayfarer")
+	var ember_tab = ds.get_item("acc_tablet_ember")
+	var rime_tab = ds.get_item("acc_tablet_rime")
+	_check("real tablet data: starter general %.2f and cross-domain %.2f fail the 0.10 gate; focused Ember heat %.2f / Rime cold %.2f pass" % [
+			wayfarer_tab.get_world_ward("heat") if wayfarer_tab != null else -1.0,
+			ember_tab.get_world_ward("cold") if ember_tab != null else -1.0,
+			ember_tab.get_world_ward("heat") if ember_tab != null else -1.0,
+			rime_tab.get_world_ward("cold") if rime_tab != null else -1.0],
+		wayfarer_tab != null and ember_tab != null and rime_tab != null
+			and wayfarer_tab.get_world_ward("heat") < 0.10
+			and ember_tab.get_world_ward("cold") < 0.10
+			and ember_tab.get_world_ward("heat") >= 0.10
+			and rime_tab.get_world_ward("cold") >= 0.10)
 	var unwarded: Dictionary = hs.harvest("hn_gatherer", "cache_emberreach_warden")
 	_check("a heat-sealed cache refuses an unwarded body by name (%s)" % str(unwarded),
 		not bool(unwarded.get("ok", true)) and str(unwarded.get("reason", "")) == "hazard_ward_required"
 			and str(unwarded.get("hazard", "")) == "heat")
-	body.wards["heat"] = 0.5
+	body.wards["heat"] = 0.05
+	var general_ward: Dictionary = hs.harvest("hn_gatherer", "cache_emberreach_warden")
+	_check("a general 0.05 ward is refused by the focused seal (%s)" % str(general_ward),
+		not bool(general_ward.get("ok", true)) and str(general_ward.get("reason", "")) == "hazard_ward_required"
+			and float(general_ward.get("ward", -1.0)) < 0.10 and float(general_ward.get("min_ward", 0.0)) >= 0.10)
+	body.wards["heat"] = 0.04
+	var cross_domain: Dictionary = hs.harvest("hn_gatherer", "cache_emberreach_warden")
+	_check("a cross-domain 0.04 ward is refused by the focused seal (%s)" % str(cross_domain),
+		not bool(cross_domain.get("ok", true)) and str(cross_domain.get("reason", "")) == "hazard_ward_required")
+	body.wards["heat"] = 0.14
 	var warded: Dictionary = hs.harvest("hn_gatherer", "cache_emberreach_warden")
-	_check("wearing a heat ward opens the cache and pays its contents (%s)" % str(warded),
+	_check("wearing a focused heat ward opens the cache and pays its contents (%s)" % str(warded),
 		bool(warded.get("ok", false)) and str(warded.get("kind", "")) == "cache"
 			and str(warded.get("display_name", "")) == "Emberreach Ward-Cache"
 			and _count_id(bag, "res_iron_grit") >= 1)
+	# Cold seal: same threshold, wrong element remains refused, focused Rime opens.
+	body.wards["cold"] = 0.05
+	var cold_general: Dictionary = hs.harvest("hn_gatherer", "cache_pale_cairn_offering")
+	_check("the cold seal refuses a general 0.05 ward (%s)" % str(cold_general),
+		not bool(cold_general.get("ok", true)) and str(cold_general.get("reason", "")) == "hazard_ward_required"
+			and str(cold_general.get("hazard", "")) == "cold")
+	body.wards["cold"] = 0.14
+	var cold_warded: Dictionary = hs.harvest("hn_gatherer", "cache_pale_cairn_offering")
+	_check("wearing a focused cold ward opens the cold cache (%s)" % str(cold_warded),
+		bool(cold_warded.get("ok", false)) and str(cold_warded.get("kind", "")) == "cache"
+			and _count_id(bag, "res_moon_dust") >= 1)
+	body.wards.erase("cold")
 	var fm = root.get_node_or_null("FactionManager")
 	if fm != null and fm.has_method("set_reputation"):
 		fm.set_reputation("hn_gatherer", "faction_akkan", 0)

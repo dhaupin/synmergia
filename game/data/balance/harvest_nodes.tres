@@ -50,7 +50,8 @@ rows = Array[Dictionary]([{
 "min_depth_m": 0.0,
 "max_depth_m": 0.0,
 "kind": "cache",
-"requires_hazard": "heat"
+"requires_hazard": "heat",
+"min_hazard_ward": 0.10
 }, {
 "id": "cache_pale_cairn_offering",
 "display_name": "Pale Cairn Offering Cache",
@@ -63,7 +64,8 @@ rows = Array[Dictionary]([{
 "min_depth_m": 0.0,
 "max_depth_m": 0.0,
 "kind": "cache",
-"requires_hazard": "cold"
+"requires_hazard": "cold",
+"min_hazard_ward": 0.10
 }, {
 "id": "cache_highlands_ash_oath",
 "display_name": "Ash Oath Stores",

@@ -3189,7 +3189,7 @@ func _harvest_refusal_text(reason: String) -> String:
 		"depleted":
 			return "That plant is already taken; it will grow back."
 		"hazard_ward_required":
-			return "That cache is sealed against this region's hazard -- carry a tablet ward against it."
+			return "That cache is sealed against this region's hazard -- carry a focused tablet attuned to it (Ember for heat, Rime for cold)."
 		"faction_rank_required":
 			return "That cache answers only to a trusted friend of its faction."
 	return "Nothing can be gathered here."
