@@ -137,6 +137,21 @@ Facts from that log that still shape every round:
   written to a file, `SYN_DURABLE=1`, a per-run `SYN_SNAPSHOT_ROOT`) and the
   second process reads the row back; the same two processes on `"default"` must
   LOSE it, which is what makes the receipt non-vacuous.
+- **A durable store is `user://`, so ask WHO MAY WRITE the row, not how
+  valuable it is.** `DURABLE_STORES` means "snapshot to a file the player owns"
+  (IndexedDB on web, a JSON file on desktop). That is right for a row the
+  player already authored -- a bag, a quest counter, an OPEN CHECKOUT, a
+  completed trade, a guild's land claim -- and wrong for a row that decides
+  what the player MAY do (a role, a ban, a trust score, an embargo) or that
+  arbitrates money against a third party (the provider's order book): naming
+  one puts the decision in the player's own file, where erasing a ban is
+  editing JSON. The authority rows therefore stay UNNAMED, and that is honest
+  -- an unenforceable ban reads as unenforceable, while a durable one is a
+  false receipt a cheater deletes. They need `STORAGE_BACKEND=postgres`, not a
+  snapshot. `test_durable_stores` leg G pins the ten authority files WITH their
+  reason (`AUTHORITY_UNNAMED`), so naming one without a decision reds the gate;
+  `labs/tasks/reports/T167-SYN-12TKW_ADMIN_MONEY_STORES.md` carries the table
+  and the audit path for each (GameLog / the admin notification).
   **Round 5 (T0G06V-SYN-2MJ1T) finished the player-owned half of that list.**
   `InventoryService` and `VaultService` were the two services whose rows a
   player notices first, and both still built `DictStore.new()` -- so
