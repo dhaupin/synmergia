@@ -1,0 +1,89 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "pale_cairn_factor_talk"
+npc_id = "npc_pale_cairn_factor"
+display_name = "Halla, the Cairn Factor"
+nodes = [
+    {
+        "speaker": "Cairn Factor",
+        "text": "The wind up here takes the warmth out of a body fast. Buy what you need and keep moving before the snow turns.",
+        "choices": [
+            {"text": "What is The Pale Cairn?", "next_node": 1},
+            {"text": "Have you work on the highland road?", "next_node": 2},
+            {"text": "Show me your wares.", "next_node": -1, "action_type": 6, "action_data": {"shop_id": "vendor_pale_cairn"}},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Cairn Factor",
+        "text": "The Pale Cairn is a stacked stone waymark on the high frozen tundra plateau above the treeline. Every traveller who reaches it adds one stone, and its shadow points down toward the highland road and the lit holds of the Akkan. The Note at the Pale Cairn keeps the old road's rules under a flat stone at the base.",
+        "place_id": "zone_biome_tundra_cairn",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Cairn Factor",
+        "text": "The old boundary path down to the Frostpine Stela has not been walked since the first snow. Walk it for me and see the stela still stands clear on the taiga shoulder.",
+        "choices": [
+            {"text": "I will walk the boundary path.", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_cairn_boundary_walk"}},
+            {"text": "The stela still stands clear.", "next_node": 4, "action_type": 2, "action_data": {"quest_id": "quest_cairn_boundary_walk"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Cairn Factor",
+        "text": "Follow the stacked stones down the white road until the pines begin again. The Frostpine Stela is the tall carved stone where the trees thin out.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Cairn Factor",
+        "text": "The stela still stands clear, and the old road between taiga and tundra is open. Now the cold is the test. Open one flask of Pale Cairn Hearth Tea here at the cairn and tell me the batch holds.",
+        "choices": [
+            {"text": "I will test the hearth tea.", "next_node": 5, "action_type": 1, "action_data": {"quest_id": "quest_cairn_hearth_dose"}},
+            {"text": "The tea holds its heat.", "next_node": 6, "action_type": 2, "action_data": {"quest_id": "quest_cairn_hearth_dose"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Cairn Factor",
+        "text": "I keep the tea on my shelf with the Cairn Root. Take one flask and drink it before the wind turns.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Cairn Factor",
+        "text": "The tea holds its heat all the way down, and my hands remember what warm means. One last thing: the cairn's shadow points down the highland road. Follow it into the Dark Highlands and see the holds are still lit.",
+        "choices": [
+            {"text": "I will follow the cairn's shadow.", "next_node": 7, "action_type": 1, "action_data": {"quest_id": "quest_cairn_cairn_shadow"}},
+            {"text": "The highland holds are lit.", "next_node": 8, "action_type": 2, "action_data": {"quest_id": "quest_cairn_cairn_shadow"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Cairn Factor",
+        "text": "Take the white road down to the highland holds. Where the stacked cairns dust the road with ash, the Akkan keep their lanterns burning.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Cairn Factor",
+        "text": "The highland holds are lit, and the old waymark still serves every traveller who climbs. Add a stone to the cairn before you go; the road remembers those who keep it.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

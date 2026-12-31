@@ -75,9 +75,10 @@ rewards, reusing the existing XP/gold/drop multipliers:
   4 path + 1 deep); declared references 141, literal fields 13.
 - `tea_kelp_broth` is now linked by the Causeway Reliquary loot table, so it
   left the leaf manifest: 108 orphans / 108 leaves (was 109).
-- Codex graph: 62 families, 1,701 records, 6,879 edges, 108 orphans, 0
-  check-first, 0 dangling, 0 baselines. Family hash
-  `c3d594d20e098ff78a867222a59ed09313aed6d07ff0e765f1a562b5ff5925dc`, orphan
+- Codex graph on merged `cairn` (with #519's content): 62 families, 1,718
+  records, 7,148 edges, 108 orphans, 0 check-first, 0 dangling, 0 baselines.
+  Family hash
+  `a812aecedeea5ffb4ff675d724549544a9daf865a9094ea69f0e8431c2db5260`, orphan
   hash `8b2cb3aa78a2d4b6f7252d19506e2a4216658d32c53c131a00bfa0843d1e2287`,
   leaf hash `9f00202618c12cadea0d081da6e18cb6f3614dbccecefdfff1232c76b29bd576`.
 - Updated: `game/data/relations.json`, `game/data/leaf_manifest.json`,

@@ -623,7 +623,7 @@ func _run() -> void:
 	for eb in enemy_bases:
 		enemy_id_set[str(enemy_bases[eb])] = true
 	var item_names := _load_display_names("data/items")
-	for extra_dir in ["data/misc", "data/accessories", "data/resources"]:
+	for extra_dir in ["data/misc", "data/accessories", "data/resources", "data/consumables"]:
 		for dn in _load_display_names(extra_dir):
 			item_names[dn] = true
 	var item_ids_all := {}
@@ -700,6 +700,11 @@ func _run() -> void:
 							why = "TALK target is not an npc_ id"
 						if record_id != "" and not npc_id_set.has(record_id):
 							why = "TALK record_id is not an npc_ id"
+					7:
+						if not item_names.has(otarget) and not item_ids_all.has(otarget):
+							why = "USE_ITEM target is not an item id or display_name"
+						if record_id != "" and not item_ids_all.has(record_id):
+							why = "USE_ITEM record_id is not an item id"
 					11:
 						if otarget != "sky_insight":
 							why = "RECORD_INSIGHT target must be 'sky_insight'"

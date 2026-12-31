@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-31T12:28:55.850Z",
+  "lastSyncedAt": "2026-12-31T12:34:49.128Z",
   "counts": {
     "accessories": 54,
     "achievements": 40,
@@ -8,12 +8,12 @@
     "balance": 35,
     "biomes": 8,
     "classes": 39,
-    "consumables": 18,
+    "consumables": 21,
     "containers": 1,
     "content_packs": 2,
     "currencies": 5,
     "dialogue_variants": 170,
-    "dialogues": 41,
+    "dialogues": 43,
     "enemies": 32,
     "events": 7,
     "factions": 4,
@@ -35,15 +35,15 @@
     "movement_profiles": 12,
     "mysteries": 5,
     "notice_boards": 14,
-    "npc_offerings": 26,
-    "npcs": 41,
+    "npc_offerings": 28,
+    "npcs": 43,
     "oceans": 5,
     "physics_layers": 1,
     "quality": 3,
-    "quests": 100,
+    "quests": 106,
     "recipes": 48,
     "reputation_sources": 8,
-    "resources": 37,
+    "resources": 39,
     "roads": 2,
     "roots": 4,
     "security": 13,
@@ -11734,6 +11734,36 @@
       "_sourceFile": "game/data/consumables/potion_soul_gem.tres",
       "_scriptClass": "Item"
     },
+    "salve_stela_pine": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "salve_stela_pine",
+      "display_name": "Stela Pine Salve",
+      "description": "Frostpine resin worked into a sharp-smelling salve on a sinew-wrapped pad. Vitality +6 for sixty seconds; it warms the skin where the wind bites.",
+      "icon_path": "res://icons/items/elixir_ironblood.png",
+      "item_category": 3,
+      "rarity": 1,
+      "equip_slot": 0,
+      "stack_size": 10,
+      "sell_price": 28,
+      "buy_price": 112,
+      "item_level": 6,
+      "required_level": 5,
+      "use_skill_id": "",
+      "cooldown": 8,
+      "duration": 0,
+      "buff_effects": [
+        {
+          "type": "stat_buff",
+          "stat": "vitality",
+          "value": 6,
+          "duration": 60
+        }
+      ],
+      "_sourceFile": "game/data/consumables/salve_stela_pine.tres",
+      "_scriptClass": "Item"
+    },
     "salve_verdant_resin": {
       "script": {
         "_extResource": "1"
@@ -11824,6 +11854,36 @@
       "_sourceFile": "game/data/consumables/tea_mooncap_steep.tres",
       "_scriptClass": "Item"
     },
+    "tea_pale_cairn": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "tea_pale_cairn",
+      "display_name": "Pale Cairn Hearth Tea",
+      "description": "Cairn root and a pinch of lichen steeped in a travel flask. Vitality +8 for forty-five seconds; it keeps the cold out of the hands a while longer.",
+      "icon_path": "res://icons/items/tea_mooncap.png",
+      "item_category": 3,
+      "rarity": 1,
+      "equip_slot": 0,
+      "stack_size": 10,
+      "sell_price": 24,
+      "buy_price": 96,
+      "item_level": 6,
+      "required_level": 5,
+      "use_skill_id": "",
+      "cooldown": 8,
+      "duration": 0,
+      "buff_effects": [
+        {
+          "type": "stat_buff",
+          "stat": "vitality",
+          "value": 8,
+          "duration": 45
+        }
+      ],
+      "_sourceFile": "game/data/consumables/tea_pale_cairn.tres",
+      "_scriptClass": "Item"
+    },
     "tea_pans_clear": {
       "script": {
         "_extResource": "1"
@@ -11852,6 +11912,36 @@
         }
       ],
       "_sourceFile": "game/data/consumables/tea_pans_clear.tres",
+      "_scriptClass": "Item"
+    },
+    "tea_stela_pine": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "tea_stela_pine",
+      "display_name": "Stela Pine Tea",
+      "description": "Frostpine resin and a bare needle steeped in a travel flask. Wisdom +8 for forty-five seconds; the head clears like the taiga air after snow.",
+      "icon_path": "res://icons/items/tea_mooncap.png",
+      "item_category": 3,
+      "rarity": 1,
+      "equip_slot": 0,
+      "stack_size": 10,
+      "sell_price": 26,
+      "buy_price": 104,
+      "item_level": 6,
+      "required_level": 5,
+      "use_skill_id": "",
+      "cooldown": 8,
+      "duration": 0,
+      "buff_effects": [
+        {
+          "type": "stat_buff",
+          "stat": "wisdom",
+          "value": 8,
+          "duration": 45
+        }
+      ],
+      "_sourceFile": "game/data/consumables/tea_stela_pine.tres",
       "_scriptClass": "Item"
     },
     "tea_veldt_gold": {
@@ -18092,6 +18182,193 @@
       "_sourceFile": "game/data/dialogues/neutral_quartermaster_talk.tres",
       "_scriptClass": "DialogueData"
     },
+    "pale_cairn_factor_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "pale_cairn_factor_talk",
+      "npc_id": "npc_pale_cairn_factor",
+      "display_name": "Halla, the Cairn Factor",
+      "nodes": [
+        {
+          "speaker": "Cairn Factor",
+          "text": "The wind up here takes the warmth out of a body fast. Buy what you need and keep moving before the snow turns.",
+          "choices": [
+            {
+              "text": "What is The Pale Cairn?",
+              "next_node": 1
+            },
+            {
+              "text": "Have you work on the highland road?",
+              "next_node": 2
+            },
+            {
+              "text": "Show me your wares.",
+              "next_node": -1,
+              "action_type": 6,
+              "action_data": {
+                "shop_id": "vendor_pale_cairn"
+              }
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Factor",
+          "text": "The Pale Cairn is a stacked stone waymark on the high frozen tundra plateau above the treeline. Every traveller who reaches it adds one stone, and its shadow points down toward the highland road and the lit holds of the Akkan. The Note at the Pale Cairn keeps the old road's rules under a flat stone at the base.",
+          "place_id": "zone_biome_tundra_cairn",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Factor",
+          "text": "The old boundary path down to the Frostpine Stela has not been walked since the first snow. Walk it for me and see the stela still stands clear on the taiga shoulder.",
+          "choices": [
+            {
+              "text": "I will walk the boundary path.",
+              "next_node": 3,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_cairn_boundary_walk"
+              }
+            },
+            {
+              "text": "The stela still stands clear.",
+              "next_node": 4,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_cairn_boundary_walk"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Factor",
+          "text": "Follow the stacked stones down the white road until the pines begin again. The Frostpine Stela is the tall carved stone where the trees thin out.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Factor",
+          "text": "The stela still stands clear, and the old road between taiga and tundra is open. Now the cold is the test. Open one flask of Pale Cairn Hearth Tea here at the cairn and tell me the batch holds.",
+          "choices": [
+            {
+              "text": "I will test the hearth tea.",
+              "next_node": 5,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_cairn_hearth_dose"
+              }
+            },
+            {
+              "text": "The tea holds its heat.",
+              "next_node": 6,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_cairn_hearth_dose"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Factor",
+          "text": "I keep the tea on my shelf with the Cairn Root. Take one flask and drink it before the wind turns.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Factor",
+          "text": "The tea holds its heat all the way down, and my hands remember what warm means. One last thing: the cairn's shadow points down the highland road. Follow it into the Dark Highlands and see the holds are still lit.",
+          "choices": [
+            {
+              "text": "I will follow the cairn's shadow.",
+              "next_node": 7,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_cairn_cairn_shadow"
+              }
+            },
+            {
+              "text": "The highland holds are lit.",
+              "next_node": 8,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_cairn_cairn_shadow"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Factor",
+          "text": "Take the white road down to the highland holds. Where the stacked cairns dust the road with ash, the Akkan keep their lanterns burning.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Factor",
+          "text": "The highland holds are lit, and the old waymark still serves every traveller who climbs. Add a stone to the cairn before you go; the road remembers those who keep it.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/pale_cairn_factor_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
     "savanna_veldt_herder_talk": {
       "script": {
         "_extResource": "1"
@@ -18306,6 +18583,193 @@
         }
       ],
       "_sourceFile": "game/data/dialogues/savanna_veldt_herder_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
+    "stela_provisioner_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "stela_provisioner_talk",
+      "npc_id": "npc_stela_provisioner",
+      "display_name": "Sella, the Stela Provisioner",
+      "nodes": [
+        {
+          "speaker": "Stela Provisioner",
+          "text": "The pines grow thin past this stall and the snow does the rest. Take a look at what the resin pays for.",
+          "choices": [
+            {
+              "text": "What is the Frostpine Stela?",
+              "next_node": 1
+            },
+            {
+              "text": "Have you work on the boundary road?",
+              "next_node": 2
+            },
+            {
+              "text": "Show me your wares.",
+              "next_node": -1,
+              "action_type": 6,
+              "action_data": {
+                "shop_id": "vendor_frostpine_stela"
+              }
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Stela Provisioner",
+          "text": "The Frostpine Stela is the tall carved stone on the cold blue-green taiga shoulder, where the pines grow thin against the snow. It was raised when the snowline was lower and still marks the old boundary between taiga and tundra. Torv's Winter Book keeps the trappers' notes at its foot, and my stall keeps the resin and tea that travellers need before they climb.",
+          "place_id": "zone_biome_taiga_stela",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Stela Provisioner",
+          "text": "This batch of Stela Pine Salve is fresh from the pines. Open one pot here below the stela and tell me the salve warms the way it should.",
+          "choices": [
+            {
+              "text": "I will test the salve.",
+              "next_node": 3,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_stela_tar_sample"
+              }
+            },
+            {
+              "text": "The salve warms clean.",
+              "next_node": 4,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_stela_tar_sample"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Stela Provisioner",
+          "text": "The salve is on my shelf beside the resin. Take one pot and work it into your hands before the wind bites.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Stela Provisioner",
+          "text": "The salve warms clean and takes the ache out of cold fingers. Word must reach the Pale Cairn that the boundary road is kept. Climb past the stela to the frozen plateau and see the waymarker stands.",
+          "choices": [
+            {
+              "text": "I will climb to the Pale Cairn.",
+              "next_node": 5,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_stela_boundary_walk"
+              }
+            },
+            {
+              "text": "The Pale Cairn stands clear.",
+              "next_node": 6,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_stela_boundary_walk"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Stela Provisioner",
+          "text": "Follow the old path up the bare shoulder past the stela. The stacked cairn stands on the white plain where the treeline gives out.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Stela Provisioner",
+          "text": "The Pale Cairn stands clear above the treeline, and the boundary road is open both ways. Last, the tea. Drink one flask of Stela Pine Tea here at the edge of the pines and tell me it keeps its bite.",
+          "choices": [
+            {
+              "text": "I will test the pine tea.",
+              "next_node": 7,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_stela_tea_check"
+              }
+            },
+            {
+              "text": "The tea keeps its bite.",
+              "next_node": 8,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_stela_tea_check"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Stela Provisioner",
+          "text": "The tea is on my shelf with the salve. Take one flask and drink it before you take the road.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Stela Provisioner",
+          "text": "The tea is sharp and clear, and it will carry down the road without losing its bite. The pines and the stone both stand, and my stall stands with them.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/stela_provisioner_talk.tres",
       "_scriptClass": "DialogueData"
     },
     "strand_apothecary_intro": {
@@ -33702,6 +34166,49 @@
       "_sourceFile": "game/data/npc_offerings/vendor_fenwick_planks.tres",
       "_scriptClass": "NPCOffering"
     },
+    "vendor_frostpine_stela": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "vendor_frostpine_stela",
+      "type": "vendor",
+      "display_name": "Frostpine Stela Stores",
+      "stock_mode": "by_item_id",
+      "sell_categories": [],
+      "buy_categories": [
+        3,
+        4
+      ],
+      "catalog_items": [
+        {
+          "item_id": "res_frostpine_resin",
+          "qty": 12
+        },
+        {
+          "item_id": "salve_stela_pine",
+          "qty": 5
+        },
+        {
+          "item_id": "tea_stela_pine",
+          "qty": 5
+        },
+        {
+          "item_id": "res_timber",
+          "qty": 10
+        },
+        {
+          "item_id": "potion_health_small",
+          "qty": 4
+        }
+      ],
+      "price_multiplier": 1.05,
+      "unlimited_stock": false,
+      "stock_qty": 5,
+      "restock_trigger": "daily",
+      "restock_amount": -1,
+      "_sourceFile": "game/data/npc_offerings/vendor_frostpine_stela.tres",
+      "_scriptClass": "NPCOffering"
+    },
     "vendor_haven_jewelry": {
       "script": {
         "_extResource": "1"
@@ -33791,6 +34298,45 @@
       "restock_trigger": "daily",
       "restock_amount": -1,
       "_sourceFile": "game/data/npc_offerings/vendor_haven_jewelry.tres",
+      "_scriptClass": "NPCOffering"
+    },
+    "vendor_pale_cairn": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "vendor_pale_cairn",
+      "type": "vendor",
+      "display_name": "Pale Cairn Outfitter",
+      "stock_mode": "by_item_id",
+      "sell_categories": [],
+      "buy_categories": [
+        3,
+        4
+      ],
+      "catalog_items": [
+        {
+          "item_id": "res_cairn_root",
+          "qty": 12
+        },
+        {
+          "item_id": "tea_pale_cairn",
+          "qty": 6
+        },
+        {
+          "item_id": "res_timber",
+          "qty": 10
+        },
+        {
+          "item_id": "potion_health_small",
+          "qty": 4
+        }
+      ],
+      "price_multiplier": 1.05,
+      "unlimited_stock": false,
+      "stock_qty": 5,
+      "restock_trigger": "daily",
+      "restock_amount": -1,
+      "_sourceFile": "game/data/npc_offerings/vendor_pale_cairn.tres",
       "_scriptClass": "NPCOffering"
     },
     "vendor_quartermaster_akkan": {
@@ -35236,6 +35782,50 @@
       "_sourceFile": "game/data/npc/npc_nexus_quartermaster.tres",
       "_scriptClass": "NPCData"
     },
+    "npc_pale_cairn_factor": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_pale_cairn_factor",
+      "model_id": "npc_merchant_general",
+      "icon_path": "res://icons/npcs/merchant_general.png",
+      "display_name": "Halla, the Cairn Factor",
+      "description": "She keeps the last supply post below the Pale Cairn, with a shelf of roots, tea and dry timber for travellers who climb above the treeline.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "The wind up here takes the warmth out of a body fast. Buy what you need and keep moving before the snow turns.",
+      "farewell": "Add a stone to the cairn and keep the highland road in sight.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": -5,
+        "y": 0,
+        "z": 3
+      },
+      "zone_id": "zone_biome_tundra_cairn",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "pale_cairn_factor_talk"
+        },
+        {
+          "type": "offering",
+          "ref_id": "vendor_pale_cairn"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_cairn_boundary_walk",
+            "quest_cairn_hearth_dose",
+            "quest_cairn_cairn_shadow"
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_pale_cairn_factor.tres",
+      "_scriptClass": "NPCData"
+    },
     "npc_salvor_wreck": {
       "script": {
         "_extResource": "1"
@@ -35398,6 +35988,50 @@
         }
       ],
       "_sourceFile": "game/data/npc/npc_skill_academy_village.tres",
+      "_scriptClass": "NPCData"
+    },
+    "npc_stela_provisioner": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_stela_provisioner",
+      "model_id": "npc_merchant_general",
+      "icon_path": "res://icons/npcs/merchant_general.png",
+      "display_name": "Sella, the Stela Provisioner",
+      "description": "She sells resin, salve and tea from the thin pines below the Frostpine Stela and keeps a spare lantern lit for travellers on the boundary road.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "The pines grow thin past this stall and the snow does the rest. Take a look at what the resin pays for.",
+      "farewell": "Keep the pebbles at the stela's foot and mind the snowline.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": 4,
+        "y": 0,
+        "z": -3
+      },
+      "zone_id": "zone_biome_taiga_stela",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "stela_provisioner_talk"
+        },
+        {
+          "type": "offering",
+          "ref_id": "vendor_frostpine_stela"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_stela_tar_sample",
+            "quest_stela_boundary_walk",
+            "quest_stela_tea_check"
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_stela_provisioner.tres",
       "_scriptClass": "NPCData"
     },
     "npc_sun_pans_saltwright": {
@@ -36781,6 +37415,153 @@
       "icon_path": "res://icons/quests/arena_trial.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_bridge_use_item.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_cairn_boundary_walk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_cairn_boundary_walk",
+      "display_name": "The Boundary Road",
+      "description": "Halla, the Cairn Factor, keeps the last supply post below the Pale Cairn. She asks you to walk the old boundary path down to the Frostpine Stela and see the stone still stands clear.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_pale_cairn_factor",
+      "turn_in_npc_id": "npc_pale_cairn_factor",
+      "next_quest_id": "quest_cairn_hearth_dose",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 100,
+      "objectives": [
+        {
+          "id": "walk_boundary",
+          "type": 4,
+          "target": "zone_biome_taiga_stela",
+          "record_id": "zone_biome_taiga_stela",
+          "count": 1,
+          "description": "Walk the old boundary path to the Frostpine Stela"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 55
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 130
+        }
+      ],
+      "gold_reward": 55,
+      "xp_reward": 130,
+      "completion_reaction": "The stela still stands clear. The old road between taiga and tundra is open.",
+      "icon_path": "res://icons/quests/herb.png",
+      "map_marker": "explore",
+      "_sourceFile": "game/data/quests/quest_cairn_boundary_walk.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_cairn_cairn_shadow": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_cairn_cairn_shadow",
+      "display_name": "Down the Cairn's Shadow",
+      "description": "The cairn's shadow points down toward the highland road. Halla asks you to follow it into the Dark Highlands and see the holds are still lit.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_pale_cairn_factor",
+      "turn_in_npc_id": "npc_pale_cairn_factor",
+      "next_quest_id": "",
+      "previous_quest_id": "quest_cairn_hearth_dose",
+      "min_level": 1,
+      "max_level": 100,
+      "required_quests": [
+        "quest_cairn_hearth_dose"
+      ],
+      "objectives": [
+        {
+          "id": "follow_cairn_shadow",
+          "type": 4,
+          "target": "zone_dark_highlands",
+          "record_id": "zone_dark_highlands",
+          "count": 1,
+          "description": "Follow the cairn's shadow to the Dark Highlands"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 90
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 210
+        },
+        {
+          "type": "item",
+          "id": "tea_pale_cairn",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 90,
+      "xp_reward": 210,
+      "completion_reaction": "The highland holds are lit. The old waymark still serves every traveller who climbs.",
+      "icon_path": "res://icons/quests/arena_trial.png",
+      "map_marker": "explore",
+      "_sourceFile": "game/data/quests/quest_cairn_cairn_shadow.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_cairn_hearth_dose": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_cairn_hearth_dose",
+      "display_name": "A Hearth in the Cold",
+      "description": "The wind on the plateau takes the warmth out of a body fast. Halla asks you to open one flask of Pale Cairn Hearth Tea at the cairn and prove the batch holds.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_pale_cairn_factor",
+      "turn_in_npc_id": "npc_pale_cairn_factor",
+      "next_quest_id": "quest_cairn_cairn_shadow",
+      "previous_quest_id": "quest_cairn_boundary_walk",
+      "min_level": 1,
+      "max_level": 100,
+      "required_quests": [
+        "quest_cairn_boundary_walk"
+      ],
+      "objectives": [
+        {
+          "id": "drink_hearth_tea",
+          "type": 7,
+          "target": "Pale Cairn Hearth Tea",
+          "record_id": "tea_pale_cairn",
+          "count": 1,
+          "description": "Use one Pale Cairn Hearth Tea at the Pale Cairn"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 65
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 150
+        }
+      ],
+      "gold_reward": 65,
+      "xp_reward": 150,
+      "completion_reaction": "The tea holds its heat all the way down. Your hands remember what warm means.",
+      "icon_path": "res://icons/quests/herb.png",
+      "map_marker": "",
+      "_sourceFile": "game/data/quests/quest_cairn_hearth_dose.tres",
       "_scriptClass": "QuestData"
     },
     "quest_cairn_stela_word": {
@@ -40088,6 +40869,54 @@
       "_sourceFile": "game/data/quests/quest_shrine_vine_brew.tres",
       "_scriptClass": "QuestData"
     },
+    "quest_stela_boundary_walk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_stela_boundary_walk",
+      "display_name": "Word up the White Road",
+      "description": "Sella sends word up the old boundary path to the Pale Cairn. She asks you to climb past the stela to the tundra plateau and see the waymarker stands.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_stela_provisioner",
+      "turn_in_npc_id": "npc_stela_provisioner",
+      "next_quest_id": "quest_stela_tea_check",
+      "previous_quest_id": "quest_stela_tar_sample",
+      "min_level": 1,
+      "max_level": 100,
+      "required_quests": [
+        "quest_stela_tar_sample"
+      ],
+      "objectives": [
+        {
+          "id": "climb_to_pale_cairn",
+          "type": 4,
+          "target": "zone_biome_tundra_cairn",
+          "record_id": "zone_biome_tundra_cairn",
+          "count": 1,
+          "description": "Climb the boundary road to the Pale Cairn"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 70
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 160
+        }
+      ],
+      "gold_reward": 70,
+      "xp_reward": 160,
+      "completion_reaction": "The Pale Cairn stands clear above the treeline. The boundary road is kept.",
+      "icon_path": "res://icons/quests/herb.png",
+      "map_marker": "explore",
+      "_sourceFile": "game/data/quests/quest_stela_boundary_walk.tres",
+      "_scriptClass": "QuestData"
+    },
     "quest_stela_owl_count": {
       "script": {
         "_extResource": "1"
@@ -40187,6 +41016,105 @@
       "icon_path": "res://icons/quests/wolf_hunt.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_stela_snowline_word.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_stela_tar_sample": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_stela_tar_sample",
+      "display_name": "A Salve for the Cold",
+      "description": "Sella, the Stela Provisioner, has a fresh batch of Stela Pine Salve and wants a traveller to open one pot where the pines thin below the stela.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_stela_provisioner",
+      "turn_in_npc_id": "npc_stela_provisioner",
+      "next_quest_id": "quest_stela_boundary_walk",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 100,
+      "objectives": [
+        {
+          "id": "test_stela_salve",
+          "type": 7,
+          "target": "Stela Pine Salve",
+          "record_id": "salve_stela_pine",
+          "count": 1,
+          "description": "Use one Stela Pine Salve below the Frostpine Stela"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 60
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 140
+        }
+      ],
+      "gold_reward": 60,
+      "xp_reward": 140,
+      "completion_reaction": "The salve warms the skin and takes the ache out of cold fingers.",
+      "icon_path": "res://icons/quests/herb.png",
+      "map_marker": "",
+      "_sourceFile": "game/data/quests/quest_stela_tar_sample.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_stela_tea_check": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_stela_tea_check",
+      "display_name": "Tea at the Treeline",
+      "description": "The last of the Stela Pine Tea needs a steady test before Sella sends it down the road. She asks you to drink one flask at the edge of the pines.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_stela_provisioner",
+      "turn_in_npc_id": "npc_stela_provisioner",
+      "next_quest_id": "",
+      "previous_quest_id": "quest_stela_boundary_walk",
+      "min_level": 1,
+      "max_level": 100,
+      "required_quests": [
+        "quest_stela_boundary_walk"
+      ],
+      "objectives": [
+        {
+          "id": "test_stela_tea",
+          "type": 7,
+          "target": "Stela Pine Tea",
+          "record_id": "tea_stela_pine",
+          "count": 1,
+          "description": "Use one Stela Pine Tea at the edge of the pines"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 85
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 195
+        },
+        {
+          "type": "item",
+          "id": "res_frostpine_resin",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 85,
+      "xp_reward": 195,
+      "completion_reaction": "The tea is sharp and clear. It will carry down the road without losing its bite.",
+      "icon_path": "res://icons/quests/herb.png",
+      "map_marker": "",
+      "_sourceFile": "game/data/quests/quest_stela_tea_check.tres",
       "_scriptClass": "QuestData"
     },
     "quest_stela_trap_timber": {
@@ -42767,6 +43695,24 @@
       "_sourceFile": "game/data/resources/res_abyss_pearl.tres",
       "_scriptClass": "Item"
     },
+    "res_cairn_root": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "res_cairn_root",
+      "display_name": "Cairn Root",
+      "description": "A pale, frost-hard root dug from under the snow at the foot of the Pale Cairn. It stays sweet in the cold and steeps into a warming tea.",
+      "icon_path": "res://icons/resources/kelp_fiber.png",
+      "item_category": 4,
+      "rarity": 1,
+      "equip_slot": 0,
+      "stack_size": 100,
+      "sell_price": 12,
+      "buy_price": 32,
+      "required_level": 0,
+      "_sourceFile": "game/data/resources/res_cairn_root.tres",
+      "_scriptClass": "Item"
+    },
     "res_conduit_wire": {
       "script": {
         "_extResource": "1"
@@ -42819,6 +43765,24 @@
       "buy_price": 4,
       "required_level": 0,
       "_sourceFile": "game/data/resources/res_copper_ore.tres",
+      "_scriptClass": "Item"
+    },
+    "res_frostpine_resin": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "res_frostpine_resin",
+      "display_name": "Frostpine Resin",
+      "description": "A cold blue-green resin tapped from the thin pines below the Frostpine Stela. It smells of snow and sap, and makes a warming salve or a sharp tea.",
+      "icon_path": "res://icons/resources/kelp_fiber.png",
+      "item_category": 4,
+      "rarity": 1,
+      "equip_slot": 0,
+      "stack_size": 100,
+      "sell_price": 13,
+      "buy_price": 34,
+      "required_level": 0,
+      "_sourceFile": "game/data/resources/res_frostpine_resin.tres",
       "_scriptClass": "Item"
     },
     "res_gloam_spore": {
@@ -61594,7 +62558,8 @@
         "z": 8
       },
       "npcs": [
-        "npc_taiga_stela_trapper"
+        "npc_taiga_stela_trapper",
+        "npc_stela_provisioner"
       ],
       "loot_multiplier": 1,
       "xp_multiplier": 1,
@@ -61663,7 +62628,8 @@
         "z": 8
       },
       "npcs": [
-        "npc_tundra_cairn_keeper"
+        "npc_tundra_cairn_keeper",
+        "npc_pale_cairn_factor"
       ],
       "loot_multiplier": 1,
       "xp_multiplier": 1,

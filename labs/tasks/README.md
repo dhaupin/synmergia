@@ -9,4 +9,4 @@ Each lane is a file with its own table and its own diff. Session notes go in
 
 | lane | todo | in progress | blocked | done | open |
 | --- | --- | --- | --- | --- | --- |
-| SYN | 1 | 1 | 0 | 21 | 2 |
+| SYN | 1 | 1 | 0 | 25 | 2 |

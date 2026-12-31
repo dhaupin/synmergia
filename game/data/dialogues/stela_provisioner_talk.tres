@@ -1,0 +1,89 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "stela_provisioner_talk"
+npc_id = "npc_stela_provisioner"
+display_name = "Sella, the Stela Provisioner"
+nodes = [
+    {
+        "speaker": "Stela Provisioner",
+        "text": "The pines grow thin past this stall and the snow does the rest. Take a look at what the resin pays for.",
+        "choices": [
+            {"text": "What is the Frostpine Stela?", "next_node": 1},
+            {"text": "Have you work on the boundary road?", "next_node": 2},
+            {"text": "Show me your wares.", "next_node": -1, "action_type": 6, "action_data": {"shop_id": "vendor_frostpine_stela"}},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Stela Provisioner",
+        "text": "The Frostpine Stela is the tall carved stone on the cold blue-green taiga shoulder, where the pines grow thin against the snow. It was raised when the snowline was lower and still marks the old boundary between taiga and tundra. Torv's Winter Book keeps the trappers' notes at its foot, and my stall keeps the resin and tea that travellers need before they climb.",
+        "place_id": "zone_biome_taiga_stela",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Stela Provisioner",
+        "text": "This batch of Stela Pine Salve is fresh from the pines. Open one pot here below the stela and tell me the salve warms the way it should.",
+        "choices": [
+            {"text": "I will test the salve.", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_stela_tar_sample"}},
+            {"text": "The salve warms clean.", "next_node": 4, "action_type": 2, "action_data": {"quest_id": "quest_stela_tar_sample"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Stela Provisioner",
+        "text": "The salve is on my shelf beside the resin. Take one pot and work it into your hands before the wind bites.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Stela Provisioner",
+        "text": "The salve warms clean and takes the ache out of cold fingers. Word must reach the Pale Cairn that the boundary road is kept. Climb past the stela to the frozen plateau and see the waymarker stands.",
+        "choices": [
+            {"text": "I will climb to the Pale Cairn.", "next_node": 5, "action_type": 1, "action_data": {"quest_id": "quest_stela_boundary_walk"}},
+            {"text": "The Pale Cairn stands clear.", "next_node": 6, "action_type": 2, "action_data": {"quest_id": "quest_stela_boundary_walk"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Stela Provisioner",
+        "text": "Follow the old path up the bare shoulder past the stela. The stacked cairn stands on the white plain where the treeline gives out.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Stela Provisioner",
+        "text": "The Pale Cairn stands clear above the treeline, and the boundary road is open both ways. Last, the tea. Drink one flask of Stela Pine Tea here at the edge of the pines and tell me it keeps its bite.",
+        "choices": [
+            {"text": "I will test the pine tea.", "next_node": 7, "action_type": 1, "action_data": {"quest_id": "quest_stela_tea_check"}},
+            {"text": "The tea keeps its bite.", "next_node": 8, "action_type": 2, "action_data": {"quest_id": "quest_stela_tea_check"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Stela Provisioner",
+        "text": "The tea is on my shelf with the salve. Take one flask and drink it before you take the road.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Stela Provisioner",
+        "text": "The tea is sharp and clear, and it will carry down the road without losing its bite. The pines and the stone both stand, and my stall stands with them.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

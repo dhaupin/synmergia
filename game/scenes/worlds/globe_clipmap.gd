@@ -2666,6 +2666,16 @@ func _water_material() -> Material:
 			sm.set_shader_parameter("u_foam_depth_m", float(wc.FOAM_DEPTH_M))
 			sm.set_shader_parameter("u_under_alpha_add", float(wc.UNDER_ALPHA_ADD))
 			sm.set_shader_parameter("u_under_deep_mix", float(wc.UNDER_DEEP_MIX))
+			# T0G06T-SYN-BGNAZ: the kelp bed look -- generated weed texture on the
+			# underwater bed, ripple-normal refraction, animated caustics.
+			sm.set_shader_parameter("u_weed_uv", float(wc.WEED_UV_SCALE))
+			sm.set_shader_parameter("u_weed_mix", float(wc.WEED_MIX))
+			sm.set_shader_parameter("u_refract", float(wc.REFRACT))
+			sm.set_shader_parameter("u_caustics", float(wc.CAUSTICS))
+			sm.set_shader_parameter("u_caustic_tint", wc.CAUSTIC_TINT)
+			var weed_tex: Texture2D = load("res://data/textures/kelp/weed.png") as Texture2D
+			if weed_tex != null:
+				sm.set_shader_parameter("weed_tex", weed_tex)
 			mat = sm
 	if mat == null:
 		# The streamer left vertex colours OFF, so its water/deck tints never

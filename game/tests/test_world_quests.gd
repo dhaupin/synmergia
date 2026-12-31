@@ -148,6 +148,29 @@ const CHAINS := [
 			{"id": "quest_cairn_stela_word", "type": "TALK", "target": "npc_taiga_stela_trapper", "count": 1, "gold": 100, "xp": 250, "item": "potion_health_small", "faction": "faction_human"},
 		],
 	},
+	# --- Round 13: local vendor chains on EXPLORE and USE_ITEM objectives ---
+	{
+		"key": "pale_cairn",
+		"zone": "zone_biome_tundra_cairn",
+		"giver": "npc_pale_cairn_factor",
+		"tree": "pale_cairn_factor_talk",
+		"quests": [
+			{"id": "quest_cairn_boundary_walk", "type": "EXPLORE", "target": "zone_biome_taiga_stela", "count": 1, "gold": 55, "xp": 130, "item": "", "faction": ""},
+			{"id": "quest_cairn_hearth_dose", "type": "USE_ITEM", "target": "Pale Cairn Hearth Tea", "record_id": "tea_pale_cairn", "count": 1, "gold": 65, "xp": 150, "item": "", "faction": ""},
+			{"id": "quest_cairn_cairn_shadow", "type": "EXPLORE", "target": "zone_dark_highlands", "count": 1, "gold": 90, "xp": 210, "item": "tea_pale_cairn", "faction": ""},
+		],
+	},
+	{
+		"key": "stela_provisioner",
+		"zone": "zone_biome_taiga_stela",
+		"giver": "npc_stela_provisioner",
+		"tree": "stela_provisioner_talk",
+		"quests": [
+			{"id": "quest_stela_tar_sample", "type": "USE_ITEM", "target": "Stela Pine Salve", "record_id": "salve_stela_pine", "count": 1, "gold": 60, "xp": 140, "item": "", "faction": ""},
+			{"id": "quest_stela_boundary_walk", "type": "EXPLORE", "target": "zone_biome_tundra_cairn", "count": 1, "gold": 70, "xp": 160, "item": "", "faction": ""},
+			{"id": "quest_stela_tea_check", "type": "USE_ITEM", "target": "Stela Pine Tea", "record_id": "tea_stela_pine", "count": 1, "gold": 85, "xp": 195, "item": "res_frostpine_resin", "faction": ""},
+		],
+	},
 	{
 		"key": "nexus_central",
 		"zone": "zone_nexus_central",
@@ -206,6 +229,7 @@ func _quest_type_const(name: String) -> int:
 		"KILL": return QuestData.ObjectiveType.KILL
 		"COLLECT": return QuestData.ObjectiveType.COLLECT
 		"EXPLORE": return QuestData.ObjectiveType.EXPLORE
+		"USE_ITEM": return QuestData.ObjectiveType.USE_ITEM
 	return -1
 
 func _dialogue_for_npc(ds, npc_id: String) -> String:
@@ -331,6 +355,15 @@ func _fire_event(qs, dlg, ds, eh, zm, q: Dictionary) -> bool:
 			if item == null:
 				return false
 			return _comp.add_item(item, 1)
+		"USE_ITEM":
+			var use_item = ds.get_item(str(q.get("record_id", "")))
+			if use_item == null:
+				use_item = ds.get_item(str(q.get("target", "")))
+			var inv_svc = root.get_node_or_null("InventoryService")
+			if use_item == null or inv_svc == null or not inv_svc.has_signal("item_used"):
+				return false
+			inv_svc.item_used.emit(PLAYER_ID, use_item, [])
+			return true
 	return false
 
 func _potion_count(item_id: String = "potion_health_small") -> int:
@@ -433,9 +466,16 @@ func _run() -> void:
 				bad.append("%s: objective %d/%s does not match authored spec" % [qid, otype, target])
 			if int(obj.get("count", 0)) != int(spec["count"]):
 				bad.append("%s: count %d != spec %d" % [qid, int(obj.get("count", 0)), int(spec["count"])])
-			if record_id != target:
-				bad.append("%s: record_id %s != target %s" % [qid, record_id, target])
+			var expected_record := str(spec.get("record_id", target))
+			if record_id != expected_record:
+				bad.append("%s: record_id %s != expected %s" % [qid, record_id, expected_record])
 			match otype:
+				QuestData.ObjectiveType.USE_ITEM:
+					var use_item = ds.get_item(record_id)
+					if use_item == null:
+						bad.append("%s: USE_ITEM item %s missing" % [qid, record_id])
+					elif str(use_item.display_name) != target:
+						bad.append("%s: USE_ITEM target %s != item display_name %s" % [qid, target, str(use_item.display_name)])
 				QuestData.ObjectiveType.TALK:
 					if ds.get_npc(target) == null:
 						bad.append("%s: TALK npc %s missing" % [qid, target])
@@ -519,7 +559,7 @@ func _run() -> void:
 				if str(qdata.faction_reward) != reward_faction or int(qdata.faction_amount) <= 0 or ds.get_faction(reward_faction) == null:
 					bad.append("%s: faction reward %s does not resolve" % [qid, reward_faction])
 	_check(bad.is_empty(), "all %d quest records have placed givers, resolving steps, offer/turn-in dialogue and real rewards" % total_quests, str(bad))
-	_check(total_quests == 36, "twelve chains of three quests are authored (got %d)" % total_quests)
+	_check(total_quests == 42, "fourteen chains of three quests are authored (got %d)" % total_quests)
 
 	# --- B. LIVE FLOW PER CHAIN: accept via dialogue, real event, reload, pay once
 	for chain in CHAINS:
@@ -547,9 +587,10 @@ func _run() -> void:
 			qs._load_player_quests()
 			st = _state(qs, qid)
 			var objs: Array = st.get("objectives", [])
+			var expected_record := str(spec.get("record_id", spec["target"]))
 			_check(int(st.get("state", -1)) == QuestData.QuestState.IN_PROGRESS and not objs.is_empty() \
-				and str(objs[0].get("record_id", "")) == str(spec["target"]),
-				"%s: %s survives a reload after accept with record_id %s" % [key, qid, str(spec["target"])])
+				and str(objs[0].get("record_id", "")) == expected_record,
+				"%s: %s survives a reload after accept with record_id %s" % [key, qid, expected_record])
 
 			var fired := 0
 			if count > 1 and otype in [QuestData.ObjectiveType.KILL, QuestData.ObjectiveType.COLLECT]:

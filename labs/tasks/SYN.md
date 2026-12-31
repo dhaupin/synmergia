@@ -6,18 +6,21 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 
 | id | title | status | owner | updated | links |
 | --- | --- | --- | --- | --- | --- |
-| T163-SYN-24F3Q | PERF: raise the H2 mesh ceiling for the content that landed since T107, naming the movers | done | SYN-openhands | 2026-12-31 | - |
+| T163-SYN-24F3Q | PERF: raise the H2 mesh ceiling for the content that landed since T107, naming the movers | done | SYN-openhands | 2026-12-31 | #507 |
 | T164-SYN-Q9KZD | TERRAIN: the teleport tick's fall search rides the pool, so a re-centre no longer stalls the frame | done | SYN-openhands | 2026-12-31 | #512 |
+| T165-SYN-657XV | SCALE: probe_clipmap G5 split into the two costs it had -- the clipmap budget and the flora install are graded, the full-tick budget is pinned to #516 | done | SYN-openhands | 2026-12-31 | #516 |
+| T166-SYN-9WZCJ | LEDGER: the log treadmill -- per-lane day files under log/<date>/<lane>.md plus a generated day index, filed as appstruct#138 (design in labs/prd-task-logs.md) | done | SYN-openhands | 2026-12-31 | appstruct#138 |
 | T0G06T-SYN-2MQPM | WORLD: housing, mail, quests and title IDs -- every system already has a row, a service and a test | done | world-freebuff | 2026-12-31 | #492 |
 | T0G06T-SYN-7JY32 | DATA: dead content and honest reachability -- every quest, item, recipe and gate reaches a door that reads its own fields | done | data-buffy | 2026-12-31 | #496 |
 | T0G06T-SYN-B0SCT | SECURITY: gate the baseline sweep and close the untrusted-input boundary | done | - | 2026-12-31 | #501 |
-| T0G06T-SYN-BGNAZ | TERRAIN: finish the rewild correction, then kelp caustics, refraction and a weed texture | todo | - | 2026-12-31 | - |
+| T0G06T-SYN-BGNAZ | TERRAIN: finish the rewild correction, then kelp caustics, refraction and a weed texture | done | SYN-openhands | 2026-12-31 | #495 |
 | T0G06T-SYN-MMS5J | TERRAIN: attribute the -18.6% hill capture and refresh the stale dry-grass control | done | SYN-openhands | 2026-12-31 | #505 |
 | T0G06T-SYN-MXTAX | SCALE: tick budget, client cap, soak and cross-shard handoff -- measured, not asserted | done | SYN-openhands | 2026-12-31 | #488 |
 | T0G06V-SYN-0XPWG | ART: an art round on the shipped models, with frames as the receipt | in progress | art-openhands | 2026-12-31 | #494 |
 | T0G06V-SYN-26635 | TASKS: adopt the slot store -- migrate the board, gate it in CI | done | openhands | 2026-12-31 | #487 |
 | T0G06V-SYN-2MJ1T | EXPERIENCES: the finished experiences the systems add up to | done | SYN-openhands | 2026-12-31 | #491 |
 | T0G06V-SYN-VPQ1A | ENGINEERING: keep the gates honest -- the full 831-test run, the playthrough driver, the terrain probes and the heal on write | done | engineering-openhands | 2026-12-31 | #490 |
+| T0G08A-SYN-P142B | SCALE: cross-shard handoff and a real long 100-client soak | todo | - | 2026-12-31 | - |
 | T0G08Q-SYN-6515B | SCALE: the 6x100 soak asserts a fixed 100 while the derived cap varies under load | done | SYN-openhands | 2026-12-31 | #488 #497 |
 | T0G09F-SYN-P6RNN | WORLD: swamp biome site -- The Drowned Causeway (landmark, lore and hub chain) | done | world-freebuff | 2026-12-31 | #504 |
 | T0G09G-SYN-4ZZY9 | DATA: content depth -- quests, items and recipes the hubs and biomes do not have yet | done | data-buffy | 2026-12-31 | #503 |
@@ -28,4 +31,5 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G0F6-SYN-AK5V0 | WORLD: the next thin biome hub, plus rendered frames of the last two | done | world-freebuff | 2026-12-31 | #515 |
 | T0G0F9-SYN-GKV0M | EXPERIENCES: the remaining unnamed DictStore sites -- name what owns a row, leave what does not | done | SYN-openhands | 2026-12-31 | #514 |
 | T0G0F9-SYN-ZE4F0 | SECURITY: the ws advisory -- #498's bump rode #503, record it | done | SYN-openhands | 2026-12-31 | #503 |
+| T0G0G9-SYN-GZ8M8 | DATA: the remaining thin hubs and the biome goods they should sell | done | data-buffy | 2026-12-31 | #519 |
 | T0G0JJ-SYN-7633T | DATA: side content and the systems players touch daily -- chests, mail rewards, event tables | done | data-buffy | 2026-12-31 | #523 |
