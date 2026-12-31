@@ -911,6 +911,34 @@ next to a styled one. The audit and the migration ladder live in
   span and the pad; `probe_mount_frames` shoots side/behind frames per mount
   as a baked-vs-authored pair.
 
+- **A WING is owned by the BAG, and its record is the flight law.**
+  A glider used to be a constant (`GlobePlayer.glider_id` was a literal), so
+  six authored wings were unreachable: no slot to wear one in, no door to
+  buy one, and no number that made one fly differently from another. Three
+  pieces, each in its one home:
+  - `Item.EquipSlot.GLIDER` (appended, value 31 -- appending keeps every old
+    value; `test_equipment_vocabulary` pins the ladder) and
+    `Item.glider_id`, the id of the wing's record. `EquipmentLaw` refuses a
+    non-wing in the lane as a SUSPICIOUS `glider_identity`, the same shape
+    BREATHER and TABLET already had.
+  - `GliderData` (`extends MountData`) owns `span_m`, `lift_m` (MEASURED off
+    the GLB -- `test_glider_equip` re-measures every mesh and fails a record
+    that disagrees, negative control included) and `sink_mps` /
+    `level_speed_mps` / `dive_speed_mps`. `GliderState.stamp_wing` puts those
+    on the machine the body flies; 0.0 means "the shipped constant", so an
+    unequipped body glides exactly as the mechanic always has.
+  - The OWNERSHIP row is DERIVED (`DataService.get_glider_item`), never
+    authored a second time, and the stable's existing `purchase_mount` hands
+    a glider record to the BAG instead of the ride ledger (arming an empty
+    slot, refunding a duplicate) -- one door, no new UI. `StarterKitService.
+    ensure_wing` gives a wingless bag the starter wing and leaves an
+    UNEQUIPPED wing alone (a choice, not a gap).
+  A glider is a MOUNT record and a WING item at once, and that is deliberate:
+  `is_glider()` on the record decides which door it leaves by, and no record
+  is written twice. The glide camera seat is derived from the same span
+  (`GlobePlayer.glide_camera_seat`), anchored so the widest wing reproduces
+  the receipted `(0, 3.9, 9.5)` exactly.
+
 ## READ FIRST
 
 Four things that have caused repeated agent damage in this

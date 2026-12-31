@@ -53,6 +53,8 @@ var _skills: Dictionary = {}
 ## skillbar. The directory is the family; this is that family, read once.
 var _general_skills: Dictionary = {}
 var _items: Dictionary = {}
+## Wings' derived ownership rows, keyed by the record id (see get_glider_item).
+var _glider_items: Dictionary = {}
 
 # Item subcategories
 var _weapons: Dictionary = {}
@@ -899,6 +901,9 @@ func load_currencies() -> void:
 ## door; no second registry to drift).
 func load_mounts() -> void:
 	_mounts = _scan_category("mounts")
+	# A record can change between loads (a data edit, a test reseed); the
+	# derived rows are a cache of it, never a source.
+	_glider_items.clear()
 	GameLog.info("DataService: Loaded %d mounts (incl. gliders)" % _mounts.size())
 
 ## Load ward gates from data/gates/ (the hard gate registry).
@@ -1109,6 +1114,11 @@ func get_item(id: String) -> Item:
 	_ensure(["items"])
 	if _items.has(id):
 		return _items.get(id)
+	# A wing has ONE record (its GliderData); the ownership row the equipment
+	# lane holds is DERIVED from it here, so a glider is never authored twice.
+	var wing := get_glider_item(id)
+	if wing != null:
+		return wing
 	# Handle dynamically-generated SkillBook IDs (book_<skill_id>_<tier>)
 	if id.begins_with("book_"):
 		return _create_skill_book_from_id(id)
@@ -1164,6 +1174,39 @@ func get_currency(id: String) -> CurrencyData:
 func get_all_currencies() -> Array:
 	_ensure(["currencies"])
 	return _currencies.values()
+
+## The OWNERSHIP row for a wing: the item a player buys, carries and wears in
+## the GLIDER slot, built from the wing's own record. Cached, because it is a
+## catalog resource like any other -- callers duplicate it, as they do every
+## item. A non-glider id answers null (this is not a second item catalog).
+func get_glider_item(id: String) -> Item:
+	if _glider_items.has(id):
+		return _glider_items.get(id)
+	_ensure(["mounts"])
+	# Read the catalog directly: get_mount WARNs on a miss, and every ordinary
+	# item lookup that is not a wing would become a warning.
+	if not _mounts.has(id):
+		return null
+	var record = _mounts.get(id)
+	if record == null or not record.has_method("is_glider") or not record.is_glider():
+		return null
+	var wing: Item = Item.new()
+	wing.id = str(record.id)
+	wing.display_name = str(record.display_name)
+	wing.description = str(record.description)
+	wing.icon_path = str(record.icon_path)
+	wing.item_category = Item.ItemCategory.MISC
+	wing.equip_slot = Item.EquipSlot.GLIDER
+	wing.glider_id = str(record.id)
+	wing.required_level = int(record.required_level)
+	wing.soulbound = bool(record.soulbound)
+	wing.stack_size = 1
+	wing.unique = true
+	wing.buy_price = int(record.cost)
+	wing.sell_price = int(record.cost * 0.5)
+	_glider_items[id] = wing
+	return wing
+
 
 func get_mount(id: String) -> MountData:
 	_ensure(["mounts"])

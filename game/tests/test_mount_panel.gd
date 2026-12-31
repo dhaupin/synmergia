@@ -62,6 +62,19 @@ func _frames(n: int = 2) -> void:
 func _clear_ledger() -> void:
 	for mid in _rides.owned_mount_ids(_pid):
 		_rides.revoke_mount(_pid, str(mid))
+	# A WING is owned in the bag, not the ledger: "nothing owned" has to empty
+	# both homes or the shop keeps a row the rider really does own.
+	if _inv != null:
+		while _inv.get_equipped_glider() != null:
+			_inv.unequip_item(Item.EquipSlot.GLIDER)
+		var carried: Array = []
+		for mid in _rides.get_shop_catalog():
+			var wid := str(mid.get("id", ""))
+			var rec = _ds.get_mount(wid) if _ds != null else null
+			if rec != null and rec.has_method("is_glider") and rec.is_glider() and _inv.find_item(wid) >= 0:
+				carried.append(wid)
+		for wid in carried:
+			_inv.remove_item_by_id(wid, 1)
 	_rides.dismiss(_pid)
 
 
@@ -381,7 +394,14 @@ func _run() -> void:
 		"status='%s' vis=%s" % [_panel.status_line(), str(_panel._status_label.visible)])
 
 	# --- G. every mount owned: the heading goes with its list ----------------
+	# A wing is owned in the BAG (grant_mount arms it there), so the stable sells
+	# none -- but a wing is not a summonable row: it lives on the character pane.
+	var beast_ids: Array = []
 	for mid in catalog_ids:
+		var mrec = _ds.get_mount(str(mid))
+		var is_wing: bool = mrec != null and mrec.has_method("is_glider") and mrec.is_glider()
+		if not is_wing:
+			beast_ids.append(str(mid))
 		_rides.grant_mount(_pid, str(mid))
 	_panel.refresh()
 	await _frames(5)
@@ -393,8 +413,8 @@ func _run() -> void:
 		and _panel._shop_empty.text == "You own every mount the stable sells.",
 		"G -- the shop section closes with a clear line instead of a dangling heading",
 		"text='%s'" % _panel._shop_empty.text)
-	_check(_panel._list.get_child_count() == catalog_ids.size() and _shop_rows().is_empty(),
-		"G -- every catalog mount is an owned row and the shop is empty",
+	_check(_panel._list.get_child_count() == beast_ids.size() and _shop_rows().is_empty(),
+		"G -- every BEAST is an owned row and the shop is empty",
 		"owned=%d shop=%d" % [_panel._list.get_child_count(), _shop_rows().size()])
 	_rows_ok("G", "PrimaryButton", "GoldButton")
 	_seat_ok("G")

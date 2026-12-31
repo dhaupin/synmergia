@@ -47,7 +47,8 @@ const EQUIP_SLOTS: Array = [
 	{"id": Item.EquipSlot.RING_2, "name": "Ring", "icon": "ring"},
 	{"id": Item.EquipSlot.NECKLACE, "name": "Amulet", "icon": "amulet"},
 	{"id": Item.EquipSlot.TABLET, "name": "Tablet", "icon": "accessory"},
-	{"id": Item.EquipSlot.BREATHER, "name": "Breather", "icon": "accessory"}
+	{"id": Item.EquipSlot.BREATHER, "name": "Breather", "icon": "accessory"},
+	{"id": Item.EquipSlot.GLIDER, "name": "Glider", "icon": "cloak"}
 ]
 
 ## The appended CAPACITY lanes of `Item.EquipSlot` (ring 3..10, necklace 2/3,
