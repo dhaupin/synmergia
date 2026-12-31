@@ -282,6 +282,13 @@
       "codexCategory": "recipes"
     },
     {
+      "key": "reputation_sources",
+      "schema": "ReputationSourceData",
+      "idPrefix": "",
+      "category": "reputation_sources",
+      "codexCategory": "reputation_sources"
+    },
+    {
       "key": "resources",
       "schema": "Item",
       "idPrefix": "",
@@ -1006,6 +1013,13 @@
     },
     {
       "family": "npc_offerings",
+      "field": "faction_id",
+      "target": "factions",
+      "kind": "ref",
+      "required": false
+    },
+    {
+      "family": "npc_offerings",
       "field": "quest_ids",
       "target": "quests",
       "kind": "refs",
@@ -1183,6 +1197,42 @@
         "gliders"
       ],
       "kind": "nested",
+      "required": true
+    },
+    {
+      "family": "reputation_sources",
+      "field": "faction_id",
+      "target": "factions",
+      "kind": "ref",
+      "required": true
+    },
+    {
+      "family": "reputation_sources",
+      "field": "item_id",
+      "target": [
+        "weapons",
+        "armors",
+        "accessories",
+        "resources",
+        "items",
+        "consumables",
+        "gliders"
+      ],
+      "kind": "nested",
+      "required": true
+    },
+    {
+      "family": "reputation_sources",
+      "field": "lore_source_id",
+      "target": "lore_sources",
+      "kind": "ref",
+      "required": false
+    },
+    {
+      "family": "reputation_sources",
+      "field": "npc_id",
+      "target": "npc",
+      "kind": "ref",
       "required": true
     },
     {
@@ -1644,10 +1694,6 @@
     {
       "record": "containers/container_configs.tres",
       "reason": "code-owned: DataService.load_containers installs ContainerConfigData.current(); SlotService and InventoryComponent read it by ContainerType, no data record names it"
-    },
-    {
-      "record": "factions/faction_neutral.tres",
-      "reason": "referenced as a map key in other factions' relations and shown by FactionUI._refresh_factions via FactionManager.get_all_factions; no data record points at it"
     },
     {
       "record": "hitbox_profiles/hitbox_npc.tres",

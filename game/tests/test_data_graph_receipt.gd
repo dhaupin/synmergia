@@ -2,7 +2,7 @@
 ##
 ## Step 1 of labs/prd-tres.md is the declaration. This test freezes the
 ## cleaned artifacts so they cannot drift back:
-##   - game/data/relations.json: 60 families, 137 edges + 4 path edges + 1 deep edge, exact canonical set
+##   - game/data/relations.json: 58 families, 132 edges + 3 path edges + 1 deep edge, exact canonical set
 ##     (sha256 of the sorted rows) and the dialogue_variants row with no
 ##     bogus id prefix.
 ##   - game/core/data/relation_families.gd is the same table the loader reads.
@@ -18,13 +18,13 @@ extends SceneTree
 
 const Families = preload("res://core/data/relation_families.gd")
 const DECL_PATH := "res://data/relations.json"
-const FAMILY_COUNT := 60
-const EDGE_COUNT := 142
-const LEAF_COUNT := 104
-const FAMILY_HASH := "efae8e4e6ed59fede6cd7450491db08de99cc17f2e77b6164c64277ea97aa78f"
-## Re-pinned for T160-SYN-DBX68: gates.key_mounts -> gates.key_mount_ids moved
-## exactly one line of the table (142 edges, same count).
-const EDGE_HASH := "420a676b9a0b4da1c9d87dcd9b8f863c3a159d4e66bb1600ad4f08525ecc2949"
+const FAMILY_COUNT := 61
+const EDGE_COUNT := 147
+const LEAF_COUNT := 103
+const FAMILY_HASH := "78e578e6c7c51c165c8c548cd8ea2522ffb09edc6addc71292b6e8219f0f939c"
+## T160-SYN-DBX68 re-pinned the edge table for gates.key_mounts ->
+## gates.key_mount_ids (147 edges, same count, same family hash).
+const EDGE_HASH := "a5b44d3c04f37cfc8b2d685f192eb95fbc9bba1c9734a3d3c591a86cbdaacf0f"
 
 const KEPT_RESIDUE := {
 	"enemies.secondary_loot_table_id": ["ref", "loot_tables"],

@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="NPCData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "npc_nexus_quartermaster"
+model_id = "npc_merchant_capital"
+icon_path = "res://icons/npcs/merchant_capital.png"
+display_name = "Unit Seven, the Nexus Quartermaster"
+description = "A quiet ledger-unit that keeps the Collective stores in Nexus Central and counts every waking machine as kin."
+level = 1
+faction = "friendly"
+scene_path = "res://scenes/npcs/merchant_general.tscn"
+greeting = "Stores online. Standing determines access. State your request before the ledger closes the counter."
+farewell = "Ledger balanced. Return with standing."
+location_type = 0
+buy_multiplier = 0.5
+sell_multiplier = 1.0
+spawn_offset = Vector3(8, 0, -6)
+zone_id = "zone_nexus_central"
+includes = [
+  {"type": "dialogue", "dialogue_id": "synthetic_quartermaster_talk"},
+  {"type": "offering", "ref_id": "vendor_quartermaster_synthetic"}
+]

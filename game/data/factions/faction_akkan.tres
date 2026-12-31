@@ -7,6 +7,8 @@ script = ExtResource("1")
 id = "faction_akkan"
 display_name = "Akkan Horde"
 description = "The old blood of the dark highlands, who guarded the Convergence gates in the age before the Silence. The Horde keeps its cairn-marks and means to stand guard again."
+purpose = "The Akkan Horde exists to stand guard at the Convergence gates again, as the old blood did before the Silence."
+ranks = [{"name": "Neutral", "threshold": 0}, {"name": "Cairn-Sworn", "threshold": 100}, {"name": "Gate-Warden", "threshold": 250}, {"name": "Hearth-Bound", "threshold": 500}]
 faction_type = 0
 icon_path = "res://icons/factions/akkan.png"
 pvp_rule = 0
@@ -17,7 +19,7 @@ relations = {
 "faction_synthetic": 0,
 "faction_neutral": 1
 }
-shop_discount = 0.0
+shop_discount = 0.05
 quest_rewards_bonus = 0.0
 is_joinable = true
 is_default = true

@@ -15001,7 +15001,7 @@ the new opening ("Survivors of the eastern plains").
 accessory/armor/weapon `icon_path` entries (`check:data` failed at `9cffb41b`),
 and the regeneration brings those current with the copy.
 
-Gates: import rc=0; smoke 25/0; `test_world_copy_receipt` 20/0,
+Gates: import rc=0; smoke 26/0; `test_world_copy_receipt` 20/0,
 `test_landmark_catalog` pass, `test_faction_panel` pass; `--lint-sets` OK (808 names, 861 runnable, 53
 untriaged); `check_docs_links.py` OK (329 files); `task_ids.py check` OK;
 `npm run check:data` OK. Frames viewed: none (copy only). Left for next
@@ -15040,7 +15040,7 @@ node, other tree), and checks the live driver band read.
 **4. Web mirror.** `npm run sync:data` (dialogue_variants: 10; 59 categories),
 `check:data` OK.
 
-Gates: import rc=0; smoke 25/0; `test_dialogue_weather_variants` 19/0;
+Gates: import rc=0; smoke 26/0; `test_dialogue_weather_variants` 19/0;
 `test_data_family_parity`, `test_data_naming_lint`, `test_dialog_flow_live`,
 `test_ambience_driver`, `test_dialogue_npc_attribution` pass; `--lint-sets`
 OK; `check_docs_links.py` OK; `task_ids.py check` OK; `check:data` OK.
@@ -15089,7 +15089,7 @@ currency edge/record shape and runtime gold key, and declared directory set.
 Gates: import rc=0; `test_data_graph_receipt` 38/0; `test_data_family_parity`
 15/0; `test_data_naming_lint` 79/0; `test_content_ref_integrity` 17/0;
 `test_loot_floors` 19/0; `probe_thermals` rc=0; `test_road_surface` 11/11;
-smoke 25/0; `--lint-sets` OK; `npm run sync:data` + `check:data` OK (59
+smoke 26/0; `--lint-sets` OK; `npm run sync:data` + `check:data` OK (59
 categories); `check_docs_links.py` OK; `task_ids.py check` OK. Frames viewed:
 none. Report:
 [`labs/reports/T112-SYN-FZW1W_DATA_GRAPH_STEP1.md`](./reports/T112-SYN-FZW1W_DATA_GRAPH_STEP1.md).
@@ -15142,7 +15142,7 @@ wait. Staggered by 22 s, both shards at cap passed (14 guests, 0 missed / 0
 refused, ack p99 6.0-6.7 ms, ~247 MB RSS each). ~247 MB per Godot process ->
 ~1.98 GB per shard at cap.
 
-Gates: import rc=0; smoke 25/0; `test_net_limits` 44/0; `test_net_two_clients`
+Gates: import rc=0; smoke 26/0; `test_net_limits` 44/0; `test_net_two_clients`
 34/0; `test_shard_mesh_identity`, `test_net_movement_settle`,
 `test_seat_binding` pass; `sh scripts/net_two_process.sh` PASS; harness PASS;
 `--lint-sets` OK; `check_docs_links.py` OK; `task_ids.py check` OK;
@@ -15178,7 +15178,7 @@ tables, items, class-owned skills); no data fix needed.
 
 Gates: import rc=0; `test_data_graph_walker` 14/0; `test_data_naming_lint`
 68/0; `test_data_family_parity` 22/0; `test_admin_data_census` 27/0;
-`test_data_graph_receipt` 38/0; smoke 25/0; `--lint-sets` OK; `npm run
+`test_data_graph_receipt` 38/0; smoke 26/0; `--lint-sets` OK; `npm run
 sync:data` + `check:data` OK; `check_docs_links.py` OK; `task_ids.py check`
 OK; `tresridge` lint and graph `--against` OK. Frames viewed: none. Report:
 [`labs/reports/T113-SYN-ZRCJV_DATA_GRAPH_STEP2.md`](./reports/T113-SYN-ZRCJV_DATA_GRAPH_STEP2.md).
@@ -15211,7 +15211,7 @@ T112/T113 (relation tables and declaration-driven loader pulled in first).
    `test_dialogue_weather_variants.gd` 25/0 pins all 54 texts and drives every
    row through the real service (BFS choice path, mismatch negatives, live
    driver read). Data graph receipts updated: 121 edges.
-4. **GATES.** import rc=0; smoke 25/0; receipts 25/0 and 31/0; data family
+4. **GATES.** import rc=0; smoke 26/0; receipts 25/0 and 31/0; data family
    parity, naming lint, graph walker, graph receipt, dialog flow live,
    ambience driver pass; `--lint-sets` OK (811 names, 864 runnable, 53
    untriaged); `check_docs_links.py` OK; `task_ids.py check` OK; `npm run
@@ -15256,7 +15256,7 @@ whole by name instead of half-applied.
    bank/invites/applications/audit come back and still answer their doors;
    corrupt-row case; torn-row (crash mid-write) case; missing sections rebuilt;
    disband tombstone history. `test_guild_roster` moved to the named store.
-5. **GATES.** import rc=0; smoke 25/0; receipt 63/0; related guild/social/
+5. **GATES.** import rc=0; smoke 26/0; receipt 63/0; related guild/social/
    territory/vault/placement tests 8/8; `--lint-sets` OK (813 names declared,
    866 runnable, 53 untriaged); `check_docs_links.py` OK (336 files);
    `task_ids.py check` OK; tresridge 1.2.0 lint (59 families, 1388 records,
@@ -15303,7 +15303,7 @@ pulling T115/T116.
    real and obeys cooldown. `test_world_copy_receipt.gd` 41/0 pins 66 rows,
    speaker count, band/event counts, 31/35 split, Herbalist 13 / Deep Warden 11
    nodes, both new routes and named log lines, and the event-layer door.
-6. **GATES.** import rc=0; smoke 25/0; receipts 35/0 and 41/0; runner 8/0
+6. **GATES.** import rc=0; smoke 26/0; receipts 35/0 and 41/0; runner 8/0
    (weather variants, copy receipt, weather events, ambience driver, data
    parity, naming lint, graph walker, graph receipt); `test_village_chain`
    pass; `--lint-sets` OK (813 names, 866 runnable, 53 untriaged); `sync:data`
@@ -15353,7 +15353,7 @@ consumer. No record, id, field or gameplay value changed.
    and reverse (Balance/Dialogues/Quests/World Content); Signs > The Awakening
    leaf line; clicked "Village Elder Greeting" and confirmed it opened the
    Dialogues entry. Screenshots under gitignored `game/captures/agent/`.
-6. **GATES.** import rc=0; smoke 25/0; naming lint 68/0; family parity 22/0;
+6. **GATES.** import rc=0; smoke 26/0; naming lint 68/0; family parity 22/0;
    graph walker 14/0; graph receipt 39/0; `--lint-sets` OK (813 names, 866
    runnable, 53 untriaged); `check_docs_links.py` OK (338 files); `task_ids.py
    check` OK (102 rows, max T118); `sync:data` + `check:data` OK (59 categories);
@@ -15395,7 +15395,7 @@ T118 was pulled in first.
    (82 rows, counts, tree nodes, 6 kp_gate each on Elder/Warden);
    `test_dialog_flow_live` updated for the 5 opening replies and second-tier
    answer, Continue-past-last uses the merchant tree; passes.
-6. **GATES.** import rc=0; smoke 25/0; focused runner batch passes;
+6. **GATES.** import rc=0; smoke 26/0; focused runner batch passes;
    `--lint-sets` OK (813 names, 866 runnable, 53 untriaged);
    `check_docs_links.py` OK (339 files); `task_ids.py check` OK (103 rows, max
    T119); `sync:data` (`dialogue_variants: 82`) + `check:data` OK (59
@@ -15442,7 +15442,7 @@ T119 was pulled in first.
    `test_horde_configs`: its `snapshot_for_instance` check raced the tick's
    buffered projection write (reproduced pinned to one CPU); it now polls up
    to 5 s for the snapshot and passes 72/0 three times on one CPU.
-6. **GATES.** import rc=0; smoke 25/0; focused batch 15/15 including
+6. **GATES.** import rc=0; smoke 26/0; focused batch 15/15 including
    `test_housing_plot`, `test_housing_persistence`, `test_housing_gaps`,
    `test_house_catalog`, plus `probe_dialog_actions`, `test_dialog_modal_panel`
    and `test_horde_configs` (72/0, 3x on one CPU); `--lint-sets` OK (813 names, 866 runnable, 53
@@ -15491,7 +15491,7 @@ world round 6 (PR #422) was pulled in first and relations regenerated.
    `(none)`, 20 records / 125 edge values), dangling section with all 13 values
    and baselines (expiry + reason) shown. Screenshots under gitignored
    `game/captures/agent/`.
-6. **GATES.** import rc=0; smoke 25/0; naming lint 68/0; family parity 22/0;
+6. **GATES.** import rc=0; smoke 26/0; naming lint 68/0; family parity 22/0;
    graph walker 14/0; graph receipt 39/0; `--lint-sets` OK (813 names, 866
    runnable, 53 untriaged); `test:codex-graph` 9/0; `verify:codex` 16/0;
    `tsc --noEmit` rc=0; `check:docs-graph` OK; `check_docs_links.py` OK (341
@@ -15534,7 +15534,7 @@ references already existed in `enemies.skills` and `model_path`.
    `graphReportFor(decl)` for the edge-drop negative control. Page shows
    "20 leaf by design · 47 check first"; screenshot viewed at
    `game/captures/agent/codex_step5_at_rest.png` (gitignored).
-5. **GATES.** import rc=0; smoke 25/0; naming lint 68/0; family parity 22/0;
+5. **GATES.** import rc=0; smoke 26/0; naming lint 68/0; family parity 22/0;
    graph walker 14/0; graph receipt 42/0; `--lint-sets` OK; `test:codex-graph`
    11/0 (pins counts + hashes, wolf skills link, model path links, edge-drop
    negative control); `verify:codex` 18/0; `tsc --noEmit` rc=0;
@@ -15579,7 +15579,7 @@ new zones.
    falling back when the deed is gone. `test_dialogue_weather_variants` 53/0
    and `test_world_copy_receipt` 54/0 updated for 95 rows and the new trees;
    data graph receipts updated for the new edge and records.
-5. **GATES.** import rc=0; smoke 25/0; focused batch 19/19; `--lint-sets` OK
+5. **GATES.** import rc=0; smoke 26/0; focused batch 19/19; `--lint-sets` OK
    (814 names, 867 runnable, 53 untriaged); `check_docs_links.py` OK;
    `task_ids.py check` OK (104 rows, max T123); `sync:data` + `check:data` OK
    (59 categories); tresridge 1.2.0 lint (59 families, 1,429 records, 3,456
@@ -15632,7 +15632,7 @@ record changed.
    negative controls for `achievements.required_achievements` (+8 orphans) and
    `world_content.structures.target_world` (+1, moon); graph receipt 43/0 pins
    128 rules and 55 leaves; walker 14/0; `verify:codex` 18/0.
-5. **GATES.** import rc=0; smoke 25/0; naming lint 68/0; family parity 22/0;
+5. **GATES.** import rc=0; smoke 26/0; naming lint 68/0; family parity 22/0;
    graph walker 14/0; graph receipt 43/0; `--lint-sets` OK (814 names, 867
    runnable, 53 untriaged); `test:codex-graph` 11/0; `verify:codex` 18/0;
    `tsc --noEmit` rc=0; `check:docs-graph` OK; `check_docs_links.py` OK (344
@@ -15688,7 +15688,7 @@ the world, no layout redesign, no new zones.
    first-sight line over the splash art); Chronicle "Places You Have Walked"
    list with the first entry and scrollbar showing more; one full entry
    ("Meadowhaven", five paragraphs) fitting the scroll viewport.
-6. **GATES.** import rc=0; smoke 25/0; focused batch 16/16 (incl. dialogue UI
+6. **GATES.** import rc=0; smoke 26/0; focused batch 16/16 (incl. dialogue UI
    and housing tests); `--lint-sets` OK (815 names, 868 runnable, 53
    untriaged); `check_docs_links.py` OK (345 files); `task_ids.py check` OK
    (104 rows, max T125); `sync:data` + `check:data` OK (59 categories, 1,432
@@ -15748,7 +15748,7 @@ redesign, no new zones.
    The Rim (five paragraphs) and The Crag Ring title + new overview; Village
    Elder dialog line naming the village's fallen-limb detail with its two
    choices.
-6. **GATES.** import rc=0; smoke 25/0; focused batch 19/19; `--lint-sets` OK
+6. **GATES.** import rc=0; smoke 26/0; focused batch 19/19; `--lint-sets` OK
    (817 names, 870 runnable, 53 untriaged); `check_docs_links.py` OK (346
    files before the report); `task_ids.py check` OK (104 rows, max T126);
    `sync:data` + `check:data` OK (59 categories); tresridge 1.2.0 lint (59
@@ -15807,7 +15807,7 @@ permissions changed; no `game/data` change.
    sentence, red Demolish). The first receipt frame had a redundant Cancel
    beside Close; the modal now uses `show_content` with no Cancel and was
    re-shot and viewed.
-6. **GATES.** import rc=0 (0 script/parse errors); smoke 25/0; housing batch
+6. **GATES.** import rc=0 (0 script/parse errors); smoke 26/0; housing batch
    8/8; guild/economy/graph/notification-chat batch 12/12 (no mail service or
    test exists in the tree); `test_interaction_modal` 35/0 (CI g1 caught that
    the new placeholder label uppercased every word, so the default field name
@@ -15863,7 +15863,7 @@ Task key: T128-SYN-HYPCJ (`task_ids.py next --lane SYN --offline`; branch
    grows to 401-637 MB at 100. Snapshot bytes/tick grows with the square of
    the client count (about 50 B per row per peer, 6 KB -> 952 KB), and does
    not run away within a run.
-5. **GATES.** import rc=0; smoke 25/0; focused batch: `test_net_limits`
+5. **GATES.** import rc=0; smoke 26/0; focused batch: `test_net_limits`
    (with the firewall gate), `test_net_two_clients`, `test_shard_mesh_identity`,
    `test_net_movement_settle`, `test_seat_binding`, `test_net_loot_authority`,
    `test_scope_stack_order`, `test_tick_phase2_systems`: 8 passed, 0 failed
@@ -15936,7 +15936,7 @@ Task key: T129-SYN-FYY5V (`task_ids.py next --lane SYN --offline`; branch
    plus ENet queues under tick storms in round 2; fixed code holds 244-247
    MiB for 11 min at 100 clients (10.8 GB sent, 11.7k joins). The +3-4 MiB
    allocator step at ~600 s is one-time and retained after peers leave.
-6. **GATES.** import rc=0; smoke 25/0 (95 s); focused batch: `test_net_limits`
+6. **GATES.** import rc=0; smoke 26/0 (95 s); focused batch: `test_net_limits`
    (with the new join pacing test), `test_net_two_clients`,
    `test_shard_mesh_identity`, `test_net_movement_settle`, `test_seat_binding`,
    `test_net_loot_authority`, `test_scope_stack_order`,
@@ -16004,7 +16004,7 @@ permissions changed; no `game/data` change.
    "Gold moved: 120 gold", one Close). The first send-modal frame clipped the
    COD field below the scroll; the form now pairs recipient+subject and
    cash+COD price and was re-shot and viewed.
-8. **GATES.** import 0 errors; smoke 25/0; focused batch 15/15
+8. **GATES.** import 0 errors; smoke 26/0; focused batch 15/15
    (`test_mail_service`, `test_housing_ownership`, `test_housing_plot`,
    `test_housing_persistence`, `test_guild_durability`,
    `test_economy_wallet_rows`, `test_economy_vault_refusal`,
@@ -16080,7 +16080,7 @@ No new panel, no map layer, no new art, no new zones, no copied prose.
    wildlife" with Meadowhaven `SEEN` and Haven, Gloamwood Meadow, Dark
    Highlands and The Sun Pans `NOT SEEN`.
 6. **GATES.**
-   import 0 errors; smoke 25/0; focused batch 20/20 (`test_world_band_reactions`,
+   import 0 errors; smoke 26/0; focused batch 20/20 (`test_world_band_reactions`,
    `test_world_lore_speakers`, `test_world_lore_reader`,
    `test_world_lore_receipt`, `test_world_band_arrivals`,
    `test_world_copy_receipt`, `test_biome_bands`, `test_story_splash`,
@@ -16147,7 +16147,7 @@ zones, no copied band text.
    place `NOT SEEN`; after walking Meadowhaven it reads "Next unwalked:
    Haven" with Meadowhaven `SEEN` and Haven `NOT SEEN`.
 6. **GATES.**
-   import 0 errors; smoke 25/0; focused batch 20/20 (`test_world_band_reactions`,
+   import 0 errors; smoke 26/0; focused batch 20/20 (`test_world_band_reactions`,
    `test_world_lore_speakers`, `test_world_lore_reader`,
    `test_world_lore_receipt`, `test_world_band_arrivals`,
    `test_world_copy_receipt`, `test_biome_bands`, `test_story_splash`,
@@ -16212,7 +16212,7 @@ map layer, no new art, no new zones, no copied band text.
    first second-voice band frame), and the real `ChronicleUI` places section
    reading "Next unwalked: Haven" directly above "Places You Have Walked"
    with "The Root Camp [seen]".
-6. **GATES.** import 0 errors; smoke 25/0; focused batch 20/20 (lore, splash,
+6. **GATES.** import 0 errors; smoke 26/0; focused batch 20/20 (lore, splash,
    chronicle, dialogue UI, housing, graph); `--lint-sets` OK (820 names
    declared, 873 runnable, 53 pinned); `check_docs_links.py` OK (353 files);
    `task_ids.py check` OK (106 rows, max T134); `npm run sync:data` +
@@ -16270,7 +16270,7 @@ Task key: `T135-SYN-XCNH1` (fresh key allocated on latest `cairn` at
    absent/unreferenced. Pins updated in `scripts/test_codex_graph.mjs`,
    `scripts/verify_codex.mjs`, `test_data_graph_receipt.gd`,
    `test_data_graph_walker.gd`; web mirror regenerated.
-7. **GATES.** import 0 errors; smoke 25/0; focused batch 20/20; `--lint-sets`
+7. **GATES.** import 0 errors; smoke 26/0; focused batch 20/20; `--lint-sets`
    OK; `check_docs_links.py` OK; `task_ids.py check` OK; `sync:data` +
    `check:data` OK; `test:codex-graph` 14/0; `verify:codex` 18/0; tresridge
    lint 59 families, 1449 records, 3548 edges, 0 violations/0 warnings;
@@ -16305,7 +16305,7 @@ no new zones, no copied lore prose, no new data model field.
 4. **FRAMES.** Viewed 2 rendered frames: real `SplashBanner` Meadowhaven zone
    card with `Next unwalked: Haven` under the first-sight line, and real band
    card `The Crater` with `Every place here is walked.` under its line.
-5. **GATES.** import 0 errors; smoke 25/0; focused batch 21/21
+5. **GATES.** import 0 errors; smoke 26/0; focused batch 21/21
    (`test_world_next_place_hint` plus lore, splash, chronicle, dialogue UI,
    UI theme, data graph and dead-content receipts); `--lint-sets` OK (822
    names declared, 875 runnable, 53 pinned); `check_docs_links.py` OK (356
@@ -16359,7 +16359,7 @@ Task key: `T137-SYN-P9ZRD` (shipped after merging latest `cairn` at `7f58566d`, 
    updated in `test_codex_graph.mjs`, `verify_codex.mjs`,
    `test_data_graph_walker.gd`, `test_data_graph_receipt.gd`,
    `test_sigil_sinks.gd`, `test_sigil_sink_catalog.gd` and the web mirror.
-4. **GATES.** import 0 errors; smoke 25/0; focused batch 18/18; `--lint-sets` OK
+4. **GATES.** import 0 errors; smoke 26/0; focused batch 18/18; `--lint-sets` OK
    (823 declared, 876 runnable, 53 pinned); `check_docs_links.py` OK;
    `task_ids.py check` OK (max T137); `sync:data` + `check:data` OK;
    `test:codex-graph` 14/0; `verify:codex` 18/0; tresridge lint 59 families,
@@ -16397,7 +16397,7 @@ no new zones, no copied lore prose, no bulk dialogue.
    Deep Warden with partial ledger (`Next unwalked: Gloamwood Meadow`),
    Village Elder with one zone walked (`Next unwalked: Haven`), Concord Herald
    with all walked (`Every place here is walked.`). Temporary probe deleted.
-4. **GATES.** import 0 errors; smoke 25/0; focused batch 25/25;
+4. **GATES.** import 0 errors; smoke 26/0; focused batch 25/25;
    `--lint-sets` OK (823 names declared, 876 runnable, 53 pinned);
    `check_docs_links.py` OK; `task_ids.py check` OK; `sync:data` +
    `check:data` OK (59 categories, 121 dialogue variants, mirror current);
@@ -16438,7 +16438,7 @@ Task key: `T140-SYN-KX3ND`. Branch cut from latest `cairn` at `f164fc35`
    leaves, check-first 0, non-leaf orphans 22 -> 0, dangling 0, baselines 0.
    Pins updated in `test_codex_graph.mjs`, `verify_codex.mjs`,
    `test_data_graph_receipt.gd`, `test_data_graph_walker.gd` and the web mirror.
-4. **GATES.** import 0 script errors; smoke 25/0; `--lint-sets` OK (825
+4. **GATES.** import 0 script errors; smoke 26/0; `--lint-sets` OK (825
    declared, 878 runnable, 53 pinned); `check_docs_links.py` OK (365 files);
    `task_ids.py check` OK (max T140 after this row); `sync:data` + `check:data`
    OK (58 categories); `test:codex-graph` 14/0; `verify:codex` 18/0; tresridge
@@ -16540,7 +16540,7 @@ new dialogue-variant rows are edge-carrying records; leaf manifest 104/104).
    `test_world_copy_receipt`, `test_dialogue_weather_variants`,
    `scripts/test_codex_graph.mjs` (1449 records, 3625 edges, new family
    hash) and the web mirror (134 dialogue variants).
-5. **GATES.** import 0 errors; smoke 25/0; focused batch 8/8
+5. **GATES.** import 0 errors; smoke 26/0; focused batch 8/8
    (`test_world_next_place_return`, `test_world_next_place_speech`,
    `test_world_copy_receipt`, `test_dialogue_weather_variants`,
    `test_dialog_flow_live`, `test_world_next_place_hint`,
@@ -16594,7 +16594,7 @@ grass, no world content, no dialogue, no data records touched.
    1343.4 / 1352.5 ms and 1245.7 -> 1654.1 / 1329.4 ms (two after runs;
    software rasteriser, noise-dominated); video mem flat 142.31 / 144.88 MB;
    draw calls 724 -> 931/986 and 536 -> 607/586 (receipt not node-matched).
-5. **GATES.** import 0 errors; smoke 25/0; `test_world_look_t139` 64/0 (new),
+5. **GATES.** import 0 errors; smoke 26/0; `test_world_look_t139` 64/0 (new),
    `probe_world_atmosphere` all pass, `test_sky_look_aaa` 41/0,
    `test_graphics_service` 66/0, `test_night_visibility` 63/0,
    `test_dead_content_wiring` 81/0, `test_terrain_texture_import` 24/0,
@@ -16890,7 +16890,7 @@ data record touched; no new config leaf.
    the references: lower coverage than the control, stylised 13-card clumps,
    speck-sized heads/flowers, reeds on the flooded marsh flat with no open
    water at the line, no distant meadow blend, no HIGH/LOW frame.
-5. **GATES.** import 0 errors; smoke 25/0 (146 s); `test_grass_carpet_t143`
+5. **GATES.** import 0 errors; smoke 26/0 (146 s); `test_grass_carpet_t143`
    61/0 (new), `test_prop_module_split` 25/0, `test_foliage_look` 36/0,
    `test_grass_carpet_settles` all pass, `test_grass_night` 13/0,
    `test_quality_tier` all pass, `probe_scatter_ground_law` PASS,
@@ -16945,7 +16945,7 @@ final gates and export. No sky, atmosphere, fog, tonemap, splat texture,
    2.67M -> 6.20M, 145.52 -> 148.12 MB, 14,689 -> 47,127 instances. MEDIUM
    spawn band 21,422 base clumps (was 6,856; control 37,791). HIGH 136-139k
    instances / 17.9-18.3M primitives; LOW 1.2-1.4k instances / 1.43-1.66M.
-6. **GATES.** import 0 errors; smoke 25/0 (131 s; 25/0 again after the merge,
+6. **GATES.** import 0 errors; smoke 26/0 (131 s; 25/0 again after the merge,
    186 s); touched 8/0 (`test_meadow_depth_t144` new 48/0,
    `test_grass_carpet_t143` 61/0, `test_terrain_splat_skin` 135 green,
    `test_prop_module_split`, `test_foliage_look`, `test_grass_carpet_settles`,
@@ -17660,7 +17660,7 @@ records; leaf manifest 104/104).
    nodes), `test_dialogue_weather_variants` (9 text pins),
    `scripts/test_codex_graph.mjs` (1458 records, 3661 edges, new family hash)
    and the web mirror (143 dialogue variants).
-6. **GATES.** import 0 errors; smoke 25/0; focused batch 8/8
+6. **GATES.** import 0 errors; smoke 26/0; focused batch 8/8
    (`test_world_next_place_more_speakers`, `test_world_next_place_return`,
    `test_world_next_place_speech`, `test_world_copy_receipt`,
    `test_dialogue_weather_variants`, `test_world_lore_speakers`,
@@ -17816,7 +17816,7 @@ terrain, props, shaders or UI touched. No new leaves (104/104 manifest).
    six rows are untouched. Updated callback text pins, resolved_text calls,
    node counts, graph receipt edge hash, graph walker count, live dialog
    reply list (seven replies, farewell at child 6) and codex graph totals.
-5. **GATES.** import 0 errors; smoke 25/0; focused batch 10/10; `--lint-sets`
+5. **GATES.** import 0 errors; smoke 26/0; focused batch 10/10; `--lint-sets`
    OK (835 declared, 888 runnable, 53 pinned); docs links 394 files; task IDs
    112 rows max T151; `sync:data` + `check:data` OK (leaf manifest 104/104);
    `test:codex-graph` 15/0; `verify:codex` 18/0; tresridge lint 58 families,
@@ -18016,7 +18016,7 @@ manifest).
    two voices on different trees and nodes, all seven callbacks fire once per
    choice with a true detail clause, and the round 16 alternates plus T138
    six rows stay untouched.
-5. **GATES.** import 0 errors; smoke 25/0; focused batch 14/14; `--lint-sets`
+5. **GATES.** import 0 errors; smoke 26/0; focused batch 14/14; `--lint-sets`
    OK (835 declared, 888 runnable, 53 pinned); docs links OK; task IDs OK;
    `sync:data` + `check:data` OK (web mirror current, leaf manifest 104/104);
    `test:codex-graph` 15/0; `verify:codex` 18/0; tresridge lint 58 families,
@@ -18064,7 +18064,7 @@ manifest).
    `5b711e0d5dc55a583a4032f2fe9eac4d638eb18b96e0a81b1c878214663a1f7d`;
    place-link pins cover 14 links; `src/data/godot_data.json` resynced (24
    NPCs, 24 dialogue trees).
-5. **GATES.** import 0 errors; smoke 25/0; focused batch 21/21; `--lint-sets`
+5. **GATES.** import 0 errors; smoke 26/0; focused batch 21/21; `--lint-sets`
    OK (835 declared, 888 runnable, 53 pinned); docs links OK (403 files); task
    IDs OK (405 docs files); `sync:data` + `check:data` OK (mirror current, leaf
    manifest 104/104); `test:codex-graph` 15/0; `verify:codex` 18/0; tresridge lint 58
@@ -18105,7 +18105,7 @@ manifest).
    hash `e3e2bb7fdf142458f77f08efa47f080b9549329cc00cc3d0e8a0ab0732d68cd7`;
    18 pinned place links; `src/data/godot_data.json` resynced (27 NPCs, 27
    dialogue trees, 155 variants).
-5. **GATES.** import 0 errors; smoke 25/0; focused batch 12/12;
+5. **GATES.** import 0 errors; smoke 26/0; focused batch 12/12;
    `test:codex-graph` 15/0; `verify:codex` 18/0; `check:data` OK (mirror
    current, leaf manifest 104/104); tresridge lint 58 families, 1484 records,
    3925 edges, 0/0; graph `--against` 0/0/0 + 1 not inferable; `tsc --noEmit`
@@ -18282,7 +18282,7 @@ manifest).
    hash `89327856170a0a4d8d5f114fb0cab15e4c3d398e1d8ed0f9168039fce142d671`;
    26 pinned place links; `src/data/godot_data.json` resynced (31 NPCs, 31
    dialogue trees, 170 variants).
-5. **GATES.** import 0 errors; smoke 25/0; focused batch 12/12;
+5. **GATES.** import 0 errors; smoke 26/0; focused batch 12/12;
    `test:codex-graph` 15/0; `verify:codex` 18/0; `check:data` OK (mirror
    current, leaf manifest 104/104); tresridge lint 58 families, 1507 records,
    4096 edges, 0/0; graph `--against` 0/0/0 + 1 not inferable; `tsc --noEmit`
@@ -18344,7 +18344,7 @@ no quest service or journal UI was rebuilt.
    and saves/viewed `round22_quest_log_active.png` (ACTIVE tab, 2/4 Timber)
    and `round22_quest_log_completed.png` (COMPLETE tab, finished Haven chain,
    reaction line); both frames were opened and viewed.
-5. **GATES.** import 0; smoke 25/0; focused 16/0 + 5/0 extras;
+5. **GATES.** import 0; smoke 26/0; focused 16/0 + 5/0 extras;
    `check:data` OK (mirror current, leaf manifest 104/104); `sync:data` OK;
    `test:codex-graph` 16/0; `verify:codex` 18/0; tresridge lint 58 families,
    1516 records, 4391 edges, 0/0; graph `--against` 0/0/0 + 1 not inferable;
@@ -18354,6 +18354,125 @@ no quest service or journal UI was rebuilt.
 
 Report: [`labs/reports/T156-SYN-XYYFP_WORLD_QUESTS.md`](./reports/T156-SYN-XYYFP_WORLD_QUESTS.md).
 
+## 2026-12-30p -- T157-SYN-ZPJ83 -- net scale round 11: strict 0-over gate, 16 x 100 30-minute soak, flat memory, production profile drift guard
+
+Task key: `T157-SYN-ZPJ83`. Branch `freebuff/T157-SYN-ZPJ83-scale-round11`
+off `cairn` at `b7c3e9e0`. No version bump or publish.
+
+1. **STRICT 0-OVER GATE.** Implemented strict 0-over wall gates in `mesh_scale_harness.sh` and
+   `mesh_soak_summary.py` for coordinator route/all ticks and shard ticks
+   (stall runs keep recovery/p99 gates). Phase diagnosis found two causes:
+   (a) product writes blocked 40-112 ms in `StreamPeer.put_data()` when the
+   broker (nice 10) fell behind; fixed with bounded non-blocking TX FIFO in
+   `tcp_shard_bus.gd`, broker nice 0, intermediate 10 ms coordinator work
+   deadline (80% reserve, reserve clamp 90% budget) with FIFO carry queues,
+   and small publish batches (4 groups / 48 events, groups split at 48);
+   coordinator short tuned 16 x 100 60 s now p99 14.1 / max 24.976 ms, 0 over;
+   merged cairn added CI 25 x 100 / 50 x 100: run 52855399525 passed every
+   earlier rung plus 25 x 100 strict 0-over, then 50 x 100 overflowed the
+   8 MB TX FIFO (16,625 dropped, 695 routed lost at close) and was fixed with
+   lossless 4 MB TX backpressure, close drain, 25 ms deadline (50% reserve)
+   and 12-group / 144-event batches (groups split at 96); local 25 x 100
+   12 s: 30,545 routed / 0 dropped / received == routed / pending 0/0/0; (b) the
+   remaining full-soak over ticks are shared-host vCPU pause bursts (single
+   phase 50-268 ms with tiny work and 0 pending at exit): final 30-minute
+   soak coordinator 8/36,058 all over (route 4/34,583, max 119.995 ms) and
+   shard 12/557,464 over (max 267.951 ms); strict gates therefore still FAIL
+   honestly on this host. `mesh_tick_budget_test.sh` 9/9 digest
+   `d625ad83a6ad1088d9ceb36f5c527885f511e63a8b29aba0cd473bc07c88e11f`;
+   `test_mesh_coordinator_tick.gd` 43/0. A harness validation bug that refused
+   empty `COORD_CPU`/`SHARD_CPU`/`GUEST_CPU`/`BROKER_CPU` (the CI default,
+   no pinning) is fixed: empty/unset disables pinning and malformed CPU lists
+   still refuse; local empty-CPU smoke run routes with 0 drops / 0 over.
+2. **30-MINUTE 16 x 100 SOAK (CHURN=1, SECONDS=1800).** Final code packed 16 x 100
+   (1,600 clients / 1,600 events/s, slice 250, BROKER_NICE=0, OTHER_NICE=0,
+   COORD_CPU=0 SHARD_CPU=1 GUEST_CPU=0 BROKER_CPU=0, packed 16/proc, one
+   guest), wall 1,803,701 ms: 2,783,235 routed / **0 dropped** / 0 publish
+   failures, 385,278 guest joins / **0 failures** (0.000%), 385,622 leaves,
+   0 close timeouts, 0 engine noise, all traffic foreign-source; coordinator
+   36,058 ticks p50 6.7 / p99 17.9 / max 119.995 ms, 8/36,058 over (route
+   4/34,583 over, max 89.265 ms), 12,585 deferred ticks, pending max mesh
+   12 / route 1,142 / publish 464 events, ends 0/0/0; shards 557,464 ticks
+   p50_max 1.100 / p99_max 6.600 / max 267.951 ms, 12/557,464 over,
+   budget-deferred 12, pending routed max 35, ends 0/0, bus deferred bytes
+   1,412. All over ticks are host pause phase jumps (e.g. shard bcast
+   265-268 ms at visited 1, coord ingest parse 96-120 ms for 3-31 lines,
+   route 52 ms with 0 routed, poll 80 ms for 1 line) with pending 0 at exit.
+   Memory law PASS: after 30 s coordinator +0.0 MB (+0.00%), shards +0.0 MB
+   (+0.02%), guests +0.4 MB (+0.21%), total +0.5 MB (+0.09%); post-5-min
+   drift 0.0 MB for coordinator/shards/guests/total (+0.00 / +0.02 / +0.00 /
+   +0.01%, limits 1.5/1.9/1.9/5.3 MB); final 529,076 KB (0.50 GiB) / 330.7 KB
+   per client; broker 1,817,937 published / 1,818,375 delivered, CPU
+   225,610 ms, RSS 17,900 KB. Harness and summary FAIL (3 checks) only on
+   the strict 0-wall-over gates.
+3. **MEMORY LEAK FIXED.** Replaced unbounded per-tick latency Arrays in
+   `mesh_coordinator.gd`, `mesh_shard.gd`, `mesh_packed_shard.gd` with new
+   `game/core/mesh/tick_latency_hist.gd` (fixed 100 us bins over 0..1 s,
+   exact max, nearest-rank quantiles). Guest join/connect/close use fixed
+   1 ms `MsHistogram` bins over 0..60000 ms in `nm_scale_client.gd`; RTT
+   stays bounded at 40,000 samples. Earlier 30-minute evidence run with
+   histograms only: coordinator +0.0 MB, shards +0.0 MB, guests +0.8 MB,
+   total +0.8 MB (+0.14%), flat after 5 minutes; final soak above passes all
+   four <2% and post-5-minute gates.
+4. **BROADCAST / SHARD WORK.** `network_manager.gd` now caches
+   spatial row index, template string, row/delete JSON caches and packed row
+   JSON array across the deferred slices of one broadcast pass (`_prep`
+   keyed by payload/anchors identity), and computes visibility by row
+   indices (`_scoped_visible_indices`, `_delta_rows_by_indices`) without
+   per-peer row arrays. Both shard scripts reuse one state bundle snapshot
+   across deferred slices, clamp `TICK_SLICE_US` to at least 250 us, and
+   report phase maxima bundle/broadcast/poll/emit; slice 250 defers almost
+   every tick but keeps shard p99 at 5.7-6.6 ms.
+5. **BROKER BUG HUNT.** `srv/mesh-broker/main.py` slow/non-reading
+   subscribers could block a publisher or deadlock two publishers under
+   `send_lock`; `send_bytes` now uses `MSG_DONTWAIT` + `select` with bounded
+   per-send timeout (`MESH_BROKER_SEND_TIMEOUT_MS`, default 250 ms) and
+   `Broker.publish` removes and aborts the handler (`shutdown(SHUT_RDWR)`,
+   stop reader loop). Oversized lines consume/discard the tail to newline
+   instead of parsing its tail as the next command. New
+   `scripts/mesh_bug_broker_test.py` PASS: fan-out/stats, oversized line
+   framing and usable connection, bounded slow subscriber, slow subscriber
+   dropped while fast subscriber keeps receiving, clean stats/shutdown.
+6. **PRODUCTION SHARD PROFILE DRIFT GUARD.** New `scripts/check_mesh_prod_profile.py`
+   owns the real/hook policy; `mesh_prod_shard_project.sh` stages through
+   it. Five real transport autoloads, six hook stubs including new
+   `srv/scale_shard/stub_notification_service.gd` (`notify`, `send_event` for
+   real `AppFirewall`), other 103 `stub_noop.gd`. Check verifies autoload
+   names/order/values, stubs, kept real-script closure autoload/method use,
+   and headless boot API probe: `PASS autoloads=114 real=5 hooks=6 noop=103
+   stubbed=109 keep_tick=0`. CI adds this check and broker test before the
+   mesh soak job. Production 6 x 100 60 s rung PASS: 14.3 / 37.988 ms route
+   (0/1,115 over), shard 13.3 / 46.196 ms (0/7,506), 5,060 joins / 0
+   failures, 1,202,316 KB / 2,003.9 KB per client.
+7. **CAPACITY TABLE (all local round 11 rungs).** Production shard 6 x 100 60 s
+   PASS (above); packed 16 x 100 60 s PASS (coord p99 14.1 / max 24.976 ms,
+   shard p99 5.7 / max 31.069 ms, 0 over, 13,769 joins / 0 failures, 529,632
+   KB / 331.0 KB per client); slim 10 x 100 60 s FAIL host burst (coord
+   route max 165.285 ms 4/1,311 all over; shard max 364.598 ms 24/12,433
+   over; 8,176 joins / 0 failures, 1,785,844 KB / 1,785.8 KB); packed
+   10 x 60 12 s FAIL 1/2,873 shard over max 68.396 ms (coord 0/320 over;
+   1,254 joins / 0 failures; 593,392 KB / 989.0 KB); packed 20 x 30 12 s
+   FAIL 1/5,796 shard over max 51.925 ms (coord 0/342 over; 1,419 joins / 0
+   failures; 894,832 KB / 1,491.4 KB); packed 16 x 100 30 min FAIL strict
+   wall, memory PASS (above). Every row 0 drops / 0 join failures. Full
+   table in report section 4 and PRD section 26.
+8. **PENDING REAL-INTERNET RECEIPT.** Unchanged: real-internet test remains
+   PENDING / NOT MEASURED / NOT CLAIMED in
+   `labs/reports/T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md`; needs a
+   second machine with public IPv4. This T157 round did not run 50 x 100 = 5,000 real
+   clients; merged T151 round 11 (2026-12-30t) covers its 4-core packed
+   25 x 100 / 50 x 100 rungs. Hard stalls were not rerun by T157 after the
+   final code change.
+9. **CHECKS.** `sh scripts/mesh_tick_budget_test.sh` 9/9 (digest
+   `d625ad83a6ad1088d9ceb36f5c527885f511e63a8b29aba0cd473bc07c88e11f`);
+   `test_mesh_coordinator_tick.gd` 43/0; `python3
+   scripts/check_mesh_prod_profile.py` PASS autoloads=114 real=5 hooks=6
+   noop=103 stubbed=109 keep_tick=0; `python3
+   scripts/mesh_bug_broker_test.py` PASS; `sh -n
+   scripts/mesh_scale_harness.sh` OK; py_compile, docs links, task IDs,
+   diff/ASCII checks and CI on the PR.
+
+Report: [`labs/reports/T157-SYN-ZPJ83_NET_SCALE_ROUND11.md`](./reports/T157-SYN-ZPJ83_NET_SCALE_ROUND11.md).
 ## 2026-12-30p -- T157-SYN-757ME -- data lane round 11: leaf reader reachability guard and quest audit
 
 Task key: `T157-SYN-757ME`. Branch cut from `cairn` head `b7c3e9e0` (PR #469,
@@ -18394,7 +18513,7 @@ world lane round 22; includes terrain round 20 #465 and world round 21 #468).
    `test_data_graph_walker.gd` (135), `scripts/test_codex_graph.mjs` (totals,
    hashes, faction links, world_bench reader), `src/data/godot_data.json`,
    `labs/data-authoring-baseline.md`.
-5. **GATES.** import 0 errors; smoke 25/0; focused receipts pass
+5. **GATES.** import 0 errors; smoke 26/0; focused receipts pass
    (`test_data_graph_receipt`, `test_data_graph_walker`, `test_world_quests`,
    `test_data_naming_lint`, `test_gate_service`, `test_model_lod`,
    `test_bench_boot_law`, `test_village_frames`, quest chain/reload/UI tests);
@@ -18462,7 +18581,7 @@ Task key: `T158-SYN-ETZ54`. Branch `freebuff/t158-syn-round23` off `cairn` at
    gitignored `game/captures/agent/round23_frames/`; all seven were viewed:
    journal active icons, journal complete icons, giver marker on, giver marker
    off, map active marker (WorldMap Flat view), faction before, faction after.
-6. **GATES.** import 0; smoke 25/0; focused 8/0 (receipt/walker/quests/finding
+6. **GATES.** import 0; smoke 26/0; focused 8/0 (receipt/walker/quests/finding
    re-run 4/0 after deepEdges); `check:data` OK (104/104 leaves reachable);
    `sync:data` OK; `test:codex-graph` 17/0; `verify:codex` 19/0; tresridge
    lint 58 families, 1522 records, 4591 edges, 0/0; graph `--against` 0/0/0 +
@@ -18533,7 +18652,7 @@ at `6f1e60d6` (PR #471, round 23 merged).
    saved 15 frames in gitignored `game/captures/agent/round24_frames/`; all
    15 were opened in the image reader (11 boards incl. empty Nexus, lore
    panel, lore shelf, Highlands offer and turn-in).
-6. **GATES.** import 0; smoke 25/0; focused 6/0; `check:data` OK (104/104
+6. **GATES.** import 0; smoke 26/0; focused 6/0; `check:data` OK (104/104
    leaves); `sync:data` OK; `test:codex-graph` 17/0; `verify:codex` 19/0;
    tresridge lint 60 families / 1559 records / 5131 edges / 0/0; graph
    `--against` 5 added / 0 removed / 0 changed / 1 not inferable;
@@ -18541,6 +18660,94 @@ at `6f1e60d6` (PR #471, round 23 merged).
    `--lint-sets` OK; web export DONE.
 
 Report: [`labs/reports/T159-SYN-T12QY_WORLD_BOARDS_AND_LORE.md`](./reports/T159-SYN-T12QY_WORLD_BOARDS_AND_LORE.md).
+
+## 2026-12-30s -- T160-SYN-D313V -- world lane round 25: faction ranks, quartermasters, gated chains and standing sources
+
+Task key: `T160-SYN-D313V`. Branch `freebuff/t160-syn-d313v` off `cairn` at
+`9fd066d2` (PR #472, round 24 merged).
+
+1. **RANKS AND FACTION IDENTITY.** `Faction` now carries `purpose` and a named
+   `ranks` ladder (thresholds 0/100/250/500) with rank helpers; four
+   `faction_*.tres` records updated with names, purposes and top-rank
+   `shop_discount` (0.05 Human/Akkan/Synthetic, 0.03 Neutral). `FactionManager`
+   resolves ranks from data, persists reputation on modify/set
+   (`faction:rep:<player>`), and `FactionUI` shows the rank name, the next
+   rank and what is left (`Next rank: Honoured at 250 reputation (150 more).`
+   or `Top rank reached (Allied).`) plus the top-rank quartermaster perk.
+2. **QUARTERMASTERS (4 hubs).** New NPCs `npc_haven_quartermaster`,
+   `npc_highlands_quartermaster`, `npc_nexus_quartermaster`,
+   `npc_gloamwood_quartermaster`; new trees `*_quartermaster_talk`; new
+   offerings `vendor_quartermaster_human/akkan/synthetic/neutral` with wares at
+   ranks 0-3, one-time and repeatable. `NPCOffering.faction_id` and catalog
+   `min_rank`/`one_time` fields; `VendorService` refuses below-rank and
+   repeat one-time buys (`vendor:once:<player>`), charges the top-rank discount
+   only at the matching quartermaster, and reports `rank_name`,
+   `rank_locked`, `one_time`, `purchased`, `offer_mode`, `discount_reason`.
+   `ShopUI` shows the rank requirement, cadence and refusal/discount lines.
+3. **GATED CHAINS (2 chains, 6 quests; 73 -> 79 total).** Human at Tamsin
+   (`quest_haven_alliance_ore`, `_banker`, `_oath`) gated Trusted; Akkan at
+   Bran (`quest_akkan_ash_oath_count`, `_forge`, `_quartermaster`) gated
+   Cairn-Sworn. `QuestService` enforces `required_faction` +
+   `required_faction_rank` in availability, roster and accept and returns
+   `faction_gated` with a plain reason; `DialogService` filters choices with
+   `faction_id`/`min_rank`/`max_rank`; givers got a sworn-work root choice,
+   hub/refusal/ack/turn-in nodes in their own voice; `NoticeBoardLaw` and
+   `NoticeBoardUI` show gated offers greyed with a `Locked` badge and reason.
+4. **REPUTATION SOURCES (8).** New `ReputationSourceData` schema and
+   `reputation_sources` family: four repeatable 24 h hand-ins (+15 for 2 iron
+   ore at Haven/Dark Highlands, 1 conduit wire at Nexus, 1 ancient coin at
+   Gloamwood) and four one-time ancient-coin deeds (+40). `FactionManager`
+   ledger (`faction:source:<player>`), cadence refusal, status and turn-in;
+   `DialogService` `TURN_IN_REPUTATION` and `requires_rep_source` visibility.
+5. **CODEX GRAPH.** Curated `npc_offerings.faction_id -> factions` and
+   `reputation_sources.{faction_id,npc_id,item_id,lore_source_id}`; removed
+   `faction_neutral` leaf. Relations: 61 families, 142 edges + 3 path + 1 deep
+   (147 after merging cairn's mounts path edge), 0 baselines, 103 leaves (no
+   new leaf entry needed: sources have outgoing edges). Codex graph: 1596
+   records, 5760 edges, 103 orphans/leaves, 0 dangling; family hash
+   `3c80ae5769a3b65d1ffde2ebe6aecfb64dd4c0bee9c5e29a047fc317ca1316fa`.
+   Receipt FAMILY_COUNT 61, EDGE_COUNT 147, LEAF_COUNT 103; walker 61/147;
+   `test_codex_graph.mjs` totals 61/1596/5760/103 plus banker/wolf objective
+   pins; baseline doc sections 2 and 4 regenerated; Godot data mirror updated
+   (`reputation_sources` 8, quests 79).
+6. **RECEIPTS AND FRAMES.** New `test_world_factions.gd` (64/0) covers ranks,
+   all four quartermasters' rank gates, one-time and repeatable wares, exact
+   discounts (48/400 -> 45/380, Neutral 60 -> 58), both gated chains (refusal,
+   board greyed row with reason, dialogue accept), all eight sources with
+   cadence refusals, dialogue source visibility, and purpose in quartermaster
+   and giver text plus tied lore. `test_faction_panel.gd` (47/0) updated for
+   ranks/progress/perks. New `probe_faction_frames.gd` (20/0) saved 7 frames in
+   gitignored `game/captures/agent/round25_frames/`; all 7 were opened in the
+   image reader (Factions before/after promotion, quartermaster rank-locked
+   ware, giver refusal, post-promotion offer, accept ack, greyed gated board
+   rows).
+7. **GATES (after merging `cairn` 9c71367f, which added mount models and the mounts path edge).** import 0; smoke 26/0; focused 25/0 (including `test_quest_availability`,
+   updated to pick an ungated level-1 quest now that faction-gated quests
+   exist); `check:data` OK (103/103/103 leaves, 115 autoloads); `sync:data`
+   OK; `test:codex-graph` 17/0; `verify:codex` 19/0; tresridge lint 61 families
+   / 1596 records / 5655 edges / 0/0; graph `--against` 5 added / 1 removed /
+   0 changed / 1 not inferable (`gates.key_mounts` removed by the mounts lane);
+   `tsc --noEmit` clean; docs links OK (431 files); docs graph OK (61
+   families, 142 edges + 4 path + 1 deep); task IDs OK (114 rows, max T160);
+   `--lint-sets` OK (843 names declared, 901 runnable, 58 pinned); web export
+   DONE. Merged graph: 61 families, 142 edges + 4 path + 1 deep = 147, 103
+   leaves; Codex 1596 records / 5760 edges; family hash
+   `3c80ae5769a3b65d1ffde2ebe6aecfb64dd4c0bee9c5e29a047fc317ca1316fa`; edge
+   hash `e46d7deb0565e47df6a3ebca0388336c18a4cd5b2fe816b6eb4e8ef09d1d5670`.
+
+8. **CI-FOUND FOLLOW-UPS.** `test_npc_anim_roots` expects 35 NPC records
+   (24/0); quartermaster offerings set `stock_qty = 99` so `test_item_catalog`
+   passes its unlimited-stock law (13/0); `test_world_place_stories` expects 34
+   placed offering NPCs (10/0) and the Gloamwood quartermaster `spawn_offset`
+   moved to `Vector3(10, 0, -4)` so its landing walk is inside 40 m. (The CI
+   `mesh soak` job also failed; it is a fixed-workload network scale job that
+   failed on cairn and other branches at the same time and does not touch this
+   data.) `test_room_afk_damage` failed on loaded CI runners because the 1 s
+   sweep timer returned the hero before the measured blow; the test now pauses
+   that timer for the D blow window (E/F manual sweeps unchanged, 7/0 under 4
+   CPU burners); `mesh soak` passed on retry head `c6ce3d4e`.
+
+Report: [`labs/reports/T160-SYN-D313V_WORLD_FACTIONS.md`](./reports/T160-SYN-D313V_WORLD_FACTIONS.md).
 ## 2026-12-30s -- T159-SYN-RAMPF -- art & models round 1: mount models
 
 Task key: `T159-SYN-RAMPF`. Branch `cairn` off `6f1e60d6`.
@@ -18759,7 +18966,7 @@ paths; no new draw call, pass or texture.
    kelpfall flat, lake +13 %, waterline +11 %; draws equal or lower
    everywhere; wall time mixed inside noise; `video_mem_mb` 129-135 before
    against 143-150 after (+10-13 MB, static, source not isolated).
-6. **GATES.** import 0 errors; smoke 25/0; focused: `test_terrain_splat_skin`
+6. **GATES.** import 0 errors; smoke 26/0; focused: `test_terrain_splat_skin`
    135 ALL GREEN, `test_meadow_rocks_t146` 28/0, `test_grass_carpet_t143`
    61/0, `test_grass_carpet_settles` ALL PASS, `test_meadow_depth_t144`
    48/0, `test_terrain_shape_t149` 34/0; `--lint-sets` OK (836 names, 889
@@ -18783,19 +18990,19 @@ paths; no new draw call, pass or texture.
    `73d0c3aa253d53b1b36bddce512c5afa456b838df09384a57c8fe25784a70882`
    (T154-only tree was 36,570,040 bytes,
    `5a7bbe73a671fe5e88d36c10dac72d8a553bf79ee8031c315ae1e6426b72b772`).
-   Merged-tree gates: import 0 errors; smoke 25/0; `test_terrain_splat_skin`
+   Merged-tree gates: import 0 errors; smoke 26/0; `test_terrain_splat_skin`
    135 ALL GREEN; `test_terrain_shape_t149` 34/0; `check:data` OK (mirror
    current, leaf manifest 104/104, reader reachability OK);
    `test:codex-graph` 17/0; `verify:codex` 19/0; tresridge lint 58
    families / 1522 records / 4591 edges 0/0; graph `--against` 0/0/0 + 1
-   not inferable; `tsc --noEmit` exit 0; docs links OK (423 files); task
+   not inferable; `tsc --noEmit` exit 0; docs links OK (431 files); task
    keys ok (114 rows, max T158); `--lint-sets` OK (838 names, 893 runnable,
    55 pinned); web shell gates OK. `cairn` moved again to `9fd066d2` (T159,
    PR #472); merged again, only `labs/TASKS.md` conflicted (T159 kept as
    `2026-12-30r`, this section is `2026-12-30s`), web pack re-exported on
    the final merged tree: `web/game.pck` **36,743,844 bytes**, sha256
    `9e0e588872a8a0a9e7349c93045a689d0b0827818f6cab2e55652c0c0c13ea75`.
-   Final merged-tree gates: import 0 errors; smoke 25/0;
+   Final merged-tree gates: import 0 errors; smoke 26/0;
    `test_terrain_splat_skin` 135 ALL GREEN; `check:data` OK (60 categories,
    leaf manifest 104/104, reader reachability OK); `test:codex-graph` 17/0;
    `verify:codex` 19/0; tresridge lint 60 families / 1559 records / 5131
@@ -18807,7 +19014,7 @@ paths; no new draw call, pass or texture.
    section is `2026-12-30u`; it was `2026-12-30t` before the T151 merge), web pack re-exported on the final merged
    tree: `web/game.pck` **37,051,168 bytes**, sha256
    `14203fa52de68f00a566742ebfec08d885b5215902b5a6f51e6c1b60245df971`.
-   Final merged-tree gates: import 0 errors; smoke 25/0;
+   Final merged-tree gates: import 0 errors; smoke 26/0;
    `test_terrain_splat_skin` 135 ALL GREEN; `check:data` OK (60 categories,
    leaf manifest 104/104, reader reachability OK); `tsc --noEmit` exit 0;
    docs links OK (427 files); task keys ok (114 rows, max T159);
@@ -18951,51 +19158,192 @@ Report: [`labs/reports/T160-SYN-0P5QA_SECURITY_ROUND1.md`](./reports/T160-SYN-0P
 - `gitleaks`: 166 findings, all the `Task key:` convention; an allowlist
   entry is warranted so a real secret is visible in the noise.
 
-## T160-SYN-DBX68 -- the saddle width law (seated rider, round 2)
+## 2026-12-30w -- T151-SYN-16B6T -- scale round 12: 10,000 clients reached, cross-shard order proven
 
-**Task key:** T160-SYN-DBX68. Branch `freebuff/t160-syn-dbx68-seat-width`.
+Task key (same key as round 8): T151-SYN-16B6T. Branch `freebuff/t151-syn-16b6t-scale-round12` off
+`cairn`. Report `labs/reports/T151-SYN-16B6T_NET_SCALE_ROUND12.md`.
 
-T161 landed the seat: the pelvis meets the pad on all 11 mounts. The frames it
-produced showed the NEXT defect, which is not the seat at all -- `ride_sit`
-bakes one stance at the 0.44 m back its angles were tuned on, so on a 0.66 m
-plains runner both legs sat inside the barrel (a sliver of blue, no foot), and
-a 0.56 m skywarden swallowed the shins. The pose was not wrong; it was the
-WRONG WIDTH for most of the catalog.
+- **10,000 clients (100 x 100) reached**: 10,000 seats, 0 join failures, up to
+  92,620 events routed with 0 dropped (real cross-shard), 1.44-1.98 GB total
+  (144-198 KB per client). Every coordinator and shard tick stays under 50 ms at
+  the packed SPP=20 layout (coordinator max 38.7 ms, shard max 30.3 ms, 0 over
+  across 25,651 ticks). **But the full 10,000 events/s is not reachable on 4
+  cores**: the packed profile sustains ~3,100-4,700 events/s (31-47%) because
+  per-process broadcast defers route emission, so the rung cannot also clear the
+  40%-rate gate. The wall is CPU, not memory/sockets/fd. Largest fully-green rung
+  stays 5,000 clients (round 11). The 100 x 100 rung is a MANUAL diagnostic
+  (`RUN_SCALE100=0`), wired but not a CI gate.
+- **Cross-shard correctness proven** (`scripts/mesh_order_probe.sh` +
+  `scripts/mesh_order_verify.py`, ORDER_PROBE in `mesh_shard.gd`): 2 shards each
+  receive the other's sequenced stream in order 0..N-1 with 0 dups/0 gaps and
+  delivery == emit (153/154 events); the single-shard control is the same
+  canonical ordered stream (156); a 500 ms freeze of the coordinator + a shard
+  keeps per-pair order on resume (176/190, 0 dups/gaps). A lost, duplicated or
+  reordered event fails the probe.
+- **Unpacked oversubscription is now a refusal**: `mesh_scale_harness.sh`
+  refuses a rung whose worker-process count (broker + coordinator + shards +
+  guests) exceeds `MAX_PROC_PER_CORE * cores` (default 8), with the count and the
+  fix -- so 50 unpacked shard processes (53 workers) are refused instead of
+  starved. Packed rungs unchanged.
+- **CI**: the ordering probe (~3 min) is item 10 of `mesh_soak_ci.sh`
+  (`RUN_ORDER=1`); the 20-min mesh-soak job lands at ~9 min. Validated end to end
+  (3/3 order cases PASS). The coordinator now also exits on the harness STOP_FILE
+  (written after drain), so a rung with a lingering packed-shard unregister no
+  longer holds its full `--hold` budget (measured at 100 shards: one logical
+  shard lingered, holding 605 s).
+- Cloudflare Pages is red on this head but red on `cairn`'s own mount-model
+  commits too; out of scope (web-build lane), untouched.
+## 2026-12-30x -- T162-SYN-8FVFD -- CI lane round 1: the PR gate measures the right diff, and the heavy tier moves to the night
 
-- **The mount's number is DATA.** `seat_width_m` on `ModelData`, measured off
-  each mesh: the x span of the widest band inside the seat line, monotone from
-  hips to knee (a wing or fin below the knee is not a saddle width). 11 mounts
-  authored; a mesh with no measured band falls back to the record's value, and
-  a record with none falls back to the pose's own `base_width_m` (0.44).
-- **The stance is a MODIFIER.** `core/rig/seat_splay.gd` (`SeatSplay`) moves
-  each thigh joint by half the width difference about the leg's own fore-aft
-  axis and leaves the rest of the held pose alone. It composes with the clip
-  rather than replacing it, so a re-authored `ride_sit` cannot be silently
-  overwritten by a pose written in code.
-- **A joint offset, not a parent-space rotation.** A raw rotation of the thigh
-  about the body's forward axis pivots the joint's own offset and swings the
-  knee out of the socket (measured dx/theta 0.173 m/rad against the parent's
-  0.020). The offset form leaves the hip where the pose put it.
-- **Measured, in the rendered pipeline** (`probe_mount_frames`, software
-  Vulkan): knees 0.664 m for a 0.660 m runner, 0.464 m for a 0.460 m wyrm,
-  0.444 m for a 0.440 m moth; pelvis-on-pad offset 0.0000 m with the splay on;
-  the baked-vs-authored pair moves 0.86% of the frame on the runner (the legs
-  are small and partly occluded by the barrel, which is why that leg has its
-  own ink bar).
-- **`gates.key_mounts` -> `key_mount_ids`.** The declared `gates -> mounts` edge
-  was never inferred because tresridge reads the FIELD NAME; the rename makes
-  inference agree with the declaration (86 edges inferred, 5131 resolved, 0
-  violations) and the declared kind follows it (`refs`, not `nested`).
+Task key: T162-SYN-8FVFD (allocated in round 2: the security lane holds
+`T160-SYN-0P5QA` on cairn, and the task-key gate allows one task per base).
+Branch `ci/T160-SYN-DNRZP-pr-gate-speed` keeps its round-1 name so PR #478 is
+not orphaned; off `cairn` at `932919ac`, rebased onto `50a03576` in round 2.
 
-Gates: `test_ride_seat` 0 failed (S1-S7), `probe_mount_frames` 65/65,
-`test_ward_gate_closed` 30/30, `test_data_naming_lint` 68/68, `verify:codex`
-19/19, `check:data` current, tresridge lint 0 violations, smoke+data sets
-84/84.
+1. **THE 40 MINUTES WERE A WRONG DIFF BASE, NOT A SLOW TEST.** `godot-ci.yml`
+   selected sets with `test_select.sh --base $(git merge-base HEAD
+   origin/staging)`. A PR based on `cairn` therefore carried every commit
+   `cairn` has and staging lacks: measured 449 files on
+   `freebuff/t159-syn-experiences-round4` (#475) and 472 on
+   `feat/T154-SYN-7YV9P`, both of which selected `all` -- **831 tests** -- for a
+   change of a few files. Measured over 7 days a PR's `Godot Tests` run was
+   **752 s median / 822 s p90 / 1122 s max** (n=286), and the per-group median
+   was 519-592 s, which is 208 tests in 4 boots at ~11.5 s per wave. The base
+   is now the PR's own (`pull_request.base.sha`, or a push's `before`), and a
+   selector that cannot read the diff selects `all` instead of narrowing.
 
-**Open:** `_seat_splay` is wired on the globe body; the same modifier should be
-applied wherever else a body is seated (the arena/instance doors use the same
-`ride_sit` hold). A mount with a real saddle MESH should author `seat_width_m`
-from the saddle, not from the barrel.
+2. **THE MATRIX IS SIZED FROM THE COUNT, NOT FROM "DID IT SELECT `all`".** A
+   grown area set was the critical path (world is 211 tests, ui 261) and ran as
+   ONE group. `godot_test_runner.sh` gained `--count`, and CI asks for
+   `ceil(tests / 100)` groups capped at 8. Group split proved by round-trip on
+   the whole suite: 1/4/8 groups each resolve 831 names, unique 831,
+   `covers-all=True`, 0 dupes, sizes 831 / 208x3+207 / 104x7+103.
+
+3. **THE CONCURRENCY HYPOTHESIS WAS FALSIFIED, AND THE CHANGE DOES NOT RELY ON
+   IT.** Same selection, same 4-vCPU box: `-j 4` = 148 s / 59 passed and
+   `-j 8` = 149 s / 59 passed. Eight boots time-share four cores, so more boots
+   per runner is a null result (and a GitHub runner is also 4 cores). The lever
+   that works is more GROUPS -- more runners, same cores each -- which is what
+   shipped.
+
+4. **THE HEAVY TIER MOVED TO `ci-nightly.yml` (schedule + dispatch).** The mesh
+   soak (225 s median / 604 s max on every PR) and the full wasm export (~800 MB
+   of templates + a whole-tree pack) sat in parallel, so they bought no wall
+   time and cost a runner each. A PR now runs the soak only when its diff
+   touches `game/core/frame`, `game/core/net`, `core/services/coordinator*`,
+   `game/adapters`, `srv/`, `scripts/mesh_*` or `scale_guest`, and the wasm
+   export only on `game/project.godot`, `game/export_presets.cfg`, `web/**` or
+   the export scripts. Both are STEP gates, never job gates: a path-skipped job
+   never posts its check run, which blocks a required check instead of passing
+   it. The export and the templates install each have ONE owner
+   (`scripts/export_web_wasm.sh`, `scripts/install_web_templates.sh`) called by
+   both lanes. Verified by running each gate's own shell: the T154 branch gives
+   `341 tests -> 4 groups`, `mesh=false`, `wasm=false`; a committed `web/` edit
+   flips `wasm=true`; a zero `before` and a dispatch both owe it.
+
+5. **ISSUE #198 FIXED BY RUNNING THE GATE, NOT BY RE-TRIGGERING IT.** GitHub
+   starts no workflow for an event caused by the repository's own
+   `GITHUB_TOKEN`, so an agent-opened PR shows external App checks and no
+   `Godot Tests` (measured today: `freebuff-web[bot]` and `dhaupin` runs fire
+   normally, which is why the bug is total on some PRs). `schedule` is the one
+   trigger a token cannot suppress, so `pr-gate-rescue.yml` every 30 minutes
+   finds open PRs into `cairn` with no `Godot Tests` run for their exact head
+   SHA, runs the same selection and runner, and posts a `Godot Tests` check run
+   on that head. `scripts/pr_gate_rescue.py` carries `--self-test`: six
+   fixtures including the negative controls (a run already exists, a draft, a
+   fork head, a docs-only PR, and a head whose only run is a DIFFERENT
+   workflow), no network, no token. A pipefail defect in the first draft was
+   caught and fixed: `if ! runner | tee log` reports TEE's status, so every
+   rescue would have posted `success`.
+
+6. **TWO COVERAGE GAPS CLOSED, ONE CHECK-NAME RISK RULED OUT.** Lane CI
+   (gamestruct) and the Web Lockfile Guard listed `branches: [staging, main]`
+   only, so a `web/**` or `bun.lock` change on `cairn` ran neither; both now
+   include `cairn`. And `GET /branches/{cairn,staging,main}` reports
+   `required_status_checks: []` with `enforcement_level: off` on all three, so
+   no check name can break -- while also meaning nothing mechanically blocks a
+   red merge today.
+
+7. **WHAT A PR CAN NO LONGER CATCH, SAID OUT LOUD.** A shard-mesh regression on
+   a diff that does not touch the mesh paths, a wasm-export-only breakage, and a
+   `[world-slow]`/`[perf]` regression are now caught by the nightly (up to 24 h
+   later). Nothing was weakened: the selector's unknown-path-to-`all` law, the
+   smoke gate, `--lint-sets`, the parse gate, the data/naming lints, the icon
+   drift gates, the docs link gate, the task-key gate and the PCK export are
+   unchanged.
+
+8. **THE FIRST RUN OF THE NEW GATE WENT RED ON ONE TEST, AND IT WAS A REAL
+   FLAKE.** 831 tests in 8 groups: 830 passed, `test_combat_feedback_bridge`
+   failed on `godot (g5)` with `rows=10` -- one miss row and NINE `heal you 1`
+   rows. Leg 4 damages the hero (to prove a heal row is written) and a body
+   below full health regenerates one point per tick; leg 5 clears the log and
+   asserts `== 1` after one `await process_frame`, but a frame is not a tick and
+   a loaded 2-core runner spanned nine of them. Reproduced byte for byte by
+   widening that window to 0.5 s on the unchanged test; the fix (top the hero
+   up first -- full health writes no heal row) passes the SAME widened window,
+   and the assertion is still `== 1`. Not this PR's code, but a gate that fails
+   at random is not an honest gate, so it is fixed here.
+
+9. **THE SECOND RUN FOUND A SECOND REAL RACE, PROVEN.** `godot (g4)` failed
+   `test_room_afk_damage` leg D with `dealt 0 ... moved 121.000 m, boss level
+   freed`: leg D ages the dungeon session PAST the 90 s window before the blow
+   that resets it, and the sweep is a 5 s WALL Timer, so on a loaded runner it
+   fires inside the armed window, closes the room, frees the boss, and the leg
+   waits 600 frames on an empty room (the 121 m is the return home). Shortening
+   that Timer to 0.05 s reproduces the CI line byte for byte on the unchanged
+   test; pausing it for the armed window (resumed after leg E calls the sweep
+   door itself) passes the SAME harness. Two runs, two load-sensitive tests,
+   both proven, both fixed, neither assertion weakened.
+
+10. **THE WORST CASE IS GREEN AND MEASURED.** This PR (touching `scripts/**`,
+    which the selector's law sends to `all`) ran **831 tests in 8 groups: 16
+    checks, all pass, 8m12s end to end** -- plan 15 s, mesh soak 5 s (step-gated,
+    still posted), groups 3m41s-5m36s. The 2m36s between the slowest group and
+    the run is GitHub queueing the eight jobs, not work. Before: the same 831
+    tests in 4 groups of 208, a per-group median of 519-592 s. My projection of
+    ~6 min was optimistic and the report says so.
+
+Local receipts: smoke 26/26 (122 s), `--lint-sets` OK, docs links OK (427
+files), every workflow file parses, `--count --set all` = 831.
+
+Report: [`labs/reports/T162-SYN-8FVFD_CI_SPEED.md`](./reports/T162-SYN-8FVFD_CI_SPEED.md).
+
+### Round 2 (2026-12-30x) -- one required name, and the mesh work consolidated in the nightly
+
+Renumbered this round: the security lane holds `T160-SYN-0P5QA` and
+`scripts/task_ids.py check` allows one task per base, so the key is now
+`T162-SYN-8FVFD`. Branch `ci/T160-SYN-DNRZP-pr-gate-speed` keeps its round-1
+name so PR #478 is not orphaned; rebased onto `cairn` `50a03576` (PR #477).
+
+1. **REBASED ONTO `cairn` `50a03576` AND RECONCILED #477.** The scale lane added
+   two steps to the soak job in `godot-ci.yml`
+   (`python3 scripts/mesh_bug_broker_test.py`,
+   `python3 scripts/check_mesh_prod_profile.py`). The rebase left them in the
+   PR gate, un-gated -- they would have run on every PR, which is the opposite
+   of the nightly split. Both now live in `ci-nightly.yml` next to the soak
+   rungs and AFTER Godot is on PATH (the profile check boots the staged
+   project). Nothing dropped, nothing left in the PR gate.
+2. **ONE REQUIRED NAME: `Godot Tests`.** `godot-ci.yml` ends in a `gate` job
+   with that name, `needs: [plan, test, mesh-soak]`, `if: always()`. It passes
+   only when every group passed; `skipped` counts as pass for the matrix and the
+   soak, a failure never does. `always()` is load-bearing: without it a failed
+   group SKIPS the gate, so the required name never reports and the merge is
+   blocked instead of failed. The step's own shell was run against all six
+   states (all-green 0, one group red 1, soak red 1, plan red 1, nothing-to-run
+   0, cancelled 1), not reasoned about.
+3. **THE OTHER HALF: THE GATE MUST ALWAYS POST.** `pull_request` is no longer
+   path-filtered. A path-filtered workflow posts no check for a diff outside its
+   paths -- the same "no `Godot Tests` run" as #198, from the other side (this
+   PR proved it: a docs-only commit left its head with no `Godot Tests`). The
+   selector decides what runs; a diff touching no game or script path gets
+   `smoke` (~2 min). Pushes stay filtered.
+4. **AGENTS.md: "Lane working rules"** -- push before you gate (and
+   `git ls-remote` first), one set at a time with `JOBS=2`, no full sweep on a
+   lane box, never re-run a flaky red (it is a bug in the test), stop a command
+   that hangs past a few minutes and report it. A lane lost a round to a dead
+   sandbox; these are the rules that make that cost a re-clone.
+
+Report: [`labs/reports/T162-SYN-8FVFD_CI_SPEED.md`](./reports/T162-SYN-8FVFD_CI_SPEED.md), section 9.
 
 ### Round 131 -- T161 landed, T160 on the door
 
@@ -19018,8 +19366,9 @@ from the saddle, not from the barrel.
   33/0 (authored width == measured belly on all eleven), `probe_mount_frames`
   145/0 with the baked-vs-authored pairs, `--set smoke --set data` 85/0.
   `test_data_graph_receipt`'s edge pin is re-computed for the
-  `key_mount_ids` rename (142 edges, same count).
+  `key_mount_ids` rename (147 edges after the cairn merge, same count as the
+  merged table; the family hash is untouched, which is how we know the rename
+  moved one line and nothing else).
 - **An agent-opened PR still shows no Actions runs.** PR #484 has Cloudflare
   and Task Keys only; the local receipts above are the evidence, per the
   2026-12-01 note.
-

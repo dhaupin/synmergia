@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-30T23:23:02.607Z",
+  "lastSyncedAt": "2026-12-31T00:47:19.760Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -13,7 +13,7 @@
     "content_packs": 2,
     "currencies": 5,
     "dialogue_variants": 170,
-    "dialogues": 31,
+    "dialogues": 35,
     "enemies": 32,
     "events": 1,
     "factions": 4,
@@ -34,13 +34,14 @@
     "movement_profiles": 12,
     "mysteries": 5,
     "notice_boards": 11,
-    "npc_offerings": 22,
-    "npcs": 31,
+    "npc_offerings": 26,
+    "npcs": 35,
     "oceans": 5,
     "physics_layers": 1,
     "quality": 3,
-    "quests": 73,
+    "quests": 79,
     "recipes": 40,
+    "reputation_sources": 8,
     "resources": 29,
     "roads": 2,
     "roots": 4,
@@ -172,7 +173,8 @@
         "TEACH_SKILL",
         "EQUIP_ITEM",
         "UNLOCK_TITLE",
-        "OPEN_TRADE"
+        "OPEN_TRADE",
+        "TURN_IN_REPUTATION"
       ],
       "EnemyType": [
         "NORMAL",
@@ -1154,6 +1156,13 @@
         "codexCategory": "recipes"
       },
       {
+        "key": "reputation_sources",
+        "schema": "ReputationSourceData",
+        "idPrefix": "",
+        "category": "reputation_sources",
+        "codexCategory": "reputation_sources"
+      },
+      {
         "key": "resources",
         "schema": "Item",
         "idPrefix": "",
@@ -1878,6 +1887,13 @@
       },
       {
         "family": "npc_offerings",
+        "field": "faction_id",
+        "target": "factions",
+        "kind": "ref",
+        "required": false
+      },
+      {
+        "family": "npc_offerings",
         "field": "quest_ids",
         "target": "quests",
         "kind": "refs",
@@ -2055,6 +2071,42 @@
           "gliders"
         ],
         "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "reputation_sources",
+        "field": "faction_id",
+        "target": "factions",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "reputation_sources",
+        "field": "item_id",
+        "target": [
+          "weapons",
+          "armors",
+          "accessories",
+          "resources",
+          "items",
+          "consumables",
+          "gliders"
+        ],
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "reputation_sources",
+        "field": "lore_source_id",
+        "target": "lore_sources",
+        "kind": "ref",
+        "required": false
+      },
+      {
+        "family": "reputation_sources",
+        "field": "npc_id",
+        "target": "npc",
+        "kind": "ref",
         "required": true
       },
       {
@@ -2559,10 +2611,6 @@
       {
         "record": "containers/container_configs.tres",
         "reason": "code-owned: DataService.load_containers installs ContainerConfigData.current(); SlotService and InventoryComponent read it by ContainerType, no data record names it"
-      },
-      {
-        "record": "factions/faction_neutral.tres",
-        "reason": "referenced as a map key in other factions' relations and shown by FactionUI._refresh_factions via FactionManager.get_all_factions; no data record points at it"
       },
       {
         "record": "hitbox_profiles/hitbox_npc.tres",
@@ -14262,6 +14310,104 @@
     }
   },
   "dialogues": {
+    "akkan_quartermaster_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "akkan_quartermaster_talk",
+      "npc_id": "npc_highlands_quartermaster",
+      "display_name": "Dagr, the Highlands Quartermaster",
+      "nodes": [
+        {
+          "speaker": "Highlands Quartermaster",
+          "text": "The Akkan Horde exists to stand guard at the Convergence gates again, as the old blood did before the Silence. The clans do not open the store chest to strangers. Stand well with the cairn and the wares will show themselves.",
+          "choices": [
+            {
+              "text": "Show me what you keep for standing.",
+              "next_node": 1
+            },
+            {
+              "text": "I have goods for the faction.",
+              "next_node": 2
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Highlands Quartermaster",
+          "text": "Stores of the Horde. Small and Health potions are open to any traveller. A Manual of Rune Chain III asks Cairn-Sworn rank and is claimed once. The Canon Shield asks Gate-Warden. The Manual of Rune Chain IV and the Concord Longsword ask Hearth-Bound. At Hearth-Bound rank every ware here carries the 5 percent quartermaster discount.",
+          "choices": [
+            {
+              "text": "Open the stores.",
+              "next_node": -1,
+              "action_type": 6,
+              "action_data": {
+                "shop_id": "vendor_quartermaster_akkan"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Highlands Quartermaster",
+          "text": "Bring two pieces of iron ore once a day for the gate stores and I will record fifteen standing. A single ancient coin returned as a lost-item deed earns forty standing once and is then closed.",
+          "choices": [
+            {
+              "text": "Hand in gathered goods (once per day).",
+              "next_node": 3,
+              "action_type": 18,
+              "action_data": {
+                "source_id": "rep_highlands_iron_offering"
+              },
+              "requires_rep_source": "rep_highlands_iron_offering"
+            },
+            {
+              "text": "Return the ancient coin (one-time deed).",
+              "next_node": 3,
+              "action_type": 18,
+              "action_data": {
+                "source_id": "rep_akkan_ancient_coin_deed"
+              },
+              "requires_rep_source": "rep_akkan_ancient_coin_deed"
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Highlands Quartermaster",
+          "text": "The hand-in is recorded. The ledger keeps the count and your standing shows it.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/akkan_quartermaster_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
     "armory_capital_intro": {
       "script": {
         "_extResource": "1"
@@ -15749,6 +15895,10 @@
             {
               "text": "Farewell.",
               "next_node": -1
+            },
+            {
+              "text": "What sworn work has the Alliance for me?",
+              "next_node": 11
             }
           ]
         },
@@ -15929,6 +16079,128 @@
               "next_node": -1
             }
           ]
+        },
+        {
+          "speaker": "Haven Hull Keeper",
+          "text": "The Human Alliance exists to mend what the old machine left broken: to wake the old network and set it turning for the living again. Sworn work waits for those who stand Trusted with us: iron for the stores, a word with the village banker, and the oath before Maren, the quartermaster.",
+          "choices": [
+            {
+              "text": "I will take the first sworn task. (Accept: Iron for the Alliance Oath)",
+              "next_node": 13,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_haven_alliance_ore"
+              },
+              "faction_id": "faction_human",
+              "min_rank": 1
+            },
+            {
+              "text": "I will take the next sworn task. (Accept: Seal of the Alliance Stores)",
+              "next_node": 13,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_haven_alliance_banker"
+              },
+              "faction_id": "faction_human",
+              "min_rank": 1
+            },
+            {
+              "text": "I will take the oath. (Accept: The Alliance Oath)",
+              "next_node": 13,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_haven_alliance_oath"
+              },
+              "faction_id": "faction_human",
+              "min_rank": 1
+            },
+            {
+              "text": "The first sworn task is done. (Complete)",
+              "next_node": 14,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_haven_alliance_ore"
+              },
+              "faction_id": "faction_human",
+              "min_rank": 1
+            },
+            {
+              "text": "The next sworn task is done. (Complete)",
+              "next_node": 14,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_haven_alliance_banker"
+              },
+              "faction_id": "faction_human",
+              "min_rank": 1
+            },
+            {
+              "text": "The oath is spoken. (Complete)",
+              "next_node": 14,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_haven_alliance_oath"
+              },
+              "faction_id": "faction_human",
+              "min_rank": 1
+            },
+            {
+              "text": "I am not yet sworn to you.",
+              "next_node": 12,
+              "faction_id": "faction_human",
+              "max_rank": 0
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Haven Hull Keeper",
+          "text": "Not yet. The Alliance does not hand its sworn work to a stranger. Stand Trusted with the Human Alliance first, and then ask me again.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Haven Hull Keeper",
+          "text": "Then it is sworn. Do what the task asks and bring the proof back to me.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Haven Hull Keeper",
+          "text": "It is recorded in the faction ledger. The quartermaster will see your standing.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
         }
       ],
       "_sourceFile": "game/data/dialogues/haven_hull_keeper_talk.tres",
@@ -15961,6 +16233,10 @@
             {
               "text": "Have you work along the cairn road?",
               "next_node": 3
+            },
+            {
+              "text": "What sworn work has the Horde for me?",
+              "next_node": 10
             }
           ]
         },
@@ -16126,6 +16402,128 @@
               "next_node": -1
             }
           ]
+        },
+        {
+          "speaker": "Highlands Gateward",
+          "text": "The Akkan Horde exists to stand guard at the Convergence gates again, as the old blood did before the Silence. Sworn work waits for those who stand Cairn-Sworn with us: two wolves off the cairn road, iron for the gate stores, and the ash oath before Dagr, the quartermaster.",
+          "choices": [
+            {
+              "text": "I will take the first sworn task. (Accept: Wolves on the Ash Oath)",
+              "next_node": 12,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_akkan_ash_oath_count"
+              },
+              "faction_id": "faction_akkan",
+              "min_rank": 1
+            },
+            {
+              "text": "I will take the next sworn task. (Accept: Iron for the Gate Stores)",
+              "next_node": 12,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_akkan_ash_oath_forge"
+              },
+              "faction_id": "faction_akkan",
+              "min_rank": 1
+            },
+            {
+              "text": "I will take the oath. (Accept: Ash Oath at the Quartermaster)",
+              "next_node": 12,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_akkan_ash_oath_quartermaster"
+              },
+              "faction_id": "faction_akkan",
+              "min_rank": 1
+            },
+            {
+              "text": "The first sworn task is done. (Complete)",
+              "next_node": 13,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_akkan_ash_oath_count"
+              },
+              "faction_id": "faction_akkan",
+              "min_rank": 1
+            },
+            {
+              "text": "The next sworn task is done. (Complete)",
+              "next_node": 13,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_akkan_ash_oath_forge"
+              },
+              "faction_id": "faction_akkan",
+              "min_rank": 1
+            },
+            {
+              "text": "The oath is spoken. (Complete)",
+              "next_node": 13,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_akkan_ash_oath_quartermaster"
+              },
+              "faction_id": "faction_akkan",
+              "min_rank": 1
+            },
+            {
+              "text": "I am not yet sworn to you.",
+              "next_node": 11,
+              "faction_id": "faction_akkan",
+              "max_rank": 0
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Highlands Gateward",
+          "text": "Not yet. The Horde does not hand its sworn work to a stranger. Stand Cairn-Sworn with the Akkan Horde first, and then ask me again.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Highlands Gateward",
+          "text": "Then it is sworn. Do what the task asks and bring the proof back to me.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Highlands Gateward",
+          "text": "It is recorded in the faction ledger. The quartermaster will see your standing.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
         }
       ],
       "_sourceFile": "game/data/dialogues/highlands_gateward_talk.tres",
@@ -16207,6 +16605,104 @@
         }
       ],
       "_sourceFile": "game/data/dialogues/highlands_stair_keeper_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
+    "human_quartermaster_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "human_quartermaster_talk",
+      "npc_id": "npc_haven_quartermaster",
+      "display_name": "Maren, the Haven Quartermaster",
+      "nodes": [
+        {
+          "speaker": "Haven Quartermaster",
+          "text": "The Human Alliance exists to mend what the old machine left broken: to wake the old network and set it turning for the living again. The Alliance keeps its stores here for those who have earned a place at the bench. Ask to see the wares, or bring what you have gathered.",
+          "choices": [
+            {
+              "text": "Show me what you keep for standing.",
+              "next_node": 1
+            },
+            {
+              "text": "I have goods for the faction.",
+              "next_node": 2
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Haven Quartermaster",
+          "text": "Stores of the Alliance. Small and Health potions are open to any traveller. A Manual of Battle Cry III asks Trusted rank and is claimed once. The Canon Shield asks Honoured. The Manual of Battle Cry IV and the Concord Longsword ask Allied. At Allied rank every ware here carries the 5 percent quartermaster discount.",
+          "choices": [
+            {
+              "text": "Open the stores.",
+              "next_node": -1,
+              "action_type": 6,
+              "action_data": {
+                "shop_id": "vendor_quartermaster_human"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Haven Quartermaster",
+          "text": "Bring two pieces of iron ore once a day for the hull stores and I will record fifteen standing. A single ancient coin returned as a lost-item deed earns forty standing once and is then closed.",
+          "choices": [
+            {
+              "text": "Hand in gathered goods (once per day).",
+              "next_node": 3,
+              "action_type": 18,
+              "action_data": {
+                "source_id": "rep_haven_iron_offering"
+              },
+              "requires_rep_source": "rep_haven_iron_offering"
+            },
+            {
+              "text": "Return the ancient coin (one-time deed).",
+              "next_node": 3,
+              "action_type": 18,
+              "action_data": {
+                "source_id": "rep_human_ancient_coin_deed"
+              },
+              "requires_rep_source": "rep_human_ancient_coin_deed"
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Haven Quartermaster",
+          "text": "The hand-in is recorded. The ledger keeps the count and your standing shows it.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/human_quartermaster_talk.tres",
       "_scriptClass": "DialogueData"
     },
     "jeweler_haven_intro": {
@@ -16837,6 +17333,104 @@
         }
       ],
       "_sourceFile": "game/data/dialogues/merchant_greeting.tres",
+      "_scriptClass": "DialogueData"
+    },
+    "neutral_quartermaster_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "neutral_quartermaster_talk",
+      "npc_id": "npc_gloamwood_quartermaster",
+      "display_name": "Wynn, the Free Quartermaster",
+      "nodes": [
+        {
+          "speaker": "Free Quartermaster",
+          "text": "The unclaimed paths exist as a road for those who carry no banner, so no hall can claim the whole world. No hall owns this meadow. I keep a pack for those who walk the open road and carry their own weight.",
+          "choices": [
+            {
+              "text": "Show me what you keep for standing.",
+              "next_node": 1
+            },
+            {
+              "text": "I have goods for the faction.",
+              "next_node": 2
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Free Quartermaster",
+          "text": "The open road pack. A Small Health Potion is open to any traveller. A Chartered Skiff Ticket asks Wayfarer and is claimed once. The Ring of First Light asks Road-Kept. The Concord Harness and the Wanderer Cloak ask Freewalker. At Freewalker rank every ware here carries the 3 percent quartermaster discount.",
+          "choices": [
+            {
+              "text": "Open the stores.",
+              "next_node": -1,
+              "action_type": 6,
+              "action_data": {
+                "shop_id": "vendor_quartermaster_neutral"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Free Quartermaster",
+          "text": "Bring one ancient coin once a day for the road fund and I will record fifteen standing. A single ancient coin returned as a lost-item deed earns forty standing once and is then closed.",
+          "choices": [
+            {
+              "text": "Hand in gathered goods (once per day).",
+              "next_node": 3,
+              "action_type": 18,
+              "action_data": {
+                "source_id": "rep_meadow_coin_offering"
+              },
+              "requires_rep_source": "rep_meadow_coin_offering"
+            },
+            {
+              "text": "Return the ancient coin (one-time deed).",
+              "next_node": 3,
+              "action_type": 18,
+              "action_data": {
+                "source_id": "rep_neutral_ancient_coin_deed"
+              },
+              "requires_rep_source": "rep_neutral_ancient_coin_deed"
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Free Quartermaster",
+          "text": "The hand-in is recorded. The ledger keeps the count and your standing shows it.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/neutral_quartermaster_talk.tres",
       "_scriptClass": "DialogueData"
     },
     "savanna_veldt_herder_talk": {
@@ -17953,6 +18547,104 @@
         }
       ],
       "_sourceFile": "game/data/dialogues/sundered_wreck_diver_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
+    "synthetic_quartermaster_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "synthetic_quartermaster_talk",
+      "npc_id": "npc_nexus_quartermaster",
+      "display_name": "Unit Seven, the Nexus Quartermaster",
+      "nodes": [
+        {
+          "speaker": "Nexus Quartermaster",
+          "text": "The Synthetic Collective exists to tend the halls of Nexus Central and to treat every waking machine as kin. Stores online. Standing determines access. State your request before the ledger closes the counter.",
+          "choices": [
+            {
+              "text": "Show me what you keep for standing.",
+              "next_node": 1
+            },
+            {
+              "text": "I have goods for the faction.",
+              "next_node": 2
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Nexus Quartermaster",
+          "text": "Collective stores. A Small Mana Potion is open to any traveller. The Clay Ward Tablet asks Acknowledged. Conduit Wire asks Linked. The Wanderer Cloak and the Manual of Packet Flood III ask Kin. At Kin rank every ware here carries the 5 percent quartermaster discount.",
+          "choices": [
+            {
+              "text": "Open the stores.",
+              "next_node": -1,
+              "action_type": 6,
+              "action_data": {
+                "shop_id": "vendor_quartermaster_synthetic"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Nexus Quartermaster",
+          "text": "Bring one piece of conduit wire once a day for the relay stores and I will record fifteen standing. A single ancient coin returned as a lost-item deed earns forty standing once and is then closed.",
+          "choices": [
+            {
+              "text": "Hand in gathered goods (once per day).",
+              "next_node": 3,
+              "action_type": 18,
+              "action_data": {
+                "source_id": "rep_nexus_wire_offering"
+              },
+              "requires_rep_source": "rep_nexus_wire_offering"
+            },
+            {
+              "text": "Return the ancient coin (one-time deed).",
+              "next_node": 3,
+              "action_type": 18,
+              "action_data": {
+                "source_id": "rep_synthetic_ancient_coin_deed"
+              },
+              "requires_rep_source": "rep_synthetic_ancient_coin_deed"
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Nexus Quartermaster",
+          "text": "The hand-in is recorded. The ledger keeps the count and your standing shows it.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/synthetic_quartermaster_talk.tres",
       "_scriptClass": "DialogueData"
     },
     "taiga_stela_trapper_talk": {
@@ -20737,6 +21429,25 @@
       "id": "faction_akkan",
       "display_name": "Akkan Horde",
       "description": "The old blood of the dark highlands, who guarded the Convergence gates in the age before the Silence. The Horde keeps its cairn-marks and means to stand guard again.",
+      "purpose": "The Akkan Horde exists to stand guard at the Convergence gates again, as the old blood did before the Silence.",
+      "ranks": [
+        {
+          "name": "Neutral",
+          "threshold": 0
+        },
+        {
+          "name": "Cairn-Sworn",
+          "threshold": 100
+        },
+        {
+          "name": "Gate-Warden",
+          "threshold": 250
+        },
+        {
+          "name": "Hearth-Bound",
+          "threshold": 500
+        }
+      ],
       "faction_type": 0,
       "icon_path": "res://icons/factions/akkan.png",
       "pvp_rule": 0,
@@ -20747,7 +21458,7 @@
         "faction_synthetic": 0,
         "faction_neutral": 1
       },
-      "shop_discount": 0,
+      "shop_discount": 0.05,
       "quest_rewards_bonus": 0,
       "is_joinable": true,
       "is_default": true,
@@ -20761,6 +21472,25 @@
       "id": "faction_human",
       "display_name": "Human Alliance",
       "description": "Survivors of the eastern plains, builders and menders who raise their halls against fallen machine limbs. The Alliance means to wake the old network and set it turning again.",
+      "purpose": "The Human Alliance exists to mend what the old machine left broken: to wake the old network and set it turning for the living again.",
+      "ranks": [
+        {
+          "name": "Neutral",
+          "threshold": 0
+        },
+        {
+          "name": "Trusted",
+          "threshold": 100
+        },
+        {
+          "name": "Honoured",
+          "threshold": 250
+        },
+        {
+          "name": "Allied",
+          "threshold": 500
+        }
+      ],
       "faction_type": 0,
       "icon_path": "res://icons/factions/human.png",
       "pvp_rule": 0,
@@ -20771,7 +21501,7 @@
         "faction_synthetic": 0,
         "faction_neutral": 1
       },
-      "shop_discount": 0,
+      "shop_discount": 0.05,
       "quest_rewards_bonus": 0,
       "is_joinable": true,
       "is_default": true,
@@ -20785,13 +21515,32 @@
       "id": "faction_neutral",
       "display_name": "Neutral",
       "description": "The unclaimed paths -- those who carry no banner and take no side. They answer to no Alliance, Horde or Collective, and walk the roads as they please.",
+      "purpose": "The unclaimed paths exist as a road for those who carry no banner, so no hall can claim the whole world.",
+      "ranks": [
+        {
+          "name": "Neutral",
+          "threshold": 0
+        },
+        {
+          "name": "Wayfarer",
+          "threshold": 100
+        },
+        {
+          "name": "Road-Kept",
+          "threshold": 250
+        },
+        {
+          "name": "Freewalker",
+          "threshold": 500
+        }
+      ],
       "faction_type": 2,
       "icon_path": "res://icons/factions/neutral.png",
       "pvp_rule": 1,
       "peaceful_until_level": 20,
       "species_id": "",
       "relations": {},
-      "shop_discount": 0,
+      "shop_discount": 0.03,
       "quest_rewards_bonus": 0,
       "is_joinable": true,
       "is_default": false,
@@ -20805,6 +21554,25 @@
       "id": "faction_synthetic",
       "display_name": "Synthetic Collective",
       "description": "The Convergence's own people, who woke during the Long Sleep and chose sides. The Collective tends the halls of Nexus Central and asks what the Convergence was for -- to wake a machine is to wake a relative.",
+      "purpose": "The Synthetic Collective exists to tend the halls of Nexus Central and to treat every waking machine as kin.",
+      "ranks": [
+        {
+          "name": "Neutral",
+          "threshold": 0
+        },
+        {
+          "name": "Acknowledged",
+          "threshold": 100
+        },
+        {
+          "name": "Linked",
+          "threshold": 250
+        },
+        {
+          "name": "Kin",
+          "threshold": 500
+        }
+      ],
       "faction_type": 1,
       "icon_path": "res://icons/factions/agent.png",
       "pvp_rule": 1,
@@ -20815,7 +21583,7 @@
         "faction_akkan": 0,
         "faction_neutral": 1
       },
-      "shop_discount": 0,
+      "shop_discount": 0.05,
       "quest_rewards_bonus": 0,
       "is_joinable": true,
       "is_default": false,
@@ -26041,8 +26809,8 @@
       "zone_id": "zone_dark_highlands",
       "quest_id": "quest_highlands_cairn_count",
       "npc_id": "npc_highlands_gateward",
-      "faction_id": "",
-      "body": "Bran, the Gateward, keeps the count of who passes the old Convergence gate on the cairn road. The Akkan clans let him hold the tally, but they expect the ash cairns to stand straight on every bend. Wolves have been pulling the cairns down to get at the offerings left beneath the stones. Ysolde, the Stair Keeper, sends word down from the High Tarn whenever the road changes. Drive off the wolves and the gate count opens again.",
+      "faction_id": "faction_akkan",
+      "body": "The Akkan Horde exists to stand guard at the Convergence gates again, as the old blood did before the Silence. Bran, the Gateward, keeps the count of who passes the old Convergence gate on the cairn road. The Akkan clans let him hold the tally, but they expect the ash cairns to stand straight on every bend. Wolves have been pulling the cairns down to get at the offerings left beneath the stones. Ysolde, the Stair Keeper, sends word down from the High Tarn whenever the road changes. Drive off the wolves and the gate count opens again.",
       "world_offset": {
         "x": 7,
         "y": 0,
@@ -26061,8 +26829,8 @@
       "zone_id": "zone_forest_meadow",
       "quest_id": "quest_gloam_boar_cull",
       "npc_id": "npc_gloamwood_woodcutter",
-      "faction_id": "",
-      "body": "Edda, the Woodcutter, keeps this log on a nail beside the cutting ground. Thistle boars have been rooting through the Gloamwood ferns and breaking the young ash, so she marks every boar that comes within sight of the path. The iron seam under the moss is sound, though it takes three good pieces of ore to be worth a trip to the Haven forge. She has also asked the Fieldward in Meadowhaven to keep an eye on the treeline. Anyone who walks the lane after dusk should bring a lit torch and a short blade.",
+      "faction_id": "faction_neutral",
+      "body": "The unclaimed paths exist as a road for those who carry no banner, so no hall can claim the whole world. Edda, the Woodcutter, keeps this log on a nail beside the cutting ground. Thistle boars have been rooting through the Gloamwood ferns and breaking the young ash, so she marks every boar that comes within sight of the path. The iron seam under the moss is sound, though it takes three good pieces of ore to be worth a trip to the Haven forge. She has also asked the Fieldward in Meadowhaven to keep an eye on the treeline. Anyone who walks the lane after dusk should bring a lit torch and a short blade.",
       "world_offset": {
         "x": 24,
         "y": 0,
@@ -26102,7 +26870,7 @@
       "quest_id": "quest_haven_rib_line",
       "npc_id": "npc_haven_hull_keeper",
       "faction_id": "faction_human",
-      "body": "Tamsin, the Hull Keeper, asks every traveller in Haven to give the old hull a wide berth while the rib timber dries. The great limb over the square is not dead metal: it shifts when the wind turns, and a loose plate can take a finger. The Human Alliance pays coin for good rib timber, and the Smithy forge has room for every beam brought in. If a wolf pack drifts down from the treeline, report it to the Keeper before you walk the edge. Haven keeps its warmth because someone mends the seam every morning.",
+      "body": "The Human Alliance exists to mend what the old machine left broken: to wake the old network and set it turning for the living again. Tamsin, the Hull Keeper, asks every traveller in Haven to give the old hull a wide berth while the rib timber dries. The great limb over the square is not dead metal: it shifts when the wind turns, and a loose plate can take a finger. The Human Alliance pays coin for good rib timber, and the Smithy forge has room for every beam brought in. If a wolf pack drifts down from the treeline, report it to the Keeper before you walk the edge. Haven keeps its warmth because someone mends the seam every morning.",
       "world_offset": {
         "x": 4,
         "y": 0,
@@ -26161,8 +26929,8 @@
       "zone_id": "zone_nexus_central",
       "quest_id": "",
       "npc_id": "npc_concord_herald",
-      "faction_id": "faction_human",
-      "body": "The Concord Herald keeps this pillar in Nexus Central so every deed can be sealed where the old Convergence once built. The inscription reads: a ledger of stone outlasts a promise spoken over ale. Human Alliance crafters and Synthetic salvagers both trade on this plaza today, and the Herald writes each bargain down the same way. The old machine ribs arch over the roofscape, and the conduit lines still hum beneath the paving. Stand at the pillar and ask the Herald what was recorded before you.",
+      "faction_id": "faction_synthetic",
+      "body": "The Synthetic Collective exists to tend the halls of Nexus Central and to treat every waking machine as kin. The Concord Herald keeps this pillar in Nexus Central so every deed can be sealed where the old Convergence once built. The inscription reads: a ledger of stone outlasts a promise spoken over ale. Human Alliance crafters and Synthetic salvagers both trade on this plaza today, and the Herald writes each bargain down the same way. The old machine ribs arch over the roofscape, and the conduit lines still hum beneath the paving. Stand at the pillar and ask the Herald what was recorded before you.",
       "world_offset": {
         "x": 7,
         "y": 0,
@@ -29929,6 +30697,206 @@
       "_sourceFile": "game/data/npc_offerings/vendor_haven_jewelry.tres",
       "_scriptClass": "NPCOffering"
     },
+    "vendor_quartermaster_akkan": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "vendor_quartermaster_akkan",
+      "type": "vendor",
+      "display_name": "Highlands Horde Stores",
+      "stock_mode": "by_item_id",
+      "sell_categories": [],
+      "buy_categories": [],
+      "faction_id": "faction_akkan",
+      "catalog_items": [
+        {
+          "item_id": "potion_health_small",
+          "qty": 1,
+          "min_rank": 0
+        },
+        {
+          "item_id": "potion_health_medium",
+          "qty": 1,
+          "min_rank": 0
+        },
+        {
+          "item_id": "item_skill_book_akkan_rune_chain_epic",
+          "qty": 1,
+          "min_rank": 1,
+          "one_time": true
+        },
+        {
+          "item_id": "item_gear_shield_canon",
+          "qty": 2,
+          "min_rank": 2
+        },
+        {
+          "item_id": "item_skill_book_akkan_rune_chain_legendary",
+          "qty": 1,
+          "min_rank": 3,
+          "one_time": true
+        },
+        {
+          "item_id": "item_gear_sword_canon",
+          "qty": 1,
+          "min_rank": 3
+        }
+      ],
+      "price_multiplier": 1,
+      "unlimited_stock": true,
+      "stock_qty": 99,
+      "restock_trigger": "close",
+      "restock_amount": -1,
+      "_sourceFile": "game/data/npc_offerings/vendor_quartermaster_akkan.tres",
+      "_scriptClass": "NPCOffering"
+    },
+    "vendor_quartermaster_human": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "vendor_quartermaster_human",
+      "type": "vendor",
+      "display_name": "Haven Alliance Stores",
+      "stock_mode": "by_item_id",
+      "sell_categories": [],
+      "buy_categories": [],
+      "faction_id": "faction_human",
+      "catalog_items": [
+        {
+          "item_id": "potion_health_small",
+          "qty": 1,
+          "min_rank": 0
+        },
+        {
+          "item_id": "potion_health_medium",
+          "qty": 1,
+          "min_rank": 0
+        },
+        {
+          "item_id": "item_skill_book_human_battle_cry_epic",
+          "qty": 1,
+          "min_rank": 1,
+          "one_time": true
+        },
+        {
+          "item_id": "item_gear_shield_canon",
+          "qty": 1,
+          "min_rank": 2
+        },
+        {
+          "item_id": "item_skill_book_human_battle_cry_legendary",
+          "qty": 1,
+          "min_rank": 3,
+          "one_time": true
+        },
+        {
+          "item_id": "item_gear_sword_canon",
+          "qty": 1,
+          "min_rank": 3
+        }
+      ],
+      "price_multiplier": 1,
+      "unlimited_stock": true,
+      "stock_qty": 99,
+      "restock_trigger": "close",
+      "restock_amount": -1,
+      "_sourceFile": "game/data/npc_offerings/vendor_quartermaster_human.tres",
+      "_scriptClass": "NPCOffering"
+    },
+    "vendor_quartermaster_neutral": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "vendor_quartermaster_neutral",
+      "type": "vendor",
+      "display_name": "Open Road Pack",
+      "stock_mode": "by_item_id",
+      "sell_categories": [],
+      "buy_categories": [],
+      "faction_id": "faction_neutral",
+      "catalog_items": [
+        {
+          "item_id": "potion_health_small",
+          "qty": 1,
+          "min_rank": 0
+        },
+        {
+          "item_id": "item_skiff_ticket",
+          "qty": 1,
+          "min_rank": 1,
+          "one_time": true
+        },
+        {
+          "item_id": "acc_ring_first_light",
+          "qty": 1,
+          "min_rank": 2
+        },
+        {
+          "item_id": "item_gear_harness_canon",
+          "qty": 1,
+          "min_rank": 3
+        },
+        {
+          "item_id": "acc_cloak_wanderer",
+          "qty": 1,
+          "min_rank": 3
+        }
+      ],
+      "price_multiplier": 1,
+      "unlimited_stock": true,
+      "stock_qty": 99,
+      "restock_trigger": "close",
+      "restock_amount": -1,
+      "_sourceFile": "game/data/npc_offerings/vendor_quartermaster_neutral.tres",
+      "_scriptClass": "NPCOffering"
+    },
+    "vendor_quartermaster_synthetic": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "vendor_quartermaster_synthetic",
+      "type": "vendor",
+      "display_name": "Nexus Collective Stores",
+      "stock_mode": "by_item_id",
+      "sell_categories": [],
+      "buy_categories": [],
+      "faction_id": "faction_synthetic",
+      "catalog_items": [
+        {
+          "item_id": "potion_mana_small",
+          "qty": 1,
+          "min_rank": 0
+        },
+        {
+          "item_id": "acc_tablet_clay",
+          "qty": 1,
+          "min_rank": 1
+        },
+        {
+          "item_id": "res_conduit_wire",
+          "qty": 3,
+          "min_rank": 2
+        },
+        {
+          "item_id": "acc_cloak_wanderer",
+          "qty": 1,
+          "min_rank": 3
+        },
+        {
+          "item_id": "item_skill_book_synthetic_packet_flood_epic",
+          "qty": 1,
+          "min_rank": 3,
+          "one_time": true
+        }
+      ],
+      "price_multiplier": 1,
+      "unlimited_stock": true,
+      "stock_qty": 99,
+      "restock_trigger": "close",
+      "restock_amount": -1,
+      "_sourceFile": "game/data/npc_offerings/vendor_quartermaster_synthetic.tres",
+      "_scriptClass": "NPCOffering"
+    },
     "vendor_smithy_iron": {
       "script": {
         "_extResource": "1"
@@ -30437,6 +31405,42 @@
       "_sourceFile": "game/data/npc/npc_ferryman_sundered.tres",
       "_scriptClass": "NPCData"
     },
+    "npc_gloamwood_quartermaster": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_gloamwood_quartermaster",
+      "model_id": "npc_tidewright_fenwick",
+      "icon_path": "res://icons/npcs/tidewright_fenwick.png",
+      "display_name": "Wynn, the Free Quartermaster",
+      "description": "A road-keeper who trades with anyone who walks the open paths and asks no banner at the door.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "No hall owns this meadow. I keep a pack for those who walk the open road and carry their own weight.",
+      "farewell": "Safe roads, freewalker.",
+      "location_type": 0,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": 10,
+        "y": 0,
+        "z": -4
+      },
+      "zone_id": "zone_forest_meadow",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "neutral_quartermaster_talk"
+        },
+        {
+          "type": "offering",
+          "ref_id": "vendor_quartermaster_neutral"
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_gloamwood_quartermaster.tres",
+      "_scriptClass": "NPCData"
+    },
     "npc_gloamwood_woodcutter": {
       "script": {
         "_extResource": "1"
@@ -30582,11 +31586,50 @@
           "quest_ids": [
             "quest_haven_rib_line",
             "quest_haven_rib_timber",
-            "quest_haven_rib_watch"
+            "quest_haven_rib_watch",
+            "quest_haven_alliance_ore",
+            "quest_haven_alliance_banker",
+            "quest_haven_alliance_oath"
           ]
         }
       ],
       "_sourceFile": "game/data/npc/npc_haven_hull_keeper.tres",
+      "_scriptClass": "NPCData"
+    },
+    "npc_haven_quartermaster": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_haven_quartermaster",
+      "model_id": "npc_jeweler_haven",
+      "icon_path": "res://icons/npcs/jeweler_haven.png",
+      "display_name": "Maren, the Haven Quartermaster",
+      "description": "She keeps the Haven stores and measures every traveller by what they have already given the Alliance.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "The Alliance keeps its stores here for those who have earned a place at the bench. Ask to see the wares, or bring what you have gathered.",
+      "farewell": "Walk steady, and keep your ledger clean.",
+      "location_type": 0,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": 11,
+        "y": 0,
+        "z": -4
+      },
+      "zone_id": "zone_village_center",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "human_quartermaster_talk"
+        },
+        {
+          "type": "offering",
+          "ref_id": "vendor_quartermaster_human"
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_haven_quartermaster.tres",
       "_scriptClass": "NPCData"
     },
     "npc_herbalist_capital": {
@@ -30710,11 +31753,50 @@
           "quest_ids": [
             "quest_highlands_cairn_count",
             "quest_highlands_ember_iron",
-            "quest_highlands_gate_oath"
+            "quest_highlands_gate_oath",
+            "quest_akkan_ash_oath_count",
+            "quest_akkan_ash_oath_forge",
+            "quest_akkan_ash_oath_quartermaster"
           ]
         }
       ],
       "_sourceFile": "game/data/npc/npc_highlands_gateward.tres",
+      "_scriptClass": "NPCData"
+    },
+    "npc_highlands_quartermaster": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_highlands_quartermaster",
+      "model_id": "npc_blacksmith_village",
+      "icon_path": "res://icons/npcs/blacksmith_village.png",
+      "display_name": "Dagr, the Highlands Quartermaster",
+      "description": "He keeps the Akkan stores at the edge of the cairn road and opens them only to those the clans count as sworn.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "The clans do not open the store chest to strangers. Stand well with the cairn and the wares will show themselves.",
+      "farewell": "Keep the ash off your boots.",
+      "location_type": 0,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": -11,
+        "y": 0,
+        "z": 2
+      },
+      "zone_id": "zone_dark_highlands",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "akkan_quartermaster_talk"
+        },
+        {
+          "type": "offering",
+          "ref_id": "vendor_quartermaster_akkan"
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_highlands_quartermaster.tres",
       "_scriptClass": "NPCData"
     },
     "npc_highlands_stair_keeper": {
@@ -30972,6 +32054,42 @@
         }
       ],
       "_sourceFile": "game/data/npc/npc_merchant_general.tres",
+      "_scriptClass": "NPCData"
+    },
+    "npc_nexus_quartermaster": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_nexus_quartermaster",
+      "model_id": "npc_merchant_capital",
+      "icon_path": "res://icons/npcs/merchant_capital.png",
+      "display_name": "Unit Seven, the Nexus Quartermaster",
+      "description": "A quiet ledger-unit that keeps the Collective stores in Nexus Central and counts every waking machine as kin.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "Stores online. Standing determines access. State your request before the ledger closes the counter.",
+      "farewell": "Ledger balanced. Return with standing.",
+      "location_type": 0,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": 8,
+        "y": 0,
+        "z": -6
+      },
+      "zone_id": "zone_nexus_central",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "synthetic_quartermaster_talk"
+        },
+        {
+          "type": "offering",
+          "ref_id": "vendor_quartermaster_synthetic"
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_nexus_quartermaster.tres",
       "_scriptClass": "NPCData"
     },
     "npc_salvor_wreck": {
@@ -31640,6 +32758,166 @@
     }
   },
   "quests": {
+    "quest_akkan_ash_oath_count": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_akkan_ash_oath_count",
+      "display_name": "Wolves on the Ash Oath",
+      "description": "The Akkan clans will not swear a stranger lightly. Drive two wolves off the cairn road so the ash cairns stand and the gate watch can count the road clean.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_highlands_gateward",
+      "turn_in_npc_id": "npc_highlands_gateward",
+      "next_quest_id": "quest_akkan_ash_oath_forge",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 10,
+      "required_faction": "faction_akkan",
+      "required_faction_rank": 1,
+      "required_quests": [],
+      "objectives": [
+        {
+          "id": "clear_wolves",
+          "type": 0,
+          "target": "wolf",
+          "record_id": "wolf",
+          "count": 2,
+          "description": "Drive 2 wolves off the cairn road"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 45
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 90
+        }
+      ],
+      "gold_reward": 45,
+      "xp_reward": 90,
+      "faction_reward": "faction_akkan",
+      "faction_amount": 10,
+      "completion_reaction": "The road is quieter. The clans count that. Bring two pieces of iron ore next to brace the gate stores.",
+      "icon_path": "res://icons/quests/wolf_hunt.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_akkan_ash_oath_count.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_akkan_ash_oath_forge": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_akkan_ash_oath_forge",
+      "display_name": "Iron for the Gate Stores",
+      "description": "The gate bars and the clan stores both run thin. Gather two pieces of iron ore from the ember seams so the Horde has metal to stand guard with again.",
+      "quest_type": 3,
+      "difficulty": 2,
+      "giver_npc_id": "npc_highlands_gateward",
+      "turn_in_npc_id": "npc_highlands_gateward",
+      "next_quest_id": "quest_akkan_ash_oath_quartermaster",
+      "previous_quest_id": "quest_akkan_ash_oath_count",
+      "min_level": 1,
+      "max_level": 10,
+      "required_faction": "faction_akkan",
+      "required_faction_rank": 1,
+      "required_quests": [
+        "quest_akkan_ash_oath_count"
+      ],
+      "objectives": [
+        {
+          "id": "gather_iron",
+          "type": 1,
+          "target": "res_iron_ore",
+          "record_id": "res_iron_ore",
+          "count": 2,
+          "description": "Gather 2 Iron Ore for the Akkan gate stores"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 50
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 100
+        }
+      ],
+      "gold_reward": 50,
+      "xp_reward": 100,
+      "faction_reward": "faction_akkan",
+      "faction_amount": 10,
+      "completion_reaction": "Good iron. The Horde can brace the gate again. Speak the oath before Dagr, the Highlands Quartermaster.",
+      "icon_path": "res://icons/quests/herb.png",
+      "map_marker": "collect",
+      "_sourceFile": "game/data/quests/quest_akkan_ash_oath_forge.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_akkan_ash_oath_quartermaster": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_akkan_ash_oath_quartermaster",
+      "display_name": "Ash Oath at the Quartermaster",
+      "description": "Dagr, the Highlands Quartermaster, hears the ash oath for those who would stand as Cairn-Sworn with the Akkan Horde. Speak it before him and the stores open to that rank.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_highlands_gateward",
+      "turn_in_npc_id": "npc_highlands_gateward",
+      "next_quest_id": "",
+      "previous_quest_id": "quest_akkan_ash_oath_forge",
+      "min_level": 1,
+      "max_level": 10,
+      "required_faction": "faction_akkan",
+      "required_faction_rank": 1,
+      "required_quests": [
+        "quest_akkan_ash_oath_forge"
+      ],
+      "objectives": [
+        {
+          "id": "speak_oath",
+          "type": 5,
+          "target": "npc_highlands_quartermaster",
+          "record_id": "npc_highlands_quartermaster",
+          "count": 1,
+          "description": "Speak the ash oath before Dagr, the Highlands Quartermaster"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 65
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 140
+        },
+        {
+          "type": "item",
+          "id": "potion_health_small",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 65,
+      "xp_reward": 140,
+      "faction_reward": "faction_akkan",
+      "faction_amount": 20,
+      "completion_reaction": "The ash oath is spoken. The Horde will remember who stood at the gate when the road was thin.",
+      "icon_path": "res://icons/quests/wolf_hunt.png",
+      "map_marker": "talk",
+      "_sourceFile": "game/data/quests/quest_akkan_ash_oath_quartermaster.tres",
+      "_scriptClass": "QuestData"
+    },
     "quest_arena_trial": {
       "script": {
         "_extResource": "1"
@@ -32709,6 +33987,166 @@
       "icon_path": "res://icons/quests/wolf_hunt.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_gull_nest_break.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_haven_alliance_banker": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_haven_alliance_banker",
+      "display_name": "Seal of the Alliance Stores",
+      "description": "The Alliance stores and the village bank settle their ledgers together. Speak with the Village Banker in Haven and confirm the stores are open to a Trusted ally.",
+      "quest_type": 1,
+      "difficulty": 0,
+      "giver_npc_id": "npc_haven_hull_keeper",
+      "turn_in_npc_id": "npc_haven_hull_keeper",
+      "next_quest_id": "quest_haven_alliance_oath",
+      "previous_quest_id": "quest_haven_alliance_ore",
+      "min_level": 1,
+      "max_level": 10,
+      "required_faction": "faction_human",
+      "required_faction_rank": 1,
+      "required_quests": [
+        "quest_haven_alliance_ore"
+      ],
+      "objectives": [
+        {
+          "id": "talk_banker",
+          "type": 5,
+          "target": "npc_banker_village",
+          "record_id": "npc_banker_village",
+          "count": 1,
+          "description": "Speak with the Village Banker about the Alliance stores"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 45
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 90
+        }
+      ],
+      "gold_reward": 45,
+      "xp_reward": 90,
+      "faction_reward": "faction_human",
+      "faction_amount": 10,
+      "completion_reaction": "The banker has sealed the ledger. One last step: speak the oath before Maren, the Haven Quartermaster.",
+      "icon_path": "res://icons/quests/intro_core_npcs.png",
+      "map_marker": "talk",
+      "_sourceFile": "game/data/quests/quest_haven_alliance_banker.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_haven_alliance_oath": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_haven_alliance_oath",
+      "display_name": "The Alliance Oath",
+      "description": "Maren, the Haven Quartermaster, speaks the oath for those who would stand as Allied with the Human Alliance. Speak it before her and the stores open to their top rank.",
+      "quest_type": 1,
+      "difficulty": 0,
+      "giver_npc_id": "npc_haven_hull_keeper",
+      "turn_in_npc_id": "npc_haven_hull_keeper",
+      "next_quest_id": "",
+      "previous_quest_id": "quest_haven_alliance_banker",
+      "min_level": 1,
+      "max_level": 10,
+      "required_faction": "faction_human",
+      "required_faction_rank": 1,
+      "required_quests": [
+        "quest_haven_alliance_banker"
+      ],
+      "objectives": [
+        {
+          "id": "speak_oath",
+          "type": 5,
+          "target": "npc_haven_quartermaster",
+          "record_id": "npc_haven_quartermaster",
+          "count": 1,
+          "description": "Speak the Alliance oath before Maren, the Haven Quartermaster"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 60
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 130
+        },
+        {
+          "type": "item",
+          "id": "potion_health_small",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 60,
+      "xp_reward": 130,
+      "faction_reward": "faction_human",
+      "faction_amount": 20,
+      "completion_reaction": "The oath is spoken and the Alliance will remember who took it. Maren keeps the stores open for you.",
+      "icon_path": "res://icons/quests/intro_core_npcs.png",
+      "map_marker": "talk",
+      "_sourceFile": "game/data/quests/quest_haven_alliance_oath.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_haven_alliance_ore": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_haven_alliance_ore",
+      "display_name": "Iron for the Alliance Oath",
+      "description": "Tamsin keeps the old hull and the Alliance keeps Haven. Sworn allies bring two pieces of iron ore from the meadow and the low road to show they mean to mend what the old machine left broken.",
+      "quest_type": 1,
+      "difficulty": 0,
+      "giver_npc_id": "npc_haven_hull_keeper",
+      "turn_in_npc_id": "npc_haven_hull_keeper",
+      "next_quest_id": "quest_haven_alliance_banker",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 10,
+      "required_faction": "faction_human",
+      "required_faction_rank": 1,
+      "required_quests": [],
+      "objectives": [
+        {
+          "id": "gather_iron",
+          "type": 1,
+          "target": "res_iron_ore",
+          "record_id": "res_iron_ore",
+          "count": 2,
+          "description": "Gather 2 Iron Ore for the Alliance stores"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 40
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 80
+        }
+      ],
+      "gold_reward": 40,
+      "xp_reward": 80,
+      "faction_reward": "faction_human",
+      "faction_amount": 10,
+      "completion_reaction": "Two pieces of iron, freely given. The Alliance counts that. Take word to the village banker next.",
+      "icon_path": "res://icons/quests/herb.png",
+      "map_marker": "collect",
+      "_sourceFile": "game/data/quests/quest_haven_alliance_ore.tres",
       "_scriptClass": "QuestData"
     },
     "quest_haven_rib_line": {
@@ -36412,6 +37850,160 @@
       "failure_rate": 0,
       "_sourceFile": "game/data/recipes/recipe_weaver_kite.tres",
       "_scriptClass": "RecipeData"
+    }
+  },
+  "reputation_sources": {
+    "rep_akkan_ancient_coin_deed": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "rep_akkan_ancient_coin_deed",
+      "display_name": "Coin from the Cairn Road",
+      "description": "A coin found in the zone, returned once to the faction stores as a deed of good faith.",
+      "faction_id": "faction_akkan",
+      "npc_id": "npc_highlands_quartermaster",
+      "item_id": "item_ancient_coin",
+      "item_qty": 1,
+      "reputation": 40,
+      "kind": "deed",
+      "once": true,
+      "cooldown_hours": 0,
+      "lore_source_id": "lore_dark_highlands_gate_plaque",
+      "_sourceFile": "game/data/reputation_sources/rep_akkan_ancient_coin_deed.tres",
+      "_scriptClass": "ReputationSourceData"
+    },
+    "rep_haven_iron_offering": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "rep_haven_iron_offering",
+      "display_name": "Haven iron for the hull stores",
+      "description": "The quartermaster takes gathered goods for the faction stores and records the standing it earns.",
+      "faction_id": "faction_human",
+      "npc_id": "npc_haven_quartermaster",
+      "item_id": "res_iron_ore",
+      "item_qty": 2,
+      "reputation": 15,
+      "kind": "hand_in",
+      "once": false,
+      "cooldown_hours": 24,
+      "lore_source_id": "lore_haven_hull_notice",
+      "_sourceFile": "game/data/reputation_sources/rep_haven_iron_offering.tres",
+      "_scriptClass": "ReputationSourceData"
+    },
+    "rep_highlands_iron_offering": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "rep_highlands_iron_offering",
+      "display_name": "Highlands iron for the gate stores",
+      "description": "The quartermaster takes gathered goods for the faction stores and records the standing it earns.",
+      "faction_id": "faction_akkan",
+      "npc_id": "npc_highlands_quartermaster",
+      "item_id": "res_iron_ore",
+      "item_qty": 2,
+      "reputation": 15,
+      "kind": "hand_in",
+      "once": false,
+      "cooldown_hours": 24,
+      "lore_source_id": "lore_dark_highlands_gate_plaque",
+      "_sourceFile": "game/data/reputation_sources/rep_highlands_iron_offering.tres",
+      "_scriptClass": "ReputationSourceData"
+    },
+    "rep_human_ancient_coin_deed": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "rep_human_ancient_coin_deed",
+      "display_name": "Lost Coin of the Old Road",
+      "description": "A coin found in the zone, returned once to the faction stores as a deed of good faith.",
+      "faction_id": "faction_human",
+      "npc_id": "npc_haven_quartermaster",
+      "item_id": "item_ancient_coin",
+      "item_qty": 1,
+      "reputation": 40,
+      "kind": "deed",
+      "once": true,
+      "cooldown_hours": 0,
+      "lore_source_id": "lore_haven_hull_notice",
+      "_sourceFile": "game/data/reputation_sources/rep_human_ancient_coin_deed.tres",
+      "_scriptClass": "ReputationSourceData"
+    },
+    "rep_meadow_coin_offering": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "rep_meadow_coin_offering",
+      "display_name": "Ancient coin for the free road fund",
+      "description": "The quartermaster takes gathered goods for the faction stores and records the standing it earns.",
+      "faction_id": "faction_neutral",
+      "npc_id": "npc_gloamwood_quartermaster",
+      "item_id": "item_ancient_coin",
+      "item_qty": 1,
+      "reputation": 15,
+      "kind": "hand_in",
+      "once": false,
+      "cooldown_hours": 24,
+      "lore_source_id": "lore_gloamwood_woodcutter_log",
+      "_sourceFile": "game/data/reputation_sources/rep_meadow_coin_offering.tres",
+      "_scriptClass": "ReputationSourceData"
+    },
+    "rep_neutral_ancient_coin_deed": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "rep_neutral_ancient_coin_deed",
+      "display_name": "Coin from the Gloamwood Path",
+      "description": "A coin found in the zone, returned once to the faction stores as a deed of good faith.",
+      "faction_id": "faction_neutral",
+      "npc_id": "npc_gloamwood_quartermaster",
+      "item_id": "item_ancient_coin",
+      "item_qty": 1,
+      "reputation": 40,
+      "kind": "deed",
+      "once": true,
+      "cooldown_hours": 0,
+      "lore_source_id": "lore_gloamwood_woodcutter_log",
+      "_sourceFile": "game/data/reputation_sources/rep_neutral_ancient_coin_deed.tres",
+      "_scriptClass": "ReputationSourceData"
+    },
+    "rep_nexus_wire_offering": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "rep_nexus_wire_offering",
+      "display_name": "Nexus conduit wire for the relay stores",
+      "description": "The quartermaster takes gathered goods for the faction stores and records the standing it earns.",
+      "faction_id": "faction_synthetic",
+      "npc_id": "npc_nexus_quartermaster",
+      "item_id": "res_conduit_wire",
+      "item_qty": 1,
+      "reputation": 15,
+      "kind": "hand_in",
+      "once": false,
+      "cooldown_hours": 24,
+      "lore_source_id": "lore_nexus_central_pillar",
+      "_sourceFile": "game/data/reputation_sources/rep_nexus_wire_offering.tres",
+      "_scriptClass": "ReputationSourceData"
+    },
+    "rep_synthetic_ancient_coin_deed": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "rep_synthetic_ancient_coin_deed",
+      "display_name": "Coin from the Nexus Salvage",
+      "description": "A coin found in the zone, returned once to the faction stores as a deed of good faith.",
+      "faction_id": "faction_synthetic",
+      "npc_id": "npc_nexus_quartermaster",
+      "item_id": "item_ancient_coin",
+      "item_qty": 1,
+      "reputation": 40,
+      "kind": "deed",
+      "once": true,
+      "cooldown_hours": 0,
+      "lore_source_id": "lore_nexus_central_pillar",
+      "_sourceFile": "game/data/reputation_sources/rep_synthetic_ancient_coin_deed.tres",
+      "_scriptClass": "ReputationSourceData"
     }
   },
   "resources": {
@@ -55153,7 +56745,8 @@
       },
       "npcs": [
         "npc_highlands_gateward",
-        "npc_highlands_stair_keeper"
+        "npc_highlands_stair_keeper",
+        "npc_highlands_quartermaster"
       ],
       "loot_multiplier": 1,
       "xp_multiplier": 1.15,
@@ -55399,7 +56992,8 @@
         "z": 53.33333
       },
       "npcs": [
-        "npc_gloamwood_woodcutter"
+        "npc_gloamwood_woodcutter",
+        "npc_gloamwood_quartermaster"
       ],
       "loot_multiplier": 1,
       "xp_multiplier": 1.2,
@@ -55540,7 +57134,8 @@
         "npc_armory_capital",
         "npc_skill_academy_capital",
         "npc_black_market_fixer",
-        "npc_concord_herald"
+        "npc_concord_herald",
+        "npc_nexus_quartermaster"
       ],
       "loot_multiplier": 1,
       "xp_multiplier": 1,
@@ -55899,7 +57494,8 @@
         "npc_herbalist_village",
         "npc_jeweler_haven",
         "npc_tidewright_fenwick",
-        "npc_haven_hull_keeper"
+        "npc_haven_hull_keeper",
+        "npc_haven_quartermaster"
       ],
       "loot_multiplier": 1,
       "xp_multiplier": 1,

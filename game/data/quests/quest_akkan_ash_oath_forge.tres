@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_akkan_ash_oath_forge"
+display_name = "Iron for the Gate Stores"
+description = "The gate bars and the clan stores both run thin. Gather two pieces of iron ore from the ember seams so the Horde has metal to stand guard with again."
+quest_type = 3
+difficulty = 2
+giver_npc_id = "npc_highlands_gateward"
+turn_in_npc_id = "npc_highlands_gateward"
+next_quest_id = "quest_akkan_ash_oath_quartermaster"
+previous_quest_id = "quest_akkan_ash_oath_count"
+min_level = 1
+max_level = 10
+required_faction = "faction_akkan"
+required_faction_rank = 1
+required_quests = ["quest_akkan_ash_oath_count"]
+objectives = [{"id": "gather_iron", "type": 1, "target": "res_iron_ore", "record_id": "res_iron_ore", "count": 2, "description": "Gather 2 Iron Ore for the Akkan gate stores"}]
+rewards = [{"type": "gold", "id": "", "quantity": 50}, {"type": "experience", "id": "", "quantity": 100}]
+gold_reward = 50
+xp_reward = 100
+faction_reward = "faction_akkan"
+faction_amount = 10
+completion_reaction = "Good iron. The Horde can brace the gate again. Speak the oath before Dagr, the Highlands Quartermaster."
+icon_path = "res://icons/quests/herb.png"
+map_marker = "collect"

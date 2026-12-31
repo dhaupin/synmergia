@@ -37,9 +37,18 @@
 #      at exit, coordinator 0-over, RSS drift). Packed, not 50 unpacked
 #      processes: 50 Godot processes + a guest oversubscribe a 4-core runner,
 #      which starves the coordinator (round 11 report, measured).
+#  10. cross-shard CORRECTNESS probe (round 12): scripts/mesh_order_probe.sh
+#      proves per-pair ordered, lossless, duplicate-free delivery across shards
+#      (2-shard), identical to the single-shard control, and order kept across
+#      a 500 ms stall. 3 small deterministic rungs, ~3 min, fits CI.
+#  11. 100 x 100 = 10,000 clients (round 12), MANUAL (RUN_SCALE100=0). On a
+#      4-core runner it reaches 10,000 clients with every tick under 50 ms but
+#      only ~3,200 events/s, so the event-rate gate reports the ceiling rather
+#      than passing; it is a diagnostic, not a CI gate.
 # Set RUN_WIDE=0 to skip the wide rungs, RUN_STALL=0 to skip the stall rungs,
 # RUN_10X100=0 to skip the 1,000-client rung, RUN_PROD=0 to skip the
-# production shard rung, or RUN_SCALE50=0 to skip the 5,000-client rungs.
+# production shard rung, RUN_SCALE50=0 to skip the 5,000-client rungs,
+# RUN_ORDER=0 to skip the cross-shard ordering probe.
 # Logs live in a fresh mktemp dir and are removed on success; on failure the
 # path is printed for inspection.
 set -eu
@@ -64,6 +73,20 @@ RUN_STALL=${RUN_STALL:-1}
 RUN_10X100=${RUN_10X100:-1}
 RUN_PROD=${RUN_PROD:-1}
 RUN_SCALE50=${RUN_SCALE50:-1}
+## Round 12 (T151-SYN-16B6T): the cross-shard CORRECTNESS probe (per-pair
+## ordered, lossless, duplicate-free delivery across shards, identical to the
+## single-shard control, and order kept across a 500 ms stall). It passes and
+## fits CI (~3 min); RUN_ORDER=0 skips it.
+RUN_ORDER=${RUN_ORDER:-1}
+## Round 12: 100 x 100 = 10,000 clients. MANUAL by default (RUN_SCALE100=0).
+## On a 4-core runner it reaches 10,000 clients with every tick under 50 ms
+## (SPP=20: coordinator max ~39 ms, shard max ~30 ms, 0 over, 1.44 GB) but the
+## packed profile sustains only ~3,200 events/s, so it cannot also clear the
+## 40%-of-nominal event-rate gate. It is a diagnostic that reports the ceiling,
+## not a CI gate; set RUN_SCALE100=1 on a bigger host or to read the ceiling.
+RUN_SCALE100=${RUN_SCALE100:-0}
+SCALE100_SECONDS=${SCALE100_SECONDS:-15}
+PACK_SCALE100_SPP=${PACK_SCALE100_SPP:-20}
 MAX_RSS_DRIFT_MB=${MAX_RSS_DRIFT_MB:-64}
 MAX_COORDINATOR_DRIFT_MB=${MAX_COORDINATOR_DRIFT_MB:-32}
 MAX_SHARD_DRIFT_MB=${MAX_SHARD_DRIFT_MB:-64}
@@ -229,6 +252,25 @@ fi
 if [ "$RUN_SCALE50" = "1" ]; then
 	run_rung "scale_25x100" 25 100 100 "$SCALE_SECONDS" 1 "$PACK_SCALE_SPP"
 	run_rung "scale_50x100" 50 100 100 "$SCALE_SECONDS" 1 "$PACK_SCALE_SPP"
+fi
+# Round 12 (T151-SYN-16B6T): the cross-shard CORRECTNESS probe. Round 11 proved
+# 5,000 clients route without loss (counts); this proves the property those
+# counts only imply -- per-pair ordered, lossless, duplicate-free delivery
+# across shards, identical to the single-shard control, and order kept across a
+# 500 ms stall. It runs 3 small deterministic rungs (~3 min) and fits CI.
+if [ "$RUN_ORDER" = "1" ]; then
+	echo "[ci-soak] === cross-shard ordering probe (2-shard + single-shard control + 500 ms stall) ==="
+	if ! sh "$ROOT_DIR/scripts/mesh_order_probe.sh"; then
+		echo "[ci-soak] cross-shard ordering probe FAILED"
+		exit 1
+	fi
+fi
+# Round 12: 100 x 100 = 10,000 clients, MANUAL (RUN_SCALE100=0). On a 4-core
+# runner this reaches 10,000 clients with every tick under 50 ms but only
+# ~3,200 events/s, so the rate gate reports the ceiling rather than passing.
+if [ "$RUN_SCALE100" = "1" ]; then
+	echo "[ci-soak] === scale_100x100 MANUAL diagnostic: 10,000 clients (reports the 4-core ceiling; the event-rate gate is expected to flag it) ==="
+	run_rung "scale_100x100" 100 100 100 "$SCALE100_SECONDS" 1 "$PACK_SCALE100_SPP"
 fi
 
 echo "[ci-soak] all requested mesh rungs PASS"

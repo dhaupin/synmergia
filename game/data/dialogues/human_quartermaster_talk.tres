@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "human_quartermaster_talk"
+npc_id = "npc_haven_quartermaster"
+display_name = "Maren, the Haven Quartermaster"
+nodes = [
+    {"speaker": "Haven Quartermaster", "text": "The Human Alliance exists to mend what the old machine left broken: to wake the old network and set it turning for the living again. The Alliance keeps its stores here for those who have earned a place at the bench. Ask to see the wares, or bring what you have gathered.", "choices": [{"text": "Show me what you keep for standing.", "next_node": 1}, {"text": "I have goods for the faction.", "next_node": 2}, {"text": "Farewell.", "next_node": -1}]},
+    {"speaker": "Haven Quartermaster", "text": "Stores of the Alliance. Small and Health potions are open to any traveller. A Manual of Battle Cry III asks Trusted rank and is claimed once. The Canon Shield asks Honoured. The Manual of Battle Cry IV and the Concord Longsword ask Allied. At Allied rank every ware here carries the 5 percent quartermaster discount.", "choices": [{"text": "Open the stores.", "next_node": -1, "action_type": 6, "action_data": {"shop_id": "vendor_quartermaster_human"}}, {"text": "Back.", "next_node": 0}, {"text": "Farewell.", "next_node": -1}]},
+    {"speaker": "Haven Quartermaster", "text": "Bring two pieces of iron ore once a day for the hull stores and I will record fifteen standing. A single ancient coin returned as a lost-item deed earns forty standing once and is then closed.", "choices": [{"text": "Hand in gathered goods (once per day).", "next_node": 3, "action_type": 18, "action_data": {"source_id": "rep_haven_iron_offering"}, "requires_rep_source": "rep_haven_iron_offering"}, {"text": "Return the ancient coin (one-time deed).", "next_node": 3, "action_type": 18, "action_data": {"source_id": "rep_human_ancient_coin_deed"}, "requires_rep_source": "rep_human_ancient_coin_deed"}, {"text": "Back.", "next_node": 0}, {"text": "Farewell.", "next_node": -1}]},
+    {"speaker": "Haven Quartermaster", "text": "The hand-in is recorded. The ledger keeps the count and your standing shows it.", "choices": [{"text": "Back.", "next_node": 0}, {"text": "Farewell.", "next_node": -1}]}
+]

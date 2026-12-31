@@ -682,8 +682,22 @@ func _refresh_info() -> void:
 			var label := _currency_label(cid)
 			var have := _wallet_balance(cid)
 			line = "%s -- %d %s each (you have %d, total: %d)" % [name, price, label, have, total]
+		# Quartermaster lines (round 25): the rank gate, the offer cadence
+		# (one-time or repeatable) and the top-rank discount reason for the
+		# different price are all in words beside the price.
+		var rank_name := str(entry.get("rank_name", ""))
+		if int(entry.get("min_rank", 0)) > 0 and rank_name != "":
+			line += "  Rank required: %s." % rank_name
+		if bool(entry.get("one_time", false)):
+			line += "  One-time offering."
+		elif str(entry.get("faction_id", "")) != "":
+			line += "  Repeatable."
+		var discount_reason := str(entry.get("discount_reason", ""))
+		if discount_reason != "":
+			line += "  " + discount_reason + "."
 		_info_label.text = line
-		_set_note(str(entry.get("refusal", "")))
+		var refusal := str(entry.get("refusal", ""))
+		_set_note(refusal if refusal != "" else discount_reason)
 	else:
 		var owned: int = int(entry.get("quantity", 1)) if entry.has("quantity") else 1
 		_info_label.text = "%s -- %d gold each (you have %d, total: %d)" % [name, price, owned, total]

@@ -25,17 +25,21 @@
 extends SceneTree
 
 const TICK_BUDGET_US: int = 50000
+const TickLatencyHist = preload("res://core/mesh/tick_latency_hist.gd")
 
 var _coord
 var _shards_expected: int = 2
 var _hold_sec: int = 35
 var _tick_ms: int = 50
 var _mem_every_ms: int = 5000
-var _tick_us: Array = []
+## Round 11 (T157-SYN-ZPJ83): fixed-memory histograms replace the unbounded
+## tick Arrays so a 30-minute soak stays RSS-flat (~1.9 MB was retained by
+## the old _tick_us/_route_tick_us arrays).
+var _tick_hist = TickLatencyHist.new()
 ## Ticks that actually processed cross-shard route traffic (routed or dropped).
 ## The target-load p50/p99 are reported over THESE ticks; tick_p50/tick_p99
 ## stay the all-tick figures (boot, idle and drain ticks included).
-var _route_tick_us: Array = []
+var _route_tick_hist = TickLatencyHist.new()
 var _route_over_budget: int = 0
 var _prev_tick_us: int = 0
 var _tick_gap_max_us: int = 0
@@ -65,12 +69,12 @@ var _stall_seen: bool = false
 var _stall_count: int = 0
 var _stall_gap_max_us: int = 0
 var _stall_gaps_us: Array = []
-var _post_stall_tick_us: Array = []
+var _post_stall_tick_hist = TickLatencyHist.new()
 var _post_stall_over_budget: int = 0
 ## First RECOVERY_TICKS ticks after the FIRST stall (legacy fields; the
 ## multi-stall gate uses the worst-of-windows counters below).
 const RECOVERY_TICKS: int = 20
-var _recovery_tick_us: Array = []
+var _recovery_tick_hist = TickLatencyHist.new()
 var _recovery_over_budget: int = 0
 var _recovery_current: Array = []
 var _recovery_active: bool = false
@@ -96,6 +100,13 @@ func _run() -> void:
 	_mem_every_ms = int(args.get("mem_every_ms", "5000"))
 	_stall_gap_us = max(0, int(args.get("stall_gap_us", "0")))
 	_stall_expected = max(1, int(args.get("stall_expected", "1")))
+	## T151-SYN-16B6T round 12: the harness writes STOP_FILE once every shard
+	## has drained (no live peers). Without this the coordinator can hold for
+	## its full --hold budget when a packed shard's unregister does not land
+	## (measured at 100 shards: one logical shard lingered, holding 605 s). The
+	## stop file bounds every rung to its drain time while still printing the
+	## COORDINATOR RESULT line; a run that never drains still ends at --hold.
+	var stop_file: String = str(args.get("stop_file", ""))
 	await process_frame
 	await process_frame
 	_coord = root.get_node_or_null("CoordinatorService")
@@ -129,8 +140,10 @@ func _run() -> void:
 		await process_frame
 		var now_us: int = Time.get_ticks_usec()
 		var now_ms: int = Time.get_ticks_msec()
+		if stop_file != "" and FileAccess.file_exists(stop_file):
+			break
 		if now_us >= next_tick_us:
-			var tick_no: int = _tick_us.size() + 1
+			var tick_no: int = _tick_hist.count + 1
 			if _prev_tick_us > 0:
 				var gap_us: int = now_us - _prev_tick_us
 				if gap_us > _tick_gap_max_us:
@@ -152,15 +165,15 @@ func _run() -> void:
 			var t0: int = Time.get_ticks_usec()
 			var res: Dictionary = _coord.coordinator_tick()
 			var cost: int = Time.get_ticks_usec() - t0
-			_tick_us.append(cost)
+			_tick_hist.add(cost)
 			if _stall_seen:
-				_post_stall_tick_us.append(cost)
+				_post_stall_tick_hist.add(cost)
 				if cost > TICK_BUDGET_US:
 					_post_stall_over_budget += 1
 				_record_recovery_tick(cost)
 			var route_events: int = int(res.get("routed", 0)) + int(res.get("dropped", 0))
 			if route_events > 0:
-				_route_tick_us.append(cost)
+				_route_tick_hist.add(cost)
 				if cost > TICK_BUDGET_US:
 					_route_over_budget += 1
 			if cost > TICK_BUDGET_US:
@@ -178,7 +191,7 @@ func _run() -> void:
 			if p_publish > _phase_publish_max_us:
 				_phase_publish_max_us = p_publish
 			if cost >= 10000:
-				print("COORDINATOR SLOW tick=%d total_us=%d ingest_us=%d ingest_io_us=%d ingest_parse_us=%d ingest_lines=%d ingest_bytes=%d poll_us=%d read_io_us=%d read_parse_us=%d read_lines=%d read_bytes=%d route_us=%d publish_us=%d batch=%d routed=%d dropped=%d roster=%d" % [
+				print("COORDINATOR SLOW tick=%d total_us=%d ingest_us=%d ingest_io_us=%d ingest_parse_us=%d ingest_lines=%d ingest_bytes=%d poll_us=%d read_io_us=%d read_parse_us=%d read_lines=%d read_bytes=%d route_us=%d publish_us=%d batch=%d routed=%d dropped=%d roster=%d deferred=%d pending_mesh=%d pending_route=%d pending_publish=%d budget_us=%d" % [
 					tick_no, cost, p_ingest, int(res.get("ingest_io_us", 0)),
 					int(res.get("ingest_parse_us", 0)), int(res.get("ingest_lines", 0)),
 					int(res.get("ingest_bytes", 0)), p_poll,
@@ -186,7 +199,10 @@ func _run() -> void:
 					int(res.get("read_lines", 0)), int(res.get("read_bytes", 0)),
 					p_route, p_publish,
 					int(res.get("batch", 0)), int(res.get("routed", 0)),
-					int(res.get("dropped", 0)), int(res.get("roster", 0))])
+					int(res.get("dropped", 0)), int(res.get("roster", 0)),
+					int(res.get("deferred", 0)), int(res.get("pending_mesh", 0)),
+					int(res.get("pending_route", 0)), int(res.get("pending_publish", 0)),
+					int(res.get("budget_us", 0))])
 			var st: Dictionary = _coord.get_coordinator_stats()
 			var reg: int = int(st.get("registered_shards", 0))
 			if reg > _shards_seen:
@@ -206,30 +222,36 @@ func _run() -> void:
 			_sample_mem(now_ms - started_ms)
 		OS.delay_msec(1)
 
+	# Exit-only lossless drain: report any queued work before the flush, then
+	# fold every remaining route/mesh item into the final totals so the
+	# lossless harness equality (emitted == routed + dropped) holds.
+	var st_pre: Dictionary = _coord.get_coordinator_stats()
+	var pending_mesh_pre: int = int(st_pre.get("tick_pending_mesh_end", 0))
+	var pending_route_pre: int = int(st_pre.get("tick_pending_route_end", 0))
+	var pending_publish_pre: int = int(st_pre.get("tick_pending_publish_end", 0))
+	var flush_res: Dictionary = {}
+	if _coord.has_method("flush_coordinator_pending"):
+		flush_res = _coord.flush_coordinator_pending()
 	var wall_ms: int = Time.get_ticks_msec() - started_ms
 	_snapshot_proc()
 	var st_end: Dictionary = _coord.get_coordinator_stats()
 	_finalize_recovery_window()
-	_tick_us.sort()
-	_route_tick_us.sort()
-	_post_stall_tick_us.sort()
-	_recovery_tick_us.sort()
-	var ticks: int = _tick_us.size()
-	var p50: int = _pct(_tick_us, 0.50)
-	var p99: int = _pct(_tick_us, 0.99)
-	var worst: int = int(_tick_us[ticks - 1]) if ticks > 0 else 0
-	var route_ticks: int = _route_tick_us.size()
-	var route_p50: int = _pct(_route_tick_us, 0.50)
-	var route_p99: int = _pct(_route_tick_us, 0.99)
-	var route_worst: int = int(_route_tick_us[route_ticks - 1]) if route_ticks > 0 else 0
-	var post_ticks: int = _post_stall_tick_us.size()
-	var post_p50: int = _pct(_post_stall_tick_us, 0.50)
-	var post_p99: int = _pct(_post_stall_tick_us, 0.99)
-	var post_worst: int = int(_post_stall_tick_us[post_ticks - 1]) if post_ticks > 0 else 0
-	var rec_ticks: int = _recovery_tick_us.size()
-	var rec_p50: int = _pct(_recovery_tick_us, 0.50)
-	var rec_p99: int = _pct(_recovery_tick_us, 0.99)
-	var rec_worst: int = int(_recovery_tick_us[rec_ticks - 1]) if rec_ticks > 0 else 0
+	var ticks: int = _tick_hist.count
+	var p50: int = _tick_hist.percentile(0.50)
+	var p99: int = _tick_hist.percentile(0.99)
+	var worst: int = _tick_hist.max_us if ticks > 0 else 0
+	var route_ticks: int = _route_tick_hist.count
+	var route_p50: int = _route_tick_hist.percentile(0.50)
+	var route_p99: int = _route_tick_hist.percentile(0.99)
+	var route_worst: int = _route_tick_hist.max_us if route_ticks > 0 else 0
+	var post_ticks: int = _post_stall_tick_hist.count
+	var post_p50: int = _post_stall_tick_hist.percentile(0.50)
+	var post_p99: int = _post_stall_tick_hist.percentile(0.99)
+	var post_worst: int = _post_stall_tick_hist.max_us if post_ticks > 0 else 0
+	var rec_ticks: int = _recovery_tick_hist.count
+	var rec_p50: int = _recovery_tick_hist.percentile(0.50)
+	var rec_p99: int = _recovery_tick_hist.percentile(0.99)
+	var rec_worst: int = _recovery_tick_hist.max_us if rec_ticks > 0 else 0
 	var budget_final: float = float(st_end.get("budget_ms", budget_ms))
 	var ids_raw: Variant = st_end.get("shard_ids", [])
 	var ids_parts: Array = []
@@ -239,7 +261,7 @@ func _run() -> void:
 	var shard_ids: String = ",".join(ids_parts)
 	if shard_ids == "":
 		shard_ids = "none"
-	print("COORDINATOR RESULT pid=%d bus=%s ticks=%d tick_us=%d tick_p50_us=%d tick_p99_us=%d tick_max_us=%d tick_over_budget=%d route_ticks=%d route_tick_p50_us=%d route_tick_p99_us=%d route_tick_max_us=%d route_tick_over_budget=%d budget_ms=%.1f tick_gap_max_us=%d phase_ingest_max_us=%d phase_poll_max_us=%d phase_route_max_us=%d phase_publish_max_us=%d routed_total=%d dropped_total=%d by_player_total=%d by_shard_total=%d roster_messages=%d batch_max=%d shards_seen=%d roster_peak=%d registered_shards=%d roster_players=%d shard_ids=%s rss_kb=%d rss_peak_kb=%d wall_ms=%d stall_seen=%d stall_gap_max_us=%d stall_threshold_us=%d post_stall_ticks=%d post_stall_tick_p50_us=%d post_stall_tick_p99_us=%d post_stall_tick_max_us=%d post_stall_tick_over_budget=%d recovery_ticks=%d recovery_tick_p50_us=%d recovery_tick_p99_us=%d recovery_tick_max_us=%d recovery_tick_over_budget=%d stall_expected=%d stall_count=%d recovery_windows_started=%d recovery_windows_complete=%d recovery_min_ticks=%d recovery_p99_max_us=%d recovery_max_us=%d recovery_over_total=%d" % [
+	print("COORDINATOR RESULT pid=%d bus=%s ticks=%d tick_us=%d tick_p50_us=%d tick_p99_us=%d tick_max_us=%d tick_over_budget=%d route_ticks=%d route_tick_p50_us=%d route_tick_p99_us=%d route_tick_max_us=%d route_tick_over_budget=%d budget_ms=%.1f tick_gap_max_us=%d phase_ingest_max_us=%d phase_poll_max_us=%d phase_route_max_us=%d phase_publish_max_us=%d routed_total=%d dropped_total=%d by_player_total=%d by_shard_total=%d roster_messages=%d batch_max=%d shards_seen=%d roster_peak=%d registered_shards=%d roster_players=%d shard_ids=%s rss_kb=%d rss_peak_kb=%d wall_ms=%d stall_seen=%d stall_gap_max_us=%d stall_threshold_us=%d post_stall_ticks=%d post_stall_tick_p50_us=%d post_stall_tick_p99_us=%d post_stall_tick_max_us=%d post_stall_tick_over_budget=%d recovery_ticks=%d recovery_tick_p50_us=%d recovery_tick_p99_us=%d recovery_tick_max_us=%d recovery_tick_over_budget=%d stall_expected=%d stall_count=%d recovery_windows_started=%d recovery_windows_complete=%d recovery_min_ticks=%d recovery_p99_max_us=%d recovery_max_us=%d recovery_over_total=%d tick_budget_us=%d tick_budget_deferred_ticks=%d tick_pending_mesh_max=%d tick_pending_mesh_end=%d tick_pending_route_max=%d tick_pending_route_end=%d tick_pending_publish_max=%d tick_pending_publish_end=%d pending_mesh_end_preflush=%d pending_route_end_preflush=%d pending_publish_end_preflush=%d flushed_mesh=%d flushed_routed=%d flushed_dropped=%d flushed_roster=%d" % [
 		OS.get_process_id(), bus_id, ticks, ticks, p50, p99, worst,
 		_over_budget, route_ticks, route_p50, route_p99, route_worst,
 		_route_over_budget, budget_final, _tick_gap_max_us,
@@ -255,7 +277,18 @@ func _run() -> void:
 		rec_ticks, rec_p50, rec_p99, rec_worst, _recovery_over_budget,
 		_stall_expected, _stall_count, _recovery_windows_started,
 		_recovery_windows_complete, _recovery_min_ticks, _recovery_p99_max_us,
-		_recovery_max_us, _recovery_over_total])
+		_recovery_max_us, _recovery_over_total,
+		int(st_end.get("tick_budget_us", TICK_BUDGET_US)),
+		int(st_end.get("tick_budget_deferred_ticks", 0)),
+		int(st_end.get("tick_pending_mesh_max", 0)),
+		int(st_end.get("tick_pending_mesh_end", 0)),
+		int(st_end.get("tick_pending_route_max", 0)),
+		int(st_end.get("tick_pending_route_end", 0)),
+		int(st_end.get("tick_pending_publish_max", 0)),
+		int(st_end.get("tick_pending_publish_end", 0)),
+		pending_mesh_pre, pending_route_pre, pending_publish_pre,
+		int(flush_res.get("mesh", 0)), int(flush_res.get("routed", 0)),
+		int(flush_res.get("dropped", 0)), int(flush_res.get("roster", 0))])
 	quit(0)
 
 
@@ -282,7 +315,7 @@ func _record_recovery_tick(cost: int) -> void:
 		return
 	_recovery_current.append(cost)
 	if _stall_count == 1:
-		_recovery_tick_us.append(cost)
+		_recovery_tick_hist.add(cost)
 		if cost > TICK_BUDGET_US:
 			_recovery_over_budget += 1
 	if _recovery_current.size() >= RECOVERY_TICKS:

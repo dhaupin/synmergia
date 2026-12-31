@@ -31,6 +31,7 @@
 #   sh ./scripts/godot_test_runner.sh --set ui --dry-run        # resolve only
 #   sh ./scripts/godot_test_runner.sh --lint-sets               # coverage gate
 #   sh ./scripts/godot_test_runner.sh --groups 4 --set all      # matrix plan
+#   sh ./scripts/godot_test_runner.sh --count --set all         # how many tests
 #   sh ./scripts/godot_test_runner.sh test_movement_profiles   # named tests
 #   sh ./scripts/godot_test_runner.sh --all                    # every test_*.gd
 #   GODOT_BIN=PATH   the engine binary (default: `godot` on PATH)
@@ -113,6 +114,7 @@ want_sets=""
 dry_run=0
 lint_sets=0
 groups_n=0
+count_only=0
 while [ $# -gt 0 ]; do
 case "$1" in
 -j)
@@ -152,6 +154,13 @@ exit 0
 ;;
 --dry-run)
 dry_run=1
+shift
+;;
+--count)
+# Plan only: print the number of tests a selection resolves to and exit. CI
+# sizes its matrix from this instead of guessing, so an area set that grows
+# past the per-group budget fans out on its own.
+count_only=1
 shift
 ;;
 --lint-sets)
@@ -225,6 +234,11 @@ fi
 # A name may live in several sets (smoke is a view over the areas), so the
 # union of --set flags is deduped, order preserved.
 tests_named="$(printf '%s\n' ${tests_named} | awk 'NF && !seen[$0]++')"
+
+if [ "${count_only}" = "1" ]; then
+printf '%s\n' "${tests_named}" | awk 'NF { n++ } END { print n + 0 }'
+exit 0
+fi
 
 if [ "${groups_n}" -gt 0 ]; then
 printf '%s\n' "${tests_named}" | awk -v N="${groups_n}" '

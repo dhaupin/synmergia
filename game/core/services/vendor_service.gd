@@ -21,6 +21,10 @@ func _inv_svc() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("InventoryService")) if tree and tree.root else null
 
+func _faction_svc() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("FactionManager")) if tree and tree.root else null
+
 ## Singleton instance
 static var _instance = null
 static func singleton():
@@ -49,6 +53,10 @@ var _stock: Dictionary = {}
 ## Temporarily held items the player can buy back immediately after selling.
 var _buyback: Dictionary = {}
 
+## One-time quartermaster claims: player_id -> {"<offering_id>|<item_id>": true}.
+## Persisted through DictStore under "vendor:once:<player_id>" (round 25).
+var _once_claimed: Dictionary = {}
+
 ## ============================================================================
 ## PUBLIC API
 ## ============================================================================
@@ -72,12 +80,24 @@ func get_catalog(offering, npc_data, buyer_id: String = "") -> Array[Dictionary]
 		var item: Item = item_res
 		if item == null:
 			continue
-		var price := _calculate_buy_price(item, offering, npc_data)
+		var price := _calculate_buy_price(item, offering, npc_data, buyer_id)
 		if price < 0:
 			# A vendor that cannot price does not advertise (#185).
 			continue
 		var stock := _get_stock_remaining(offering, item.id)
 		var gate := purchase_refusal(buyer_id, item)
+		var rank_why := rank_refusal(buyer_id, offering, item.id)
+		var once_why := one_time_refusal(buyer_id, offering, item.id)
+		var entry := _catalog_entry(offering, item.id)
+		var min_rank: int = int(entry.get("min_rank", 0))
+		var rank_name := ""
+		var fres = _offering_faction(offering)
+		if min_rank > 0 and fres != null and fres.has_method("sorted_ranks"):
+			var rs: Array = fres.sorted_ranks()
+			if min_rank < rs.size():
+				rank_name = str(rs[min_rank].get("name", ""))
+		var one_time: bool = bool(entry.get("one_time", false))
+		var purchased: bool = _is_once_claimed(buyer_id, offering, item.id)
 		result.append({
 			"item": item,
 			"price": price,
@@ -85,8 +105,16 @@ func get_catalog(offering, npc_data, buyer_id: String = "") -> Array[Dictionary]
 			"unlimited": offering.unlimited_stock,
 			"currency": _entry_currency(item, offering),
 			"required_level": int(item.required_level),
-			"locked": gate != "",
-			"refusal": shelf_refusal(buyer_id, offering, npc_data, item)
+			"locked": gate != "" or rank_why != "" or (one_time and purchased),
+			"refusal": shelf_refusal(buyer_id, offering, npc_data, item),
+			"faction_id": str(offering.faction_id) if "faction_id" in offering else "",
+			"min_rank": min_rank,
+			"rank_name": rank_name,
+			"rank_locked": rank_why != "",
+			"one_time": one_time,
+			"purchased": purchased,
+			"offer_mode": "one_time" if one_time else "repeatable",
+			"discount_reason": _discount_reason(offering, buyer_id)
 		})
 	return result
 
@@ -156,7 +184,19 @@ func buy_item(player_id: String, offering, npc_data, item_id: String, qty: int) 
 	if why != "":
 		return _fail(why)
 
-	var price: int = _calculate_buy_price(item, offering, npc_data) * qty
+	# Quartermaster rank gate and one-time lock (round 25). Same strings the
+	# shelf shows, so row.refusal == buy_item(...).message holds.
+	var rank_why: String = rank_refusal(player_id, offering, item_id)
+	if rank_why != "":
+		return _fail(rank_why)
+	var once_why: String = one_time_refusal(player_id, offering, item_id)
+	if once_why != "":
+		return _fail(once_why)
+	var entry := _catalog_entry(offering, item_id)
+	if bool(entry.get("one_time", false)) and qty != 1:
+		return _fail("This is a one-time offering: buy it one at a time")
+
+	var price: int = _calculate_buy_price(item, offering, npc_data, player_id) * qty
 	if price < 0:
 		return _fail("This vendor cannot price that item (no location ladder)")
 
@@ -201,6 +241,10 @@ func buy_item(player_id: String, offering, npc_data, item_id: String, qty: int) 
 	# Decrement stock
 	if not offering.unlimited_stock:
 		_decrement_stock(offering, item_id, qty)
+
+	# One-time quartermaster claim: recorded only after the sale succeeded.
+	if bool(entry.get("one_time", false)):
+		_mark_once_claimed(player_id, offering, item_id)
 
 	return _ok("Purchased %s" % item.display_name, item)
 
@@ -249,7 +293,13 @@ func shelf_refusal(player_id: String, offering, npc_data, item: Item) -> String:
 	var gate: String = purchase_refusal(player_id, item)
 	if gate != "":
 		return gate
-	var price: int = _calculate_buy_price(item, offering, npc_data)
+	var rank_why: String = rank_refusal(player_id, offering, item.id)
+	if rank_why != "":
+		return rank_why
+	var once_why: String = one_time_refusal(player_id, offering, item.id)
+	if once_why != "":
+		return once_why
+	var price: int = _calculate_buy_price(item, offering, npc_data, player_id)
 	if price < 0:
 		return "This vendor cannot price that item (no location ladder)"
 	if not offering.unlimited_stock:
@@ -257,6 +307,94 @@ func shelf_refusal(player_id: String, offering, npc_data, item: Item) -> String:
 		if remaining < 1:
 			return "Not enough stock (only %d remaining)" % remaining
 	return _afford_refusal(player_id, price, _entry_currency(item, offering))
+
+
+## == Quartermaster rank gates, one-time offers and top-rank discount =======
+
+func _catalog_entry(offering, item_id: String) -> Dictionary:
+	if offering == null or not ("catalog_items" in offering) or offering.catalog_items == null:
+		return {}
+	for entry: Dictionary in offering.catalog_items:
+		if str(entry.get("item_id", "")) == item_id:
+			return entry
+	return {}
+
+func _offering_faction(offering):
+	if offering == null or not ("faction_id" in offering):
+		return null
+	var fid: String = str(offering.faction_id)
+	if fid == "":
+		return null
+	var ds := _data_svc()
+	if ds == null or not ds.has_method("get_faction"):
+		return null
+	return ds.get_faction(fid)
+
+## Why the buyer's faction standing does not open this ware right now, or "".
+func rank_refusal(player_id: String, offering, item_id: String) -> String:
+	var entry := _catalog_entry(offering, item_id)
+	var min_rank: int = int(entry.get("min_rank", 0))
+	if min_rank <= 0:
+		return ""
+	var fid: String = str(offering.faction_id) if "faction_id" in offering else ""
+	var fres = _offering_faction(offering)
+	if fid == "" or fres == null:
+		return "Requires an unknown faction rank"
+	var fsvc := _faction_svc()
+	if fsvc == null:
+		return "Faction standing is unavailable right now"
+	var rs: Array = fres.sorted_ranks() if fres.has_method("sorted_ranks") else []
+	if min_rank >= rs.size():
+		return "Requires %s rank %d (rank list has %d rungs)" % [str(fres.display_name), min_rank, rs.size()]
+	var rep: int = int(fsvc.get_reputation(player_id, fid))
+	var cur_name: String = str(fres.rank_for(rep)) if fres.has_method("rank_for") else "Neutral"
+	var cur_idx: int = int(fsvc.rank_index(fid, rep)) if fsvc.has_method("rank_index") else 0
+	if cur_idx >= min_rank:
+		return ""
+	return "Requires %s rank %s (you are %s)" % [str(fres.display_name), str(rs[min_rank].get("name", "")), cur_name]
+
+func _once_key(offering, item_id: String) -> String:
+	return "%s|%s" % [str(offering.id) if offering != null and "id" in offering else "", item_id]
+
+func _is_once_claimed(player_id: String, offering, item_id: String) -> bool:
+	if not _once_claimed.has(player_id):
+		return false
+	return bool((_once_claimed[player_id] as Dictionary).get(_once_key(offering, item_id), false))
+
+## Why a one-time offering cannot be claimed again, or "".
+func one_time_refusal(player_id: String, offering, item_id: String) -> String:
+	var entry := _catalog_entry(offering, item_id)
+	if not bool(entry.get("one_time", false)):
+		return ""
+	if _is_once_claimed(player_id, offering, item_id):
+		return "This one-time offering has already been claimed"
+	return ""
+
+func _mark_once_claimed(player_id: String, offering, item_id: String) -> void:
+	if not _once_claimed.has(player_id):
+		_once_claimed[player_id] = {}
+	_once_claimed[player_id][_once_key(offering, item_id)] = true
+	_persist_once(player_id)
+
+## The buyer's top-rank discount reason, or "" when they do not hold it.
+## Only an offering that names a faction gives its discount, and only at
+## that faction's TOP rank (round 25).
+func _discount_reason(offering, buyer_id: String) -> String:
+	var fres = _offering_faction(offering)
+	if fres == null or buyer_id == "":
+		return ""
+	var pct: float = float(fres.shop_discount) if "shop_discount" in fres else 0.0
+	if pct <= 0.0:
+		return ""
+	var fsvc := _faction_svc()
+	if fsvc == null:
+		return ""
+	var fid: String = str(offering.faction_id)
+	var rep: int = int(fsvc.get_reputation(buyer_id, fid))
+	if not fsvc.is_top_rank(fid, rep):
+		return ""
+	var rank_name: String = str(fres.rank_for(rep)) if fres.has_method("rank_for") else "top"
+	return "%s rank: %d%% quartermaster discount" % [rank_name, int(round(pct * 100.0))]
 
 
 ## "" when the purse covers `price`, else the till's own refusal sentence.
@@ -432,7 +570,7 @@ func _get_items_by_id_list(catalog_items: Array[Dictionary]) -> Array:
 ## INTERNAL -- PRICING
 ## ============================================================================
 
-func _calculate_buy_price(item: Item, offering, npc_data) -> int:
+func _calculate_buy_price(item: Item, offering, npc_data, buyer_id: String = "") -> int:
 	var base: float = float(item.buy_price)
 	if base <= 0:
 		base = float(item.sell_price) * 2.0  # fallback
@@ -447,6 +585,12 @@ func _calculate_buy_price(item: Item, offering, npc_data) -> int:
 		return -1
 
 	var total := base * sell_mult * offering_mult * location_mult
+	# Top-rank quartermaster discount (round 25): only on an offering that
+	# names its faction, only while the buyer holds that faction's top rank.
+	if buyer_id != "" and _discount_reason(offering, buyer_id) != "":
+		var fres = _offering_faction(offering)
+		if fres != null and "shop_discount" in fres:
+			total *= maxf(0.0, 1.0 - float(fres.shop_discount))
 	return maxi(1, int(total))
 
 
@@ -639,10 +783,21 @@ func _fail(msg: String) -> Dictionary:
 func _load_state() -> void:
 	var store := DictStore.new()
 	_buyback = {}
+	_once_claimed = {}
 	var loaded: Dictionary = store.load_prefix(_kv_prefix + "buyback:")
 	for key in loaded:
 		var player_id = key.substr(_kv_prefix.length() + 8)
 		_buyback[player_id] = loaded[key]
+	var once: Dictionary = store.load_prefix(_kv_prefix + "once:")
+	for key in once:
+		_once_claimed[key.substr(_kv_prefix.length() + 5)] = once[key]
+
+func _persist_once(player_id: String) -> void:
+	var store := DictStore.new()
+	if _once_claimed.has(player_id):
+		store.set_kv(_kv_prefix + "once:" + player_id, _once_claimed[player_id])
+	else:
+		store.erase(_kv_prefix + "once:" + player_id)
 
 func _persist_buyback(player_id: String) -> void:
 	var store := DictStore.new()

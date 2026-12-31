@@ -65,7 +65,7 @@ enum Difficulty {
 @export var max_level: int = 100
 @export var required_quests: Array = []     # Quest IDs that must be complete
 @export var required_faction: String = ""   # Faction required
-@export var required_faction_rank: int = 0  # Minimum faction rank
+@export var required_faction_rank: int = 0  # 0-based rank rung index in required_faction (0 = no gate, 1 = second rung)
 @export var zone_restriction: String = ""   # Must be in zone to accept
 
 # Objectives -- Array[Dictionary] (not typed inner class) so .tres serialization works

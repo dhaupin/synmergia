@@ -27,11 +27,27 @@ from __future__ import annotations
 import json
 import os
 import resource
+import select
 import signal
+import socket
 import socketserver
 import sys
 import threading
 import time
+
+MAX_LINE_BYTES = 1 << 20
+SEND_TIMEOUT_DEFAULT_S = 0.25
+
+
+def send_timeout_s() -> float:
+    """Bounded per-subscriber send wait (T157-SYN-ZPJ83)."""
+    raw = os.environ.get("MESH_BROKER_SEND_TIMEOUT_MS", "").strip()
+    if not raw:
+        return SEND_TIMEOUT_DEFAULT_S
+    try:
+        return max(0.01, float(raw) / 1000.0)
+    except ValueError:
+        return SEND_TIMEOUT_DEFAULT_S
 
 
 def process_rss_kb() -> int:
@@ -109,8 +125,14 @@ class Broker:
             else:
                 dead.append(handler)
         if dead:
+            # A dead subscriber must leave the registry AND stop its reader
+            # thread; otherwise the socket stays open and the handler can
+            # subscribe again after a failed send (T157-SYN-ZPJ83).
             for handler in dead:
                 self.remove(handler)
+                abort = getattr(handler, "abort", None)
+                if abort is not None:
+                    abort()
         with self.lock:
             self.delivered += delivered
         return delivered
@@ -137,37 +159,86 @@ class MeshHandler(socketserver.StreamRequestHandler):
         self.self_id = ""
         self.topics = set()
         self.send_lock = threading.Lock()
+        self.send_timeout_s = send_timeout_s()
+        self._aborted = False
         self.broker = self.server.broker
         self.broker.add(self)
 
+    def abort(self) -> None:
+        """Stop a failed/slow subscriber and unblock its reader thread."""
+        self._aborted = True
+        try:
+            self.connection.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
     def finish(self) -> None:
         self.broker.remove(self)
+        self._aborted = True
         try:
             super().finish()
         except OSError:
             pass
 
     def send_bytes(self, data: bytes) -> bool:
+        """Non-blocking fan-out write with a bounded wait per subscriber.
+
+        A subscriber that stops reading must never block a publisher (and
+        must not let two publishers deadlock while holding each other's
+        send_lock). Write with MSG_DONTWAIT/select up to send_timeout_s;
+        on timeout or socket error return False so Broker.publish removes
+        and aborts the slow subscriber.
+        """
         with self.send_lock:
-            try:
-                self.wfile.write(data)
-                self.wfile.flush()
-                return True
-            except OSError:
+            if self._aborted:
                 return False
+            view = memoryview(data)
+            deadline = time.monotonic() + self.send_timeout_s
+            flags = socket.MSG_DONTWAIT | getattr(socket, "MSG_NOSIGNAL", 0)
+            while view:
+                try:
+                    sent = self.connection.send(view, flags)
+                except BlockingIOError:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0.0:
+                        return False
+                    try:
+                        _, writable, _ = select.select(
+                            [], [self.connection], [], remaining)
+                    except (OSError, ValueError):
+                        return False
+                    if not writable:
+                        return False
+                    continue
+                except (OSError, ValueError):
+                    return False
+                if sent <= 0:
+                    return False
+                view = view[sent:]
+            return True
 
     def send_obj(self, obj: dict) -> bool:
         line = json.dumps(obj, separators=(",", ":")) + "\n"
         return self.send_bytes(line.encode("utf-8"))
 
     def handle(self) -> None:
-        while True:
+        while not self._aborted:
             try:
-                raw = self.rfile.readline(1 << 20)
+                raw = self.rfile.readline(MAX_LINE_BYTES)
             except OSError:
                 break
             if not raw:
                 break
+            if len(raw) == MAX_LINE_BYTES and not raw.endswith(b"\n"):
+                # Framing law: discard the rest of an oversized line instead of
+                # parsing its tail as a new command (T157-SYN-ZPJ83).
+                while raw and not raw.endswith(b"\n"):
+                    try:
+                        raw = self.rfile.readline(MAX_LINE_BYTES)
+                    except OSError:
+                        raw = b""
+                        break
+                continue
             text = raw.decode("utf-8", "replace").strip()
             if not text:
                 continue

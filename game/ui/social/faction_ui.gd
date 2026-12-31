@@ -254,7 +254,7 @@ func _create_faction_row(faction) -> Control:
 
 	var rank_lbl := Label.new()
 	rank_lbl.name = "RowRank"
-	rank_lbl.text = _rank_word(player_rep)
+	rank_lbl.text = _rank_word(player_rep, fid)
 	rank_lbl.theme_type_variation = "CaptionLabel"
 	rank_lbl.add_theme_color_override("font_color", _get_rep_color(player_rep))
 	rank_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -286,6 +286,26 @@ func _create_faction_row(faction) -> Control:
 	rep_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	detail.add_child(rep_lbl)
 
+	# Rank progress in plain words (round 25): current rank name lives in
+	# RowRank above; this line names the next rung and what is left to reach
+	# it, or says the top rank is reached.
+	var progress := _rank_progress(fid, player_rep)
+	var prog_lbl := Label.new()
+	prog_lbl.name = "RowProgress"
+	if bool(progress.get("is_top", true)):
+		var top_name := str(progress.get("name", ""))
+		prog_lbl.text = "Top rank reached (%s)." % top_name if top_name != "" else "Top rank reached."
+	else:
+		prog_lbl.text = "Next rank: %s at %s reputation (%s more)." % [
+			str(progress.get("next_name", "")),
+			_fmt_int(int(progress.get("next_threshold", 0))),
+			_fmt_int(int(progress.get("remaining", 0))),
+		]
+	prog_lbl.theme_type_variation = "CaptionLabel"
+	prog_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	prog_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	detail.add_child(prog_lbl)
+
 	var description: String = str(_field(faction, "description", ""))
 	if description != "":
 		var desc_lbl := Label.new()
@@ -301,7 +321,16 @@ func _create_faction_row(faction) -> Control:
 	var discount: float = float(_field(faction, "shop_discount", 0.0))
 	var bonus: float = float(_field(faction, "quest_rewards_bonus", 0.0))
 	if discount > 0.0:
-		perks.append("%d%% shop discount" % int(round(discount * 100.0)))
+		# Round 25: the discount is a top-rank quartermaster benefit, so the
+		# perks line names the rank that grants it.
+		var rs: Array = _field(faction, "ranks", [])
+		var top_name := ""
+		if rs.size() > 0 and rs[rs.size() - 1] is Dictionary:
+			top_name = str(rs[rs.size() - 1].get("name", ""))
+		if top_name != "":
+			perks.append("%d%% quartermaster discount at %s rank" % [int(round(discount * 100.0)), top_name])
+		else:
+			perks.append("%d%% quartermaster discount at top rank" % int(round(discount * 100.0)))
 	if bonus > 0.0:
 		perks.append("%d%% more quest rewards" % int(round(bonus * 100.0)))
 	if not perks.is_empty():
@@ -317,11 +346,19 @@ func _create_faction_row(faction) -> Control:
 
 ## The standing word from the service's own ladder (Neutral .. Exalted), so
 ## the pane never re-derives the rank thresholds.
-func _rank_word(rep: int) -> String:
+func _rank_word(rep: int, faction_id: String = "") -> String:
 	var svc := _factionmanager()
 	if svc != null and svc.has_method("get_reputation_rank"):
-		return str(svc.get_reputation_rank(rep))
+		return str(svc.get_reputation_rank(rep, faction_id))
 	return "Neutral" if rep >= 0 else "Unfriendly"
+
+## Authored rank progress for this faction at this reputation. Falls back to
+## a one-rung ladder so the pane never crashes on a malformed record.
+func _rank_progress(faction_id: String, rep: int) -> Dictionary:
+	var svc := _factionmanager()
+	if svc != null and svc.has_method("get_rank_progress"):
+		return svc.get_rank_progress(faction_id, rep)
+	return {"is_top": true, "name": "Neutral"}
 
 ## A faction's display name with the hard fallback chain (never "?" and never
 ## blank). Accepts a Faction resource or a Dictionary.
