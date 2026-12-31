@@ -36,7 +36,9 @@ func _run() -> void:
 
 	# Start from a known state (a stale settings row from a previous
 	# run would flip duplicate-refusal legs into successes).
-	var store_probe = load("res://adapters/persistence/dict_store.gd").new()
+	# ChatService names its store (T0G0F9-SYN-GKV0M), so the probe reads the
+	# SAME book the service writes -- an unnamed probe reads an empty one.
+	var store_probe = load("res://adapters/persistence/dict_store.gd").new("player_settings")
 	var kv_key := "chat:settings:mute_probe"
 	var _erased: Variant = store_probe.erase(kv_key)
 	svc.set_channel_muted("mute_probe", trade, false)
