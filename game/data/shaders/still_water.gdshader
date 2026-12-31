@@ -38,7 +38,17 @@ uniform float u_under_deep_mix : hint_range(0.0, 1.0) = 0.55;
 uniform float u_ripple_amp : hint_range(0.0, 1.0) = 0.30;
 uniform float u_ripple_scale : hint_range(0.05, 4.0) = 0.55;
 uniform float u_sparkle : hint_range(0.0, 1.0) = 0.55;
-uniform float u_roughness : hint_range(0.02, 1.0) = 0.08;
+uniform float u_roughness : hint_range(0.02, 1.0) = 0.12;
+// ROUND 32: reflection softens with view distance instead of staying a mirror,
+// and the shallow body leans dark/muddy so the pond does not read as pale sky.
+uniform float u_reflect_soft_near : hint_range(0.0, 20.0) = 0.5;
+uniform float u_reflect_soft_far : hint_range(1.0, 120.0) = 10.0;
+uniform float u_far_roughness : hint_range(0.1, 1.0) = 1.0;
+uniform float u_far_specular : hint_range(0.0, 1.0) = 0.0;
+uniform float u_specular : hint_range(0.0, 1.0) = 0.45;
+uniform float u_shallow_darken : hint_range(0.2, 1.0) = 0.38;
+uniform vec3 u_mud_tint : source_color = vec3(0.10, 0.09, 0.055);
+uniform float u_mud_mix : hint_range(0.0, 1.0) = 0.68;
 // T149 DEEP LIGHT SHAFTS: bright drifting wedges in the underwater branch,
 // strongest in the deep kelp band, so a deep frame reads as sunlit water
 // with a blue-green falloff instead of one flat teal sheet.
@@ -57,6 +67,7 @@ uniform vec3 u_caustic_tint : source_color = vec3(0.80, 0.98, 0.88);
 varying float v_depth;
 varying vec2 v_loc;
 varying vec3 v_up;
+varying float v_cam_dist;
 
 float _w_hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -82,13 +93,17 @@ void vertex() {
 	v_depth = UV.x;
 	v_loc = VERTEX.xz;
 	v_up = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	v_cam_dist = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
 }
 
 void fragment() {
 	float depth = max(v_depth, 0.0);
 	vec3 tint = COLOR.rgb;
+	// ROUND 32: shallows hold a darker body colour instead of the bright
+	// climate tint, so transparent water reads as dark bog/bed first.
+	tint *= mix(u_shallow_darken, 1.0, smoothstep(0.0, u_clear_depth, depth));
 	// Depth colour falloff: clear climate tint -> teal -> deep blue-green.
-	vec3 c = mix(tint, u_teal_tint, smoothstep(u_clear_depth * 0.35, u_clear_depth * 1.6, depth));
+	vec3 c = mix(tint, u_teal_tint * 0.82, smoothstep(u_clear_depth * 0.35, u_clear_depth * 1.6, depth) * 0.88);
 	c = mix(c, u_deep_tint, smoothstep(u_deep_depth, u_deep_depth * 1.9, depth));
 	// Opacity: clear shallow water (bed, stones, weed), thick deep water.
 	float k = clamp((depth - u_min_depth) / max(u_deep_depth - u_min_depth, 0.01), 0.0, 1.0);
@@ -119,6 +134,11 @@ void fragment() {
 	float lace = (1.0 - smoothstep(band * 0.8, lace_w, depth)) * smoothstep(0.36, 0.60, fn);
 	float edge_foam = clamp(max(lip * (0.78 + 0.22 * smoothstep(0.25, 0.75, fn)), lace * 0.82), 0.0, 1.0);
 	foam = clamp(max(foam, edge_foam) * u_foam_alpha, 0.0, 1.0);
+	// Mud / weed tint under the surface: the generated weed bed grain mixes a
+	// brown-olive mud tone into the shallow and mid water body.
+	float mud_n = texture(weed_tex, v_loc * u_weed_uv + g * u_refract * 6.0).r;
+	float mud_band = (1.0 - smoothstep(u_clear_depth * 0.7, u_deep_depth, depth)) * smoothstep(0.03, 0.28, depth);
+	c = mix(c, u_mud_tint * (0.72 + 0.56 * mud_n), mud_band * u_mud_mix);
 	// Open-water sparkle: fine glints fade in past the shallows.
 	float sp = smoothstep(0.74, 0.97, _w_noise(v_loc * 6.5 + vec2(t * 0.9, t * -0.6)) * 0.6
 		+ _w_noise(v_loc * 17.0 + vec2(t * -1.3, t * 0.7)) * 0.4);
@@ -180,6 +200,12 @@ void fragment() {
 		wn = -wn;
 	}
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
-	ROUGHNESS = clamp(mix(u_roughness + (1.0 - sp) * 0.05, 0.55, foam), 0.02, 1.0);
-	SPECULAR = 0.62;
+	// Reflection softens with view distance: near water keeps ripples and a
+	// modest sheen, far water roughens and loses mirror-like sky reflection.
+	float soft = smoothstep(u_reflect_soft_near, u_reflect_soft_far, v_cam_dist);
+	float base_rough = mix(u_roughness + (1.0 - sp) * 0.05, 0.55, foam);
+	float water_rough = mix(base_rough, u_far_roughness, soft);
+	ROUGHNESS = clamp(mix(water_rough, 0.78, foam), 0.02, 1.0);
+	SPECULAR = clamp(mix(mix(u_specular, u_far_specular, soft), 0.25, foam), 0.0, 1.0);
+	METALLIC = 0.0;
 }

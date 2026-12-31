@@ -269,7 +269,8 @@ func _test_water_law() -> void:
 		and wnames.has("u_clear_alpha") and wnames.has("u_deep_alpha") and wnames.has("u_foam_depth_m")
 		and wsrc.contains("uniform float u_min_depth : hint_range(0.02, 1.0) = 0.10;")
 		and wsrc.contains("UV.x") and wsrc.contains("FRONT_FACING") and wsrc.contains("u_sparkle") and wsrc.contains("foam")
-		and str(wsh.code).contains("v_depth = UV.x") and wnames.has("u_weed_uv") and wnames.has("u_weed_mix") and wnames.has("u_refract") and wnames.has("u_caustics") and wnames.has("u_caustic_tint") and wsrc.contains("weed_tex") and wsrc.contains("u_caustic_tint"))
+		and str(wsh.code).contains("v_depth = UV.x") and wnames.has("u_weed_uv") and wnames.has("u_weed_mix") and wnames.has("u_refract") and wnames.has("u_caustics") and wnames.has("u_caustic_tint") and wsrc.contains("weed_tex") and wsrc.contains("u_caustic_tint")
+		and wnames.has("u_shallow_darken") and wnames.has("u_mud_tint") and wnames.has("u_mud_mix") and wnames.has("u_far_roughness") and wnames.has("u_far_specular") and wsrc.contains("v_cam_dist"))
 	var rsh: Shader = load(RIPPLE_PATH) as Shader
 	_check("W5 reed_ripple.gdshader parses (unshaded ring quad, zero samplers)", rsh != null and rsh.code.contains("shader_type spatial") and rsh.code.contains("unshaded") and rsh.code.contains("blend_mix"))
 	# Clipmap: the sheet material is the shader and the 0.10 line = the reed line.

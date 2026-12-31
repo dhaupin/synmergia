@@ -45,11 +45,10 @@ const KINDS: Array[String] = [
 static var _warned: Dictionary = {}
 
 # -- palettes ----------------------------------------------------------------
-# Badlands: rust rock, ochre sand, shadow strata, pale caprock.
-static var _BAD_ROCK: StandardMaterial3D = _make_mat(Color(0.62, 0.30, 0.20))
-static var _BAD_SAND: StandardMaterial3D = _make_mat(Color(0.78, 0.55, 0.34))
-static var _BAD_DARK: StandardMaterial3D = _make_mat(Color(0.38, 0.20, 0.15))
-static var _BAD_PALE: StandardMaterial3D = _make_mat(Color(0.86, 0.72, 0.50))
+# Badlands: one procedural weathered sandstone shader for every arch stone
+# part (round 32), with earth/pale apron shell materials and the shadow.
+const STONE_SHADER: Shader = preload("res://data/shaders/badlands_stone.gdshader")
+static var _BAD_STONE: ShaderMaterial = _make_stone_shader()
 static var _BAD_BASE: StandardMaterial3D = _make_shell_mat(Color(0.66, 0.44, 0.28))
 static var _BAD_EDGE: StandardMaterial3D = _make_shell_mat(Color(0.43, 0.24, 0.17))
 static var _BAD_SHADOW: ShaderMaterial = _make_shadow()
@@ -111,7 +110,7 @@ static func kind_for_landmark(id: String) -> String:
 static func palette(kind: String) -> Array:
 	match kind:
 		"badlands_arch":
-			return [_BAD_ROCK, _BAD_SAND, _BAD_DARK, _BAD_PALE, _BAD_BASE, _BAD_EDGE, _BAD_SHADOW]
+			return [_BAD_STONE, _BAD_BASE, _BAD_EDGE, _BAD_SHADOW]
 		"jungle_shrine":
 			return [_JUN_STONE, _JUN_MOSS, _JUN_DARK, _JUN_GOLD, _JUN_VINE, _JUN_GLOW]
 		"taiga_stela":
@@ -268,62 +267,96 @@ static func _row_dir(row: Variant) -> Variant:
 # 7.2 m wide (±3.6 m pillars) and the left hoodoo tops out at ~13.4 m, with the
 # broken span stretched to bridge the taller gap.
 static func _build_badlands_arch(root: Node3D, rng: RandomNumberGenerator, g: Callable) -> void:
-	# ROUND 31: the arch sits IN its ground. A terrain-conforming stone
-	# apron (grid top + buried skirt) replaces the flat pasted ledge slab;
-	# both pillar feet start on the apron at their own ground height, the
-	# fallen slabs/rubble lie on the local slope, and a soft vertex-alpha
-	# contact shadow grounds the whole footprint.
+	# ROUND 31: the arch sits IN its ground. ROUND 32: every stone part uses
+	# one procedural sandstone shader (`_BAD_STONE`) so colour/roughness vary
+	# continuously up each column with no hard box-to-box bands, and chipped
+	# weathered fragments break the silhouette at each base and capital.
 	_conform_shell(root, g, -5.4, 5.4, -3.4, 3.4, 6, 4, 0.16, 0.85, _BAD_BASE, _BAD_EDGE, rng)
 	var l_base: float = float(g.call(-3.6, 0.0)) + 0.14
 	var r_base: float = float(g.call(3.6, 0.0)) + 0.14
-	# Left pillar: taller, six heavier strata.
+	# Left pillar: taller, six heavier strata (all one stone material).
 	var lw: Array = [3.1, 2.9, 2.7, 2.4, 2.05, 1.75]
 	var ld: Array = [2.9, 2.7, 2.5, 2.2, 1.9, 1.6]
 	var lh: Array = [2.0, 1.9, 1.8, 1.65, 1.5, 1.35]
-	var lm: Array = [_BAD_ROCK, _BAD_DARK, _BAD_SAND, _BAD_ROCK, _BAD_DARK, _BAD_PALE]
 	var cy: float = l_base
 	for i in range(lw.size()):
 		var h: float = float(lh[i])
-		var jx: float = rng.randf_range(-0.09, 0.09)
-		var jz: float = rng.randf_range(-0.08, 0.08)
+		var jx: float = rng.randf_range(-0.12, 0.12)
+		var jz: float = rng.randf_range(-0.10, 0.10)
 		_box(root, "ArchStrataL%d" % i, Vector3(-3.6 + jx, cy + h * 0.5, jz),
-			Vector3(float(lw[i]), h, float(ld[i])), lm[i], Vector3(0, rng.randf_range(-0.06, 0.06), 0))
+			Vector3(float(lw[i]), h, float(ld[i])), _BAD_STONE,
+			Vector3(rng.randf_range(-0.018, 0.018), rng.randf_range(-0.07, 0.07), rng.randf_range(-0.022, 0.022)))
 		cy += h
 	var ltop: float = cy
 	# Right pillar: shorter, five strata.
 	var rw: Array = [2.8, 2.6, 2.35, 2.05, 1.75]
-	var rd: Array = [2.7, 2.5, 2.25, 1.95, 1.65]
+	var rd: Array = [2.7, 2.45, 2.2, 1.9, 1.6]
 	var rh: Array = [1.9, 1.8, 1.6, 1.4, 1.2]
-	var rm: Array = [_BAD_ROCK, _BAD_SAND, _BAD_DARK, _BAD_ROCK, _BAD_PALE]
 	var ry: float = r_base
 	for i in range(rw.size()):
 		var h2: float = float(rh[i])
-		var jx2: float = rng.randf_range(-0.09, 0.09)
-		var jz2: float = rng.randf_range(-0.08, 0.08)
+		var jx2: float = rng.randf_range(-0.12, 0.12)
+		var jz2: float = rng.randf_range(-0.10, 0.10)
 		_box(root, "ArchStrataR%d" % i, Vector3(3.6 + jx2, ry + h2 * 0.5, jz2),
-			Vector3(float(rw[i]), h2, float(rd[i])), rm[i], Vector3(0, rng.randf_range(-0.06, 0.06), 0))
+			Vector3(float(rw[i]), h2, float(rd[i])), _BAD_STONE,
+			Vector3(rng.randf_range(-0.018, 0.018), rng.randf_range(-0.07, 0.07), rng.randf_range(-0.022, 0.022)))
 		ry += h2
 	var rtop: float = ry
+	# Broken, weathered capitals and chipped base skirts on both pillars.
+	_arch_capital(root, rng, -3.6, ltop, 2.06, 1.92)
+	_arch_capital(root, rng, 3.6, rtop, 1.84, 1.70)
+	_arch_base_chips(root, rng, g, -3.6, 0.0)
+	_arch_base_chips(root, rng, g, 3.6, 0.0)
 	# The broken span: three weathered slabs bridging the taller gap,
 	# shifted with the pillar feet so both ends stay seated.
 	var span_shift: float = (l_base + r_base) * 0.5 - 0.86
-	_box(root, "ArchSpanL", Vector3(-1.9, 10.55 + span_shift, 0), Vector3(2.8, 0.95, 2.2), _BAD_ROCK, Vector3(0, 0, -0.28))
-	_box(root, "ArchKeystone", Vector3(0.1, 9.75 + span_shift, 0), Vector3(2.4, 1.0, 2.0), _BAD_PALE, Vector3(0, 0, -0.16))
-	_box(root, "ArchSpanR", Vector3(1.9, 8.95 + span_shift, 0), Vector3(2.5, 0.9, 1.95), _BAD_SAND, Vector3(0, 0, 0.2))
+	_box(root, "ArchSpanL", Vector3(-1.9, 10.55 + span_shift, 0), Vector3(2.8, 0.95, 2.2), _BAD_STONE, Vector3(0.03, 0, -0.28))
+	_box(root, "ArchKeystone", Vector3(0.1, 9.75 + span_shift, 0), Vector3(2.4, 1.0, 2.0), _BAD_STONE, Vector3(-0.04, 0.05, -0.16))
+	_box(root, "ArchSpanR", Vector3(1.9, 8.95 + span_shift, 0), Vector3(2.5, 0.9, 1.95), _BAD_STONE, Vector3(0.03, -0.04, 0.2))
 	# Hoodoo spires crowning each pillar (the left one is the skyline cap).
-	_cyl(root, "HoodooLNeck", Vector3(-3.6, ltop + 0.82, 0), 0.55, 1.05, 1.5, _BAD_ROCK)
-	_sphere(root, "HoodooLCap", Vector3(-3.6, ltop + 1.76, 0), 0.62, _BAD_PALE, Vector3(1.0, 0.86, 1.0))
-	_cyl(root, "HoodooRNeck", Vector3(3.6, rtop + 0.68, 0), 0.42, 0.9, 1.25, _BAD_ROCK)
-	_sphere(root, "HoodooRCap", Vector3(3.6, rtop + 1.44, 0), 0.5, _BAD_PALE, Vector3(1.0, 0.86, 1.0))
+	_cyl(root, "HoodooLNeck", Vector3(-3.6, ltop + 0.86, 0), 0.55, 1.05, 1.5, _BAD_STONE)
+	_sphere(root, "HoodooLCap", Vector3(-3.6, ltop + 1.80, 0), 0.62, _BAD_STONE, Vector3(1.0, 0.86, 1.0))
+	_cyl(root, "HoodooRNeck", Vector3(3.6, rtop + 0.72, 0), 0.42, 0.9, 1.25, _BAD_STONE)
+	_sphere(root, "HoodooRCap", Vector3(3.6, rtop + 1.48, 0), 0.5, _BAD_STONE, Vector3(1.0, 0.86, 1.0))
 	# Fallen slabs and rubble around the base, each seated on the local slope.
-	_box_on_ground(root, g, 1.6, 4.2, Vector3(4.2, 0.55, 1.8), _BAD_ROCK, 0.35, 0.16)
-	_box_on_ground(root, g, -2.9, 3.8, Vector3(2.0, 0.45, 1.3), _BAD_DARK, -0.4, 0.14)
+	_box_on_ground(root, g, 1.6, 4.2, Vector3(4.2, 0.55, 1.8), _BAD_STONE, 0.35, 0.16)
+	_box_on_ground(root, g, -2.9, 3.8, Vector3(2.0, 0.45, 1.3), _BAD_STONE, -0.4, 0.14)
 	for i in range(4):
 		var ang: float = TAU * float(i) / 4.0 + 0.6 + rng.randf_range(-0.2, 0.2)
 		var rad: float = 5.0 + rng.randf_range(-0.4, 0.6)
 		_box_on_ground(root, g, cos(ang) * rad, sin(ang) * rad, Vector3(0.95, 0.55, 0.8),
-			_BAD_SAND if i % 2 == 0 else _BAD_ROCK, ang, 0.14)
+			_BAD_STONE, ang, 0.14)
 	_contact_shadow(root, g, 0.0, 0.2, 6.6, 4.4, _BAD_SHADOW, 0.62, -100.0, 16, 10)
+
+
+## A broken overhanging capital plus loose chipped rim stones, all the same
+## weathered stone material so only the silhouette reads as fractured rock.
+static func _arch_capital(root: Node3D, rng: RandomNumberGenerator, cx: float, top_y: float, w: float, d: float) -> void:
+	_box(root, "ArchCapital", Vector3(cx + rng.randf_range(-0.08, 0.08), top_y + 0.16, rng.randf_range(-0.07, 0.07)),
+		Vector3(w, 0.46, d), _BAD_STONE,
+		Vector3(rng.randf_range(-0.03, 0.03), rng.randf_range(-0.11, 0.11), rng.randf_range(-0.04, 0.04)))
+	for i in range(7):
+		var ang: float = TAU * float(i) / 7.0 + rng.randf_range(-0.22, 0.22)
+		var rad: float = rng.randf_range(0.62, 1.08)
+		var px: float = cx + cos(ang) * rad * (w / 2.0)
+		var pz: float = sin(ang) * rad * (d / 2.0)
+		var sz := Vector3(rng.randf_range(0.34, 0.66), rng.randf_range(0.24, 0.52), rng.randf_range(0.32, 0.62))
+		_box(root, "ArchCapitalChip%d" % i, Vector3(px, top_y + rng.randf_range(0.02, 0.40), pz), sz, _BAD_STONE,
+			Vector3(rng.randf_range(-0.48, 0.48), rng.randf_range(-0.7, 0.7), rng.randf_range(-0.42, 0.42)))
+
+
+## Chipped stones and broken blocks seated around a pillar foot on the apron,
+## half buried so the base reads weathered into the ground.
+static func _arch_base_chips(root: Node3D, rng: RandomNumberGenerator, g: Callable, cx: float, cz: float) -> void:
+	for i in range(8):
+		var ang: float = TAU * float(i) / 8.0 + rng.randf_range(-0.28, 0.28)
+		var rad: float = rng.randf_range(1.48, 2.30)
+		var sx: float = cx + cos(ang) * rad
+		var sz: float = cz + sin(ang) * rad * 0.86
+		var size := Vector3(rng.randf_range(0.38, 0.82), rng.randf_range(0.26, 0.56), rng.randf_range(0.36, 0.72))
+		_box_on_ground(root, g, sx, sz, size, _BAD_STONE, rng.randf_range(-0.9, 0.9), size.y * 0.38)
+	_box_on_ground(root, g, cx + 1.35, cz + 0.85, Vector3(1.05, 0.62, 0.88), _BAD_STONE, 0.42, 0.22)
+	_box_on_ground(root, g, cx - 1.42, cz - 0.78, Vector3(0.92, 0.52, 0.74), _BAD_STONE, -0.55, 0.20)
 
 
 # -- jungle_shrine -------------------------------------------------------------
@@ -804,6 +837,12 @@ static func _make_mat(c: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
 	m.roughness = 0.9
+	return m
+
+
+static func _make_stone_shader() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = STONE_SHADER
 	return m
 
 

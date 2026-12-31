@@ -5,8 +5,9 @@
 ## scatter/dress, real sky and lighting), teleports the local body to the zone
 ## seat, lets the clipmap cold-build around the site, then stands a receipt
 ## camera on the walk surface and saves PNGs of:
-##   round31_drowned_causeway_{wide,eye,rear}.png
-##   round31_emberreach_arch_{wide,eye,rear}.png
+##   <tag>_drowned_causeway_{wide,eye,rear}.png
+##   <tag>_emberreach_arch_{wide,eye,rear}.png
+## (`SYN_BIOME_FRAMES_TAG`, default "round32"; the same seats as round 31).
 ##
 ## It is a visual receipt, not a build gate: `--headless` runs the data leg and
 ## exits 0 without drawing. Run under Xvfb + Vulkan lavapipe:
@@ -47,6 +48,7 @@ const SITES := [
 ]
 
 var _out_dir := ""
+var _tag := "round32"
 var _pass: int = 0
 var _fail: int = 0
 
@@ -72,6 +74,9 @@ func _run() -> void:
 		print("BiomeHubFrames: %d passed, %d failed" % [_pass, _fail])
 		quit(0 if _fail == 0 else 1)
 		return
+	var env_tag: String = OS.get_environment("SYN_BIOME_FRAMES_TAG")
+	if not env_tag.is_empty():
+		_tag = env_tag
 	_out_dir = OS.get_environment("SYN_BIOME_FRAMES_DIR")
 	if _out_dir.is_empty():
 		_out_dir = "res://captures/agent/biome_hub_frames"
@@ -213,7 +218,7 @@ func _render_leg() -> void:
 			cam.current = true
 			await RenderingServer.frame_post_draw
 			var img: Image = root.get_texture().get_image()
-			var fname: String = "round31_%s_%s.png" % [str(site["slug"]), str(view["slug"])]
+			var fname: String = "%s_%s_%s.png" % [_tag, str(site["slug"]), str(view["slug"])]
 			var path: String = _out_dir.path_join(fname)
 			if img != null:
 				img.save_png(path)
