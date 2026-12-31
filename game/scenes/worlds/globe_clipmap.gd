@@ -145,10 +145,16 @@ const _skin_shader = preload("res://data/shaders/terrain_splat.gdshader")
 ## T149: the waterfall ribbon material (unshaded foam streaks, zero samplers).
 const WATERFALL_SHADER = preload("res://data/shaders/waterfall.gdshader")
 const WATERFALL_KEEP_M: float = 900.0
+const WATERFALL_SEARCH_M: float = 160.0   # TerrainGen.cliff_fall_site's default search disc
 var _waterfall_node: MeshInstance3D = null
 var _waterfall_dir: Vector3 = Vector3.ZERO
 var _waterfall_mat: ShaderMaterial = null
 var _waterfall_site: Dictionary = {}
+var _wf_task: int = -1                    # in-flight fall search (T164)
+var _wf_book: Dictionary = {}
+var _wf_ctx = null
+var _wf_dir: Vector3 = Vector3.ZERO
+var _wf_stale: Array = []
 const QualityTierRef = preload("res://core/world/quality_tier.gd")
 var _skin_mat: ShaderMaterial = null
 ## THE DETAIL PATCH (the LOD seam): authored regions named by the provider's
@@ -472,6 +478,9 @@ func update(player_pos: Vector3) -> Dictionary:
 
 	# T149: the waterfall ribbon follows the centre (a new fall face is
 	# searched only when the centre moved past WATERFALL_KEEP_M).
+	# T164: the fall search lands on ANY tick -- a teleport submits it, and the
+	# ribbon installs once the pool answers, without waiting for the next recentre.
+	_wf_poll()
 	if recenter and terrain_on:
 		_maybe_update_waterfall()
 	# Rebuild the deck whenever the lattice re-centres: its reach cull
@@ -967,20 +976,99 @@ func _install_step(st: Dictionary, deadline_us: int = 0) -> bool:
 ## T149: find the steepest fall face around the centre (TerrainGen's pure
 ## cliff_fall_site law) and rebuild the ribbon mesh when the centre moved far
 ## enough. A centre with no fall face drops the ribbon (no stale node).
+## T164: the fall search costs ~330 ms (a 33x33 exact-sample sweep plus a
+## refine walk), which a teleport tick cannot afford -- the same tick already
+## submits the cold rebuild, so the tick measured 400-494 ms against R5's
+## 250 ms bound while the mesh path stayed at p50 2.7 ms. A memo hit still
+## installs here (free); a miss goes to a worker and `_wf_poll` installs the
+## ribbon on a later tick. The ribbon is decoration: it may lag a teleport by
+## a frame or two, and nothing else in the tick reads it.
 func _maybe_update_waterfall() -> void:
 	if _center_dir == Vector3.ZERO or provider == null:
 		return
 	if _waterfall_dir != Vector3.ZERO and _waterfall_dir.angle_to(_center_dir) * radius < WATERFALL_KEEP_M:
 		return
 	_waterfall_dir = _center_dir
-	var site: Dictionary = TerrainGen.cliff_fall_site(_center_dir, world_seed)
+	var look: Dictionary = TerrainGen.cliff_fall_site_lookup(_center_dir, world_seed, WATERFALL_SEARCH_M)
+	if not bool(look.get("known", false)):
+		_wf_submit(_center_dir)
+		return
+	_install_waterfall(_center_dir, look.get("site", {}), [])
+
+
+## Submit the fall search for `dir` on the pool. One task in flight: a newer
+## centre supersedes the old task (its result is reaped and dropped).
+func _wf_submit(dir: Vector3) -> void:
+	_wf_reap()
+	if _wf_task >= 0:
+		_wf_stale.append({"task": _wf_task, "ctx": _wf_ctx, "book": _wf_book})
+		_wf_task = -1
+	var ctx = get_script().new()
+	ctx.radius = radius
+	ctx.world_seed = world_seed
+	var book: Dictionary = {"mutex": Mutex.new(), "site": {}, "arrays": [], "done": false}
+	_wf_ctx = ctx
+	_wf_book = book
+	_wf_dir = dir
+	_wf_task = WorkerThreadPool.add_task(Callable(ctx, "_wf_derive").bind(book, dir), false, "clipmap waterfall")
+
+
+## The pool half: search the fall site and build the ribbon arrays. Runs on a
+## detached snapshot and writes only into `book`.
+func _wf_derive(book: Dictionary, dir: Vector3) -> void:
+	var site: Dictionary = TerrainGen.cliff_fall_site_uncached(dir, world_seed, WATERFALL_SEARCH_M)
+	var arr: Array = []
+	if not site.is_empty():
+		arr = TerrainGen.waterfall_ribbon_arrays(site, radius)
+	var m: Mutex = book["mutex"]
+	m.lock()
+	book["site"] = site
+	book["arrays"] = arr
+	book["done"] = true
+	m.unlock()
+
+
+## Install a finished fall search on the main thread (and memoize it there).
+func _wf_poll() -> void:
+	_wf_reap()
+	if _wf_task < 0 or not WorkerThreadPool.is_task_completed(_wf_task):
+		return
+	WorkerThreadPool.wait_for_task_completion(_wf_task)
+	var site: Dictionary = _wf_book.get("site", {})
+	var arr: Array = _wf_book.get("arrays", [])
+	var dir: Vector3 = _wf_dir
+	_wf_task = -1
+	_wf_book = {}
+	_wf_ctx = null
+	if dir != _center_dir:
+		return
+	_install_waterfall(dir, site, arr)
+
+
+## Release finished superseded tasks (never blocks on a running one).
+func _wf_reap() -> void:
+	if _wf_stale.is_empty():
+		return
+	var keep: Array = []
+	for entry in _wf_stale:
+		var tid: int = int(entry["task"])
+		if WorkerThreadPool.is_task_completed(tid):
+			WorkerThreadPool.wait_for_task_completion(tid)
+		else:
+			keep.append(entry)
+	_wf_stale = keep
+
+
+## Build the ribbon mesh for `site` (arrays precomputed on a worker when the
+## derive went to the pool) and hand the site to the main-thread memo.
+func _install_waterfall(dir: Vector3, site: Dictionary, prebuilt: Array) -> void:
 	if site.is_empty():
 		if _waterfall_node != null and is_instance_valid(_waterfall_node):
 			_waterfall_node.queue_free()
 		_waterfall_node = null
 		_waterfall_site = {}
 		return
-	var arr: Array = TerrainGen.waterfall_ribbon_arrays(site, radius)
+	var arr: Array = prebuilt if prebuilt != null and prebuilt.size() >= 4 else TerrainGen.waterfall_ribbon_arrays(site, radius)
 	if arr.is_empty():
 		return
 	var arrays: Array = []
@@ -1002,6 +1090,7 @@ func _maybe_update_waterfall() -> void:
 	_waterfall_node.mesh = mesh
 	_waterfall_node.material_override = _waterfall_mat
 	_waterfall_site = site
+	TerrainGen.remember_fall_site(dir, world_seed, WATERFALL_SEARCH_M, site)
 
 
 ## T149: read the current waterfall ribbon state (probes / tests).
@@ -1255,6 +1344,15 @@ func async_shutdown() -> void:
 	for entry in _cold_stale:
 		WorkerThreadPool.wait_for_task_completion(int(entry["task"]))
 	_cold_stale = []
+	# T164: the fall search is the second pool task this node owns.
+	if _wf_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_wf_task)
+		_wf_task = -1
+	for entry in _wf_stale:
+		WorkerThreadPool.wait_for_task_completion(int(entry["task"]))
+	_wf_stale = []
+	_wf_book = {}
+	_wf_ctx = null
 	_cold_gen += 1
 	# The prop layer owns its own worker tasks (R5): release them too.
 	if _prop_layer != null and _prop_layer.has_method("shutdown"):
