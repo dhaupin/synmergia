@@ -7,7 +7,7 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | id | title | status | owner | updated | links |
 | --- | --- | --- | --- | --- | --- |
 | T0G06T-SYN-2MQPM | WORLD: housing, mail, quests and title IDs -- every system already has a row, a service and a test | todo | - | 2026-12-31 | - |
-| T0G06T-SYN-7JY32 | DATA: dead content and honest reachability -- every quest, item, recipe and gate reaches a door that reads its own fields | todo | - | 2026-12-31 | - |
+| T0G06T-SYN-7JY32 | DATA: dead content and honest reachability -- every quest, item, recipe and gate reaches a door that reads its own fields | in progress | data-buffy | 2026-12-31 | - |
 | T0G06T-SYN-B0SCT | SECURITY: gate the baseline sweep and close the untrusted-input boundary | todo | - | 2026-12-31 | - |
 | T0G06T-SYN-BGNAZ | TERRAIN: finish the rewild correction, then kelp caustics, refraction and a weed texture | todo | - | 2026-12-31 | - |
 | T0G06T-SYN-MMS5J | TERRAIN: attribute the -18.6% hill capture and refresh the stale dry-grass control | todo | - | 2026-12-31 | #1231 |

@@ -2,7 +2,7 @@
 // declaration, and labs/data-authoring-baseline.md section 4 is generated from
 // the same graph.
 //
-// Pins the panel contents for a known many-edge record (Village Elder, 32
+// Pins the panel contents for a known many-edge record (Village Elder, 33
 // links) and a leaf (sign_the_awakening, 0 links), checks the new world-lane
 // weather_event edge, proves every link resolves to a real Codex entry, and
 // gates the doc/graph agreement with negative controls.
@@ -45,7 +45,7 @@ test('many-edge record: Village Elder panel contents are pinned', () => {
     [
       ['dialogues', 1],
       ['models', 1],
-      ['quests', 13],
+      ['quests', 14],
       ['zones', 1],
     ],
   );
@@ -61,9 +61,9 @@ test('many-edge record: Village Elder panel contents are pinned', () => {
   const total =
     related.outgoing.reduce((n, g) => n + g.links.length, 0) +
     related.incoming.reduce((n, g) => n + g.links.length, 0);
-  assert.equal(total, 32);
+  assert.equal(total, 33);
   // Full contents, so any link, field, name or ordering drift fails.
-  assert.equal(sha256(related), '4e065d326358d1a780b7384f0973b90d6c498791d3109d5991d6773693d914d4');
+  assert.equal(sha256(related), '8a133e2789fa9a2c71e19dbefdec7fc520b74f55cf4885a2cc139953fd504c52');
 
   const byId = (groups, entryId) => groups.flatMap((g) => g.links).find((l) => l.entryId === entryId);
   assert.deepEqual(byId(related.outgoing, 'quests:quest_wolves_hunt'), {
@@ -272,7 +272,7 @@ test('graph report totals and family counts match the generated declaration', ()
   assert.deepEqual(report.totals, {
     families: 61,
     records: 1600,
-    edges: 5772,
+    edges: 5780,
     orphans: 103,
     checkFirst: 0,
     leaves: 103,
@@ -294,7 +294,7 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    'b3fff881450360a5348553ab56b5ca3402ab82d43a627925c5a4d23efc448476',
+    'a53b8c02830227841817ab2df0a63104055699fe624d5311eda60feb3eeca94d',
   );
 });
 
