@@ -99,6 +99,14 @@ const DURABLE_STORES := [
 	# The sky and the Chronicle: the two rows this lane is named for.
 	"chronicle",
 	"sky_signs",
+	# T167-SYN-12TKW: the ECONOMIC rows a player owns. An open checkout, a
+	# completed trade and a guild's land claim are records of what the player
+	# (or their guild) already did -- the client is their owner, so a snapshot
+	# is the right home. "trade_history" was ALREADY named here (the manifest
+	# listed TradeService as a consumer) while every write went through
+	# "default"; the other two are new names for rows that had none.
+	"premium_orders",
+	"territories",
 ]
 
 # Store name -> which service consumes it. Just a comment map for now;
@@ -128,6 +136,8 @@ const STORE_MANIFEST := {
 	"zones": "ZoneManager",
 	"spawn_definitions": "SpawnService",
 	"trade_history": "TradeService, VendorService",
+	"premium_orders": "PremiumShopService",
+	"territories": "TerritoryService",
 	"crafting_recipes": "BlacksmithService",
 	"skills": "SkillAcademyService",
 	"player_skills": "SkillAcademyService",

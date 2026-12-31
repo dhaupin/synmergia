@@ -24,6 +24,11 @@
 ##      boundary: process 1 writes one row of each through its service's own
 ##      persist door, process 2 reads each back through its own LOAD door (so
 ##      the reader is covered, not just the writer).
+##   F. THE ECONOMIC ROWS (T167-SYN-12TKW). An open checkout, a completed
+##      trade and a guild's land claim cross the same boundary. The three are
+##      the records a player OWNS (the grant is decided by the payment
+##      provider on poll; a ban or a role would be an AUTHORITY row and stays
+##      unnamed on purpose -- see test_durable_stores leg G).
 ##
 ## Run: godot --headless --path . --script res://tests/test_owned_rows_restart.gd
 
@@ -62,6 +67,9 @@ const PROGRESS := [
 	["transfers", "res://core/services/same_account_transfer_service.gd", "transfer:"],
 	["chronicle", "res://core/services/acts_service.gd", "acts:"],
 	["sky_signs", "res://core/services/sign_service.gd", "signs:"],
+	["premium_orders", "res://core/services/premium_shop_service.gd", "premium:order:"],
+	["trade_history", "res://core/services/trade_service.gd", "trade:history:"],
+	["territories", "res://core/services/territory_service.gd", "territory:state:"],
 ]
 const QUEST_PATH := "res://core/services/quest_service.gd"
 const ACH_PATH := "res://core/services/achievement_service.gd"
@@ -75,6 +83,15 @@ const CHAT_PATH := "res://core/services/chat_service.gd"
 const TRANSFER_PATH := "res://core/services/same_account_transfer_service.gd"
 const ACTS_PATH := "res://core/services/acts_service.gd"
 const SIGN_PATH := "res://core/services/sign_service.gd"
+const PREMIUM_PATH := "res://core/services/premium_shop_service.gd"
+const TRADE_PATH := "res://core/services/trade_service.gd"
+const TERR_PATH := "res://core/services/territory_service.gd"
+const TerritoryDataScript = preload("res://core/schemas/territory_data.gd")
+const SIGILS := 240
+const TRADE_PARTNER := "owned_rows_partner"
+const TRADE_ITEM := "wep_iron_sword"
+const TERR_ID := "territory_receipt_hold"
+const TERR_GUILD := "guild_receipt"
 const QUEST_ID := "quest_wolves_hunt"
 const QUEST_COUNT := 2
 const ACH_ID := "first_blood"
@@ -245,7 +262,9 @@ func _leg_progress_processes() -> void:
 			and bool(wrote.get("karma", false)) and bool(wrote.get("streak", false)) \
 			and bool(wrote.get("once", false)) and bool(wrote.get("ignored", false)) \
 			and bool(wrote.get("transfer", false)) and bool(wrote.get("chronicle", false)) \
-			and bool(wrote.get("sky", false)),
+			and bool(wrote.get("sky", false)) \
+			and bool(wrote.get("premium", false)) and bool(wrote.get("trade", false)) \
+			and bool(wrote.get("territory", false)),
 			"process %d wrote one row of each progress store" % int(w.get("pid", -1)),
 			"write=%s" % str(w.get("lines", [])))
 	_check(bool(w_res.get("snapshots", {}).get("enabled", false)),
@@ -285,6 +304,15 @@ func _leg_progress_processes() -> void:
 			"read=%s" % str(r.get("lines", [])))
 	_check(bool(read_back.get("sky", false)),
 			"process %d read the sky-sign insight back" % int(r.get("pid", -1)),
+			"read=%s" % str(r.get("lines", [])))
+	_check(int(read_back.get("premium_sigils", -1)) == SIGILS,
+			"process %d read the open checkout back (%d sigils quoted)" % [int(r.get("pid", -1)), SIGILS],
+			"read=%s" % str(r.get("lines", [])))
+	_check(str(read_back.get("trade_partner", "")) == TRADE_PARTNER,
+			"process %d read the completed trade back (partner %s)" % [int(r.get("pid", -1)), TRADE_PARTNER],
+			"read=%s" % str(r.get("lines", [])))
+	_check(str(read_back.get("territory_owner", "")) == TERR_GUILD,
+			"process %d read the territory claim back (holder %s)" % [int(r.get("pid", -1)), TERR_GUILD],
 			"read=%s" % str(r.get("lines", [])))
 	_check(int(read_back.get("gold_today", -1)) == GOLD_TODAY,
 			"process %d read the transfer ledger back (%d gold today)" % [int(r.get("pid", -1)), GOLD_TODAY],
@@ -384,6 +412,9 @@ func _run_child(scenario: Array) -> void:
 		var transfers := _mount(TRANSFER_PATH, "OwnedRowsTransferChild")
 		var acts := _mount(ACTS_PATH, "OwnedRowsActsChild")
 		var signs := _mount(SIGN_PATH, "OwnedRowsSignChild")
+		var shop := _mount(PREMIUM_PATH, "OwnedRowsPremiumChild")
+		var trades = load(TRADE_PATH).new()   # no _ready: its timer and bare autoloads are not needed for a store receipt
+		var terr := _mount(TERR_PATH, "OwnedRowsTerritoryChild")
 		if mode == "write-progress":
 			quests._player_quests[owner_id] = {QUEST_ID: {"state": 1, "objectives": [
 				{"type": 0, "current": QUEST_COUNT, "required": 5}]}}
@@ -408,6 +439,15 @@ func _run_child(scenario: Array) -> void:
 			acts._solved[MYSTERY_ID] = {owner_id: true}
 			acts._save_solved()
 			signs._insights[owner_id] = [SIGN_MARK]
+			shop._open_orders[owner_id] = {"purchase_id": "po_receipt", "sku_id": "sku_sigil_pouch",
+					"provider_id": "manual", "sigils": SIGILS}
+			shop._persist_open_order(owner_id)
+			trades._log_trade(owner_id, TRADE_PARTNER, [TRADE_ITEM], [], 0, 0)
+			var terr_row = TerritoryDataScript.new()
+			terr_row.id = TERR_ID
+			terr_row.display_name = "Receipt Hold"
+			terr.register_territory(terr_row)
+			var terr_claimed: bool = terr.claim(TERR_ID, TerritoryDataScript.Controller.GUILD, TERR_GUILD, 60)
 			signs._save_insights()
 			DurableRestart.child_answer({"mode": mode, "ok": bool(wp_res.get("success", false)),
 					"wrote": {"quests": quests._player_quests.has(owner_id),
@@ -421,7 +461,10 @@ func _run_child(scenario: Array) -> void:
 					"ignored": chat._ignored_players.has(owner_id),
 					"transfer": transfers._transfer_stats.has(owner_id),
 					"chronicle": acts._solved.has(MYSTERY_ID),
-					"sky": signs._insights.has(owner_id)},
+					"sky": signs._insights.has(owner_id),
+					"premium": shop._open_orders.has(owner_id),
+					"trade": trades.get_trade_history(owner_id).size() > 0,
+					"territory": terr_claimed},
 					"snapshots": _snapshots_on("player_quests")})
 			quit(0)
 			return
@@ -437,6 +480,12 @@ func _run_child(scenario: Array) -> void:
 		transfers._load_state()
 		acts._load_state()
 		signs._load_state()
+		shop._hydrate_orders()
+		trades._load_trade_history()
+		var terr_authored = TerritoryDataScript.new()
+		terr_authored.id = TERR_ID
+		terr.register_territory(terr_authored)
+		terr._load_runtime_state()
 		var quest_row: Dictionary = quests._player_quests.get(owner_id, {})
 		var quest_count := -1
 		if quest_row.has(QUEST_ID):
@@ -460,7 +509,10 @@ func _run_child(scenario: Array) -> void:
 				"ignored": (chat._ignored_players.get(owner_id, []) as Array).has(IGNORED),
 				"gold_today": int(transfers._transfer_stats.get(owner_id, {}).get("gold_today", -1)),
 				"chronicle": (acts._solved.get(MYSTERY_ID, {}) as Dictionary).has(owner_id),
-				"sky": (signs._insights.get(owner_id, []) as Array).has(SIGN_MARK)}})
+				"sky": (signs._insights.get(owner_id, []) as Array).has(SIGN_MARK),
+					"premium_sigils": int(shop.get_open_order(owner_id).get("sigils", -1)),
+					"trade_partner": str((trades.get_trade_history(owner_id) as Array)[0].get("partner_id", "")) if trades.get_trade_history(owner_id).size() > 0 else "",
+					"territory_owner": str(terr.get_territory(TERR_ID).controller_id) if terr.get_territory(TERR_ID) != null else ""}})
 		quit(0)
 		return
 
