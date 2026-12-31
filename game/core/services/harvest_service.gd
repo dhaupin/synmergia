@@ -97,6 +97,7 @@ func register_node(node_id: String, zone_id: String, item_id: String, pos: Vecto
 		"kind": kind,
 		"display_name": display_name,
 		"requires_hazard": str(options.get("requires_hazard", "")).strip_edges(),
+		"min_hazard_ward": clampf(float(options.get("min_hazard_ward", 0.0)), 0.0, 0.9),
 		"requires_faction": str(options.get("requires_faction", "")).strip_edges(),
 		"min_faction_rank": maxi(0, int(options.get("min_faction_rank", 0))),
 	}
@@ -167,6 +168,17 @@ func install_catalog(rows: Array) -> Dictionary:
 		if min_rank < 0 or (min_rank > 0 and faction_id == ""):
 			refused.append("%s: bad-faction-rank %d" % [nid, min_rank])
 			continue
+		var ward_v: Variant = row.get("min_hazard_ward", 0.0)
+		if not (ward_v is int or ward_v is float):
+			refused.append("%s: bad-min-hazard-ward '%s'" % [nid, str(ward_v)])
+			continue
+		var min_ward := float(ward_v)
+		if min_ward < 0.0 or min_ward > 0.9:
+			refused.append("%s: bad-min-hazard-ward %s" % [nid, str(min_ward)])
+			continue
+		if min_ward > 0.0 and hazard == "":
+			refused.append("%s: min-hazard-ward-without-hazard" % nid)
+			continue
 		var offset: Vector3 = offset_v
 		var anchor: Vector3 = (anchor_v as Vector3).normalized()
 		var pos: Vector3 = ZoneSpawnerRef.planar_to_surface(offset, anchor, ZoneSpawnerRef.world_radius())
@@ -176,6 +188,7 @@ func install_catalog(rows: Array) -> Dictionary:
 				"kind": kind,
 				"display_name": str(row.get("display_name", item_id)),
 				"requires_hazard": hazard,
+				"min_hazard_ward": min_ward,
 				"requires_faction": faction_id,
 				"min_faction_rank": min_rank,
 			})
@@ -227,12 +240,19 @@ func harvest(player_id: String, node_id: String) -> Dictionary:
 			return {"ok": false, "reason": "too_shallow", "depth_m": snappedf(depth, 0.1)}
 		if band_max > 0.0 and depth > band_max:
 			return {"ok": false, "reason": "too_deep", "depth_m": snappedf(depth, 0.1)}
-	# A cache's authored seal: a biome hazard ward, or standing with a faction.
+	# A cache's authored seal: a focused biome hazard ward, or standing with a
+	# faction. The threshold is what makes the seal mean something: a general
+	# tablet (0.04-0.07 against a hazard it does not focus) is below it, while
+	# the focused tablet (0.14+) clears it. The old > 0.0 check let the starter
+	# Wayfarer tablet open every hazard cache for free.
 	var hazard := str(node.get("requires_hazard", ""))
 	if hazard != "":
 		var body = _actor_body(pid)
-		if body == null or WorldHazard.ward_for(body, hazard) <= 0.0:
-			return {"ok": false, "reason": "hazard_ward_required", "hazard": hazard}
+		var ward: float = WorldHazard.ward_for(body, hazard) if body != null else 0.0
+		var min_ward := float(node.get("min_hazard_ward", 0.0))
+		if body == null or ward <= 0.0 or ward < min_ward:
+			return {"ok": false, "reason": "hazard_ward_required", "hazard": hazard,
+				"ward": snappedf(ward, 0.01), "min_ward": min_ward}
 	var faction_id := str(node.get("requires_faction", ""))
 	var min_rank := int(node.get("min_faction_rank", 0))
 	if faction_id != "" and min_rank > 0:
