@@ -96,6 +96,11 @@ inside the list viewport without cutting the last row.
 - `test_title_grant_parity.gd`: leg 3 quest-title parity.
 - `test_data_graph_receipt.gd` / `test_data_graph_walker.gd`: new counts and
   hashes.
+- `test_world_copy_receipt.gd`: Concord Herald tree node pin 7 -> 14 (seven
+  original nodes plus the seven new chain nodes).
+- `test_globe_concord_loop.gd`: the cleared-prompt leg now parks the body clear
+  of every readable before checking the prompt, because the spawn seat can sit
+  beside a hub notice board or lore prop.
 
 ## Gate set
 
@@ -103,7 +108,8 @@ inside the list viewport without cutting the last row.
 - Focused tests: `test_data_naming_lint`, `test_world_quests`,
   `test_world_boards_and_lore`, `test_housing_plot`,
   `test_title_grant_parity`, `test_data_graph_receipt`,
-  `test_data_graph_walker` -- pass (JOBS=2).
+  `test_data_graph_walker`, `test_world_copy_receipt`,
+  `test_globe_concord_loop` -- pass.
 - `npm run check:data`: mirror current, 103 manifest / declared / graph leaves.
 - `npm run test:codex-graph`: 17 passed, 0 failed.
 - `npm run verify:codex`: 19 passed, 0 failed.

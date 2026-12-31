@@ -29,6 +29,9 @@
   `zone_nexus_central`, 4,500 gold, 45 upkeep) to
   `game/data/balance/housing_catalog.tres`; the housing list cap grew to 300 px
   so all four authored rows stay inside the scroll viewport.
+- **Receipt follow-ups:** `test_world_copy_receipt.gd` pins the Concord Herald
+tree at 14 nodes; `test_globe_concord_loop.gd` parks the body clear of every
+readable for its cleared-prompt leg (the seat can sit beside a hub board).
 - **Data graph:** curated `mail_posts.zone_id -> zones`,
   `quests.title_reward -> titles` (optional) and added `quests` to the
   `titles.unlock_source` target union. Graph after regen: 62 families, 1,615
