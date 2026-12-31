@@ -180,6 +180,35 @@ static func rate_limit(player_id: String, action_type: String) -> bool:
 		return true
 	return inst.call("_rate_limit_impl", player_id, action_type)
 
+## How long until this owner may take the action again, in seconds -- read
+## WITHOUT consuming a token, touching the gate or notifying anyone. A caller
+## that must wait (a slice harness opening a second room, a UI that says
+## 'try again shortly') spends this wait FIRST instead of hammering the
+## limiter: every refused attempt also feeds GateService's rolling window,
+## so a retry loop escalates into a 300 s block. Zero means allowed now.
+## Instance method, not a static shim: its one caller already holds the
+## node (a `--script` harness cannot resolve the bare autoload identifier).
+func seconds_until_allowed(player_id: String, action_type: String) -> float:
+	if player_id == "":
+		return 0.0
+	var cfg: Dictionary = _get_rate_limit_config()
+	var max_rate: float = float(cfg.get(action_type, cfg.get("general", 10.0)))
+	if max_rate <= 0.0:
+		return 0.0
+	if not _rate_limit_buckets.has(player_id):
+		return 0.0
+	var buckets: Dictionary = _rate_limit_buckets[player_id]
+	if not buckets.has(action_type):
+		return 0.0
+	var bucket: Dictionary = buckets[action_type]
+	var capacity: float = maxf(1.0, max_rate)
+	var elapsed: float = float(Time.get_ticks_msec() - int(bucket["last_update"])) / 1000.0
+	var tokens: float = minf(float(bucket["tokens"]) + elapsed * max_rate, capacity)
+	if tokens >= 1.0:
+		return 0.0
+	return (1.0 - tokens) / max_rate
+
+
 ## Public accessor for the autoload instance. Useful when callers need to
 ## connect to instance signals (e.g. `QoSService.singleton().rate_limited.connect(...)`),
 ## which the parser cannot expose via the class_name alone.

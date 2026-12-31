@@ -51,7 +51,7 @@ const STONE_SHADER: Shader = preload("res://data/shaders/badlands_stone.gdshader
 static var _BAD_STONE: ShaderMaterial = _make_stone_shader()
 static var _BAD_BASE: StandardMaterial3D = _make_shell_mat(Color(0.66, 0.44, 0.28))
 static var _BAD_EDGE: StandardMaterial3D = _make_shell_mat(Color(0.43, 0.24, 0.17))
-static var _BAD_SHADOW: ShaderMaterial = _make_shadow()
+static var _SHADOW: ShaderMaterial = _make_shadow()
 
 # Jungle shrine: moss-grey stone, deep moss, dark basalt, gilt trim, ember glow.
 static var _JUN_STONE: StandardMaterial3D = _make_mat(Color(0.45, 0.48, 0.40))
@@ -91,7 +91,6 @@ static var _SWA_TIMBER_DARK: StandardMaterial3D = _make_mat(Color(0.22, 0.17, 0.
 static var _SWA_REED: StandardMaterial3D = _make_mat(Color(0.42, 0.50, 0.24))
 static var _SWA_STONE: StandardMaterial3D = _make_mat(Color(0.42, 0.45, 0.40))
 static var _SWA_BANK: StandardMaterial3D = _make_shell_mat(Color(0.30, 0.28, 0.21))
-static var _SWA_SHADOW: ShaderMaterial = _make_shadow()
 static var _SWA_GLOW: StandardMaterial3D = _make_glow(Color(0.95, 0.72, 0.40), Color(1.0, 0.58, 0.22), 1.0)
 
 
@@ -110,7 +109,7 @@ static func kind_for_landmark(id: String) -> String:
 static func palette(kind: String) -> Array:
 	match kind:
 		"badlands_arch":
-			return [_BAD_STONE, _BAD_BASE, _BAD_EDGE, _BAD_SHADOW]
+			return [_BAD_STONE, _BAD_BASE, _BAD_EDGE, _SHADOW]
 		"jungle_shrine":
 			return [_JUN_STONE, _JUN_MOSS, _JUN_DARK, _JUN_GOLD, _JUN_VINE, _JUN_GLOW]
 		"taiga_stela":
@@ -120,7 +119,7 @@ static func palette(kind: String) -> Array:
 		"tundra_cairn":
 			return [_TUN_STONE, _TUN_PALE, _TUN_DARK, _TUN_LICHEN, _TUN_WOOD, _TUN_GLOW]
 		"swamp_causeway":
-			return [_SWA_TIMBER, _SWA_TIMBER_DARK, _SWA_REED, _SWA_STONE, _SWA_BANK, _SWA_SHADOW, _SWA_GLOW]
+			return [_SWA_TIMBER, _SWA_TIMBER_DARK, _SWA_REED, _SWA_STONE, _SWA_BANK, _SHADOW, _SWA_GLOW]
 	return []
 
 
@@ -326,7 +325,7 @@ static func _build_badlands_arch(root: Node3D, rng: RandomNumberGenerator, g: Ca
 		var rad: float = 5.0 + rng.randf_range(-0.4, 0.6)
 		_box_on_ground(root, g, cos(ang) * rad, sin(ang) * rad, Vector3(0.95, 0.55, 0.8),
 			_BAD_STONE, ang, 0.14)
-	_contact_shadow(root, g, 0.0, 0.2, 6.6, 4.4, _BAD_SHADOW, 0.62, -100.0, 16, 10)
+	_contact_shadow(root, g, 0.0, 0.2, 6.6, 4.4, _SHADOW, 0.62, -100.0, 16, 10)
 
 
 ## A broken overhanging capital plus loose chipped rim stones, all the same
@@ -640,7 +639,7 @@ static func _build_swamp_causeway(root: Node3D, rng: RandomNumberGenerator, g: C
 	_box(root, "CausewayLanternArm", lantern_pos + Vector3(-0.6, 0.1, 0), Vector3(1.3, 0.14, 0.14), _SWA_TIMBER_DARK)
 	_sphere(root, "CausewayLantern", lantern_pos, 0.28, _SWA_GLOW)
 	# Contact shadow across deck, bank and pond surface.
-	_contact_shadow(root, g, 0.4, 0.0, 5.6, 3.4, _SWA_SHADOW, 0.48, water_y, 16, 10)
+	_contact_shadow(root, g, 0.4, 0.0, 5.6, 3.4, _SHADOW, 0.48, water_y, 16, 10)
 
 
 # -- terrain-conforming helpers ------------------------------------------------
