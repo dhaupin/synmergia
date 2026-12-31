@@ -2135,6 +2135,8 @@ func _dress_biome_landmarks() -> void:
 			PL.KIND_FLOWER, PL.KIND_STUMP, PL.KIND_ORE, PL.KIND_BUSH],
 		"tundra_cairn": [PL.KIND_LICHEN, PL.KIND_DRYGRASS, PL.KIND_PANSCRUB, PL.KIND_STUMP,
 			PL.KIND_ORE, PL.KIND_LOG, PL.KIND_BUSH],
+		"swamp_causeway": [PL.KIND_BROADLEAF, PL.KIND_FERN, PL.KIND_MUSHROOM, PL.KIND_MYCELIUM,
+			PL.KIND_TALLGRASS, PL.KIND_LOG, PL.KIND_LICHEN, PL.KIND_BUSH],
 	}
 	var dress_root := Node3D.new()
 	dress_root.name = "BiomeLandmarkDress"

@@ -27,6 +27,7 @@ const LANDMARK_PINS := {
 	"landmark_biome_badlands_arch": "A wind-cut sandstone arch ringed by hoodoo spines in the broken red country beyond the Home Ring, where the wind has worn a way through the stone.",
 	"landmark_biome_savanna_totem": "A carved totem pole standing in the open golden grass of the veldt, where the hot savanna holds its ground between the rainforest and the desert.",
 	"landmark_biome_taiga_stela": "A carved standing stone on the cold blue-green taiga shoulder of the Home Ring, where the pines grow thin against the snowline.",
+	"landmark_biome_swamp_causeway": "A broken timber causeway running out into the low marsh, where reed beds close around a leaning waymarker post and the water stands still on either side.",
 	"landmark_gloamwood_meadow": "A misty meadow at the edge of the Gloamwood, where thistle boars root in the grass and whisp-moths drift along the treeline.",
 	"landmark_gull_island": "The offshore plateau across the Sundered Strait, held by the ferry and reached only by its crossing.",
 	"landmark_haven_shore": "The level shore where the village of Haven stands, the first ground every tablet-bearer walks.",

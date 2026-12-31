@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="NPCData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "npc_swamp_causeway_warden"
+model_id = "npc_herbalist_village"
+icon_path = "res://icons/npcs/herbalist_village.png"
+display_name = "Nell, the Fen Warden"
+description = "She keeps the planks of the Drowned Causeway clear of reeds and polies, and meets travellers where the solid ground gives out."
+level = 1
+faction = "friendly"
+scene_path = "res://scenes/npcs/merchant_general.tscn"
+greeting = "The planks hold if you keep to the middle and do not run. The mire takes a careless step."
+farewell = "Keep to the planks, and leave the old timbers where they lie."
+location_type = 1
+buy_multiplier = 0.5
+sell_multiplier = 1.0
+spawn_offset = Vector3(-4, 0, 2)
+zone_id = "zone_biome_swamp_causeway"
+includes = [
+  {"type": "dialogue", "dialogue_id": "swamp_causeway_warden_talk"},
+  {"type": "quest", "quest_ids": ["quest_mire_polyp_clearing", "quest_mire_caps_shade", "quest_mire_word_fieldward"]}
+]

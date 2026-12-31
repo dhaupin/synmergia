@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-31T09:23:21.852Z",
+  "lastSyncedAt": "2026-12-31T09:28:10.624Z",
   "counts": {
     "accessories": 54,
     "achievements": 40,
@@ -13,7 +13,7 @@
     "content_packs": 2,
     "currencies": 5,
     "dialogue_variants": 170,
-    "dialogues": 38,
+    "dialogues": 39,
     "enemies": 32,
     "events": 1,
     "factions": 4,
@@ -25,22 +25,22 @@
     "hitbox_profiles": 9,
     "hordes": 7,
     "houses": 3,
-    "items": 34,
-    "landmarks": 14,
+    "items": 36,
+    "landmarks": 15,
     "loot_tables": 23,
-    "lore_sources": 11,
-    "mail_posts": 11,
+    "lore_sources": 12,
+    "mail_posts": 12,
     "models": 120,
     "mounts": 11,
     "movement_profiles": 12,
     "mysteries": 5,
-    "notice_boards": 11,
+    "notice_boards": 12,
     "npc_offerings": 26,
-    "npcs": 38,
+    "npcs": 39,
     "oceans": 5,
     "physics_layers": 1,
     "quality": 3,
-    "quests": 91,
+    "quests": 94,
     "recipes": 48,
     "reputation_sources": 8,
     "resources": 37,
@@ -62,7 +62,7 @@
     "world_bosses": 5,
     "world_content": 5,
     "worlds": 4,
-    "zones": 19
+    "zones": 20
   },
   "vocab": {
     "enums": {
@@ -2648,6 +2648,30 @@
       {
         "record": "hitbox_profiles/hitbox_player.tres",
         "reason": "code-owned default: playable species resolve 'hitbox_player' through DataService.resolve_player_hitbox_profile (core/services/data_service.gd:1270); no data record names it"
+      },
+      {
+        "record": "models/gliders/glider_drift_kite.tres",
+        "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
+      },
+      {
+        "record": "models/gliders/glider_gullwing_shade.tres",
+        "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
+      },
+      {
+        "record": "models/gliders/glider_reclaimer_ribs.tres",
+        "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
+      },
+      {
+        "record": "models/gliders/glider_sewn_swallow.tres",
+        "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
+      },
+      {
+        "record": "models/gliders/glider_storm_spine.tres",
+        "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
+      },
+      {
+        "record": "models/gliders/glider_weaver_kite.tres",
+        "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
       },
       {
         "record": "models/markers/marker_ancient_door.tres",
@@ -19182,6 +19206,185 @@
       "_sourceFile": "game/data/dialogues/sundered_wreck_diver_talk.tres",
       "_scriptClass": "DialogueData"
     },
+    "swamp_causeway_warden_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "swamp_causeway_warden_talk",
+      "npc_id": "npc_swamp_causeway_warden",
+      "display_name": "Nell, the Fen Warden",
+      "nodes": [
+        {
+          "speaker": "Fen Warden",
+          "text": "The planks hold if you keep to the middle and do not run. The mire takes a careless step.",
+          "choices": [
+            {
+              "text": "What is the Drowned Causeway?",
+              "next_node": 1
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            },
+            {
+              "text": "Have you work on the causeway?",
+              "next_node": 2
+            }
+          ]
+        },
+        {
+          "speaker": "Fen Warden",
+          "text": "The Drowned Causeway is a broken timber causeway running out into the low marsh, with reed beds closed in on both sides and still water beyond the fallen planks. The causeway was laid when the old road still ran this way, and when the middle span gave way, the fen people kept the ends and the waymarker standing. I keep the planks clear for reed cutters and travellers who cross in the dry weeks.",
+          "place_id": "zone_biome_swamp_causeway",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Fen Warden",
+          "text": "Gloam polies have settled in the reed bed beside the broken span. Two of them must go before the planks are safe to walk again.",
+          "choices": [
+            {
+              "text": "I will clear the polies.",
+              "next_node": 3,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_mire_polyp_clearing"
+              }
+            },
+            {
+              "text": "The reed bed is quiet.",
+              "next_node": 4,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_mire_polyp_clearing"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Fen Warden",
+          "text": "The Note Left at the Drowned Causeway already names this work under the waymarker post. They sit in the wet reeds where the middle planks gave way.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Fen Warden",
+          "text": "The reed bed is quiet again. The planks are safe enough to walk to the waymarker. A traveller burned her hands on a tow rope. Two mooncap from the shade behind the tall reeds would make a poultice that does what the fen asks of us.",
+          "choices": [
+            {
+              "text": "I will gather the mooncap.",
+              "next_node": 5,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_mire_caps_shade"
+              }
+            },
+            {
+              "text": "I have the mooncap.",
+              "next_node": 6,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_mire_caps_shade"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Fen Warden",
+          "text": "They grow where the reeds keep the sun off, close to the older timbers. Take only the caps you need.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Fen Warden",
+          "text": "The poultice will do. The traveller can pull a rope again by morning. The reed bed is clear, but Meadowhaven should hear that the old causeway still stands. Carry my word to Maren, the Fieldward, and tell her the marsh road is open.",
+          "choices": [
+            {
+              "text": "I will carry your word to Maren.",
+              "next_node": 7,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_mire_word_fieldward"
+              }
+            },
+            {
+              "text": "Maren has the word.",
+              "next_node": 8,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_mire_word_fieldward"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Fen Warden",
+          "text": "Maren keeps the Fieldward post at Meadowhaven, past the forest edge where the road opens into the plains.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Fen Warden",
+          "text": "Maren has the word now. The Human Alliance will hear the Drowned Causeway was kept, and the planks will hold another season.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/swamp_causeway_warden_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
     "synthetic_quartermaster_talk": {
       "script": {
         "_extResource": "1"
@@ -19656,11 +19859,11 @@
               "next_node": 3
             },
             {
-              "text": "Sefa has the gold tea.",
+              "text": "Sefa has the parcel.",
               "next_node": 6
             },
             {
-              "text": "The herbalist has the ochre.",
+              "text": "The gold tea is ready.",
               "next_node": 9
             },
             {
@@ -19707,7 +19910,7 @@
         },
         {
           "speaker": "Totem Dyer",
-          "text": "A good thick stripe. Set it down. Sefa has been walking the herd hard and could use a sweet draught at the grass edge. Brew a Veldt Gold Tea and carry it to her.",
+          "text": "A good thick stripe. Set it down. Sefa has been walking the herd hard and could use a gift from the totem foot. Carry a Veldt Ochre Parcel to her at the shaded side of the pole.",
           "choices": [
             {
               "text": "Here is the ochre paint.",
@@ -19729,10 +19932,10 @@
         },
         {
           "speaker": "Totem Dyer",
-          "text": "Steep two bundles of golden grass with a moonpetal at the cauldron. Sefa the Veldt Herder will take one flask from you at the totem's shaded side.",
+          "text": "Sefa the Veldt Herder will take one Veldt Ochre Parcel from you at the totem's shaded side. Press E at her door and she will take it from your bag.",
           "choices": [
             {
-              "text": "I will brew tea for Sefa.",
+              "text": "I will carry the parcel to Sefa.",
               "next_node": 5,
               "action_type": 1,
               "action_data": {
@@ -19751,7 +19954,7 @@
         },
         {
           "speaker": "Totem Dyer",
-          "text": "Sefa stands by the totem's shaded side with the herd. Bring her the tea before the sun climbs too high.",
+          "text": "Sefa stands by the totem's shaded side with the herd. Bring her the parcel before the sun climbs too high.",
           "choices": [
             {
               "text": "Back.",
@@ -19765,10 +19968,10 @@
         },
         {
           "speaker": "Totem Dyer",
-          "text": "Sefa took the tea and the herd is calmer for it. The last of the paint wants a wider road: carry a pot of Veldt Ochre Paint to the Herbalist in Haven. She will know what a dry-country color is good for.",
+          "text": "Sefa took the parcel and the herd is calmer for it. Last, brew a flask of Veldt Gold Tea at the cauldron: two bundles of golden grass and a moonpetal. Bring it to me for the totem's own cup.",
           "choices": [
             {
-              "text": "Sefa has the gold tea.",
+              "text": "Sefa has the parcel.",
               "next_node": 7,
               "action_type": 2,
               "action_data": {
@@ -19787,10 +19990,10 @@
         },
         {
           "speaker": "Totem Dyer",
-          "text": "Take one pot of Veldt Ochre Paint to the Haven Herbalist in the village center. Tell her Nuru mixed it at the Golden Veldt and wants her to see the color before the season turns.",
+          "text": "Steep two bundles of golden grass with a moonpetal at the cauldron, then bring the flask back to me. The herders share it at the totem foot when the dry wind rises.",
           "choices": [
             {
-              "text": "I will take the paint to the Herbalist.",
+              "text": "I will brew the Veldt Gold Tea.",
               "next_node": 8,
               "action_type": 1,
               "action_data": {
@@ -19809,7 +20012,7 @@
         },
         {
           "speaker": "Totem Dyer",
-          "text": "The Herbalist keeps her shop in the Haven village center, where the lane opens toward the coliseum. Carry the paint across the sea and she will take it from your bag.",
+          "text": "The cauldron does the steeping; bring the flask back to the totem when it is poured.",
           "choices": [
             {
               "text": "Back.",
@@ -19823,10 +20026,10 @@
         },
         {
           "speaker": "Totem Dyer",
-          "text": "The Herbalist has it? Then the Veldt color travels farther than the wind. Take this for your trouble, and walk with the grass at your back.",
+          "text": "The tea is ready? Set it by the pole. The herders will pass the flask around when the wind drops. Take this for your trouble, and walk with the grass at your back.",
           "choices": [
             {
-              "text": "The herbalist has the ochre.",
+              "text": "The gold tea is ready.",
               "next_node": 10,
               "action_type": 2,
               "action_data": {
@@ -19882,11 +20085,11 @@
               "next_node": 3
             },
             {
-              "text": "Oren has the brew.",
+              "text": "Oren has the parcel.",
               "next_node": 6
             },
             {
-              "text": "Maren has the shrine salve.",
+              "text": "The salve is ready.",
               "next_node": 9
             },
             {
@@ -19933,7 +20136,7 @@
         },
         {
           "speaker": "Vineward",
-          "text": "That is the color of a clean steep. Set it down. Oren has been coughing over the old wall, and he will not take the flask from my hand. Carry one brew to him in the outer court.",
+          "text": "That is the color of a clean steep. Set it down. Oren has been coughing over the old wall, and he will not take the flask from my hand. Carry a Verdant Shrine Parcel to him in the outer court.",
           "choices": [
             {
               "text": "Here is the brew.",
@@ -19955,10 +20158,10 @@
         },
         {
           "speaker": "Vineward",
-          "text": "Oren keeps the outer court by the cut stones. Take one Verdant Clear Brew to him; press E at his door and he will take it from your bag.",
+          "text": "Oren keeps the outer court by the cut stones. Take one Verdant Shrine Parcel to him; press E at his door and he will take it from your bag.",
           "choices": [
             {
-              "text": "I will carry the brew to Oren.",
+              "text": "I will carry the parcel to Oren.",
               "next_node": 5,
               "action_type": 1,
               "action_data": {
@@ -19977,7 +20180,7 @@
         },
         {
           "speaker": "Vineward",
-          "text": "Oren stands just inside the court where the canopy opens. He will know the flask by its color.",
+          "text": "Oren stands just inside the court where the canopy opens. He will know the parcel by its leaf wrap.",
           "choices": [
             {
               "text": "Back.",
@@ -19991,10 +20194,10 @@
         },
         {
           "speaker": "Vineward",
-          "text": "Oren took the brew, then? Good. The court will sleep easier tonight. One more thing: I need a resin salve carried out to Maren at Meadowhaven. She keeps the Fieldward post where the road opens into the plains.",
+          "text": "Oren took the parcel, then? Good. The court will sleep easier tonight. One more thing: I need a fresh pot of Verdant Resin Salve worked at the workbench for the shrine's own shelf. Bring the jar back to me.",
           "choices": [
             {
-              "text": "Oren has the brew.",
+              "text": "Oren has the parcel.",
               "next_node": 7,
               "action_type": 2,
               "action_data": {
@@ -20013,10 +20216,10 @@
         },
         {
           "speaker": "Vineward",
-          "text": "Work a Verdant Resin Salve at the workbench, then carry it to Maren, the Fieldward, in Meadowhaven. Tell her Tavi sent it for the pilgrims coming up from the shrine.",
+          "text": "Work a Verdant Resin Salve at the workbench: two measures of resin, two shrine petals and a sinew thread. Bring the jar to me and I will see it stored before the wet season turns.",
           "choices": [
             {
-              "text": "I will carry the salve to Maren.",
+              "text": "I will work the resin salve.",
               "next_node": 8,
               "action_type": 1,
               "action_data": {
@@ -20035,7 +20238,7 @@
         },
         {
           "speaker": "Vineward",
-          "text": "The road out of the green opens onto the Meadowhaven plains. Maren stands by the lane at the edge of town.",
+          "text": "The workbench stands with Fenwick the Tidewright in the Haven village center. The salve sets best when the resin is fresh.",
           "choices": [
             {
               "text": "Back.",
@@ -20049,10 +20252,10 @@
         },
         {
           "speaker": "Vineward",
-          "text": "Maren has it? Then the shrine's green reaches a little further than its stones. Take this for the road, and come back when the vines grow restless again.",
+          "text": "The salve is ready? Set it on the stone. The shrine keeps its own cures, and this jar will outlast the rain. Take this for the road, and come back when the vines grow restless again.",
           "choices": [
             {
-              "text": "Maren has the shrine salve.",
+              "text": "The salve is ready.",
               "next_node": 10,
               "action_type": 2,
               "action_data": {
@@ -25412,6 +25615,44 @@
       "required_level": 0,
       "_sourceFile": "game/data/items/item_tide_token.tres",
       "_scriptClass": "Item"
+    },
+    "item_veldt_ochre_parcel": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "item_veldt_ochre_parcel",
+      "display_name": "Veldt Ochre Parcel",
+      "description": "A grass-bound pot of red-gold ochre paint wrapped in dry leaves for the walk across the savanna. Nuru sends these to the herders who keep the totem's rings bright.",
+      "icon_path": "res://icons/items/elixir_ironblood.png",
+      "item_category": 8,
+      "rarity": 1,
+      "equip_slot": 0,
+      "stack_size": 5,
+      "sell_price": 21,
+      "buy_price": 68,
+      "item_level": 6,
+      "required_level": 0,
+      "_sourceFile": "game/data/items/item_veldt_ochre_parcel.tres",
+      "_scriptClass": "Item"
+    },
+    "item_verdant_shrine_parcel": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "item_verdant_shrine_parcel",
+      "display_name": "Verdant Shrine Parcel",
+      "description": "A broad leaf wrapped around a stoppered flask and a folded salve pad, tied with sinew. Tavi sends these up to the outer court for the keepers who work the wet stones.",
+      "icon_path": "res://icons/items/tea_mooncap.png",
+      "item_category": 8,
+      "rarity": 1,
+      "equip_slot": 0,
+      "stack_size": 5,
+      "sell_price": 20,
+      "buy_price": 64,
+      "item_level": 6,
+      "required_level": 0,
+      "_sourceFile": "game/data/items/item_verdant_shrine_parcel.tres",
+      "_scriptClass": "Item"
     }
   },
   "landmarks": {
@@ -25479,6 +25720,28 @@
       "gateway_id": "",
       "codex_ref": "",
       "_sourceFile": "game/data/landmarks/landmark_biome_savanna_totem.tres",
+      "_scriptClass": "LandmarkData"
+    },
+    "landmark_biome_swamp_causeway": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "landmark_biome_swamp_causeway",
+      "display_name": "The Drowned Causeway",
+      "description": "A broken timber causeway running out into the low marsh, where reed beds close around a leaning waymarker post and the water stands still on either side.",
+      "kind": 7,
+      "dir": {
+        "x": 0.927186,
+        "y": 0.363125,
+        "z": -0.092008
+      },
+      "world_id": "main",
+      "zone_id": "zone_biome_swamp_causeway",
+      "map_icon": "site",
+      "discover": 0,
+      "gateway_id": "",
+      "codex_ref": "",
+      "_sourceFile": "game/data/landmarks/landmark_biome_swamp_causeway.tres",
       "_scriptClass": "LandmarkData"
     },
     "landmark_biome_taiga_stela": {
@@ -28229,6 +28492,26 @@
       "_sourceFile": "game/data/lore_sources/lore_sundered_sea_wreck_log.tres",
       "_scriptClass": "LoreSourceData"
     },
+    "lore_swamp_causeway_note": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_swamp_causeway_note",
+      "display_name": "Note Left at the Drowned Causeway",
+      "kind": "note",
+      "zone_id": "zone_biome_swamp_causeway",
+      "quest_id": "quest_mire_polyp_clearing",
+      "npc_id": "npc_swamp_causeway_warden",
+      "faction_id": "",
+      "body": "Nell, the Fen Warden, left this note under the waymarker post for anyone who comes down the planks early. Gloam polies have settled in the reed bed beside the broken span, and two of them must be cleared before the walk can be kept open. Mooncap grows in the shade behind the tall reeds, and two caps steeped in water make a poultice for a warden whose hands are raw from the rope. Leave the old timbers where they lie; they hold the causeway above the mire. The fen remembers a careful step and does not forgive a careless one.",
+      "world_offset": {
+        "x": 7,
+        "y": 0,
+        "z": -13
+      },
+      "_sourceFile": "game/data/lore_sources/lore_swamp_causeway_note.tres",
+      "_scriptClass": "LoreSourceData"
+    },
     "lore_taiga_stela_book": {
       "script": {
         "_extResource": "1"
@@ -28264,6 +28547,21 @@
         "z": -14
       },
       "_sourceFile": "game/data/mail_posts/mail_post_dark_highlands.tres",
+      "_scriptClass": "MailPostData"
+    },
+    "mail_post_drowned_causeway": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mail_post_drowned_causeway",
+      "display_name": "Drowned Causeway Letter Post",
+      "zone_id": "zone_biome_swamp_causeway",
+      "world_offset": {
+        "x": 16,
+        "y": 0,
+        "z": -14
+      },
+      "_sourceFile": "game/data/mail_posts/mail_post_drowned_causeway.tres",
       "_scriptClass": "MailPostData"
     },
     "mail_post_frostpine_stela": {
@@ -31732,6 +32030,23 @@
       "_sourceFile": "game/data/notice_boards/notice_board_sundered_sea.tres",
       "_scriptClass": "NoticeBoardData"
     },
+    "notice_board_swamp_causeway": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "notice_board_swamp_causeway",
+      "display_name": "Drowned Causeway Notice Board",
+      "zone_id": "zone_biome_swamp_causeway",
+      "intro": "Work posted for the Drowned Causeway. Ask the giver named below; the board keeps only the list.",
+      "mount_kind": "board",
+      "world_offset": {
+        "x": 12,
+        "y": 0,
+        "z": -10
+      },
+      "_sourceFile": "game/data/notice_boards/notice_board_swamp_causeway.tres",
+      "_scriptClass": "NoticeBoardData"
+    },
     "notice_board_taiga_stela": {
       "script": {
         "_extResource": "1"
@@ -32197,6 +32512,14 @@
         },
         {
           "item_id": "paint_veldt_ochre",
+          "qty": 6
+        },
+        {
+          "item_id": "item_verdant_shrine_parcel",
+          "qty": 6
+        },
+        {
+          "item_id": "item_veldt_ochre_parcel",
           "qty": 6
         }
       ],
@@ -33978,6 +34301,46 @@
         }
       ],
       "_sourceFile": "game/data/npc/npc_sundered_wreck_diver.tres",
+      "_scriptClass": "NPCData"
+    },
+    "npc_swamp_causeway_warden": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_swamp_causeway_warden",
+      "model_id": "npc_herbalist_village",
+      "icon_path": "res://icons/npcs/herbalist_village.png",
+      "display_name": "Nell, the Fen Warden",
+      "description": "She keeps the planks of the Drowned Causeway clear of reeds and polies, and meets travellers where the solid ground gives out.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "The planks hold if you keep to the middle and do not run. The mire takes a careless step.",
+      "farewell": "Keep to the planks, and leave the old timbers where they lie.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": -4,
+        "y": 0,
+        "z": 2
+      },
+      "zone_id": "zone_biome_swamp_causeway",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "swamp_causeway_warden_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_mire_polyp_clearing",
+            "quest_mire_caps_shade",
+            "quest_mire_word_fieldward"
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_swamp_causeway_warden.tres",
       "_scriptClass": "NPCData"
     },
     "npc_taiga_stela_trapper": {
@@ -36666,6 +37029,155 @@
       "_sourceFile": "game/data/quests/quest_meadow_walk_edge.tres",
       "_scriptClass": "QuestData"
     },
+    "quest_mire_caps_shade": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_mire_caps_shade",
+      "display_name": "Caps in the Mire Shade",
+      "description": "Nell needs two mooncap mushrooms from the shade behind the tall reeds to make a poultice for a traveller's rope-burned hands. The Fen Warden keeps the old cures of the marsh.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_swamp_causeway_warden",
+      "turn_in_npc_id": "npc_swamp_causeway_warden",
+      "next_quest_id": "quest_mire_word_fieldward",
+      "previous_quest_id": "quest_mire_polyp_clearing",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_mire_polyp_clearing"
+      ],
+      "objectives": [
+        {
+          "id": "gather_mooncap",
+          "type": 1,
+          "target": "res_mooncap",
+          "record_id": "res_mooncap",
+          "count": 2,
+          "description": "Gather 2 mooncap from the shade behind the tall reeds"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 70
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 170
+        }
+      ],
+      "gold_reward": 70,
+      "xp_reward": 170,
+      "completion_reaction": "The poultice will do. The traveller can pull a rope again by morning.",
+      "icon_path": "res://icons/quests/herb.png",
+      "map_marker": "collect",
+      "_sourceFile": "game/data/quests/quest_mire_caps_shade.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_mire_polyp_clearing": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_mire_polyp_clearing",
+      "display_name": "Polyp in the Reedbed",
+      "description": "Gloam polies have settled in the reed bed beside the broken span of the Drowned Causeway. Nell, the Fen Warden, asks for two of them to be cleared before the walk can be kept open.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_swamp_causeway_warden",
+      "turn_in_npc_id": "npc_swamp_causeway_warden",
+      "next_quest_id": "quest_mire_caps_shade",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 10,
+      "objectives": [
+        {
+          "id": "clear_polies",
+          "type": 0,
+          "target": "gloam_polyp",
+          "record_id": "gloam_polyp",
+          "count": 2,
+          "description": "Clear 2 gloam polies from the reed bed"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 60
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 150
+        }
+      ],
+      "gold_reward": 60,
+      "xp_reward": 150,
+      "completion_reaction": "The reed bed is quiet again. The planks are safe enough to walk to the waymarker.",
+      "icon_path": "res://icons/quests/tide_salvage.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_mire_polyp_clearing.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_mire_word_fieldward": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_mire_word_fieldward",
+      "display_name": "Word for Meadowhaven",
+      "description": "Nell has the poultice made and the reed bed cleared, but Meadowhaven should hear the old causeway still stands. Carry her word to Maren, the Fieldward.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_swamp_causeway_warden",
+      "turn_in_npc_id": "npc_swamp_causeway_warden",
+      "next_quest_id": "",
+      "previous_quest_id": "quest_mire_caps_shade",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_mire_caps_shade"
+      ],
+      "objectives": [
+        {
+          "id": "tell_fieldward",
+          "type": 5,
+          "target": "npc_meadowhaven_fieldward",
+          "record_id": "npc_meadowhaven_fieldward",
+          "count": 1,
+          "description": "Carry Nell's word to Maren, the Fieldward"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 100
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 250
+        },
+        {
+          "type": "item",
+          "id": "potion_health_small",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 100,
+      "xp_reward": 250,
+      "faction_reward": "faction_human",
+      "faction_amount": 25,
+      "completion_reaction": "The drovers will know the marsh road is open. The Human Alliance will hear the Drowned Causeway was kept.",
+      "icon_path": "res://icons/quests/wolf_hunt.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_mire_word_fieldward.tres",
+      "_scriptClass": "QuestData"
+    },
     "quest_mooncap_beds": {
       "script": {
         "_extResource": "1"
@@ -37748,8 +38260,8 @@
         "_extResource": "1"
       },
       "id": "quest_shrine_brew_run",
-      "display_name": "Brew for the Shrine Keeper",
-      "description": "Tavi has a Verdant Clear Brew ready for Oren, the Shrine Keeper. Carry one flask to Oren in the outer court and hand it over at his door.",
+      "display_name": "Parcel for the Shrine Keeper",
+      "description": "Tavi has a Verdant Shrine Parcel ready for Oren, the Shrine Keeper. Carry one parcel to Oren in the outer court and hand it over at his door.",
       "quest_type": 1,
       "difficulty": 2,
       "giver_npc_id": "npc_verdant_vineward",
@@ -37763,12 +38275,12 @@
       ],
       "objectives": [
         {
-          "id": "deliver_brew_to_oren",
+          "id": "deliver_parcel_to_oren",
           "type": 6,
           "target": "npc_jungle_shrine_keeper",
-          "item_id": "tea_verdant_clear",
+          "item_id": "item_verdant_shrine_parcel",
           "count": 1,
-          "description": "Deliver one Verdant Clear Brew to Oren, the Shrine Keeper"
+          "description": "Deliver one Verdant Shrine Parcel to Oren, the Shrine Keeper"
         }
       ],
       "rewards": [
@@ -37784,14 +38296,14 @@
         },
         {
           "type": "item",
-          "id": "res_shrine_petal",
-          "quantity": 2,
+          "id": "salve_verdant_resin",
+          "quantity": 1,
           "chance": 1
         }
       ],
       "gold_reward": 100,
       "xp_reward": 220,
-      "completion_reaction": "Oren took the brew. The court will sleep easier tonight.",
+      "completion_reaction": "Oren took the parcel. The court will sleep easier tonight.",
       "icon_path": "res://icons/quests/tide_salvage.png",
       "map_marker": "collect",
       "_sourceFile": "game/data/quests/quest_shrine_brew_run.tres",
@@ -37802,8 +38314,8 @@
         "_extResource": "1"
       },
       "id": "quest_shrine_bundle_home",
-      "display_name": "Salve for Meadowhaven",
-      "description": "Tavi wants a Verdant Resin Salve carried out to Maren, the Fieldward, at Meadowhaven. Work the salve at the workbench and deliver it to Maren at the edge of the plains.",
+      "display_name": "Salve for the Shrine",
+      "description": "Tavi needs a fresh pot of Verdant Resin Salve worked at the workbench for the shrine's own shelf: two measures of verdant resin, two shrine petals and a sinew thread. Bring the jar back to Tavi.",
       "quest_type": 1,
       "difficulty": 2,
       "giver_npc_id": "npc_verdant_vineward",
@@ -37817,12 +38329,12 @@
       ],
       "objectives": [
         {
-          "id": "deliver_salve_to_maren",
-          "type": 6,
-          "target": "npc_meadowhaven_fieldward",
-          "item_id": "salve_verdant_resin",
+          "id": "work_resin_salve",
+          "type": 8,
+          "target": "recipe_verdant_resin_salve",
+          "record_id": "recipe_verdant_resin_salve",
           "count": 1,
-          "description": "Deliver one Verdant Resin Salve to Maren, the Fieldward"
+          "description": "Work a Verdant Resin Salve at the workbench"
         }
       ],
       "rewards": [
@@ -37845,7 +38357,7 @@
       ],
       "gold_reward": 140,
       "xp_reward": 300,
-      "completion_reaction": "Maren has the salve. The shrine's green reaches a little further than its stones.",
+      "completion_reaction": "The salve will keep the shrine's hands warm through the wet season.",
       "icon_path": "res://icons/quests/herb.png",
       "map_marker": "collect",
       "_sourceFile": "game/data/quests/quest_shrine_bundle_home.tres",
@@ -38044,11 +38556,17 @@
           "id": "tea_verdant_clear",
           "quantity": 1,
           "chance": 1
+        },
+        {
+          "type": "item",
+          "id": "item_verdant_shrine_parcel",
+          "quantity": 1,
+          "chance": 1
         }
       ],
       "gold_reward": 80,
       "xp_reward": 180,
-      "completion_reaction": "That is the color of a clean steep. Oren will take this flask.",
+      "completion_reaction": "That is the color of a clean steep. Oren will take this parcel.",
       "icon_path": "res://icons/quests/herb.png",
       "map_marker": "collect",
       "_sourceFile": "game/data/quests/quest_shrine_vine_brew.tres",
@@ -38574,8 +39092,8 @@
         "_extResource": "1"
       },
       "id": "quest_veldt_gold_delivery",
-      "display_name": "Tea for the Herder",
-      "description": "Nuru wants a flask of Veldt Gold Tea carried to Sefa, the Veldt Herder, at the shaded side of the totem. Brew it from golden grass and a moonpetal at the cauldron.",
+      "display_name": "Parcel for the Herder",
+      "description": "Nuru has a Veldt Ochre Parcel ready for Sefa, the Veldt Herder. Carry one parcel to Sefa at the shaded side of the Golden Veldt Totem and hand it over at her door.",
       "quest_type": 1,
       "difficulty": 2,
       "giver_npc_id": "npc_veldt_totem_dyer",
@@ -38589,12 +39107,12 @@
       ],
       "objectives": [
         {
-          "id": "deliver_tea_to_sefa",
+          "id": "deliver_parcel_to_sefa",
           "type": 6,
           "target": "npc_savanna_veldt_herder",
-          "item_id": "tea_veldt_gold",
+          "item_id": "item_veldt_ochre_parcel",
           "count": 1,
-          "description": "Deliver one Veldt Gold Tea to Sefa, the Veldt Herder"
+          "description": "Deliver one Veldt Ochre Parcel to Sefa, the Veldt Herder"
         }
       ],
       "rewards": [
@@ -38610,14 +39128,14 @@
         },
         {
           "type": "item",
-          "id": "res_golden_grass",
-          "quantity": 2,
+          "id": "tea_veldt_gold",
+          "quantity": 1,
           "chance": 1
         }
       ],
       "gold_reward": 105,
       "xp_reward": 230,
-      "completion_reaction": "Sefa took the tea and the herd is calmer for it.",
+      "completion_reaction": "Sefa took the parcel and the herd is calmer for it.",
       "icon_path": "res://icons/quests/tideline.png",
       "map_marker": "collect",
       "_sourceFile": "game/data/quests/quest_veldt_gold_delivery.tres",
@@ -38673,8 +39191,8 @@
         "_extResource": "1"
       },
       "id": "quest_veldt_ochre_bundle",
-      "display_name": "Ochre for the Herbalist",
-      "description": "Nuru wants a pot of Veldt Ochre Paint carried across the sea to the Herbalist in Haven, so the green village can see the dry-country color before the season turns.",
+      "display_name": "Tea for the Totem",
+      "description": "Nuru wants a flask of Veldt Gold Tea brewed at the cauldron for the herders at the totem foot: two bundles of golden grass and a moonpetal. Bring the flask back to Nuru.",
       "quest_type": 1,
       "difficulty": 2,
       "giver_npc_id": "npc_veldt_totem_dyer",
@@ -38688,12 +39206,12 @@
       ],
       "objectives": [
         {
-          "id": "deliver_paint_to_herbalist",
-          "type": 6,
-          "target": "npc_herbalist_village",
-          "item_id": "paint_veldt_ochre",
+          "id": "brew_veldt_gold_tea",
+          "type": 8,
+          "target": "recipe_veldt_gold_tea",
+          "record_id": "recipe_veldt_gold_tea",
           "count": 1,
-          "description": "Deliver one pot of Veldt Ochre Paint to the Herbalist in Haven"
+          "description": "Brew a Veldt Gold Tea at the cauldron"
         }
       ],
       "rewards": [
@@ -38716,7 +39234,7 @@
       ],
       "gold_reward": 145,
       "xp_reward": 310,
-      "completion_reaction": "The Herbalist has the paint. The Veldt color travels farther than the wind.",
+      "completion_reaction": "The tea will keep the herders going through the dry wind.",
       "icon_path": "res://icons/quests/herb.png",
       "map_marker": "collect",
       "_sourceFile": "game/data/quests/quest_veldt_ochre_bundle.tres",
@@ -38764,6 +39282,12 @@
         {
           "type": "item",
           "id": "paint_veldt_ochre",
+          "quantity": 1,
+          "chance": 1
+        },
+        {
+          "type": "item",
+          "id": "item_veldt_ochre_parcel",
           "quantity": 1,
           "chance": 1
         }
@@ -58583,6 +59107,16 @@
           "zone_id": "zone_biome_tundra_cairn"
         },
         {
+          "first_sight": "The planks give a little underfoot and the air turns cool and green, with still water shining on both sides of the broken causeway.",
+          "history": "The causeway was laid as a crossing over the low marsh when the old road still ran this way, and when the middle span gave way, the fen people kept the ends and the waymarker standing.",
+          "hook": "Walk the planks to the leaning waymarker and read the note a Fen Warden leaves under the post for travellers who come early.",
+          "id": "lore_zone_biome_swamp_causeway",
+          "overview": "A broken timber causeway runs out into the low marsh, where reed beds close around a leaning waymarker post and the water stands still on either side.",
+          "people": "Few people live out in the marsh; reed cutters and travellers use the causeway in the dry weeks, and a Fen Warden keeps the planks clear and the waymarker mended.",
+          "title": "The Drowned Causeway",
+          "zone_id": "zone_biome_swamp_causeway"
+        },
+        {
           "first_sight": "A traveller steps into a root-lined throat of stone, where pale fungus shows the path and something moves in the mud beyond the torch.",
           "history": "The caverns were hollowed out by the old root system long ago, and the vault door the looters pry at was sealed by people who meant it to stay shut.",
           "hook": "Follow the roots deeper to the sealed chamber, where the vault's keepers are still at their post.",
@@ -59412,6 +59946,75 @@
       "instance_capacity": 0,
       "world_id": "main",
       "_sourceFile": "game/data/zones/zone_biome_savanna_totem.tres",
+      "_scriptClass": "ZoneData"
+    },
+    "zone_biome_swamp_causeway": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "zone_biome_swamp_causeway",
+      "display_name": "The Drowned Causeway",
+      "description": "The low marsh around a broken timber causeway, where reed beds close in on both sides and the ground stays soft underfoot. The harvest zone law stays with the Meadowhaven plains, so this zone claims no biome of its own.",
+      "pvp_mode": 0,
+      "level_requirement": 1,
+      "max_level": 999,
+      "allowed_factions": [],
+      "blocked_species": [],
+      "respawn_at_bind": true,
+      "respawn_timer": 6,
+      "bounds": null,
+      "zone_center": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "zone_radius": 300,
+      "zone_seat_dir": {
+        "x": 0.927186,
+        "y": 0.363125,
+        "z": -0.092008
+      },
+      "ambient_light_color": {
+        "r": 0.38,
+        "g": 0.46,
+        "b": 0.34,
+        "a": 1
+      },
+      "ambient_light_energy": 1,
+      "environment_path": "res://environments/day_01.tres",
+      "music": "synmergia_theme",
+      "has_weather": false,
+      "weather_type": "clear",
+      "spawn_points": [
+        {
+          "v3": [
+            12,
+            0,
+            8
+          ]
+        },
+        {
+          "v3": [
+            -12,
+            0,
+            8
+          ]
+        }
+      ],
+      "bind_point": {
+        "x": 0,
+        "y": 0,
+        "z": 8
+      },
+      "npcs": [
+        "npc_swamp_causeway_warden"
+      ],
+      "loot_multiplier": 1,
+      "xp_multiplier": 1,
+      "is_instanced": false,
+      "instance_capacity": 0,
+      "world_id": "main",
+      "_sourceFile": "game/data/zones/zone_biome_swamp_causeway.tres",
       "_scriptClass": "ZoneData"
     },
     "zone_biome_taiga_stela": {

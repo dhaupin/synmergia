@@ -114,6 +114,17 @@ const CHAINS := [
 	},
 	# --- Round 27: Nexus Central's first chain, with the first quest-granted title ---
 	{
+		"key": "drowned_causeway",
+		"zone": "zone_biome_swamp_causeway",
+		"giver": "npc_swamp_causeway_warden",
+		"tree": "swamp_causeway_warden_talk",
+		"quests": [
+			{"id": "quest_mire_polyp_clearing", "type": "KILL", "target": "gloam_polyp", "count": 2, "gold": 60, "xp": 150, "item": "", "faction": ""},
+			{"id": "quest_mire_caps_shade", "type": "COLLECT", "target": "res_mooncap", "count": 2, "gold": 70, "xp": 170, "item": "", "faction": ""},
+			{"id": "quest_mire_word_fieldward", "type": "TALK", "target": "npc_meadowhaven_fieldward", "count": 1, "gold": 100, "xp": 250, "item": "potion_health_small", "faction": "faction_human"},
+		],
+	},
+	{
 		"key": "nexus_central",
 		"zone": "zone_nexus_central",
 		"giver": "npc_concord_herald",
@@ -484,7 +495,7 @@ func _run() -> void:
 				if str(qdata.faction_reward) != reward_faction or int(qdata.faction_amount) <= 0 or ds.get_faction(reward_faction) == null:
 					bad.append("%s: faction reward %s does not resolve" % [qid, reward_faction])
 	_check(bad.is_empty(), "all %d quest records have placed givers, resolving steps, offer/turn-in dialogue and real rewards" % total_quests, str(bad))
-	_check(total_quests == 27, "nine chains of three quests are authored (got %d)" % total_quests)
+	_check(total_quests == 30, "ten chains of three quests are authored (got %d)" % total_quests)
 
 	# --- B. LIVE FLOW PER CHAIN: accept via dialogue, real event, reload, pay once
 	for chain in CHAINS:

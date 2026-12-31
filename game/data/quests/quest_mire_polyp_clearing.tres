@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_mire_polyp_clearing"
+display_name = "Polyp in the Reedbed"
+description = "Gloam polies have settled in the reed bed beside the broken span of the Drowned Causeway. Nell, the Fen Warden, asks for two of them to be cleared before the walk can be kept open."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_swamp_causeway_warden"
+turn_in_npc_id = "npc_swamp_causeway_warden"
+next_quest_id = "quest_mire_caps_shade"
+previous_quest_id = ""
+min_level = 1
+max_level = 10
+objectives = [{"id": "clear_polies", "type": 0, "target": "gloam_polyp", "record_id": "gloam_polyp", "count": 2, "description": "Clear 2 gloam polies from the reed bed"}]
+rewards = [{"type": "gold", "id": "", "quantity": 60}, {"type": "experience", "id": "", "quantity": 150}]
+gold_reward = 60
+xp_reward = 150
+completion_reaction = "The reed bed is quiet again. The planks are safe enough to walk to the waymarker."
+icon_path = "res://icons/quests/tide_salvage.png"
+map_marker = "kill"

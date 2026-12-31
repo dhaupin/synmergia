@@ -97,7 +97,7 @@ func _run() -> void:
 
 	# --- A. NOTICE BOARDS: records, zones, entries and completeness -----------
 	var boards: Array = ds.get_all_notice_boards()
-	_check(boards.size() == 11, "eleven hub notice boards are declared (got %d)" % boards.size())
+	_check(boards.size() == 12, "twelve hub notice boards are declared (got %d)" % boards.size())
 	var board_zones := {}
 	var board_bad: Array = []
 	for board in boards:
@@ -184,7 +184,7 @@ func _run() -> void:
 
 	# --- B. LORE SOURCES: prose, references, ties -----------------------------
 	var sources: Array = ds.get_all_lore_sources()
-	_check(sources.size() == 11, "eleven hub lore sources are declared (got %d)" % sources.size())
+	_check(sources.size() == 12, "twelve hub lore sources are declared (got %d)" % sources.size())
 	var lore_bad: Array = []
 	var lore_zones := {}
 	var tie_count := 0
@@ -275,6 +275,7 @@ func _run() -> void:
 		"zone_biome_jungle_shrine": "jungle_shrine_keeper_talk",
 		"zone_biome_savanna_totem": "savanna_veldt_herder_talk",
 		"zone_biome_taiga_stela": "taiga_stela_trapper_talk",
+		"zone_biome_swamp_causeway": "swamp_causeway_warden_talk",
 	}
 	var tied_chains: Array = []
 	for zid in new_chain_trees.keys():
@@ -445,7 +446,7 @@ func _run() -> void:
 
 	# --- F. MAIL POSTS: one hub post record each, and the prop opens Mail ------ 
 	var posts: Array = ds.get_all_mail_posts()
-	_check(posts.size() == 11, "eleven hub mail posts are declared (got %d)" % posts.size())
+	_check(posts.size() == 12, "twelve hub mail posts are declared (got %d)" % posts.size())
 	var post_bad: Array = []
 	var post_zones := {}
 	for post in posts:
@@ -467,7 +468,7 @@ func _run() -> void:
 		if pzone == null or (pzone.npcs as Array).is_empty():
 			post_bad.append("%s: zone %s is missing or has no NPCs" % [post_id, post_zone])
 	_check(post_bad.is_empty() and post_zones.size() == board_zones.size(),
-		"all 11 hub zones have exactly one valid mail post record", str(post_bad))
+		"all 12 hub zones have exactly one valid mail post record", str(post_bad))
 	await process_frame
 	var mail_prop = ReadableProp.new()
 	mail_prop.name = "R27MailPostProp"

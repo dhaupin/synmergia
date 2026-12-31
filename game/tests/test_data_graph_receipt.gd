@@ -20,7 +20,7 @@ const Families = preload("res://core/data/relation_families.gd")
 const DECL_PATH := "res://data/relations.json"
 const FAMILY_COUNT := 62
 const EDGE_COUNT := 150
-const LEAF_COUNT := 103
+const LEAF_COUNT := 109
 const FAMILY_HASH := "6c1c43c0880e716c07e69111171c216a4d34ef9bc8e0bb3d3a208218fa1abff7"
 ## T0G06T-SYN-2MQPM added the mail_posts family, quests.title_reward and the
 ## quests target for titles.unlock_source: the merged table is 150 edges.

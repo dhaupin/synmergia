@@ -33,6 +33,7 @@ const DIRS := {
 	"taiga_stela": Vector3(-0.6, 0.35, 0.72),
 	"savanna_totem": Vector3(-0.55, 0.15, 0.82),
 	"tundra_cairn": Vector3(0, 1, 0),
+	"swamp_causeway": Vector3(0.927186, 0.363125, -0.092008),
 }
 
 var _pass: int = 0

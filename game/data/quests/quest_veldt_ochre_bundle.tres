@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 id = "quest_veldt_ochre_bundle"
-display_name = "Ochre for the Herbalist"
-description = "Nuru wants a pot of Veldt Ochre Paint carried across the sea to the Herbalist in Haven, so the green village can see the dry-country color before the season turns."
+display_name = "Tea for the Totem"
+description = "Nuru wants a flask of Veldt Gold Tea brewed at the cauldron for the herders at the totem foot: two bundles of golden grass and a moonpetal. Bring the flask back to Nuru."
 quest_type = 1
 difficulty = 2
 giver_npc_id = "npc_veldt_totem_dyer"
@@ -16,10 +16,10 @@ previous_quest_id = "quest_veldt_gold_delivery"
 min_level = 1
 max_level = 20
 required_quests = ["quest_veldt_gold_delivery"]
-objectives = [{"id": "deliver_paint_to_herbalist", "type": 6, "target": "npc_herbalist_village", "item_id": "paint_veldt_ochre", "count": 1, "description": "Deliver one pot of Veldt Ochre Paint to the Herbalist in Haven"}]
+objectives = [{"id": "brew_veldt_gold_tea", "type": 8, "target": "recipe_veldt_gold_tea", "record_id": "recipe_veldt_gold_tea", "count": 1, "description": "Brew a Veldt Gold Tea at the cauldron"}]
 rewards = [{"type": "gold", "id": "", "quantity": 145}, {"type": "experience", "id": "", "quantity": 310}, {"type": "item", "id": "tea_veldt_gold", "quantity": 1, "chance": 1.0}]
 gold_reward = 145
 xp_reward = 310
-completion_reaction = "The Herbalist has the paint. The Veldt color travels farther than the wind."
+completion_reaction = "The tea will keep the herders going through the dry wind."
 icon_path = "res://icons/quests/herb.png"
 map_marker = "collect"

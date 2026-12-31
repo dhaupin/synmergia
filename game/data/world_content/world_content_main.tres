@@ -421,6 +421,15 @@ lore = [{
 "title": "The Pale Cairn",
 "zone_id": "zone_biome_tundra_cairn"
 }, {
+"first_sight": "The planks give a little underfoot and the air turns cool and green, with still water shining on both sides of the broken causeway.",
+"history": "The causeway was laid as a crossing over the low marsh when the old road still ran this way, and when the middle span gave way, the fen people kept the ends and the waymarker standing.",
+"hook": "Walk the planks to the leaning waymarker and read the note a Fen Warden leaves under the post for travellers who come early.",
+"id": "lore_zone_biome_swamp_causeway",
+"overview": "A broken timber causeway runs out into the low marsh, where reed beds close around a leaning waymarker post and the water stands still on either side.",
+"people": "Few people live out in the marsh; reed cutters and travellers use the causeway in the dry weeks, and a Fen Warden keeps the planks clear and the waymarker mended.",
+"title": "The Drowned Causeway",
+"zone_id": "zone_biome_swamp_causeway"
+}, {
 "first_sight": "A traveller steps into a root-lined throat of stone, where pale fungus shows the path and something moves in the mud beyond the torch.",
 "history": "The caverns were hollowed out by the old root system long ago, and the vault door the looters pry at was sealed by people who meant it to stay shut.",
 "hook": "Follow the roots deeper to the sealed chamber, where the vault's keepers are still at their post.",

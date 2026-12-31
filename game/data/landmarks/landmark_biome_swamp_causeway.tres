@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="LandmarkData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/landmark_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "landmark_biome_swamp_causeway"
+display_name = "The Drowned Causeway"
+description = "A broken timber causeway running out into the low marsh, where reed beds close around a leaning waymarker post and the water stands still on either side."
+kind = 7
+dir = Vector3(0.927186, 0.363125, -0.092008)
+world_id = "main"
+zone_id = "zone_biome_swamp_causeway"
+map_icon = "site"
+discover = 0
+gateway_id = ""
+codex_ref = ""

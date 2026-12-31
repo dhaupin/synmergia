@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 id = "quest_shrine_bundle_home"
-display_name = "Salve for Meadowhaven"
-description = "Tavi wants a Verdant Resin Salve carried out to Maren, the Fieldward, at Meadowhaven. Work the salve at the workbench and deliver it to Maren at the edge of the plains."
+display_name = "Salve for the Shrine"
+description = "Tavi needs a fresh pot of Verdant Resin Salve worked at the workbench for the shrine's own shelf: two measures of verdant resin, two shrine petals and a sinew thread. Bring the jar back to Tavi."
 quest_type = 1
 difficulty = 2
 giver_npc_id = "npc_verdant_vineward"
@@ -16,10 +16,10 @@ previous_quest_id = "quest_shrine_brew_run"
 min_level = 1
 max_level = 20
 required_quests = ["quest_shrine_brew_run"]
-objectives = [{"id": "deliver_salve_to_maren", "type": 6, "target": "npc_meadowhaven_fieldward", "item_id": "salve_verdant_resin", "count": 1, "description": "Deliver one Verdant Resin Salve to Maren, the Fieldward"}]
+objectives = [{"id": "work_resin_salve", "type": 8, "target": "recipe_verdant_resin_salve", "record_id": "recipe_verdant_resin_salve", "count": 1, "description": "Work a Verdant Resin Salve at the workbench"}]
 rewards = [{"type": "gold", "id": "", "quantity": 140}, {"type": "experience", "id": "", "quantity": 300}, {"type": "item", "id": "salve_verdant_resin", "quantity": 1, "chance": 1.0}]
 gold_reward = 140
 xp_reward = 300
-completion_reaction = "Maren has the salve. The shrine's green reaches a little further than its stones."
+completion_reaction = "The salve will keep the shrine's hands warm through the wet season."
 icon_path = "res://icons/quests/herb.png"
 map_marker = "collect"

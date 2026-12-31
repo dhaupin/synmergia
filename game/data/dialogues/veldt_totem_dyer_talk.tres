@@ -14,8 +14,8 @@ nodes = [
         "choices": [
             {"text": "What needs doing at the totem?", "next_node": 1},
             {"text": "Here is the ochre paint.", "next_node": 3},
-            {"text": "Sefa has the gold tea.", "next_node": 6},
-            {"text": "The herbalist has the ochre.", "next_node": 9},
+            {"text": "Sefa has the parcel.", "next_node": 6},
+            {"text": "The gold tea is ready.", "next_node": 9},
             {"text": "Farewell.", "next_node": -1}
         ]
     },
@@ -38,7 +38,7 @@ nodes = [
     },
     {
         "speaker": "Totem Dyer",
-        "text": "A good thick stripe. Set it down. Sefa has been walking the herd hard and could use a sweet draught at the grass edge. Brew a Veldt Gold Tea and carry it to her.",
+        "text": "A good thick stripe. Set it down. Sefa has been walking the herd hard and could use a gift from the totem foot. Carry a Veldt Ochre Parcel to her at the shaded side of the pole.",
         "choices": [
             {"text": "Here is the ochre paint.", "next_node": 4, "action_type": 2, "action_data": {"quest_id": "quest_veldt_ochre_pot"}},
             {"text": "Back.", "next_node": 0},
@@ -47,42 +47,16 @@ nodes = [
     },
     {
         "speaker": "Totem Dyer",
-        "text": "Steep two bundles of golden grass with a moonpetal at the cauldron. Sefa the Veldt Herder will take one flask from you at the totem's shaded side.",
+        "text": "Sefa the Veldt Herder will take one Veldt Ochre Parcel from you at the totem's shaded side. Press E at her door and she will take it from your bag.",
         "choices": [
-            {"text": "I will brew tea for Sefa.", "next_node": 5, "action_type": 1, "action_data": {"quest_id": "quest_veldt_gold_delivery"}},
+            {"text": "I will carry the parcel to Sefa.", "next_node": 5, "action_type": 1, "action_data": {"quest_id": "quest_veldt_gold_delivery"}},
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}
         ]
     },
     {
         "speaker": "Totem Dyer",
-        "text": "Sefa stands by the totem's shaded side with the herd. Bring her the tea before the sun climbs too high.",
-        "choices": [
-            {"text": "Back.", "next_node": 0},
-            {"text": "Farewell.", "next_node": -1}
-        ]
-    },
-    {
-        "speaker": "Totem Dyer",
-        "text": "Sefa took the tea and the herd is calmer for it. The last of the paint wants a wider road: carry a pot of Veldt Ochre Paint to the Herbalist in Haven. She will know what a dry-country color is good for.",
-        "choices": [
-            {"text": "Sefa has the gold tea.", "next_node": 7, "action_type": 2, "action_data": {"quest_id": "quest_veldt_gold_delivery"}},
-            {"text": "Back.", "next_node": 0},
-            {"text": "Farewell.", "next_node": -1}
-        ]
-    },
-    {
-        "speaker": "Totem Dyer",
-        "text": "Take one pot of Veldt Ochre Paint to the Haven Herbalist in the village center. Tell her Nuru mixed it at the Golden Veldt and wants her to see the color before the season turns.",
-        "choices": [
-            {"text": "I will take the paint to the Herbalist.", "next_node": 8, "action_type": 1, "action_data": {"quest_id": "quest_veldt_ochre_bundle"}},
-            {"text": "Back.", "next_node": 0},
-            {"text": "Farewell.", "next_node": -1}
-        ]
-    },
-    {
-        "speaker": "Totem Dyer",
-        "text": "The Herbalist keeps her shop in the Haven village center, where the lane opens toward the coliseum. Carry the paint across the sea and she will take it from your bag.",
+        "text": "Sefa stands by the totem's shaded side with the herd. Bring her the parcel before the sun climbs too high.",
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}
@@ -90,9 +64,35 @@ nodes = [
     },
     {
         "speaker": "Totem Dyer",
-        "text": "The Herbalist has it? Then the Veldt color travels farther than the wind. Take this for your trouble, and walk with the grass at your back.",
+        "text": "Sefa took the parcel and the herd is calmer for it. Last, brew a flask of Veldt Gold Tea at the cauldron: two bundles of golden grass and a moonpetal. Bring it to me for the totem's own cup.",
         "choices": [
-            {"text": "The herbalist has the ochre.", "next_node": 10, "action_type": 2, "action_data": {"quest_id": "quest_veldt_ochre_bundle"}},
+            {"text": "Sefa has the parcel.", "next_node": 7, "action_type": 2, "action_data": {"quest_id": "quest_veldt_gold_delivery"}},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Totem Dyer",
+        "text": "Steep two bundles of golden grass with a moonpetal at the cauldron, then bring the flask back to me. The herders share it at the totem foot when the dry wind rises.",
+        "choices": [
+            {"text": "I will brew the Veldt Gold Tea.", "next_node": 8, "action_type": 1, "action_data": {"quest_id": "quest_veldt_ochre_bundle"}},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Totem Dyer",
+        "text": "The cauldron does the steeping; bring the flask back to the totem when it is poured.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Totem Dyer",
+        "text": "The tea is ready? Set it by the pole. The herders will pass the flask around when the wind drops. Take this for your trouble, and walk with the grass at your back.",
+        "choices": [
+            {"text": "The gold tea is ready.", "next_node": 10, "action_type": 2, "action_data": {"quest_id": "quest_veldt_ochre_bundle"}},
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}
         ]

@@ -36,6 +36,7 @@ const SITES := [
 	["landmark_biome_taiga_stela", "zone_biome_taiga_stela", TerrainGen.BiomeId.TAIGA],
 	["landmark_biome_savanna_totem", "zone_biome_savanna_totem", TerrainGen.BiomeId.SAVANNA],
 	["landmark_biome_tundra_cairn", "zone_biome_tundra_cairn", TerrainGen.BiomeId.TUNDRA],
+	["landmark_biome_swamp_causeway", "zone_biome_swamp_causeway", TerrainGen.BiomeId.SWAMP],
 ]
 
 var _fails: int = 0
@@ -145,7 +146,7 @@ func _run() -> void:
 		_check("%s is > %.0f m from the spawn plaza" % [lid, MIN_SPAWN_ARC_M],
 			spawn_arc > MIN_SPAWN_ARC_M, "%.0f m" % spawn_arc)
 
-	_check("all five sites resolved (%d)" % ids.size(), ids.size() == SITES.size())
+	_check("all six sites resolved (%d)" % ids.size(), ids.size() == SITES.size())
 	# E (pairwise). Every pair stands more than 1 km apart.
 	var too_close: Array = []
 	for i in range(dirs.size()):

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="Item" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/item.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "item_verdant_shrine_parcel"
+display_name = "Verdant Shrine Parcel"
+description = "A broad leaf wrapped around a stoppered flask and a folded salve pad, tied with sinew. Tavi sends these up to the outer court for the keepers who work the wet stones."
+icon_path = "res://icons/items/tea_mooncap.png"
+item_category = 8
+rarity = 1
+equip_slot = 0
+stack_size = 5
+sell_price = 20
+buy_price = 64
+item_level = 6
+required_level = 0
