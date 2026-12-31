@@ -10,7 +10,7 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G06T-SYN-7JY32 | DATA: dead content and honest reachability -- every quest, item, recipe and gate reaches a door that reads its own fields | todo | - | 2026-12-31 | - |
 | T0G06T-SYN-B0SCT | SECURITY: gate the baseline sweep and close the untrusted-input boundary | todo | - | 2026-12-31 | - |
 | T0G06T-SYN-BGNAZ | TERRAIN: finish the rewild correction, then kelp caustics, refraction and a weed texture | todo | - | 2026-12-31 | - |
-| T0G06T-SYN-MMS5J | TERRAIN: attribute the -18.6% hill capture and refresh the stale dry-grass control | todo | - | 2026-12-31 | #1231 |
+| T0G06T-SYN-MMS5J | TERRAIN: attribute the -18.6% hill capture and refresh the stale dry-grass control | todo | - | 2026-12-31 | - |
 | T0G06T-SYN-MXTAX | SCALE: tick budget, client cap, soak and cross-shard handoff -- measured, not asserted | done | SYN-openhands | 2026-12-31 | #488 |
 | T0G06V-SYN-0XPWG | ART: an art round on the shipped models, with frames as the receipt | todo | - | 2026-12-31 | - |
 | T0G06V-SYN-26635 | TASKS: adopt the slot store -- migrate the board, gate it in CI | done | openhands | 2026-12-31 | #487 |
