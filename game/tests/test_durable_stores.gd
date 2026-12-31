@@ -22,6 +22,14 @@
 ##      achievements, waypoints, skills, reputation) and left the rest by name:
 ##      labs/tasks/reports/T0G0F9-SYN-GKV0M_UNNAMED_STORES.md says why each
 ##      remaining file is scratch, session or per-run cache.
+##   G. THE AUTHORITY ROWS STAY UNNAMED, ON PURPOSE (T167-SYN-12TKW). A durable
+##      store is a `user://` snapshot -- a file the PLAYER owns. That is the
+##      right home for a row the player owns and the wrong home for a row that
+##      decides what the player MAY do (a role, a ban, a trust score, an
+##      embargo) or that arbitrates money against a third party (the provider's
+##      order book). Those files are PINNED here with their reason, so naming
+##      one without a decision reds this leg instead of quietly shipping a
+##      player-writable authority.
 ##
 ## Run: godot --headless --path . --script res://tests/test_durable_stores.gd
 
@@ -39,51 +47,94 @@ const PHANTOM_MANIFEST_MAX := 51
 ## Files under game/ that still build an unnamed DictStore. Counted when the
 ## round-5 law landed (46 files / 129 sites); T0G0F9-SYN-GKV0M named the five
 ## progress-ledger services and five more player-owned ledgers (death, vendor,
-## chat, transfers), then the Chronicle and the sky signs: 34. The ratchet
-## only shrinks.
-const UNNAMED_STORE_FILES_MAX := 34
-## The services with a named, durable home.
+## chat, transfers), then the Chronicle and the sky signs: 34. T167-SYN-12TKW
+## named the three economic rows a player owns (the premium checkout, the trade
+## history and the territory overlay): 31. The ratchet only shrinks.
+const UNNAMED_STORE_FILES_MAX := 31
+## A named store -> the service file(s) that declare it. A LIST because one
+## book can carry two services: "trade_history" holds the vendor's once-claimed
+## rows AND TradeService's history, which the manifest has said all along.
 const NAMED_SERVICES := {
-	"mail": "res://core/services/mail_service.gd",
-	"housing": "res://core/services/housing_service.gd",
-	"inventories": "res://core/services/inventory_service.gd",
-	"vaults": "res://core/services/vault_service.gd",
+	"mail": ["res://core/services/mail_service.gd"],
+	"housing": ["res://core/services/housing_service.gd"],
+	"inventories": ["res://core/services/inventory_service.gd"],
+	"vaults": ["res://core/services/vault_service.gd"],
 	# T0G0F9-SYN-GKV0M: the player's progress ledger. Each of these five rows is
 	# something a player would notice losing, and each was read and written
 	# through the unnamed "default" store.
-	"player_quests": "res://core/services/quest_service.gd",
-	"player_achievements": "res://core/services/achievement_service.gd",
-	"player_waypoints": "res://core/services/waypoint_service.gd",
-	"player_skills": "res://core/services/skill_academy_service.gd",
-	"factions": "res://core/services/faction_manager.gd",
+	"player_quests": ["res://core/services/quest_service.gd"],
+	"player_achievements": ["res://core/services/achievement_service.gd"],
+	"player_waypoints": ["res://core/services/waypoint_service.gd"],
+	"player_skills": ["res://core/services/skill_academy_service.gd"],
+	"factions": ["res://core/services/faction_manager.gd"],
 	# The same defect in the death, vendor, chat and transfer ledgers.
-	"respawn_points": "res://core/services/respawn_service.gd",
-	"death_log": "res://core/services/death_features.gd",
-	"trade_history": "res://core/services/vendor_service.gd",
-	"player_settings": "res://core/services/chat_service.gd",
-	"transfers": "res://core/services/same_account_transfer_service.gd",
-	"chronicle": "res://core/services/acts_service.gd",
-	"sky_signs": "res://core/services/sign_service.gd",
+	"respawn_points": ["res://core/services/respawn_service.gd"],
+	"death_log": ["res://core/services/death_features.gd"],
+	"trade_history": ["res://core/services/vendor_service.gd",
+		"res://core/services/trade_service.gd"],
+	"player_settings": ["res://core/services/chat_service.gd"],
+	"transfers": ["res://core/services/same_account_transfer_service.gd"],
+	"chronicle": ["res://core/services/acts_service.gd"],
+	"sky_signs": ["res://core/services/sign_service.gd"],
+	# T167-SYN-12TKW: the economic rows. A checkout mid-flight, a completed
+	# trade and a guild's land claim are records of what the player already did;
+	# "trade_history" was already a manifest name with TradeService listed as its
+	# consumer while every write went through "default".
+	"premium_orders": ["res://core/services/premium_shop_service.gd"],
+	"territories": ["res://core/services/territory_service.gd"],
 }
-## The key prefix each named store owns, for leg D.
+## The key prefixes each named store owns, for leg D. A LIST because one book
+## can carry two services' prefixes: "trade_history" holds the vendor's
+## once-claimed rows (`vendor:`) and TradeService's own history
+## (`trade:history:`), which is what the manifest has said all along.
 const STORE_PREFIX := {
-	"mail": "mail:",
-	"housing": "housing:",
-	"inventories": "inventory:",
-	"vaults": "vault:",
-	"player_quests": "quest:player:",
-	"player_achievements": "achievement:player:",
-	"player_waypoints": "waypoint:player:",
-	"player_skills": "skill_academy:",
-	"factions": "faction:",
-	"respawn_points": "respawn:",
-	"death_log": "death:stats:",
-	"trade_history": "vendor:",
-	"player_settings": "chat:ignored:",
-	"transfers": "transfer:",
-	"chronicle": "acts:",
-	"sky_signs": "signs:",
+	"mail": ["mail:"],
+	"housing": ["housing:"],
+	"inventories": ["inventory:"],
+	"vaults": ["vault:"],
+	"player_quests": ["quest:player:"],
+	"player_achievements": ["achievement:player:"],
+	"player_waypoints": ["waypoint:player:"],
+	"player_skills": ["skill_academy:"],
+	"factions": ["faction:"],
+	"respawn_points": ["respawn:"],
+	"death_log": ["death:stats:"],
+	"trade_history": ["vendor:", "trade:history:"],
+	"player_settings": ["chat:ignored:"],
+	"transfers": ["transfer:"],
+	"chronicle": ["acts:"],
+	"sky_signs": ["signs:"],
+	"premium_orders": ["premium:order:"],
+	"territories": ["territory:state:"],
 }
+
+## Files whose rows are AUTHORITY rows: they stay unnamed on purpose, and this
+## map is the reason. Naming one is a security decision (it puts the authority
+## in the player's own `user://` file), so it must arrive with a receipt that
+## says who may write the row -- not as a drive-by rename.
+const AUTHORITY_UNNAMED := {
+	"core/services/ward_gate_service.gd":
+		"the admin gate and its embargo ledger: role 0 and the Skywarden token live in data/gates (fail-closed), and a user:// copy of a breach response is a file the cheater owns. Audit: GameLog.warn + the admin notification, both already emitted at embargo/lift.",
+	"core/admin/permission_manager.gd":
+		"RBAC buckets decide who may run admin commands, and its audit rows are the record of who did. A client-writable audit is a forgery. Audit: GameLog (user://logs/game.log).",
+	"core/services/security_service.gd":
+		"bans, mutes and restrictions ARE the decision; a banned player who can delete the row is not banned. Needs STORAGE_BACKEND=postgres, not a user:// snapshot.",
+	"core/services/anticheat_service.gd":
+		"suspicion scores and ban records are the decision input; a client-editable score is a cheat. Needs a server-side backend.",
+	"core/utils/app_firewall.gd":
+		"firewall bans. Same law as the ban list: the client cannot own the row that refuses it.",
+	"core/services/auto_response_service.gd":
+		"exploit counters that TRIGGER moderation; a counter the client can reset never fires. Needs a server-side backend.",
+	"core/services/fairness_service.gd":
+		"trust/action/session rows feed authorization (who is throttled, who is reviewed). A client-writable trust score is a privilege.",
+	"core/economy/webhook_payment_provider.gd":
+		"the provider's own order book. The processor is the third-party authority; a client copy of its book is not that authority, and paying out of it would be paying out of the client.",
+	"core/services/market_service.gd":
+		"a DERIVED market snapshot (a cache). Recomputable, so snapshotting it would only add a stale copy that can disagree with the source.",
+	"core/services/account_rollup.gd":
+		"per-account rollups, recomputable from the characters they summarise. A cache, not a row.",
+}
+
 
 var _passed: int = 0
 var _failed: int = 0
@@ -155,12 +206,12 @@ func _legs() -> bool:
 
 	# --- C. the round's two services -----------------------------------------
 	for name in NAMED_SERVICES:
-		var path: String = NAMED_SERVICES[name]
-		var text := _read(path)
-		var declared := _store_name(text)
-		_check(declared == name and durable.has(name),
-			"%s declares STORE_NAME \"%s\" and that store is durable" % [path.get_file(), name],
-			"declared='%s' durable=%s" % [declared, str(durable.has(name))])
+		for path in NAMED_SERVICES[name]:
+			var text := _read(str(path))
+			var declared := _store_name(text)
+			_check(declared == name and durable.has(name),
+					"%s declares STORE_NAME \"%s\" and that store is durable" % [str(path).get_file(), name],
+					"%s declares STORE_NAME '%s' durable=%s" % [str(path).get_file(), declared, str(durable.has(name))])
 
 	# --- D. a named store is read by its name --------------------------------
 	var offenders: Array = []
@@ -172,9 +223,10 @@ func _legs() -> bool:
 			var line := lines[i]
 			if not line.contains("DictStore.new()"):
 				continue
-			for name in NAMED_SERVICES:
-				if line.contains("\"%s" % STORE_PREFIX[name]):
-					offenders.append("%s:%d %s" % [path.get_file(), i + 1, line.strip_edges()])
+				for name in NAMED_SERVICES:
+					for prefix in STORE_PREFIX[name]:
+						if line.contains("\"%s" % prefix):
+							offenders.append("%s:%d %s" % [path.get_file(), i + 1, line.strip_edges()])
 	_check(offenders.is_empty(),
 		"no file writes a named service's keys through the unnamed \"default\" store",
 		"offenders=%s" % str(offenders))
@@ -204,6 +256,38 @@ func _legs() -> bool:
 	_check(unnamed_files.size() <= UNNAMED_STORE_FILES_MAX,
 		"the unnamed-store count did not grow (%d <= %d)" % [unnamed_files.size(), UNNAMED_STORE_FILES_MAX],
 		"unnamed-store files grew to %d (max %d): %s" % [unnamed_files.size(), UNNAMED_STORE_FILES_MAX, str(unnamed_files)])
+
+	# --- G. the authority rows stay unnamed, on purpose ----------------------
+	var named_authority: Array = []
+	var stale_pins: Array = []
+	var thin_reasons: Array = []
+	for rel in AUTHORITY_UNNAMED:
+		var auth_path := "res://" + str(rel)
+		if not FileAccess.file_exists(auth_path):
+			stale_pins.append("%s (no such file)" % str(rel))
+			continue
+		if str(AUTHORITY_UNNAMED[rel]).strip_edges().length() < 40:
+			thin_reasons.append(str(rel))
+		var auth_text := _read(auth_path)
+		if _store_name(auth_text) != "":
+			named_authority.append("%s declares STORE_NAME '%s'" % [str(rel), _store_name(auth_text)])
+			continue
+		var has_unnamed := false
+		for auth_line in auth_text.split("\n"):
+			if auth_line.split("#")[0].contains("DictStore.new()"):
+				has_unnamed = true
+				break
+		if not has_unnamed:
+			stale_pins.append("%s (no unnamed DictStore left)" % str(rel))
+	_check(named_authority.is_empty(),
+			"no authority row is named durable (%d pinned unnamed)" % AUTHORITY_UNNAMED.size(),
+			"an authority row was named: %s -- naming one is a security decision, so delete its AUTHORITY_UNNAMED pin AND write the receipt (who may write the row) first" % str(named_authority))
+	_check(stale_pins.is_empty(),
+			"every authority pin still points at a file that builds an unnamed DictStore",
+			"stale authority pins: %s" % str(stale_pins))
+	_check(thin_reasons.is_empty(),
+			"every authority pin carries a written reason",
+			"pins with no reason: %s" % str(thin_reasons))
 	return true
 
 
