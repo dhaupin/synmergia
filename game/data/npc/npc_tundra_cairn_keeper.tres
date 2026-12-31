@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="NPCData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "npc_tundra_cairn_keeper"
+model_id = "npc_herbalist_village"
+icon_path = "res://icons/npcs/herbalist_village.png"
+display_name = "Sela, the Cairn Keeper"
+description = "She keeps the Pale Cairn's board, windbreak and waymark on the high tundra plateau, and meets travellers at the edge of the snows."
+level = 1
+faction = "friendly"
+scene_path = "res://scenes/npcs/merchant_general.tscn"
+greeting = "The wind up here carries chalk dust and cold. Rest by the stones and say what you need."
+farewell = "Mind the weather on the open plateau, and add a stone when you pass."
+location_type = 1
+buy_multiplier = 0.5
+sell_multiplier = 1.0
+spawn_offset = Vector3(4, 0, 2)
+zone_id = "zone_biome_tundra_cairn"
+includes = [
+  {"type": "dialogue", "dialogue_id": "tundra_cairn_keeper_talk"},
+  {"type": "quest", "quest_ids": ["quest_cairn_wolf_watch", "quest_cairn_timber_brace", "quest_cairn_stela_word"]}
+]

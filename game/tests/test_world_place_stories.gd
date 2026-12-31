@@ -160,12 +160,15 @@ const BEATS := [
 	{"tree": "emberreach_archward_talk", "speaker": "Archward", "node": 1, "from": 0,
 		"choice": "What is the Emberreach Arch?", "place_id": "zone_biome_badlands_arch",
 		"place_title": "The Emberreach Arch", "words": ["sandstone", "boundary", "Sun Pans"]},
+	{"tree": "tundra_cairn_keeper_talk", "speaker": "Cairn Keeper", "node": 1, "from": 0,
+		"choice": "What is the Pale Cairn?", "place_id": "zone_biome_tundra_cairn",
+		"place_title": "The Pale Cairn", "words": ["stacked stone cairn", "dark ribbon", "waymark"]},
 ]
 const STANDABLE_PLACES := ["zone_dungeon_forest_depths", "zone_arena_coliseum", "zone_royale_valley",
 	"zone_dungeon_sunken_vault", "zone_deep_root_camp", "zone_gull_island", "zone_dark_highlands",
-	"zone_biome_badlands_arch"]
+	"zone_biome_badlands_arch", "zone_biome_tundra_cairn"]
 const SINGLE_VOICE_PLACES := ["zone_biome_jungle_shrine", "zone_biome_savanna_totem",
-	"zone_biome_taiga_stela", "zone_biome_tundra_cairn", "zone_biome_swamp_causeway",
+	"zone_biome_taiga_stela", "zone_biome_swamp_causeway",
 	"zone_starter_plains",
 	"zone_village_center", "zone_forest_meadow", "zone_sundered_sea", "zone_nexus_central",
 	"zone_sun_pans", "zone_arena_sandpit"]
@@ -206,6 +209,8 @@ const RESIDENT_SPEAKERS := [
 		"speaker": "Haven Hull Keeper", "beat_node": 3, "place_id": "zone_arena_sandpit"},
 	{"npc": "npc_emberreach_archward", "tree": "emberreach_archward_talk", "zone": "zone_biome_badlands_arch",
 		"speaker": "Archward", "beat_node": 1, "place_id": "zone_biome_badlands_arch"},
+	{"npc": "npc_tundra_cairn_keeper", "tree": "tundra_cairn_keeper_talk", "zone": "zone_biome_tundra_cairn",
+		"speaker": "Cairn Keeper", "beat_node": 1, "place_id": "zone_biome_tundra_cairn"},
 ]
 const HINT_SPEAKERS := [
 	{"tree": "deep_warden_greeting", "speaker": "Deep Warden", "node": 11,
@@ -415,7 +420,7 @@ func _run() -> void:
 	if place_trees.size() != STANDABLE_PLACES.size() + SINGLE_VOICE_PLACES.size():
 		bad_beats.append("story places %s != expected seven plus thirteen" % str(place_trees.keys()))
 	_check(bad_beats.is_empty(),
-		"twenty-eight speakers each speak a 2-4 line beat about a real, resolved place record; every two-voice place has two voices in different trees and every single-voice place has one",
+		"twenty-nine speakers each speak a 2-4 line beat about a real, resolved place record; every two-voice place has two voices in different trees and every single-voice place has one",
 		str(bad_beats))
 
 	# --- B. THE GRAPH EDGE --------------------------------------------------
@@ -438,7 +443,7 @@ func _run() -> void:
 			if pid != "" and ds.get_zone(pid) != null:
 				resolved_edges.append("%s->%s" % [str(spec.tree), pid])
 	_check(edge_ok and baselines_ok and resolved_edges.size() == BEATS.size(),
-		"relations.json declares dialogues.nodes.place_id -> zones/biomes and all twenty-eight beats resolve",
+		"relations.json declares dialogues.nodes.place_id -> zones/biomes and all twenty-nine beats resolve",
 		str(resolved_edges))
 
 	# --- Setup the local player body and ledger -----------------------------
@@ -481,8 +486,8 @@ func _run() -> void:
 		if not nworld.is_empty() and nworld != "main":
 			continue
 		placed_npcs.append(npc)
-	_check(placed_npcs.size() == 37,
-		"thirty-seven offering NPC records belong to main-world zones", "%d records" % placed_npcs.size())
+	_check(placed_npcs.size() == 38,
+		"thirty-eight offering NPC records belong to main-world zones", "%d records" % placed_npcs.size())
 	var resident_specs := {}
 	for spec in RESIDENT_SPEAKERS:
 		var rid := str(spec.npc)

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_tundra_cairn_note"
+display_name = "Note at the Pale Cairn"
+kind = "note"
+zone_id = "zone_biome_tundra_cairn"
+quest_id = "quest_cairn_wolf_watch"
+npc_id = "npc_tundra_cairn_keeper"
+faction_id = ""
+body = "The Pale Cairn keeps a note pinned beneath the wind-bitten board for anyone who climbs past the last pines. Sela, the Cairn Keeper, asks for two wolves to be driven back from the stones before the offerings are scattered. The wolves come up from the treeline when the snows thin, and they run the bare shoulder where the old road crosses the plateau. Sela has also marked dry timber along the lower ledge, where a brace of slats can be gathered to mend the cairn's windbreak. Add a stone when you pass, leave the dark ribbon where it is tied, and do not sleep on the open plateau when the weather turns."
+world_offset = Vector3(7, 0, -13)

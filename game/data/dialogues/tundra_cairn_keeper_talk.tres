@@ -1,0 +1,88 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "tundra_cairn_keeper_talk"
+npc_id = "npc_tundra_cairn_keeper"
+display_name = "Sela, the Cairn Keeper"
+nodes = [
+    {
+        "speaker": "Cairn Keeper",
+        "text": "The wind up here carries chalk dust and cold. Rest by the stones and say what you need.",
+        "choices": [
+            {"text": "What is the Pale Cairn?", "next_node": 1},
+            {"text": "Have you work at the cairn?", "next_node": 2},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Cairn Keeper",
+        "text": "The Pale Cairn is a stacked stone cairn on the high frozen tundra plateau above the treeline, with a dark ribbon tied at its top that snaps in the wind. It was built as a waymark on the old road over the Home Ring, and every traveller who reaches it adds one stone to keep the road alive. The wind carries chalk dust and cold up here, so rest by the stones and move on before the weather turns.",
+        "place_id": "zone_biome_tundra_cairn",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Cairn Keeper",
+        "text": "Wolves have come up from the treeline to worry the cairn stones and the offerings left beneath them. Two fewer on the plateau and the waymark will stand quiet through the cold.",
+        "choices": [
+            {"text": "I will drive off the wolves.", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_cairn_wolf_watch"}},
+            {"text": "The wolves are gone.", "next_node": 4, "action_type": 2, "action_data": {"quest_id": "quest_cairn_wolf_watch"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Cairn Keeper",
+        "text": "The Note at the Pale Cairn already names this work under the board. They run the bare shoulder where the snows thin, just off the old road.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Cairn Keeper",
+        "text": "The wolves are gone and the plateau is quiet. The wind has split the cairn's windbreak slats, and two lengths of timber would brace them before the next storm.",
+        "choices": [
+            {"text": "I will gather the timber.", "next_node": 5, "action_type": 1, "action_data": {"quest_id": "quest_cairn_timber_brace"}},
+            {"text": "I have the timber.", "next_node": 6, "action_type": 2, "action_data": {"quest_id": "quest_cairn_timber_brace"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Cairn Keeper",
+        "text": "Look for dry timber along the lower ledge, where the storm leaves it wedged between the stones.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Cairn Keeper",
+        "text": "The windbreak will hold now and the cairn is quiet. Torv, the Stela Trapper, keeps the lower stands below the snowline and should hear the cairn road is kept. Carry my word to him.",
+        "choices": [
+            {"text": "I will carry your word to Torv.", "next_node": 7, "action_type": 1, "action_data": {"quest_id": "quest_cairn_stela_word"}},
+            {"text": "Torv has the word.", "next_node": 8, "action_type": 2, "action_data": {"quest_id": "quest_cairn_stela_word"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Cairn Keeper",
+        "text": "Torv keeps the trap line below the Frostpine Stela, past the bare shoulder where the pines begin again. Tell him Sela sent the word.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Cairn Keeper",
+        "text": "Torv has the word now. The Human Alliance will hear the Pale Cairn was kept, and the road over the Home Ring will stay open.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]
