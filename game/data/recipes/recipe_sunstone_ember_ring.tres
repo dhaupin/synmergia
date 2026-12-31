@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="RecipeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/recipe_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "recipe_sunstone_ember_ring"
+display_name = "Set Sunstone Ember Ring"
+description = "A far-country sunstone seated in a golden band with a pinch of pan salt to keep the flux clean. The setting holds the heat."
+station = 1
+inputs = [{"item_id": "res_pans_sunstone", "qty": 1}, {"item_id": "res_pans_salt", "qty": 2}, {"item_id": "res_golden_ingot", "qty": 1}]
+output = {"item_id": "acc_ring_sunstone_ember", "qty": 1}
+byproducts = [{"item_id": "res_slag", "qty": 1}]
+craft_time_sec = 0.0
+required_level = 10
+failure_rate = 0.15

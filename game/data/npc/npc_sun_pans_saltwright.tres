@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="NPCData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "npc_sun_pans_saltwright"
+model_id = "npc_merchant_capital"
+icon_path = "res://icons/npcs/merchant_capital.png"
+display_name = "Halim the Saltwright"
+description = "A far-country salt-cutter who camps at the edge of the Sun Pans, breaking crust, sorting sunstone, and keeping a line of work for anyone willing to walk the hot flats."
+level = 1
+faction = "friendly"
+scene_path = "res://scenes/npcs/merchant_general.tscn"
+greeting = "Mind the crust, walker. The white ground looks solid until it is not, and the hounds know which is which."
+farewell = "Walk the hard salt and keep the sun behind your shoulder."
+location_type = 0
+buy_multiplier = 0.5
+sell_multiplier = 1.0
+base_repair_cost_multiplier = 1.0
+spawn_offset = Vector3(4, 0, -3)
+zone_id = "zone_sun_pans"
+includes = [
+  {"type": "dialogue", "dialogue_id": "sun_pans_saltwright_talk"},
+  {"type": "quest", "quest_ids": ["quest_pans_crust_run", "quest_pans_salt_road", "quest_pans_haven_setting"]}
+]
