@@ -1845,10 +1845,12 @@ static func _shared_kelp_mesh(layer) -> Mesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 0x4E1B77
 	var nrm := Vector3.UP
+	# T160: dark root, lit leaf and a sunlit green tip (was 0.035/0.10/0.20-0.34:
+	# the bed read as dim teal silhouettes against the underwater sheet).
 	var root_col := Color(0.035, 0.085, 0.045)
-	var mid_col := Color(0.10, 0.24, 0.10)
-	var tip_a := Color(0.20, 0.42, 0.16)
-	var tip_b := Color(0.34, 0.52, 0.20)
+	var mid_col := Color(0.15, 0.34, 0.13)
+	var tip_a := Color(0.32, 0.58, 0.20)
+	var tip_b := Color(0.55, 0.74, 0.28)
 	var blades: int = 6
 	for b in range(blades):
 		var ang: float = TAU * (float(b) + rng.randf_range(-0.25, 0.25)) / float(blades)
@@ -2352,16 +2354,21 @@ static func _red_accent_material(layer) -> ShaderMaterial:
 ## T146 kelp material: the grass-blade wind shader with a slow underwater
 ## sway and a cool blue-green tint on the blades (the still-water sheet's depth
 ## falloff adds the rest). Zero textures, WebGL2 safe.
+## T160: the tint moved from cool blue-green (0.62, 0.86, 0.84) to a lit
+## weed-bed green (0.74, 0.94, 0.72), so the clumps read green against the
+## teal sheet instead of melting into it.
 static func _meadow_kelp_material(layer, flat: bool = false) -> ShaderMaterial:
-	return _blade_material(layer, "kelp_mat_flat" if flat else "kelp_mat", Color(0.62, 0.86, 0.84),
+	return _blade_material(layer, "kelp_mat_flat" if flat else "kelp_mat", Color(0.74, 0.94, 0.72),
 		0.20, 1.25, 0.30, 0.85, 4.6, 0.9, 0.0, 0.0, flat)
 
 
 
 ## T146 kelp per-instance paint: deep green -> teal, never dry.
 static func _kelp_tone_color(tone: float) -> Color:
-	var a := Color(0.26, 0.46, 0.30)
-	var b := Color(0.44, 0.62, 0.40)
+	# T160: per-clump paint spread widened and lifted (was 0.26-0.44 R): the
+	# clumps carry more contrast between strands inside one bed.
+	var a := Color(0.34, 0.56, 0.32)
+	var b := Color(0.60, 0.78, 0.46)
 	return a.lerp(b, clampf(tone, 0.0, 1.0))
 
 

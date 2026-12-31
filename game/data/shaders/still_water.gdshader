@@ -122,7 +122,12 @@ void fragment() {
 		// T149: the deep falloff follows the sheet's own depth (teal at the
 		// kelp edge, deep blue-green at KELP_MAX_DEPTH), not the surface band.
 		vec3 deep_col = mix(u_teal_tint, u_deep_tint, smoothstep(1.0, 2.8, depth));
-		alb = mix(alb, deep_col * 1.35 + vec3(0.02, 0.10, 0.08), clamp(u_under_deep_mix * (0.45 + 0.55 * smoothstep(0.3, 2.2, depth)), 0.0, 0.92));
+		// T160 KELP-BED FALLOFF: lightest over the shallow weed bed (depth
+		// 1.0-1.3 m, where the kelp sits) falling to the deep blue-green by
+		// 2.6 m, so the bed reads against a lit depth gradient instead of one
+		// murky teal plate (T154 section 7 gap 6).
+		vec3 bed_col = mix(u_shaft_color * 0.62, deep_col, smoothstep(1.0, 2.6, depth));
+		alb = mix(alb, bed_col * 1.20 + vec3(0.02, 0.10, 0.08), clamp(u_under_deep_mix * (0.45 + 0.55 * smoothstep(0.3, 2.2, depth)), 0.0, 0.92));
 		// Light shafts: long soft wedges drifting across the sheet from below.
 		float sh_n = _w_fbm(vec2(v_loc.x * 0.42 + t * 0.16, v_loc.y * 0.16 - t * 0.05));
 		float sh_n2 = _w_noise(vec2(v_loc.x * 1.05 - t * 0.12, v_loc.y * 0.38 + t * 0.04));
