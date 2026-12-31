@@ -556,7 +556,11 @@ func _run() -> void:
 	_check("the touch HUD carries a dismount button on the same bridge as jump", \
 			vj_src.contains("\"action\": \"dismount\", \"icon\"") \
 			and vj_src.contains("\"dismount\": \"Mounts\""))
-	var mount_gate := gp_src.find("if is_mounted():")
+	# Anchor on the gate's OWN marker, not the first `if is_mounted():` in the
+	# file: the seat selector asks the same question 900 lines earlier, and a
+	# `find` that lands on it reads a window with no tick in it at all (the leg
+	# went red on a correct change -- T0G0D7-SYN-6QRK9).
+	var mount_gate := gp_src.find("# THE MOUNTED FRAME INTEGRATES")
 	var integrate_ok := false
 	if mount_gate >= 0:
 		var window := gp_src.substr(mount_gate, 600)
