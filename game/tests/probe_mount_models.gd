@@ -126,16 +126,20 @@ func _run() -> void:
 	var bad_seat := []
 	var ids := []
 	var no_model := []
+	var glider_ids := []
 	for id in ds.get_all_mounts().keys():
 		var mount = ds.get_mount(str(id))
 		if str(mount.model_path).is_empty():
 			no_model.append(str(id))
 			continue
+		if mount.is_glider():
+			glider_ids.append(str(id))
+			continue
 		ids.append(str(id))
 	ids.sort()
-	_check("M5 the eleven mount records author a model (gliders are not mounts)",
-			ids.size() == 11 and no_model.size() == 6,
-			"%d modelled, %d unmodelled (gliders): %s" % [ids.size(), no_model.size(), str(no_model)])
+	_check("M5 every catalog record authors a model, and the eleven MOUNTS carry a saddle",
+			ids.size() == 11 and glider_ids.size() == 6 and no_model.is_empty(),
+			"%d mounts + %d gliders modelled, unmodelled: %s" % [ids.size(), glider_ids.size(), str(no_model)])
 	for id in ids:
 		var mount = ds.get_mount(id)
 		var one = MountVisual.new()

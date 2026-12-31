@@ -552,6 +552,13 @@ var _glide_up: Vector3 = Vector3.UP  # up vector captured per frame
 ## lands a full session in one frame.
 var _glide_session_active: bool = false
 var _glide_session_distance: float = 0.0
+## The glider this body wears while it glides, and the node that draws it.
+## Gliders are not equippable yet -- no slot, no acquisition door -- and the
+## state machine lets every body glide, so every body wears the starter wing
+## (which is what the Drift Kite's own record says it is). An equip system
+## overrides `glider_id`; the renderer reads nothing else.
+var glider_id: String = "glider_drift_kite"
+var glider_visual = null  # GliderVisual: the worn wing (null until a glide)
 
 # R45 saddle: the riding layer (labs/prd-mounts.md sec 9). The body
 # listens to RideService's summon/dismiss signals and adopts the
@@ -704,6 +711,31 @@ func _clear_mount() -> void:
 		rig_animator.release_hold(0.0)
 	if body_model != null:
 		_seat_species_model(body_model)
+
+
+## Put this body's glider over its shoulders while the wing is open. The wing
+## is a WEARABLE, not a saddle: the grip bar rides at the shoulder line and the
+## skin sits above the head, which is why the visual lifts the model instead of
+## dropping the body onto it. A glider that authors no model draws nothing and
+## the body glides exactly as it did before gliders had models.
+func _wear_glider() -> void:
+	if glider_visual == null:
+		glider_visual = GliderVisual.new()
+		glider_visual.name = "GliderVisual"
+		add_child(glider_visual)
+	var tree := Engine.get_main_loop() as SceneTree
+	var ds = tree.root.get_node_or_null("DataService") if tree != null and tree.root != null else null
+	var record = ds.get_mount(glider_id) if ds != null and ds.has_method("get_mount") else null
+	glider_visual.wear(record, ds)
+	glider_visual.position = Vector3(0.0, glider_visual.origin_lift(), 0.0)
+
+
+## Stow the wing: the drawn mesh goes away, the glide numbers do not (the state
+## machine owns those). Called on every frame the wing is closed, so a body that
+## never glides never pays for a visual.
+func _stow_glider() -> void:
+	if glider_visual != null and glider_visual.is_worn():
+		glider_visual.clear()
 
 
 ## The seat pose this body holds while mounted: the clip the rig catalog marks
@@ -1582,6 +1614,7 @@ func _physics_process(delta: float) -> void:
 				glider.on_deploy_pressed()
 				gstate = glider.state
 		if gstate == glider.State.GLIDING:
+			_wear_glider()
 			_glide_up = up
 			_glide_session_active = true
 			_glide_session_distance += velocity.length() * delta
@@ -1631,6 +1664,7 @@ func _physics_process(delta: float) -> void:
 		# is recognized once, not per frame.
 		if _glide_session_active:
 			_flush_glide_session()
+		_stow_glider()
 		if is_on_floor():
 			glider.on_grounded()
 			_set_ac_gliding(false)

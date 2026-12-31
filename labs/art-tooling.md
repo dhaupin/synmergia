@@ -267,6 +267,24 @@ No API key for any third-party image service is set in the workspace env.
   cones tapers a tail more cheaply than a sweep. Four-view contact sheets per
   model: `labs/reports/T159-SYN-RAMPF-mount_<name>.png`.
 
+- **Eighth wave (2026-12-31, the glider family):** the six sewn gliders
+  (`glider_drift_kite`, `glider_gullwing_shade`, `glider_reclaimer_ribs`,
+  `glider_sewn_swallow`, `glider_storm_spine`, `glider_weaver_kite`) under
+  `data/models/gliders/`, imported with the same one door
+  (`scripts/model_import.sh <glb> <id> gliders`). A glider is a WEARABLE, not
+  a saddle: the model pivots at its GRIP BAR (`attachment_points.grip`, 0.02 m
+  above the base), the body lifts the model to the shoulder line
+  (`GliderVisual.GRIP_ABOVE_FEET_M` = 1.55 m) so the skin rides over the head,
+  and `MountData.model_path` names the record exactly as a mount's does (the
+  registry already folds `data/gliders` into the `mounts` category, so
+  `get_mount` serves both). Lessons: a wing is TWO angled panels per side, not
+  one flat slab -- a single box per wing reads as a plank from every angle;
+  `union` of two panels that share an edge leaves a FLUSH finding, so author
+  them as separate parts meeting the keel; and the four-view contact sheet is
+  the only way to see that a tail is floating (it hides behind the wings in
+  the front view). Sheets:
+  `labs/reports/T0G06V-SYN-0XPWG-glider_<name>.png`.
+
 ## 3. Blender (context)
 
 Blender 4.5.18 LTS is installed at
