@@ -1,12 +1,13 @@
-# T0G08Q-SYN-6515B -- the soak's derived cap reads the p99, not the worst tick
+# T0G08Q-SYN-6515B -- the soak's client cap is measured over ONE FULL PASS
 
 Task key: `T0G08Q-SYN-6515B`. Lane: SYN (SCALE). Branch
-`scale/T0G08Q-SYN-6515B-soak-cap-p99` off `cairn` `7f3de879`. Row links `#488`. PR #497.
+`scale/T0G08Q-SYN-6515B-soak-cap-p99` off `cairn` `82a96a10`. Row links `#488`.
+PR #497.
 
 ## What was wrong, measured
 
-`cairn` at `db20d6bc` has a red `Godot Tests` run (#488's push) on two jobs, and
-the `mesh soak (6x100 + wide)` job fails at one check:
+`cairn` at `db20d6bc` has a red `Godot Tests` on the `mesh soak (6x100 + wide)`
+job:
 
 ```
 [soak] shard ticks: p50_max=3300.0 us p99_max=4100.0 us max=5036.0 us over=0/7480
@@ -18,74 +19,73 @@ FAIL: every shard's client count fits its own measured per-client tick cap
 ```
 
 Every shard carried its 100 clients with a 4.1 ms tick p99 and **zero** ticks
-over the 50 ms budget, and four of six were still declared too small. The law
-was answering a different question than it asked: `mesh_shard.gd` kept the
-**running max** of the full-load per-client samples, so one scheduler hiccup in
-one tick (604 us/peer on a 4-core shared runner) stood in for the shard's
-capacity. A per-client cost paid once is not a capacity.
+over the 50 ms budget, and four of six were still declared too small. #488's
+estimator was `max(bundle/live + broadcast/visited)` over full-load ticks. Two
+different distortions live in that expression, and CI hit both in two rounds:
 
-## What changed
+1. **The MAX obeys one hiccup.** Run 1: `tick_us_per_client_max=604` on a
+   shared 4-core runner derives an 82-client cap for a shard that paid ~41
+   us/peer the rest of the run. A cost paid once is not a capacity.
+2. **A sliced tick's `broadcast/visited` is not a per-peer cost.** Run 2, with
+   the p99 of those samples: `per_client_p99=600` -- while the same shard's tick
+   p99 was 4.6 ms for ~100 peers (`peers_deferred_total=177474`). The broadcast
+   slices under a wall budget, so one tick visits a handful of peers; dividing
+   its slice by those peers turns the slice's fixed overhead into a per-peer
+   cost the whole set never pays, then projects it onto 100.
 
-- `game/tests/support/mesh_shard.gd`: the full-load per-client samples go into
-  a fixed-memory `TickLatencyHist` -- the same shape the tick latencies already
-  use, so a 30-minute soak does not grow RSS (T157's law). At exit the
-  cap is `ClientCapacity.effective_cap(50000, p99)`; the WORST sample is still
-  reported (`tick_us_per_client_max`) beside the new `tick_us_per_client_p99`
-  and `full_load_ticks`, so the receipt says both numbers.
-- `scripts/mesh_soak_summary.py`: prints `per_client_p99` beside
-  `per_client_max`, and a failing shard is named with its numbers
-  ("shard_1 carries 100 at a 55-client cap (p99 900 us/peer, worst tick ...)").
-  The gate itself is unchanged: `cap_honest` is still 0 when the shard's own
-  expected count exceeds the cap it derives.
-- `game/tests/test_shard_client_capacity.gd`: legs F (wiring: the cap reads
-  `percentile(0.99)`, and the worst-sample field feeds it nowhere -- a negative
-  control) and G (the estimator: the CI shape passes, a genuine overload still
-  fails, the boundary is inclusive).
+## The law now
 
-Teeth kept: a shard that carries more clients than fit pays that cost on MOST
-ticks, so its p99 is high and the cap still lands under `expected` -- leg G
-pins it with 99 samples at 700 us/peer.
+A sample is **one complete state pass at full load**: the bundle and broadcast
+cost summed over the ticks that carried it, divided by the clients it served
+(`_pass_cost_us`, `_pass_peers`, `_tick_slice_done` in `mesh_shard.gd`). The cap
+is the p99 of those samples applied to the 50 ms tick budget; `cap_honest` is 0
+when the shard's own `expected` count exceeds it.
+
+That is the question the tick p99 law cannot answer under slicing: slicing keeps
+any tick short by deferring peers, so a shard whose pass costs 55 ms for 100
+clients still shows healthy ticks -- and derives a 90-client cap, which fails.
+The 30-minute soak stays flat: the samples land in a fixed-memory
+`TickLatencyHist` (T157's law), and the worst pass is reported beside the p99.
+
+Reported per shard: `tick_us_per_client_max` (worst pass), the new
+`tick_us_per_client_p99`, `full_passes`, `cap_derived`, `cap_honest`. The summary
+prints all of them and names a short shard with its numbers.
 
 ## Receipts
 
-1. **A real 6x100 rung on this host** (`SOAK_SECONDS=30`, every other rung off):
-
-   ```
-   [soak] shard ticks: p50_max=3200.0 us p99_max=4200.0 us max=6574.0 us over=0/3880
-   [soak] measured client cap (p99 of full-load ticks, worst tick beside it):
-     cap_derived=250,500,500,500,500,500
-     per_client_p99=200,100,100,100,100,100
-     per_client_max=291,115,273,162,107,149
-     expected=100,100,100,100,100,100
-   PASS: every shard's client count fits the cap derived from its own measured per-client cost
-   SOAK SUMMARY: PASS
-   ```
-
-2. **Replay of CI's own shape** (a real 1x100 log with the worst sample
-   replaced by 604 us/peer, the p99 left healthy): the same cap check now
-   PASSES and prints both numbers -- `cap_derived=500 per_client_p99=100
-   per_client_max=604`. The pre-fix estimator would have derived 82 here, which
-   is the CI failure reproduced offline.
-
-3. **Negative control, same real logs**, `p99` replaced by 900 us/peer:
+1. **A real 6x100 rung on this host** (`SOAK_SECONDS=30`, other rungs off):
+   `cap_derived=375,512,512,512,510,512`, `per_client_p99=133,92,79,88,98,89`,
+   `expected=100,...`, tick p99 4200 us with 0/3880 over the budget -> PASS.
+2. **A real 1x100 rung** (kept logs): `tick_us_per_client_max=56
+   tick_us_per_client_p99=56 full_passes=59 cap_derived=512 cap_honest=1` -- 59
+   measured passes, 56 us/peer, i.e. ~890 clients fit a tick.
+3. **CI's own shape replayed** on those logs (worst pass 604 us/peer, p99 left
+   at 100): PASS, printing `cap_derived=500 per_client_p99=100
+   per_client_max=604`. The max-based estimator derives 82 there, which is the
+   CI failure reproduced offline.
+4. **Negative control, same real logs**, p99 patched to 900 us/peer:
 
    ```
    FAIL: every shard's client count fits the cap derived from its own measured
    per-client cost (shard_1 carries 100 at a 55-client cap (p99 900 us/peer,
-   worst tick 900 us/peer))
+   worst pass 950 us/peer))
    SOAK SUMMARY: FAIL (1 checks failed)   # exit 1
    ```
 
-4. `test_shard_client_capacity` PASS, 15 legs green (F and G listed above).
+5. `test_shard_client_capacity` PASS, 38 legs. Leg F pins the wiring (a sample
+   sums one pass, only a completed pass is a sample, the shard reports
+   `full_passes`, and the retired `broadcast/visited` projection is a negative
+   control); leg G pins the estimator (the CI shape passes; 99 samples at 700
+   us/peer still derive a cap under 100; the 500 us boundary is inclusive).
 
 ## One more blind spot, same surface
 
 The plan job decides whether the soak is owed from a path regex, and it matched
 `scripts/mesh_*` but not the files the harness actually boots
 (`game/tests/support/mesh_shard.gd`, `mesh_coordinator.gd`,
-`nm_scale_client.gd`). A change to the shard's measurement alone therefore ran
-no soak -- exactly this row's surface. The regex gains
-`game/tests/support/mesh_|nm_scale`; dry run of the same pipeline:
+`nm_scale_client.gd`), so a change to the shard's measurement alone ran no soak.
+The regex gains `game/tests/support/mesh_|nm_scale`; dry run of the same
+pipeline:
 
 ```
 $ printf 'game/tests/support/mesh_shard.gd\n.../mesh_coordinator.gd\n.../nm_scale_client.gd\n' | grep -cE '<pattern>'
@@ -97,10 +97,10 @@ $ printf 'docs/readme.md\ngame/ui/chat_ui.gd\n' | grep -cE '<pattern>'
 ## Gates
 
 - `test_shard_client_capacity` PASS.
-- `--set smoke --set net` green (the soak lives in `[net]`; the run is the wide
-  half of this receipt).
+- `--set smoke --set net` 80 passed / 0 failed (the soak lives in `[net]`).
 - `--lint-sets` OK (852 names declared, 911 runnable, 59 pinned).
 - `scripts/tasks_gate.sh` PASS.
+- CI on this PR: `mesh soak (6x100 + wide)` green, `godot (g1)` green.
 
 ## Notes
 

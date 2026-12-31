@@ -140,14 +140,26 @@ var _tick_emit_max_us: int = 0
 ## Measured per-client tick cost (bundle + broadcast per peer) and the client
 ## cap it derives for the 50 ms budget. cap_honest=0 means the run's expected
 ## client count exceeds what the measured per-client cost allows in one tick.
-## The cap reads the p99 of the FULL-LOAD samples, not the single worst one:
-## on a shared host one scheduler hiccup in one tick divides out to a
-## per-client cost the shard never paid again (CI measured 604 us/peer max
-## against a healthy p99 on the same 6x100 run), and a law that answers with
-## the hiccup calls a healthy host too small. A real overload still fails,
-## because a shard carrying more clients than fit pays that cost on MOST
-## ticks. The worst sample is reported beside the p99.
+## The cap reads the p99 of a FULL STATE PASS per client, at full load.
+## Two distortions decide this:
+##   - one scheduler hiccup on a shared host divides out to a per-client cost
+##     the shard never paid again (CI measured 604 us/peer max against a
+##     healthy p99 on the same 6x100 run), so the worst sample cannot decide;
+##   - the broadcast slices under a wall budget, so one tick sees only part
+##     of the peer set. Dividing that slice by the peers it visited turns its
+##     fixed overhead into a per-peer cost the whole set never pays (CI:
+##     600 us/peer at p99 while the shard's tick p99 was 4.6 ms for ~100
+##     peers).
+## So a sample is ONE COMPLETE PASS: the bundle and broadcast cost summed
+## over the ticks that carried it, divided by the clients it served. The cap
+## is then how many such clients fit one 50 ms tick -- a question the tick
+## p99 law cannot answer under slicing, because slicing keeps any tick short.
+## A shard whose pass costs 55 ms for its 100 clients derives 90 and fails.
 var _per_client_hist = TickLatencyHist.new()
+var _pass_active: bool = false
+var _pass_cost_us: int = 0
+var _pass_peers: int = 0
+var _tick_slice_done: bool = true
 var _cap_derived: int = 0
 var _cap_honest: int = 1
 var _tick_phase_us: int = 0
@@ -464,7 +476,7 @@ func _run() -> void:
 	var per_client_worst: int = _per_client_hist.max_us if _per_client_hist.count > 0 else 0
 	_cap_derived = ClientCapacity.effective_cap(TICK_BUDGET_US, float(per_client_p99))
 	_cap_honest = 1 if _expected <= _cap_derived else 0
-	print("SHARD RESULT pid=%d shard_id=%s port=%d cap=%d base_cap=%d expected=%d peak_peers=%d joins=%d leaves=%d ticks=%d tick_us=%d tick_p50_us=%d tick_p99_us=%d tick_max_us=%d tick_over_budget=%d routed_received=%d routed_foreign=%d routed_same_source=%d routed_batches_max=%d routed_by_player_rx=%d routed_by_shard_rx=%d route_emitted=%d route_by_player_tx=%d route_by_shard_tx=%d route_publish_fail=%d roster_adds=%d roster_removes=%d bus_id=%s target_shard=%s events_per_sec=%d churn=%d rss_kb=%d wall_ms=%d tick_slice_budget_us=%d tick_slices_deferred=%d tick_peers_deferred_max=%d tick_peers_deferred_total=%d tick_processed_total=%d stall_seen=%d stall_gap_max_us=%d stall_threshold_us=%d post_stall_ticks=%d post_stall_tick_p50_us=%d post_stall_tick_p99_us=%d post_stall_tick_max_us=%d post_stall_tick_over_budget=%d recovery_ticks=%d recovery_tick_p50_us=%d recovery_tick_p99_us=%d recovery_tick_max_us=%d recovery_tick_over_budget=%d stall_expected=%d stall_count=%d recovery_windows_started=%d recovery_windows_complete=%d recovery_min_ticks=%d recovery_p99_max_us=%d recovery_max_us=%d recovery_over_total=%d tick_budget_us=%d tick_budget_deferred_ticks=%d tick_pending_routed_max=%d tick_pending_routed_end=%d tick_pending_emit_end=%d tick_bus_rx_deferred_max=%d tick_phase_bundle_max_us=%d tick_phase_broadcast_max_us=%d tick_phase_poll_max_us=%d tick_phase_emit_max_us=%d proc_group=%d proc_shards=1 proc_rss_kb=%d tick_us_per_client_max=%d tick_us_per_client_p99=%d full_load_ticks=%d cap_derived=%d cap_honest=%d" % [
+	print("SHARD RESULT pid=%d shard_id=%s port=%d cap=%d base_cap=%d expected=%d peak_peers=%d joins=%d leaves=%d ticks=%d tick_us=%d tick_p50_us=%d tick_p99_us=%d tick_max_us=%d tick_over_budget=%d routed_received=%d routed_foreign=%d routed_same_source=%d routed_batches_max=%d routed_by_player_rx=%d routed_by_shard_rx=%d route_emitted=%d route_by_player_tx=%d route_by_shard_tx=%d route_publish_fail=%d roster_adds=%d roster_removes=%d bus_id=%s target_shard=%s events_per_sec=%d churn=%d rss_kb=%d wall_ms=%d tick_slice_budget_us=%d tick_slices_deferred=%d tick_peers_deferred_max=%d tick_peers_deferred_total=%d tick_processed_total=%d stall_seen=%d stall_gap_max_us=%d stall_threshold_us=%d post_stall_ticks=%d post_stall_tick_p50_us=%d post_stall_tick_p99_us=%d post_stall_tick_max_us=%d post_stall_tick_over_budget=%d recovery_ticks=%d recovery_tick_p50_us=%d recovery_tick_p99_us=%d recovery_tick_max_us=%d recovery_tick_over_budget=%d stall_expected=%d stall_count=%d recovery_windows_started=%d recovery_windows_complete=%d recovery_min_ticks=%d recovery_p99_max_us=%d recovery_max_us=%d recovery_over_total=%d tick_budget_us=%d tick_budget_deferred_ticks=%d tick_pending_routed_max=%d tick_pending_routed_end=%d tick_pending_emit_end=%d tick_bus_rx_deferred_max=%d tick_phase_bundle_max_us=%d tick_phase_broadcast_max_us=%d tick_phase_poll_max_us=%d tick_phase_emit_max_us=%d proc_group=%d proc_shards=1 proc_rss_kb=%d tick_us_per_client_max=%d tick_us_per_client_p99=%d full_passes=%d cap_derived=%d cap_honest=%d" % [
 		OS.get_process_id(), _shard_id, _port, _cap, cap_base, _expected, _peak_peers,
 		_joins, _leaves, ticks, ticks, p50, p99, worst, over,
 		_routed_received, _routed_foreign, _routed_same_source, _routed_batches_max,
@@ -646,12 +658,17 @@ func _run_tick() -> void:
 	if not ids.is_empty():
 		if _tick_budget.expired(ShardTickBudget.DRAIN_RESERVE_US):
 			_tick_budget.note_deferred()
+			_tick_slice_done = false
 		else:
 			ids.sort()
 			# Build payload rows, peer views and row anchors in ONE pass per
 			# broadcast pass, not once per deferred slice. NetworkManager
 			# reuses the same payload snapshot while the cursor is mid-pass.
 			var slice_done_before: bool = bool(_tick_slice_state.get("done", true))
+			if slice_done_before:
+				_pass_active = true
+				_pass_cost_us = 0
+				_pass_peers = live_n
 			if slice_done_before or not _tick_bundle_built or _tick_bundle_state.is_empty():
 				_tick_bundle_state = _build_state_bundle(ids)
 				_tick_bundle_built = true
@@ -660,6 +677,7 @@ func _run_tick() -> void:
 			var rem_b: int = _tick_budget.remaining_us() - ShardTickBudget.DRAIN_RESERVE_US
 			if rem_b <= 0:
 				_tick_budget.note_deferred()
+				_tick_slice_done = false
 			else:
 				# T148-SYN-12RGA: process peers under a wall budget; an unfinished
 				# slice resumes at its saved cursor next tick. The slice budget is
@@ -678,7 +696,8 @@ func _run_tick() -> void:
 					_tick_peers_deferred_total += deferred
 					if deferred > _tick_peers_deferred_max:
 						_tick_peers_deferred_max = deferred
-				if bool(slice_stats.get("slice_done", true)):
+				_tick_slice_done = bool(slice_stats.get("slice_done", true))
+				if _tick_slice_done:
 					_tick_bundle_built = false
 					_tick_bundle_state = {}
 				elif _tick_budget.expired():
@@ -686,6 +705,7 @@ func _run_tick() -> void:
 		t_broadcast_end = Time.get_ticks_usec()
 	else:
 		visited = 0
+		_tick_slice_done = false
 		if _tick_bundle_built or not bool(_tick_slice_state.get("done", true)):
 			_tick_bundle_built = false
 			_tick_bundle_state = {}
@@ -765,12 +785,16 @@ func _run_tick() -> void:
 		# Per-client tick cost, sampled only at FULL load (live_n >= expected):
 		# a join-ramp tick serves a handful of peers, so its fixed overhead
 		# divided by few clients reads as a huge per-client cost that never
-		# recurs at the cap. The bundle is built for all live peers and the
-		# broadcast slice for `visited` of them; divide each by its own count
-		# so a deferred slice projects honestly to the whole set. Every sample
-		# lands in a fixed-memory histogram; the cap reads its p99 at exit.
-		var per_client: float = ClientCapacity.per_client_us(bundle_cost, live_n) + ClientCapacity.per_client_us(broadcast_cost, maxi(1, visited))
-		_per_client_hist.add(int(round(per_client)))
+		# recurs at the cap. A sample is ONE COMPLETE PASS (see the histogram's
+		# note): the cost is summed over the ticks that carried it, because the
+		# broadcast slices under a wall budget and one tick sees only part of
+		# the peer set.
+		if _pass_active and live_n >= _expected:
+			_pass_cost_us += bundle_cost + broadcast_cost
+			if _tick_slice_done:
+				_per_client_hist.add(int(round(ClientCapacity.per_client_us(_pass_cost_us, maxi(1, _pass_peers)))))
+				_pass_cost_us = 0
+				_pass_active = false
 	if bundle_cost > _tick_bundle_max_us:
 		_tick_bundle_max_us = bundle_cost
 	if broadcast_cost > _tick_broadcast_max_us:

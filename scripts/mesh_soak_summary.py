@@ -403,13 +403,13 @@ def main() -> int:
         per_client_worst = [int(num(r, "tick_us_per_client_max", -1)) for r in shard_rows]
         expected = [int(num(r, "expected", 0)) for r in shard_rows]
         honest = all(int(num(r, "cap_honest", 0)) == 1 for r in shard_rows)
-        print("[soak] measured client cap (p99 of full-load ticks, worst tick beside it): "
+        print("[soak] measured client cap (p99 of one full state pass per client, worst pass beside it): "
               "cap_derived=%s per_client_p99=%s per_client_max=%s expected=%s" % (
                   ",".join(str(v) for v in cap_derived),
                   ",".join(str(v) for v in per_client_p99),
                   ",".join(str(v) for v in per_client_worst),
                   ",".join(str(v) for v in expected)))
-        short = ["%s carries %d at a %d-client cap (p99 %d us/peer, worst tick %d us/peer)"
+        short = ["%s carries %d at a %d-client cap (p99 %d us/peer, worst pass %d us/peer)"
                  % (r.get("shard_id", "?"), exp, cap, p99, worst)
                  for r, cap, p99, worst, exp in zip(shard_rows, cap_derived, per_client_p99,
                                                     per_client_worst, expected)
