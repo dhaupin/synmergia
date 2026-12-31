@@ -127,7 +127,8 @@ enum EquipSlot {
 	BELT_2,
 	BELT_3,
 	CLOAK_2,
-	CLOAK_3
+	CLOAK_3,
+	GLIDER       ## appended: the worn wing (one lane, no capacity family)
 }
 
 ## Tablet focus. Every tablet carries the same baseline world ward; the
@@ -198,6 +199,12 @@ enum GearFit {
 @export var tablet_domain: TabletDomain = TabletDomain.WORLD
 @export var tablet_world_ward: float = 0.02
 @export var tablet_domain_ward: float = 0.0
+
+## GLIDER equipment: the id of the wing's GliderData record (data/gliders/).
+## The record owns the flight numbers and the mesh; the item is the OWNERSHIP
+## row -- what a player buys, carries and wears -- so a wing is never authored
+## twice. "" means this item is not a wing.
+@export var glider_id: String = ""
 
 # Stack & Trade
 @export var stack_size: int = 1
@@ -449,6 +456,11 @@ func is_breather() -> bool:
 	return accessory_type == AccessoryType.BREATHER \
 		and equip_slot == EquipSlot.BREATHER
 
+## A worn wing: a GLIDER-slot item that names the record it flies as. The
+## record is the flight law; this item is the ownership row.
+func is_glider() -> bool:
+	return glider_id != "" and equip_slot == EquipSlot.GLIDER
+
 ## The hazard key a tablet's focus guards. WORLD means every hazard (handled
 ## by get_world_ward's baseline-plus-domain path).
 static func tablet_domain_key(domain: int) -> String:
@@ -678,6 +690,7 @@ func to_dict() -> Dictionary:
 		"tablet_domain": tablet_domain,
 		"tablet_world_ward": tablet_world_ward,
 		"tablet_domain_ward": tablet_domain_ward,
+		"glider_id": glider_id,
 		"stack_size": stack_size,
 		"current_stack": current_stack,
 		"is_bound": is_bound,
@@ -793,6 +806,7 @@ static func from_dict(data: Dictionary) -> Item:
 	item.tablet_domain = int(data.get("tablet_domain", TabletDomain.WORLD))
 	item.tablet_world_ward = float(data.get("tablet_world_ward", 0.02))
 	item.tablet_domain_ward = float(data.get("tablet_domain_ward", 0.0))
+	item.glider_id = str(data.get("glider_id", ""))
 	item.stack_size = int(data.get("stack_size", 1))
 	item.current_stack = int(data.get("current_stack", 1))
 	item.is_bound = data.get("is_bound", false)
