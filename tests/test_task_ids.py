@@ -87,6 +87,21 @@ def test_check_local_rejects_artifacts_missing_from_tasks(tmp_path: Path):
     assert any("T003" in error and "TASKS.md" in error for error in errors)
 
 
+def test_check_local_reads_a_mention_from_the_store(tmp_path: Path):
+    (tmp_path / "labs/reports").mkdir(parents=True)
+    (tmp_path / "labs/tasks/log").mkdir(parents=True)
+    (tmp_path / "labs/TASKS.md").write_text("# retired\n\nSee labs/tasks/.\n")
+    (tmp_path / "labs/reports/T003_SYN_MNPQR_RECEIPT.md").write_text("# r\n")
+    (tmp_path / "labs/tasks/log/2026-12-31.md").write_text(
+        "## 2026-12-31 -- round\nTask key: T003-SYN-MNPQR\n"
+    )
+
+    state = collect_local(tmp_path)
+
+    assert state.rows == []
+    assert check_local(state) == []
+
+
 def test_check_local_rejects_duplicate_key_and_missing_lane():
     state = LocalState(
         tasks_text="",
@@ -270,4 +285,6 @@ def test_repository_task_log_is_clean_for_new_keys():
     state = collect_local(root)
 
     assert check_local(state) == []
-    assert "T001-SYN-4CY3K" in state.keys
+    # The board is a pointer since 2026-12-31; the store holds the work.
+    assert state.rows == []
+    assert (root / "labs/tasks/tasks.config.json").is_file()
