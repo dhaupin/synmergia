@@ -1228,18 +1228,49 @@ static func _downhill_grad(d: Vector3, world_seed: PackedByteArray, step_m: floa
 ## result is memoized per quantized centre direction + radius.
 static var _fall_cache: Dictionary = {}
 
+## The cached MAIN-THREAD entry: a memo hit is free, a miss derives and
+## remembers. The search itself costs ~330 ms (T164), so a caller on a frame
+## budget asks `cliff_fall_site_lookup` first and derives on a worker.
 static func cliff_fall_site(center_dir: Vector3, world_seed: PackedByteArray, radius_m: float = 160.0) -> Dictionary:
 	var c: Vector3 = center_dir.normalized()
-	var key: String = str(_seed_tag(world_seed)) + "/" + SECTOR_CACHE.sector_key(c, world_seed) + "/" + str(int(radius_m))
+	var key: String = _fall_key(c, world_seed, radius_m)
 	if _fall_cache.has(key):
 		return _fall_cache[key]
+	var site: Dictionary = cliff_fall_site_uncached(c, world_seed, radius_m)
+	remember_fall_site(c, world_seed, radius_m, site)
+	return site
+
+
+## The cache-only read: `known` says whether the memo holds an answer for this
+## centre at all (an empty `site` with `known` true is "searched, no fall").
+static func cliff_fall_site_lookup(center_dir: Vector3, world_seed: PackedByteArray, radius_m: float = 160.0) -> Dictionary:
+	var key: String = _fall_key(center_dir.normalized(), world_seed, radius_m)
+	if not _fall_cache.has(key):
+		return {"known": false, "site": {}}
+	return {"known": true, "site": _fall_cache[key]}
+
+
+## The cache-free derive, SAFE ON A WORKER: the sector bypass is thread-local
+## and the exact search reads only its arguments, so the one shared write
+## (`_fall_cache`) is left to `remember_fall_site` on the main thread.
+static func cliff_fall_site_uncached(center_dir: Vector3, world_seed: PackedByteArray, radius_m: float = 160.0) -> Dictionary:
+	var c: Vector3 = center_dir.normalized()
 	SECTOR_CACHE.push_bypass()
 	var site: Dictionary = _cliff_fall_site_exact(c, world_seed, radius_m)
 	SECTOR_CACHE.pop_bypass()
+	return site
+
+
+## Memoize a derived site. MAIN THREAD ONLY -- `_fall_cache` is a plain static
+## Dictionary, so a pool thread must hand its result back instead of writing it.
+static func remember_fall_site(center_dir: Vector3, world_seed: PackedByteArray, radius_m: float, site: Dictionary) -> void:
 	if _fall_cache.size() > 48:
 		_fall_cache.clear()
-	_fall_cache[key] = site
-	return site
+	_fall_cache[_fall_key(center_dir.normalized(), world_seed, radius_m)] = site
+
+
+static func _fall_key(c: Vector3, world_seed: PackedByteArray, radius_m: float) -> String:
+	return str(_seed_tag(world_seed)) + "/" + SECTOR_CACHE.sector_key(c, world_seed) + "/" + str(int(radius_m))
 
 
 static func _cliff_fall_site_exact(c: Vector3, world_seed: PackedByteArray, radius_m: float) -> Dictionary:
