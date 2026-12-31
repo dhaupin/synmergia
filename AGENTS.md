@@ -784,6 +784,21 @@ next to a styled one. The audit and the migration ladder live in
   `SPAWN_CENTER`, capitol rows ride `capitol_plaza_dir()`), because reading only
   one centre called eight correct bodies wrong.
 
+- **A worn visual is SEATED by measurement, and a body carries meshes that
+  are not its body.** `GliderVisual.GRIP_ABOVE_FEET_M` (1.70) assumes the
+  body's node origin IS its feet -- true of the stand-in a staged probe builds,
+  false of the hero, whose origin is its WAIST (feet -1.00, crown +0.675), so
+  the worn wing floated **1.65 m over its head** in the world while every staged
+  receipt stayed green. `seat_on_body` now measures the crown off the body's own
+  `ModelRoot`; the first cut unioned EVERY mesh under the body and measured
+  `SkySigns` **2.2 km** up the node tree, which put the wing out of frame
+  entirely. Measure the model, never the node; and read a child's transform by
+  walking `transform` up the chain, because a node added this frame has no
+  propagated `global_transform` yet. `test_glider_visual` pins the measured
+  crown, the sky-mesh control and the no-mesh fallback; `probe_glider_glide`
+  is the in-world receipt (the hero lifted along its own radial, `GliderState`
+  deploying through the body's own gate, shot through the player's camera).
+
 - **Do not satisfy a law by deleting the thing it guards.** The bandit's
   `wep_iron_wristguard` asked level 6 on a level-5 body, and the fix swapped the
   item for arm guards: the wear law went quiet, but the bandit stopped carrying
