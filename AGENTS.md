@@ -922,6 +922,26 @@ repo. If you only read one section of this file, read these:
 
 ---
 
+## The task store has ONE honest door: `scripts/tasks_gate.sh`
+
+`npx @creadev.org/tasks@0.5.0 <verb>` executes NOTHING and exits 0. The package
+decides whether to run by matching `process.argv[1]` against `/cli\.(js|ts)$/`,
+and npm installs the bin as a symlink named `creadev-tasks`, so every `npx`
+spelling -- `check`, `index`, `fmt` -- is a silent no-op that reports success.
+`scripts/tasks_gate.sh` resolves the real `dist/cli.js`, refuses to report a
+pass unless `--version` answers `0.5.0`, then runs `check labs/tasks --strict`.
+
+The same trap ate two things in one round: a "strict gate PASS" that was the
+no-op, and an `index` that never rewrote `labs/tasks/README.md` (CI's `check`
+job then reds on `[stale-index]`). To write the index, resolve the CLI the way
+the gate does and pass the store:
+
+```bash
+CLI=$(npm exec --yes --package=@creadev.org/tasks@0.5.0 -- \
+  sh -c 'readlink -f "$(command -v creadev-tasks)"' | tail -n 1)
+node "$CLI" index labs/tasks && sh scripts/tasks_gate.sh
+```
+
 ## Task keys (new work)
 
 Work lives in the task store at `labs/tasks/` -- one lane file
