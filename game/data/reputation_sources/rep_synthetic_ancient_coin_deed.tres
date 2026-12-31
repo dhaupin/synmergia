@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ReputationSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/reputation_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "rep_synthetic_ancient_coin_deed"
+display_name = "Coin from the Nexus Salvage"
+description = "A coin found in the zone, returned once to the faction stores as a deed of good faith."
+faction_id = "faction_synthetic"
+npc_id = "npc_nexus_quartermaster"
+item_id = "item_ancient_coin"
+item_qty = 1
+reputation = 40
+kind = "deed"
+once = true
+cooldown_hours = 0.0
+lore_source_id = "lore_nexus_central_pillar"

@@ -50,7 +50,18 @@ enum {
 	# faction_id: Relation
 }
 
-# Benefits from this faction
+# The faction's own reason to exist, in one or two sentences. The
+# quartermaster and giver dialogue speak it, and at least one lore source
+# carries it (round 25, T160).
+@export var purpose: String = ""
+
+# Named reputation ranks, ascending by threshold. Every entry is
+# {"name": String, "threshold": int}. The first rank is the floor at 0;
+# every record ships at least three rungs (round 25).
+@export var ranks: Array[Dictionary] = []
+
+# Benefits from this faction. shop_discount is a fraction (0.05 = 5%) and
+# applies ONLY at the top rank, at that faction's quartermaster (round 25).
 @export var shop_discount: float = 0.0  # 0.1 = 10% off
 @export var quest_rewards_bonus: float = 0.0  # 0.1 = 10% more XP/rewards
 
@@ -67,6 +78,70 @@ var _war_timers: Dictionary = {}  # faction_id: timestamp when war can end
 func _init() -> void:
 	if id == "":
 		id = display_name.to_lower().replace(" ", "_")
+
+## Rank rungs sorted ascending by threshold. A record without ranks falls
+## back to one floor rung so a malformed record cannot crash a lookup.
+func sorted_ranks() -> Array:
+	var out: Array = []
+	for r in ranks:
+		if r is Dictionary and str(r.get("name", "")) != "":
+			out.append({"name": str(r.get("name", "")), "threshold": int(r.get("threshold", 0))})
+	if out.is_empty():
+		out.append({"name": "Neutral", "threshold": 0})
+	out.sort_custom(func(a, b):
+		if int(a["threshold"]) != int(b["threshold"]):
+			return int(a["threshold"]) < int(b["threshold"])
+		return str(a["name"]) < str(b["name"]))
+	return out
+
+## Index of the highest rank whose threshold the reputation reaches.
+func rank_index_for(reputation: int) -> int:
+	var rs := sorted_ranks()
+	var idx := 0
+	for i in range(rs.size()):
+		if reputation >= int(rs[i]["threshold"]):
+			idx = i
+		else:
+			break
+	return idx
+
+## Rank name the reputation resolves to.
+func rank_for(reputation: int) -> String:
+	var rs := sorted_ranks()
+	return str(rs[rank_index_for(reputation)]["name"])
+
+## Next rank dictionary {name, threshold}, or {} at the top rank.
+func next_rank_for(reputation: int) -> Dictionary:
+	var rs := sorted_ranks()
+	var idx := rank_index_for(reputation)
+	if idx + 1 >= rs.size():
+		return {}
+	return rs[idx + 1]
+
+## Everything the Factions pane says about one standing: current rank,
+## next rank and what is left to reach it, in plain numbers.
+func rank_progress(reputation: int) -> Dictionary:
+	var rs := sorted_ranks()
+	var idx := rank_index_for(reputation)
+	var current: Dictionary = rs[idx]
+	var next: Dictionary = rs[idx + 1] if idx + 1 < rs.size() else {}
+	var remaining: int = 0
+	if not next.is_empty():
+		remaining = maxi(0, int(next["threshold"]) - reputation)
+	return {
+		"index": idx,
+		"name": str(current["name"]),
+		"threshold": int(current["threshold"]),
+		"next_name": str(next.get("name", "")),
+		"next_threshold": int(next.get("threshold", 0)),
+		"remaining": remaining,
+		"is_top": next.is_empty(),
+	}
+
+## True when the reputation stands at the top rank (the discount rank).
+func is_top_rank(reputation: int) -> bool:
+	var rs := sorted_ranks()
+	return rank_index_for(reputation) >= rs.size() - 1
 
 ## Get relation with another faction
 func get_relation(other_faction_id: String) -> Relation:

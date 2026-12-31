@@ -89,6 +89,7 @@ var _calibration: Dictionary = {}
 var _signs: Dictionary = {}
 var _lore_sources: Dictionary = {}
 var _notice_boards: Dictionary = {}
+var _reputation_sources: Dictionary = {}
 var _acts: Dictionary = {}
 var _roads: Dictionary = {}
 var _mysteries: Dictionary = {}
@@ -1271,6 +1272,22 @@ func get_lore_source(id: String) -> Resource:
 func get_all_lore_sources() -> Array:
 	_ensure(["lore_sources"])
 	return _lore_sources.values()
+
+## Load reputation sources from data/reputation_sources/ (round 25 world lane).
+func load_reputation_sources() -> void:
+	_reputation_sources = _scan_category("reputation_sources")
+	GameLog.info("DataService: Loaded %d reputation sources" % _reputation_sources.size())
+
+func get_reputation_source(id: String) -> Resource:
+	_ensure(["reputation_sources"])
+	if _reputation_sources.has(id):
+		return _reputation_sources.get(id)
+	GameLog.warn("DataService: Reputation source not found: " + id)
+	return null
+
+func get_all_reputation_sources() -> Array:
+	_ensure(["reputation_sources"])
+	return _reputation_sources.values()
 
 func get_act(id: String) -> ActProfile:
 	_ensure(["acts"])

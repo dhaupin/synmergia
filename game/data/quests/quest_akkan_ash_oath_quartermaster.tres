@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_akkan_ash_oath_quartermaster"
+display_name = "Ash Oath at the Quartermaster"
+description = "Dagr, the Highlands Quartermaster, hears the ash oath for those who would stand as Cairn-Sworn with the Akkan Horde. Speak it before him and the stores open to that rank."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_highlands_gateward"
+turn_in_npc_id = "npc_highlands_gateward"
+next_quest_id = ""
+previous_quest_id = "quest_akkan_ash_oath_forge"
+min_level = 1
+max_level = 10
+required_faction = "faction_akkan"
+required_faction_rank = 1
+required_quests = ["quest_akkan_ash_oath_forge"]
+objectives = [{"id": "speak_oath", "type": 5, "target": "npc_highlands_quartermaster", "record_id": "npc_highlands_quartermaster", "count": 1, "description": "Speak the ash oath before Dagr, the Highlands Quartermaster"}]
+rewards = [{"type": "gold", "id": "", "quantity": 65}, {"type": "experience", "id": "", "quantity": 140}, {"type": "item", "id": "potion_health_small", "quantity": 1, "chance": 1.0}]
+gold_reward = 65
+xp_reward = 140
+faction_reward = "faction_akkan"
+faction_amount = 20
+completion_reaction = "The ash oath is spoken. The Horde will remember who stood at the gate when the road was thin."
+icon_path = "res://icons/quests/wolf_hunt.png"
+map_marker = "talk"

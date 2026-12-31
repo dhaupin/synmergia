@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_akkan_ash_oath_count"
+display_name = "Wolves on the Ash Oath"
+description = "The Akkan clans will not swear a stranger lightly. Drive two wolves off the cairn road so the ash cairns stand and the gate watch can count the road clean."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_highlands_gateward"
+turn_in_npc_id = "npc_highlands_gateward"
+next_quest_id = "quest_akkan_ash_oath_forge"
+previous_quest_id = ""
+min_level = 1
+max_level = 10
+required_faction = "faction_akkan"
+required_faction_rank = 1
+required_quests = []
+objectives = [{"id": "clear_wolves", "type": 0, "target": "wolf", "record_id": "wolf", "count": 2, "description": "Drive 2 wolves off the cairn road"}]
+rewards = [{"type": "gold", "id": "", "quantity": 45}, {"type": "experience", "id": "", "quantity": 90}]
+gold_reward = 45
+xp_reward = 90
+faction_reward = "faction_akkan"
+faction_amount = 10
+completion_reaction = "The road is quieter. The clans count that. Bring two pieces of iron ore next to brace the gate stores."
+icon_path = "res://icons/quests/wolf_hunt.png"
+map_marker = "kill"

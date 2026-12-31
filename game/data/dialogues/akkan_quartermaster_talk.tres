@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "akkan_quartermaster_talk"
+npc_id = "npc_highlands_quartermaster"
+display_name = "Dagr, the Highlands Quartermaster"
+nodes = [
+    {"speaker": "Highlands Quartermaster", "text": "The Akkan Horde exists to stand guard at the Convergence gates again, as the old blood did before the Silence. The clans do not open the store chest to strangers. Stand well with the cairn and the wares will show themselves.", "choices": [{"text": "Show me what you keep for standing.", "next_node": 1}, {"text": "I have goods for the faction.", "next_node": 2}, {"text": "Farewell.", "next_node": -1}]},
+    {"speaker": "Highlands Quartermaster", "text": "Stores of the Horde. Small and Health potions are open to any traveller. A Manual of Rune Chain III asks Cairn-Sworn rank and is claimed once. The Canon Shield asks Gate-Warden. The Manual of Rune Chain IV and the Concord Longsword ask Hearth-Bound. At Hearth-Bound rank every ware here carries the 5 percent quartermaster discount.", "choices": [{"text": "Open the stores.", "next_node": -1, "action_type": 6, "action_data": {"shop_id": "vendor_quartermaster_akkan"}}, {"text": "Back.", "next_node": 0}, {"text": "Farewell.", "next_node": -1}]},
+    {"speaker": "Highlands Quartermaster", "text": "Bring two pieces of iron ore once a day for the gate stores and I will record fifteen standing. A single ancient coin returned as a lost-item deed earns forty standing once and is then closed.", "choices": [{"text": "Hand in gathered goods (once per day).", "next_node": 3, "action_type": 18, "action_data": {"source_id": "rep_highlands_iron_offering"}, "requires_rep_source": "rep_highlands_iron_offering"}, {"text": "Return the ancient coin (one-time deed).", "next_node": 3, "action_type": 18, "action_data": {"source_id": "rep_akkan_ancient_coin_deed"}, "requires_rep_source": "rep_akkan_ancient_coin_deed"}, {"text": "Back.", "next_node": 0}, {"text": "Farewell.", "next_node": -1}]},
+    {"speaker": "Highlands Quartermaster", "text": "The hand-in is recorded. The ledger keeps the count and your standing shows it.", "choices": [{"text": "Back.", "next_node": 0}, {"text": "Farewell.", "next_node": -1}]}
+]

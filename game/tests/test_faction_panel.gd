@@ -78,7 +78,7 @@ func _run() -> void:
 	_saved_cooldowns = _fm._war_cooldowns.duplicate()
 
 	# A clean, authored world: the four real faction resources, one player at
-	# Friendly standing with the Human Alliance, and one declared war.
+	# Allied (top) standing with the Human Alliance, and one declared war.
 	_fm._factions.clear()
 	_fm._player_reputations.clear()
 	_fm._active_wars.clear()
@@ -217,8 +217,8 @@ func _leg_summary_and_rows() -> void:
 		_check("a faction card is a CardPanel",
 			String(human.theme_type_variation) == "CardPanel", String(human.theme_type_variation))
 		var rank := _label(human, "RowRank")
-		_check("the standing shows as the service's WORD (Friendly at 1,500)",
-			rank != null and rank.text == "Friendly", rank.text if rank != null else "<no rank>")
+		_check("the standing shows as the authored rank name (Allied at 1,500)",
+			rank != null and rank.text == "Allied", rank.text if rank != null else "<no rank>")
 		_check("the standing word is a caption",
 			rank != null and String(rank.theme_type_variation) == "CaptionLabel")
 		var rep := _label(human, "RowRep")
@@ -238,8 +238,14 @@ func _leg_summary_and_rows() -> void:
 				and desc.autowrap_mode == TextServer.AUTOWRAP_WORD_SMART
 				and String(desc.theme_type_variation) == "CaptionLabel",
 			desc.text if desc != null else "<no desc>")
-		_check("a faction with no perk override draws no Perks line",
-			human.find_child("RowPerks", true, false) == null)
+		var prog_h := _label(human, "RowProgress")
+		_check("top rank says so in plain words",
+			prog_h != null and prog_h.text == "Top rank reached (Allied).",
+			prog_h.text if prog_h != null else "<no progress>")
+		var perks_h := _label(human, "RowPerks")
+		_check("the top-rank quartermaster discount is named with its rank",
+			perks_h != null and perks_h.text == "Perks: 5% quartermaster discount at Allied rank.",
+			perks_h.text if perks_h != null else "<no perks>")
 
 	var akkan := _row_named("Akkan Horde")
 	if akkan != null:
@@ -248,8 +254,12 @@ func _leg_summary_and_rows() -> void:
 			war_a != null and war_a.text == "At war with Human Alliance",
 			war_a.text if war_a != null else "<no war>")
 		var rank_a := _label(akkan, "RowRank")
-		_check("zero reputation is Neutral in the service's ladder",
+		_check("zero reputation is Neutral in the faction's own ladder",
 			rank_a != null and rank_a.text == "Neutral", rank_a.text if rank_a != null else "<no rank>")
+		var prog_a := _label(akkan, "RowProgress")
+		_check("the next rank and what is left are plain words",
+			prog_a != null and prog_a.text == "Next rank: Cairn-Sworn at 100 reputation (100 more).",
+			prog_a.text if prog_a != null else "<no progress>")
 
 	var neutral := _row_named("Neutral")
 	if neutral != null:
@@ -270,10 +280,11 @@ func _leg_row_shapes() -> void:
 		"description": "Keeps the docks.",
 		"shop_discount": 0.1,
 		"quest_rewards_bonus": 0.25,
+		"ranks": [{"name": "Friendly", "threshold": 0}, {"name": "Partner", "threshold": 500}],
 	})
 	var pk := _label(perk_row, "RowPerks")
 	_check("perks are named as percentages when the faction grants them",
-		pk != null and pk.text == "Perks: 10% shop discount, 25% more quest rewards.",
+		pk != null and pk.text == "Perks: 10% quartermaster discount at Partner rank, 25% more quest rewards.",
 		pk.text if pk != null else "<no perks>")
 	_check("perks line is a wrapping caption",
 		pk != null and String(pk.theme_type_variation) == "CaptionLabel"
@@ -306,8 +317,8 @@ func _leg_live_refresh() -> void:
 	var human := _row_named("Human Alliance")
 	var rank := _label(human, "RowRank")
 	var rep := _label(human, "RowRep")
-	_check("a reputation change refreshes the open pane (rank word Exalted)",
-		rank != null and rank.text == "Exalted", rank.text if rank != null else "<no rank>")
+	_check("a reputation change refreshes the open pane (top rank Allied)",
+		rank != null and rank.text == "Allied", rank.text if rank != null else "<no rank>")
 	_check("and the count follows the clamped total (10,000)",
 		rep != null and rep.text == "10,000 reputation", rep.text if rep != null else "<no rep>")
 	_check("the refresh leaves no twin rows behind", _rows().size() == before,

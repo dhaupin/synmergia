@@ -16,7 +16,8 @@ nodes = [
             {"text": "What is the Haven Sandpit?", "next_node": 3},
             {"text": "Where should I walk next?", "next_node": 2},
             {"text": "Have you work for a traveller?", "next_node": 4},
-            {"text": "Farewell.", "next_node": -1}
+            {"text": "Farewell.", "next_node": -1},
+            {"text": "What sworn work has the Alliance for me?", "next_node": 11}
         ]
     },
     {
@@ -104,4 +105,9 @@ nodes = [
             {"text": "Farewell.", "next_node": -1}
         ]
     }
+,
+    {"speaker": "Haven Hull Keeper", "text": "The Human Alliance exists to mend what the old machine left broken: to wake the old network and set it turning for the living again. Sworn work waits for those who stand Trusted with us: iron for the stores, a word with the village banker, and the oath before Maren, the quartermaster.", "choices": [{"text": "I will take the first sworn task. (Accept: Iron for the Alliance Oath)", "next_node": 13, "action_type": 1, "action_data": {"quest_id": "quest_haven_alliance_ore"}, "faction_id": "faction_human", "min_rank": 1}, {"text": "I will take the next sworn task. (Accept: Seal of the Alliance Stores)", "next_node": 13, "action_type": 1, "action_data": {"quest_id": "quest_haven_alliance_banker"}, "faction_id": "faction_human", "min_rank": 1}, {"text": "I will take the oath. (Accept: The Alliance Oath)", "next_node": 13, "action_type": 1, "action_data": {"quest_id": "quest_haven_alliance_oath"}, "faction_id": "faction_human", "min_rank": 1}, {"text": "The first sworn task is done. (Complete)", "next_node": 14, "action_type": 2, "action_data": {"quest_id": "quest_haven_alliance_ore"}, "faction_id": "faction_human", "min_rank": 1}, {"text": "The next sworn task is done. (Complete)", "next_node": 14, "action_type": 2, "action_data": {"quest_id": "quest_haven_alliance_banker"}, "faction_id": "faction_human", "min_rank": 1}, {"text": "The oath is spoken. (Complete)", "next_node": 14, "action_type": 2, "action_data": {"quest_id": "quest_haven_alliance_oath"}, "faction_id": "faction_human", "min_rank": 1}, {"text": "I am not yet sworn to you.", "next_node": 12, "faction_id": "faction_human", "max_rank": 0}, {"text": "Back.", "next_node": 0}, {"text": "Farewell.", "next_node": -1}]},
+    {"speaker": "Haven Hull Keeper", "text": "Not yet. The Alliance does not hand its sworn work to a stranger. Stand Trusted with the Human Alliance first, and then ask me again.", "choices": [{"text": "Back.", "next_node": 0}, {"text": "Farewell.", "next_node": -1}]},
+    {"speaker": "Haven Hull Keeper", "text": "Then it is sworn. Do what the task asks and bring the proof back to me.", "choices": [{"text": "Back.", "next_node": 0}, {"text": "Farewell.", "next_node": -1}]},
+    {"speaker": "Haven Hull Keeper", "text": "It is recorded in the faction ledger. The quartermaster will see your standing.", "choices": [{"text": "Back.", "next_node": 0}, {"text": "Farewell.", "next_node": -1}]}
 ]

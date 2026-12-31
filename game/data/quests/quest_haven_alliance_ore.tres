@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_haven_alliance_ore"
+display_name = "Iron for the Alliance Oath"
+description = "Tamsin keeps the old hull and the Alliance keeps Haven. Sworn allies bring two pieces of iron ore from the meadow and the low road to show they mean to mend what the old machine left broken."
+quest_type = 1
+difficulty = 0
+giver_npc_id = "npc_haven_hull_keeper"
+turn_in_npc_id = "npc_haven_hull_keeper"
+next_quest_id = "quest_haven_alliance_banker"
+previous_quest_id = ""
+min_level = 1
+max_level = 10
+required_faction = "faction_human"
+required_faction_rank = 1
+required_quests = []
+objectives = [{"id": "gather_iron", "type": 1, "target": "res_iron_ore", "record_id": "res_iron_ore", "count": 2, "description": "Gather 2 Iron Ore for the Alliance stores"}]
+rewards = [{"type": "gold", "id": "", "quantity": 40}, {"type": "experience", "id": "", "quantity": 80}]
+gold_reward = 40
+xp_reward = 80
+faction_reward = "faction_human"
+faction_amount = 10
+completion_reaction = "Two pieces of iron, freely given. The Alliance counts that. Take word to the village banker next."
+icon_path = "res://icons/quests/herb.png"
+map_marker = "collect"

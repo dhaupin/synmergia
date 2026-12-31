@@ -22,6 +22,7 @@ enum DialogActionType {
 	EQUIP_ITEM,           # Equips item to player
 	UNLOCK_TITLE,         # Unlocks title
 	OPEN_TRADE,           # Opens trade with NPC
+	TURN_IN_REPUTATION,   # Hands in a reputation source (round 25, T160)
 }
 
 @export var id: String = ""
