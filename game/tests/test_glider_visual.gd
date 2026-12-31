@@ -262,6 +262,68 @@ func _leg_grip_law() -> void:
 	_check(absf(GliderVisual.grip_height_of(wrong) - GliderVisual.DEFAULT_GRIP_M) < 0.001,
 		"a saddle point is not a grip (negative control)")
 
+	# A real body's node origin is wherever its model was authored around -- the
+	# hero's is its WAIST (feet -1.00, crown +0.675). The constant above assumes
+	# feet, so a worn wing is SEATED by measurement: applying the constant to the
+	# hero floated the wing 1.65 m over its head.
+	var body := Node3D.new()
+	root.add_child(body)
+	var mesh := MeshInstance3D.new()
+	var capsule := CapsuleMesh.new()
+	capsule.radius = 0.32
+	capsule.height = 1.675
+	mesh.mesh = capsule
+	mesh.position = Vector3(0.0, -0.1625, 0.0)  # crown at +0.675, feet at -1.00
+	body.add_child(mesh)
+	var worn := GliderVisual.new()
+	worn.model = model
+	body.add_child(worn)
+	worn.seat_on_body(body)
+	_check(absf(worn.position.y - (0.675 - grip)) < 0.02,
+			"the wing seats on the body's OWN crown (%.3f m; a feet-origin law would say %.3f)"
+			% [worn.position.y, maxf(GliderVisual.GRIP_ABOVE_FEET_M - grip, 0.0)])
+	_check(absf(GliderVisual.body_top_of(body) - 0.675) < 0.02,
+			"the body's crown is measured off its mesh (%.3f m)" % GliderVisual.body_top_of(body))
+	var bare_body := Node3D.new()
+	root.add_child(bare_body)
+	_check(absf(GliderVisual.body_top_of(bare_body) - GliderVisual.GRIP_ABOVE_FEET_M) < 0.001,
+			"a body with no mesh falls back to the stand-in constant (negative control)")
+
+	# A body carries meshes that are NOT its body: the hero's SkySigns sits
+	# ~2.2 km up its node tree, so a union over every mesh under the body
+	# measured the sky and put the wing out of frame entirely.
+	var sky_body := Node3D.new()
+	root.add_child(sky_body)
+	var model_root := Node3D.new()
+	model_root.name = "ModelRoot"
+	sky_body.add_child(model_root)
+	var torso := MeshInstance3D.new()
+	var torso_mesh := CapsuleMesh.new()
+	torso_mesh.radius = 0.3
+	torso_mesh.height = 1.6
+	torso.mesh = torso_mesh
+	torso.position = Vector3(0.0, -0.1, 0.0)
+	model_root.add_child(torso)
+	var sky := MeshInstance3D.new()
+	var sky_mesh := BoxMesh.new()
+	sky.mesh = sky_mesh
+	sky.position = Vector3(0.0, 2196.0, 0.0)
+	sky_body.add_child(sky)
+	_check(absf(GliderVisual.body_top_of(sky_body) - 0.7) < 0.05,
+			"only the body's model is measured -- a sky mesh 2.2 km up is not a head (%.3f m)"
+			% GliderVisual.body_top_of(sky_body))
+	var sky_worn := GliderVisual.new()
+	sky_worn.model = model
+	sky_body.add_child(sky_worn)
+	sky_worn.seat_on_body(sky_body)
+	_check(sky_worn.position.y < 1.0,
+			"the wing stays on the body, not on the sky mesh (%.3f m)" % sky_worn.position.y)
+	sky_worn.free()
+	sky_body.free()
+	worn.free()
+	body.free()
+	bare_body.free()
+
 
 # --- 4. the door -----------------------------------------------------------
 func _leg_door() -> void:

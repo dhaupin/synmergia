@@ -37,7 +37,7 @@
 # scale on a diagonal tube thins it (the lint reads it as a thin wall).
 SPAN = 6.9
 CHORD = 2.4
-sx = SPAN / 3.2372
+sx = SPAN / 3.2279
 sy = CHORD / 1.82
 
 keel = box(0.09, 1.72, 0.09) | bevel(top_rim, 0.01) | mat("rib_bone", color=(0.76, 0.72, 0.60), roughness=0.8) | align(z, min, 0.51) | align(y, center, 0.10)
@@ -58,18 +58,18 @@ strap_c = box(0.03, 0.03, 0.49) | mat("rib_leather", color=(0.34, 0.26, 0.18), r
 harness = union([bar, grip_r, grip_l, strap_r, strap_l, strap_c])
 
 # --- skin: linen panels ON the airframe, with a willow ridge and a seam ----
-sail_r = box(1.40, 0.74, 0.02) | rot(0.0, 0.0, -18.5) | mat("rib_parchment", color=(0.80, 0.74, 0.56), roughness=0.95) | align(z, min, 0.60) | align(x, center, 0.79) | align(y, center, 0.28)
+sail_r = box(1.40, 0.74, 0.02) | rot(0.0, 0.0, -24.0) | mat("rib_parchment", color=(0.80, 0.74, 0.56), roughness=0.95) | align(z, min, 0.60) | align(x, center, 0.7800) | align(y, center, 0.28)
 ridge_r = cyl(0.013, 1.24, segs=8) | rot(90.0, 0.0, 0.0) | rot(0.0, 0.0, 71.5) | mat("rib_rust", color=(0.46, 0.28, 0.16), roughness=0.9) | align(z, min, 0.615) | align(x, center, 0.86) | align(y, center, 0.04)
-seam_r = box(1.40, 0.04, 0.012) | rot(0.0, 0.0, -18.5) | mat("rib_ember", color=(0.55, 0.30, 0.16), roughness=0.6) | align(z, min, 0.615) | align(x, center, 0.94) | align(y, center, 0.62)
-tip_r = box(0.13, 0.17, 0.03) | bevel(top_rim, 0.01) | rot(0.0, 0.0, -18.5) | mat("rib_iron", color=(0.28, 0.22, 0.18), roughness=0.85) | align(z, min, 0.60) | align(x, center, 1.53) | align(y, center, -0.09)
+seam_r = box(1.40, 0.04, 0.012) | rot(0.0, 0.0, -24.0) | mat("rib_ember", color=(0.55, 0.30, 0.16), roughness=0.6) | align(z, min, 0.615) | align(x, center, 0.9300) | align(y, center, 0.62)
+tip_r = box(0.13, 0.17, 0.03) | bevel(top_rim, 0.01) | rot(0.0, 0.0, -24.0) | mat("rib_iron", color=(0.28, 0.22, 0.18), roughness=0.85) | align(z, min, 0.60) | align(x, center, 1.5200) | align(y, center, -0.09)
 rib2_r = cyl(0.012, 1.16, segs=8) | rot(90.0, 0.0, 0.0) | rot(0.0, 0.0, 71.5) | mat("rib_rust", color=(0.46, 0.28, 0.16), roughness=0.9) | align(z, min, 0.612) | align(x, center, 0.83) | align(y, center, 0.30)
 rib3_r = cyl(0.012, 1.10, segs=8) | rot(90.0, 0.0, 0.0) | rot(0.0, 0.0, 71.5) | mat("rib_rust", color=(0.46, 0.28, 0.16), roughness=0.9) | align(z, min, 0.612) | align(x, center, 0.80) | align(y, center, 0.05)
 wing_r = union([sail_r, ridge_r, seam_r, tip_r, rib2_r, rib3_r])
 
-sail_l = box(1.40, 0.74, 0.02) | rot(0.0, 0.0, 18.5) | mat("rib_parchment", color=(0.80, 0.74, 0.56), roughness=0.95) | align(z, min, 0.60) | align(x, center, -0.79) | align(y, center, 0.28)
+sail_l = box(1.40, 0.74, 0.02) | rot(0.0, 0.0, 24.0) | mat("rib_parchment", color=(0.80, 0.74, 0.56), roughness=0.95) | align(z, min, 0.60) | align(x, center, -0.7800) | align(y, center, 0.28)
 ridge_l = cyl(0.013, 1.24, segs=8) | rot(90.0, 0.0, 0.0) | rot(0.0, 0.0, -71.5) | mat("rib_rust", color=(0.46, 0.28, 0.16), roughness=0.9) | align(z, min, 0.615) | align(x, center, -0.86) | align(y, center, 0.04)
-seam_l = box(1.40, 0.04, 0.012) | rot(0.0, 0.0, 18.5) | mat("rib_ember", color=(0.55, 0.30, 0.16), roughness=0.6) | align(z, min, 0.615) | align(x, center, -0.94) | align(y, center, 0.62)
-tip_l = box(0.13, 0.17, 0.03) | bevel(top_rim, 0.01) | rot(0.0, 0.0, 18.5) | mat("rib_iron", color=(0.28, 0.22, 0.18), roughness=0.85) | align(z, min, 0.60) | align(x, center, -1.53) | align(y, center, -0.09)
+seam_l = box(1.40, 0.04, 0.012) | rot(0.0, 0.0, 24.0) | mat("rib_ember", color=(0.55, 0.30, 0.16), roughness=0.6) | align(z, min, 0.615) | align(x, center, -0.9300) | align(y, center, 0.62)
+tip_l = box(0.13, 0.17, 0.03) | bevel(top_rim, 0.01) | rot(0.0, 0.0, 24.0) | mat("rib_iron", color=(0.28, 0.22, 0.18), roughness=0.85) | align(z, min, 0.60) | align(x, center, -1.5200) | align(y, center, -0.09)
 rib2_l = cyl(0.012, 1.16, segs=8) | rot(90.0, 0.0, 0.0) | rot(0.0, 0.0, -71.5) | mat("rib_rust", color=(0.46, 0.28, 0.16), roughness=0.9) | align(z, min, 0.612) | align(x, center, -0.83) | align(y, center, 0.30)
 rib3_l = cyl(0.012, 1.10, segs=8) | rot(90.0, 0.0, 0.0) | rot(0.0, 0.0, -71.5) | mat("rib_rust", color=(0.46, 0.28, 0.16), roughness=0.9) | align(z, min, 0.612) | align(x, center, -0.80) | align(y, center, 0.05)
 wing_l = union([sail_l, ridge_l, seam_l, tip_l, rib2_l, rib3_l])

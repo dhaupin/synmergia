@@ -33,7 +33,7 @@
 # scale on a diagonal tube thins it (the lint reads it as a thin wall).
 SPAN = 6.2
 CHORD = 2.16
-sx = SPAN / 3.7335
+sx = SPAN / 3.9039
 sy = CHORD / 1.82
 
 keel = box(0.09, 1.66, 0.09) | bevel(top_rim, 0.01) | mat("gull_iron", color=(0.30, 0.31, 0.34), roughness=0.6) | align(z, min, 0.51) | align(y, center, 0.08)
@@ -55,12 +55,12 @@ strap_c = box(0.03, 0.03, 0.49) | mat("gull_strap", color=(0.26, 0.22, 0.18), ro
 harness = union([bar, grip_r, grip_l, strap_r, strap_l, strap_c])
 
 # --- skin: an inner panel in the slab and an outer panel bent UP -----------
-sail_r = box(0.94, 0.96, 0.02) | rot(0.0, 0.0, -17.0) | mat("gull_slate", color=(0.26, 0.28, 0.32), roughness=0.9) | align(z, min, 0.60) | align(x, center, 0.60) | align(y, center, 0.16)
-outer_r = box(0.92, 0.86, 0.02) | rot(0.0, 0.0, -17.0) | rot(-18.0, 0.0, 0.0) | mat("gull_bone", color=(0.74, 0.72, 0.64), roughness=0.75) | align(z, min, 0.605) | align(x, center, 1.30) | align(y, center, -0.09)
+sail_r = box(0.94, 0.96, 0.02) | rot(0.0, 0.0, -26.0) | mat("gull_slate", color=(0.26, 0.28, 0.32), roughness=0.9) | align(z, min, 0.60) | align(x, center, 0.6500) | align(y, center, 0.16)
+outer_r = box(0.92, 0.86, 0.02) | rot(0.0, 0.0, -26.0) | rot(-18.0, 0.0, 0.0) | mat("gull_bone", color=(0.74, 0.72, 0.64), roughness=0.75) | align(z, min, 0.605) | align(x, center, 1.3500) | align(y, center, -0.09)
 wing_r = union([sail_r, outer_r])
 
-sail_l = box(0.94, 0.96, 0.02) | rot(0.0, 0.0, 17.0) | mat("gull_slate", color=(0.26, 0.28, 0.32), roughness=0.9) | align(z, min, 0.60) | align(x, center, -0.60) | align(y, center, 0.16)
-outer_l = box(0.92, 0.86, 0.02) | rot(0.0, 0.0, 17.0) | rot(-18.0, 0.0, 0.0) | mat("gull_bone", color=(0.74, 0.72, 0.64), roughness=0.75) | align(z, min, 0.605) | align(x, center, -1.30) | align(y, center, -0.09)
+sail_l = box(0.94, 0.96, 0.02) | rot(0.0, 0.0, 26.0) | mat("gull_slate", color=(0.26, 0.28, 0.32), roughness=0.9) | align(z, min, 0.60) | align(x, center, -0.6500) | align(y, center, 0.16)
+outer_l = box(0.92, 0.86, 0.02) | rot(0.0, 0.0, 26.0) | rot(-18.0, 0.0, 0.0) | mat("gull_bone", color=(0.74, 0.72, 0.64), roughness=0.75) | align(z, min, 0.605) | align(x, center, -1.3500) | align(y, center, -0.09)
 wing_l = union([sail_l, outer_l])
 
 # --- tail: a short slate fan on the keel's rear face ----------------------

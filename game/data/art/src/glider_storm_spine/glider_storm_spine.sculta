@@ -37,7 +37,7 @@
 # scale on a diagonal tube thins it (the lint reads it as a thin wall).
 SPAN = 7.0
 CHORD = 2.44
-sx = SPAN / 3.3792
+sx = SPAN / 3.5361
 sy = CHORD / 1.82
 
 keel = box(0.09, 1.72, 0.09) | bevel(top_rim, 0.01) | mat("storm_bone", color=(0.34, 0.36, 0.40), roughness=0.7) | align(z, min, 0.51) | align(y, center, 0.10)
@@ -62,16 +62,16 @@ strap_c = box(0.03, 0.03, 0.49) | mat("kite_strap", color=(0.30, 0.24, 0.16), ro
 harness = union([bar, grip_r, grip_l, strap_r, strap_l, strap_c])
 
 # --- skin: linen panels ON the airframe, with a willow ridge and a seam ----
-sail_r = box(1.44, 1.02, 0.03) | rot(0.0, 0.0, -18.5) | mat("storm_steel", color=(0.44, 0.48, 0.52), roughness=0.8) | align(z, min, 0.60) | align(x, center, 0.845) | align(y, center, 0.14)
+sail_r = box(1.44, 1.02, 0.03) | rot(0.0, 0.0, -27.0) | mat("storm_steel", color=(0.44, 0.48, 0.52), roughness=0.8) | align(z, min, 0.60) | align(x, center, 0.8950) | align(y, center, 0.14)
 ridge_r = cyl(0.013, 1.24, segs=8) | rot(90.0, 0.0, 0.0) | rot(0.0, 0.0, 71.5) | mat("storm_dark", color=(0.24, 0.26, 0.30), roughness=0.85) | align(z, min, 0.615) | align(x, center, 0.86) | align(y, center, 0.04)
-seam_r = box(1.40, 0.04, 0.012) | rot(0.0, 0.0, -18.5) | mat("storm_arc", color=(0.36, 0.72, 0.86), emissive=(0.30, 0.75, 0.95), roughness=0.3) | align(z, min, 0.63) | align(x, center, 0.94) | align(y, center, 0.62)
-tip_r = box(0.13, 0.17, 0.03) | bevel(top_rim, 0.01) | rot(0.0, 0.0, -18.5) | mat("kite_wrap", color=(0.20, 0.16, 0.12), roughness=0.9) | align(z, min, 0.60) | align(x, center, 1.53) | align(y, center, -0.09)
+seam_r = box(1.40, 0.04, 0.012) | rot(0.0, 0.0, -27.0) | mat("storm_arc", color=(0.36, 0.72, 0.86), emissive=(0.30, 0.75, 0.95), roughness=0.3) | align(z, min, 0.63) | align(x, center, 0.9900) | align(y, center, 0.62)
+tip_r = box(0.13, 0.17, 0.03) | bevel(top_rim, 0.01) | rot(0.0, 0.0, -27.0) | mat("kite_wrap", color=(0.20, 0.16, 0.12), roughness=0.9) | align(z, min, 0.60) | align(x, center, 1.5800) | align(y, center, -0.09)
 wing_r = union([sail_r, ridge_r, seam_r, tip_r])
 
-sail_l = box(1.44, 1.02, 0.03) | rot(0.0, 0.0, 18.5) | mat("storm_steel", color=(0.44, 0.48, 0.52), roughness=0.8) | align(z, min, 0.60) | align(x, center, -0.844) | align(y, center, 0.14)
+sail_l = box(1.44, 1.02, 0.03) | rot(0.0, 0.0, 27.0) | mat("storm_steel", color=(0.44, 0.48, 0.52), roughness=0.8) | align(z, min, 0.60) | align(x, center, -0.8940) | align(y, center, 0.14)
 ridge_l = cyl(0.013, 1.24, segs=8) | rot(90.0, 0.0, 0.0) | rot(0.0, 0.0, -71.5) | mat("storm_dark", color=(0.24, 0.26, 0.30), roughness=0.85) | align(z, min, 0.615) | align(x, center, -0.86) | align(y, center, 0.04)
-seam_l = box(1.40, 0.04, 0.012) | rot(0.0, 0.0, 18.5) | mat("storm_arc", color=(0.36, 0.72, 0.86), emissive=(0.30, 0.75, 0.95), roughness=0.3) | align(z, min, 0.63) | align(x, center, -0.94) | align(y, center, 0.62)
-tip_l = box(0.13, 0.17, 0.03) | bevel(top_rim, 0.01) | rot(0.0, 0.0, 18.5) | mat("kite_wrap", color=(0.20, 0.16, 0.12), roughness=0.9) | align(z, min, 0.60) | align(x, center, -1.53) | align(y, center, -0.09)
+seam_l = box(1.40, 0.04, 0.012) | rot(0.0, 0.0, 27.0) | mat("storm_arc", color=(0.36, 0.72, 0.86), emissive=(0.30, 0.75, 0.95), roughness=0.3) | align(z, min, 0.63) | align(x, center, -0.9900) | align(y, center, 0.62)
+tip_l = box(0.13, 0.17, 0.03) | bevel(top_rim, 0.01) | rot(0.0, 0.0, 27.0) | mat("kite_wrap", color=(0.20, 0.16, 0.12), roughness=0.9) | align(z, min, 0.60) | align(x, center, -1.5800) | align(y, center, -0.09)
 wing_l = union([sail_l, ridge_l, seam_l, tip_l])
 
 # --- tail fan: butts the keel's rear face, flush ---------------------------
