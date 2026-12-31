@@ -190,3 +190,14 @@ This is the round's real lesson: a gate is honest only if the tree the gate
 reads is the tree in git. A cache that shadows tracked files turns a green local
 run and a red CI run into a coin toss, and the test that catches it is worth
 more than the speed the cache buys.
+
+**The fix is proven in CI, not just by hand.** The first run
+([52915392361](https://github.com/dhaupin/synmergia/actions/runs/52915392361))
+was red on `g3` with 107/1; a `workflow_dispatch` of `sets: world` on the fixed
+commit ([52917298984](https://github.com/dhaupin/synmergia/actions/runs/52917298984))
+is **green**: `PASS test_grain_texture_import`, `72 passed, 0 failed` in `g3`,
+and all four groups plus the mesh soak green. A re-import is what makes it
+work: flipping the policy rewrites the `.import`'s `dest_files` from the two
+VRAM variants (`*.s3tc.ctex`, `*.etc2.ctex`) to a single plain `.ctex`, so the
+restored `.import` names a dest the stale cache does not contain and Godot
+re-imports (measured in a throwaway worktree).
