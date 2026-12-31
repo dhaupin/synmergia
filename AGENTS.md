@@ -115,6 +115,18 @@ Facts from that log that still shape every round:
   written to a file, `SYN_DURABLE=1`, a per-run `SYN_SNAPSHOT_ROOT`) and the
   second process reads the row back; the same two processes on `"default"` must
   LOSE it, which is what makes the receipt non-vacuous.
+  **Round 5 (T0G06V-SYN-2MJ1T) finished the player-owned half of that list.**
+  `InventoryService` and `VaultService` were the two services whose rows a
+  player notices first, and both still built `DictStore.new()` -- so
+  `DURABLE_STORES` carried `"inventories"`, `"vaults"` and `"equipment"` with
+  no consumer at all (three of the round-4 pins). Each now declares a
+  `STORE_NAME` and one `_store()`, and `"equipment"` is RETIRED rather than
+  wired: equipment is a field of the inventory row, so a store of its own
+  could only hold a second copy. `test_owned_rows_restart` is the two-process
+  receipt (bag 4321, vault 777, read back by a second engine run; the same rows
+  on `"default"` lost), and `test_durable_stores` grew the ratchet that makes
+  the rest visible: 46 files still build an unnamed `DictStore`, and that
+  number may fall but not grow.
 
 ## How an agent plays, in every mode (READ BEFORE SAYING "NOTHING WAS SEEN")
 

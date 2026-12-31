@@ -50,8 +50,15 @@ const DurableStore = preload("res://adapters/persistence/durable_store.gd")
 ## The store names that must survive a browser reload. Everything
 ## else in the manifest registers the chosen backend unchanged.
 const DURABLE_STORES := [
-	"accounts", "characters", "inventories", "equipment", "vaults",
+	"accounts", "characters", "inventories", "vaults",
 	"player_settings", "sessions", "durable_mounts",
+	# T0G06V-SYN-2MJ1T: a player's bag and vault are the two rows a client close
+	# erases first, and both services still built an UNNAMED DictStore -- so
+	# "inventories" and "vaults" were declared here with no consumer at all (the
+	# round-4 pin list). Both services now name their store. The old
+	# "equipment" name is retired: equipment is a FIELD of the inventory row
+	# (InventoryComponent.to_dict writes "equipment"), so a separate store could
+	# only ever hold a second copy of it.
 	# Round 115: a picked title colour is a player setting by any other name.
 	# It was saved through the "default" store, which is plain memory on a
 	# memory backend -- so the colour was gone on the next launch (measured: the
@@ -78,7 +85,6 @@ const STORE_MANIFEST := {
 	"sessions": "LoginService",
 	"characters": "PlayerManager, character_select, lobby",
 	"inventories": "InventoryService, SlotService",
-	"equipment": "InventoryService, SlotService",
 	"vaults": "VaultService, SlotService",
 	"guilds": "GuildService",
 	"guild_roster": "GuildService",

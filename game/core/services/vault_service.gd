@@ -30,6 +30,14 @@ const _kv_personal := "vault:personal:"
 const _kv_guild := "vault:guild:"
 const _kv_account := "vault:account:"
 
+## The named store every vault row lives in (T159-SYN-N168D phase 2). The
+## unnamed "default" store is plain memory on a memory backend, so a vault
+## written there died with the client process.
+const STORE_NAME: String = "vaults"
+
+func _store() -> DictStore:
+	return DictStore.new(STORE_NAME)
+
 ## Vault types
 enum VaultType {
 	PERSONAL,     # Individual player vault
@@ -543,7 +551,7 @@ func _persist_vault(player_id: String, vault_type: VaultType) -> void:
 				_persist_account(account_id)
 
 func _persist_personal(player_id: String) -> void:
-	var store := DictStore.new()
+	var store := _store()
 	var key := _kv_personal + player_id
 	if _personal_vaults.has(player_id) and not _personal_vaults[player_id].is_empty():
 		store.set_value(key, _personal_vaults[player_id])
@@ -551,7 +559,7 @@ func _persist_personal(player_id: String) -> void:
 		store.erase(key)
 
 func _persist_guild(guild_id: String) -> void:
-	var store := DictStore.new()
+	var store := _store()
 	var key := _kv_guild + guild_id
 	if _guild_vaults.has(guild_id) and not _guild_vaults[guild_id].is_empty():
 		store.set_value(key, _guild_vaults[guild_id])
@@ -559,7 +567,7 @@ func _persist_guild(guild_id: String) -> void:
 		store.erase(key)
 
 func _persist_account(account_id: String) -> void:
-	var store := DictStore.new()
+	var store := _store()
 	var key := _kv_account + account_id
 	if _account_vaults.has(account_id) and not _account_vaults[account_id].is_empty():
 		store.set_value(key, _account_vaults[account_id])
@@ -569,7 +577,7 @@ func _persist_account(account_id: String) -> void:
 		_rollup().on_account_vault_changed(account_id)
 
 func _load_vaults() -> void:
-	var store := DictStore.new()
+	var store := _store()
 	var keys := store.all_keys()
 	var personal_keys: Array = []
 	var guild_keys: Array = []
@@ -699,7 +707,7 @@ func _add_player_gold(player_id: String, amount: int) -> bool:
 
 
 func persist_all() -> void:
-	var store := DictStore.new()
+	var store := _store()
 	var entries: Dictionary = {}
 	for player_id in _personal_vaults.keys():
 		if _personal_vaults[player_id]:
