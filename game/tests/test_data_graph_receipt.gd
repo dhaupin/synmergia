@@ -22,7 +22,9 @@ const FAMILY_COUNT := 60
 const EDGE_COUNT := 142
 const LEAF_COUNT := 104
 const FAMILY_HASH := "efae8e4e6ed59fede6cd7450491db08de99cc17f2e77b6164c64277ea97aa78f"
-const EDGE_HASH := "28803c9091711f21646e59457cfe7d3d2eebd4453793a5bc4e110a2a13675c82"
+## Re-pinned for T160-SYN-DBX68: gates.key_mounts -> gates.key_mount_ids moved
+## exactly one line of the table (142 edges, same count).
+const EDGE_HASH := "420a676b9a0b4da1c9d87dcd9b8f863c3a159d4e66bb1600ad4f08525ecc2949"
 
 const KEPT_RESIDUE := {
 	"enemies.secondary_loot_table_id": ["ref", "loot_tables"],

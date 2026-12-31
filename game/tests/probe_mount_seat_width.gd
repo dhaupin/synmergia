@@ -24,6 +24,14 @@ const MountVisual = preload("res://entities/mount_visual.gd")
 
 const SEAT_BAND_M: float = 0.08
 
+## The authored width is read off the belly band, so the two agree inside
+## one splay step -- a thigh cannot move by less than this and still read
+## as a different stance.
+const WIDTH_TOL_M: float = 0.06
+
+var _passes: int = 0
+var _fails: Array = []
+
 var _ds = null
 
 
@@ -57,7 +65,29 @@ func _init() -> void:
 	print("|---|---|---|---|---|")
 	for r in rows:
 		print("| `%s` | %.2f | %.2f | %.2f | %.2f |" % [r[0], r[2], r[3], r[4], r[5]])
-	quit(0)
+	print("")
+	for key in all.keys():
+		var mount = all[key]
+		var id := str(mount.get("id"))
+		var rec = MountVisual.model_for(mount, _ds)
+		if rec == null:
+			# A record that authors NO model (the gliders today) has no mesh to
+			# measure; one that names a model must resolve it.
+			if str(mount.get("model_path")).is_empty():
+				continue
+			_fail("%s: the named model resolves" % id)
+			continue
+		var seat_y := MountVisual.seat_height_of(rec)
+		var m := _measure(rec, seat_y)
+		_ok("%s: the model carries the authored seat line (top %.2f m, seat %.2f m)" % [id, m.top_y, seat_y],
+			m.top_y >= seat_y - 0.02)
+		var authored := float(rec.get("seat_width_m"))
+		_ok("%s: authors a seat width" % id, authored > 0.0)
+		_ok("%s: the authored width is the belly the rider straddles (%.3f m vs %.3f m)" % [id, authored, m.back_span],
+			absf(authored - m.back_span) <= WIDTH_TOL_M)
+	print("")
+	print("MOUNT SEAT WIDTH: %d passed, %d failed" % [_passes, _fails.size()])
+	quit(0 if _fails.is_empty() else 1)
 
 
 func _measure(rec, seat_y: float) -> Dictionary:
@@ -105,3 +135,16 @@ func _measure(rec, seat_y: float) -> Dictionary:
 	out.top_y = top
 	out.verts = count
 	return out
+
+
+func _ok(what: String, cond: bool) -> void:
+	if cond:
+		_passes += 1
+		print("  PASS %s" % what)
+	else:
+		_fail(what)
+
+
+func _fail(what: String) -> void:
+	_fails.append(what)
+	print("  FAIL %s" % what)
