@@ -835,19 +835,30 @@ repo. If you only read one section of this file, read these:
 
 ## Task keys (new work)
 
-New work uses a portable key: `T<number>-SYN-<nonce>`, where the nonce is five
-Crockford Base32 characters (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`). The main
-thread allocates it before a branch starts:
+Work lives in the task store at `labs/tasks/` -- one lane file
+(`labs/tasks/SYN.md`), one row per task, session notes in
+`labs/tasks/log/<date>.md`. The board that used to be `labs/TASKS.md` is
+retired (2026-12-31) and is a pointer now; its prose moved into the log
+verbatim.
+
+Mint the key with the CLI, never by hand and never with a number:
 
 ```bash
-python3 scripts/task_ids.py next --lane SYN
+npx @creadev.org/tasks@0.5.0 add --lane SYN --title "one clear goal" --link '#1234'
 ```
+
+Keys are the **slot** family (`T0G06Q-SYN-VX2AK`): the token after `T` is a
+minute slot, so two clones cannot mint the same key. `labs/tasks/tasks.config.json`
+sets that family and still reads the serial history (`T###-SYN-<nonce>`).
 
 The worker receives the key in its launch prompt and stops if it is missing;
 it never picks its own. Put the full key in the branch slug, the PR title, the
-commit subject, the report or receipt filename, and the `Task key:` line of
-the new `labs/TASKS.md` session section. `python3 scripts/task_ids.py check`
-is the gate (`.github/workflows/task-ids.yml` runs it on every push and PR).
+commit subject, and the report or receipt filename under
+`labs/tasks/reports/` (the graded directory -- `labs/reports/` holds T001..T162,
+whose keys are history). `sh scripts/tasks_gate.sh`
+(`npx @creadev.org/tasks@0.5.0 check labs/tasks --strict`) is the gate;
+`.github/workflows/task-ids.yml` runs it, plus `python3 scripts/task_ids.py
+check --legacy`, which keeps the artifact-mention and frozen-session rules.
 Legacy session IDs and round numbers stay valid and frozen; `check --legacy`
 reports the duplicates that predate the keys. The lane token is `SYN` unless a
 promotion proposal says otherwise.

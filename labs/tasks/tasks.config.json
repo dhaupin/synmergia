@@ -1,0 +1,7 @@
+{
+  "id": {
+    "family": "slot",
+    "epoch": "2026-01-01",
+    "accepts": ["slot", "serial"]
+  }
+}
