@@ -199,7 +199,7 @@ jobs:
             game/.godot
             game/**/*.import
             game/**/*.uid
-          key: godot-import-${{ env.GODOT_VERSION }}-sidecars-v1-${{ hashFiles('game/**') }}
+          key: godot-import-${{ env.GODOT_VERSION }}-sidecars-v2-${{ hashFiles('game/**') }}
           restore-keys: |
             godot-import-${{ env.GODOT_VERSION }}-
       - name: Restore the TRACKED import sidecars over the cache
@@ -325,7 +325,7 @@ jobs:
             game/.godot
             game/**/*.import
             game/**/*.uid
-          key: godot-import-${{ env.GODOT_VERSION }}-sidecars-v1-${{ hashFiles('game/**') }}
+          key: godot-import-${{ env.GODOT_VERSION }}-sidecars-v2-${{ hashFiles('game/**') }}
           restore-keys: |
             godot-import-${{ env.GODOT_VERSION }}-
       - name: Restore the TRACKED import sidecars over the cache
