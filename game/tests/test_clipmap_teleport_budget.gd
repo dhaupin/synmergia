@@ -224,6 +224,7 @@ func _run() -> void:
 		cm.is_loaded(0) and cm.patch_count() == cm.N_LEVELS and cm.detail_patch_count() == cm.detail_anchor_count(),
 		"rings=%d/%d detail patches=%d/%d" % [cm.patch_count(), cm.N_LEVELS, cm.detail_patch_count(), cm.detail_anchor_count()])
 
+
 	# -- T3: bit-identical to the synchronous build_all() at that centre -----
 	var async_digest: Array = _lattice_digest(cm)
 	_sync_build(cm, pos1)
@@ -325,6 +326,63 @@ func _run() -> void:
 	_check("T5b a second async_shutdown is idempotent (no task id waited twice)",
 		cm.mesh_pending() == 0 and not cm._cold_pending and cm._cold_jobs.is_empty()
 			and cm._cold_stale.is_empty(), "pending=%d cold_pending=%s" % [cm.mesh_pending(), str(cm._cold_pending)])
+
+
+
+	# -- T7: the fall search rides the pool too (T164) ------------------------
+	# The search costs ~330 ms (a 33x33 exact sweep plus a refine walk) and used
+	# to run inside the teleport tick -- that, not the prop path, is what made
+	# T1 read 400-494 ms. It now derives on a worker and installs on a later
+	# tick, so this leg pins BOTH halves on a fresh clipmap: the waterfall
+	# update at a new centre only SUBMITS the search, and the ribbon that lands
+	# later is the SAME site the synchronous law derives there.
+	var cands: Array = []
+	var pick: Dictionary = TerrainGen.major_river_spec(cm.world_seed)
+	if not pick.is_empty():
+		var path: PackedVector3Array = pick["spec"].path
+		cands.append(path[clampi(int(pick["seg"]), 0, path.size() - 1)])
+	for bearing in [0.0, 90.0, 180.0, 270.0, 45.0, 135.0, 225.0, 315.0]:
+		cands.append(_shift_dir(spawn, float(bearing), 2600.0))
+	var fall_dir: Vector3 = Vector3.ZERO
+	for probe_dir in cands:
+		if not TerrainGen.cliff_fall_site_uncached(probe_dir, cm.world_seed, cm.WATERFALL_SEARCH_M).is_empty():
+			fall_dir = probe_dir
+			break
+	_check("T7a a centre with a cliff fall exists to teleport to", fall_dir != Vector3.ZERO, "dir=%s" % str(fall_dir))
+	if fall_dir != Vector3.ZERO:
+		var cm2 = _make(holder, prov)
+		cm2.update(fall_dir * R)
+		var t_sync: int = Time.get_ticks_usec()
+		var sync_site: Dictionary = TerrainGen.cliff_fall_site_uncached(cm2._center_dir, cm.world_seed, cm.WATERFALL_SEARCH_M)
+		var sync_ms: float = float(Time.get_ticks_usec() - t_sync) / 1000.0
+		cm2._waterfall_dir = Vector3.ZERO
+		var t_fall: int = Time.get_ticks_usec()
+		cm2._maybe_update_waterfall()
+		var fall_ms: float = float(Time.get_ticks_usec() - t_fall) / 1000.0
+		_check("T7b the fall search at a new centre only SUBMITS on the tick (T164)",
+				fall_ms < 20.0 and cm2._wf_task >= 0,
+				"waterfall update %.2f ms (the inline search is %.1f ms on this box), task=%d" % [fall_ms, sync_ms, cm2._wf_task])
+		var w0: int = Time.get_ticks_msec()
+		while not bool(cm2.waterfall_info().get("has_node", false)) and Time.get_ticks_msec() - w0 < 30000:
+			await process_frame
+			OS.delay_usec(1000)
+			cm2.update(fall_dir * R)
+		var wf: Dictionary = cm2.waterfall_info()
+		var got_site: Dictionary = wf.get("site", {})
+		var wp: Array = sync_site.get("points", [])
+		var gp: Array = got_site.get("points", [])
+		var same_site: bool = not sync_site.is_empty() and wp.size() == gp.size() \
+				and str(got_site.get("side", Vector3.ZERO)) == str(sync_site.get("side", Vector3.ZERO))
+		if same_site:
+			for i in range(wp.size()):
+				if Vector3(wp[i]["dir"]).distance_to(Vector3(gp[i]["dir"])) > 1.0e-9 \
+						or absf(float(wp[i]["h"]) - float(gp[i]["h"])) > 1.0e-9:
+					same_site = false
+					break
+		_check("T7c the ribbon that lands off the tick is the synchronous derive at that centre",
+				same_site and bool(wf.get("has_node", false)),
+				"installed points=%d want=%d has_node=%s waited=%d ms" % [gp.size(), wp.size(),
+						str(wf.get("has_node", false)), Time.get_ticks_msec() - w0])
 
 	holder.free()
 	print("\n[test_clipmap_teleport_budget] %d passed, %d failed" % [_pass, _fail])

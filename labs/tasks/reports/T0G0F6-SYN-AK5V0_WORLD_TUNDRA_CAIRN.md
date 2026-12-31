@@ -47,11 +47,13 @@ biome-gated mechanic is the cold hazard.
   added to the chain-names-lore-source map.
 - `test_world_place_stories.gd`: new Cairn Keeper beat (node 1, 2-4 lines,
   place detail), resident speaker entry, Pale Cairn moves to two-voice places,
-  offering NPC pin 37 -> 38, beats 28 -> 29.
-- `test_npc_anim_roots.gd`: NPC registry 38 -> 39.
-- `scripts/test_codex_graph.mjs`: totals 1,664 records / 6,483 edges / 109
-  orphans / 109 leaves, new family hash `8f2debeb...`, new place beat link
-  and the new wolf incoming quest.
+  offering NPC pin -> 40 on merged cairn (`#509` added two, this round one),
+  beats 28 -> 29.
+- `test_npc_anim_roots.gd`: NPC registry pin updated to 41 on merged cairn
+  (38 before round 30, `#509` added two, this round added Sela).
+- `scripts/test_codex_graph.mjs`: totals 1,688 records / 6,808 edges / 109
+  orphans / 109 leaves on merged cairn, new family hash `e1957e86...`, new
+  place beat link and the new wolf incoming quest.
 - New `game/tests/probe_biome_hub_frames.gd` (pinned in `[untriaged]` in
   `scripts/testsets.conf`); data leg runs headless, frames need Xvfb + Vulkan
   lavapipe.
@@ -128,14 +130,18 @@ HUD bar and overlapping labels are independent of that streaming state.
 ## Graph regen (tresridge 1.2.0)
 
 Declaration unchanged: 62 families, 145 edges + 4 path + 1 deep = 150, 0
-baselines, 109 declared leaves. Codex graph after regen: 62 families, **1,664
-records** (+8: 3 quests, 1 dialogue, 1 NPC, 1 notice board, 1 lore source, 1
-mail post), **6,483 Codex edges**, 109 orphans, 109 leaves, 0 dangling. Family
-table hash `8f2debeb83059cf631d5b591cc35864c4c3c0cb3135049a423d23ae1be84fea8`.
+baselines, 109 declared leaves. The branch merged `origin/cairn` (`#509` data
+relief and `#512` teleport fall search) before the PR. Codex graph after regen
+on merged cairn: 62 families, **1,688 records** (round 30 added 8: 3 quests, 1
+dialogue, 1 NPC, 1 notice board, 1 lore source, 1 mail post; `#509` supplied
+the R12 data rows), **6,808 Codex edges**, 109 orphans, 109 leaves, 0
+dangling. Family table hash
+`e1957e866478fd2f33322f12e7c9e411fe410ecbe74c24ee030596fc93bea029`.
 `sync_godot_data.ts`: mirror current (notice boards 14, lore sources 14, mail
-posts 14, npcs 39, quests 94, dialogues 39, zones 20). Leaf manifest
-109/109/109. Tresridge lint: 62 families, 1,664 records, 6,348 edges, 0
-violations, 0 warnings. Graph `--against`: 0 added, 0 removed, 2 changed
+posts 14, npcs 41, quests 100, dialogues 41, zones 20; R12's extra items,
+consumables, recipes and resources included). Leaf manifest 109/109/109.
+Tresridge lint: 62 families, 1,688 records, 6,661 edges, 0 violations, 0
+warnings. Graph `--against` origin/cairn: 0 added, 0 removed, 2 changed
 (pre-existing residue entries), 1 not inferable.
 
 ## Gates run

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="Item" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/item.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "item_veldt_ochre_parcel"
+display_name = "Veldt Ochre Parcel"
+description = "A grass-bound pot of red-gold ochre paint wrapped in dry leaves for the walk across the savanna. Nuru sends these to the herders who keep the totem's rings bright."
+icon_path = "res://icons/items/elixir_ironblood.png"
+item_category = 8
+rarity = 1
+equip_slot = 0
+stack_size = 5
+sell_price = 21
+buy_price = 68
+item_level = 6
+required_level = 0

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="Item" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/item.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "res_verdant_resin"
+display_name = "Verdant Resin"
+description = "A golden-green resin tapped from the warm-bark vines around the Verdant Shrine. It smells of rain and crushed stems, and it sets into a vapor balm when steeped."
+icon_path = "res://icons/resources/kelp_fiber.png"
+item_category = 4
+rarity = 1
+equip_slot = 0
+stack_size = 100
+sell_price = 14
+buy_price = 36
+required_level = 0

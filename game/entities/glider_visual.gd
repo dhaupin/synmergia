@@ -146,5 +146,72 @@ func grip_height() -> float:
 
 ## The model's own origin, in metres above the body's feet: the grip rides at
 ## the shoulder line, so the model's base is that line minus its authored grip.
+## This is the STAGED law -- a body whose node origin IS its feet, which is what
+## probe_glider_worn's stand-in is. A real body's origin is wherever its model
+## was authored around: the hero's sits at the waist (feet -1.00, crown +0.675),
+## so a worn wing is seated by seat_on_body, never by this constant.
 func origin_lift() -> float:
 	return maxf(GRIP_ABOVE_FEET_M - grip_height(), 0.0)
+
+
+## The crown of the body this wing is worn by, in the BODY's own frame. A body
+## that carries a model knows where its head is; the constant above only knows
+## where a 1.70 m stand-in's head is. Measured, not assumed: applying the
+## constant to the hero left the wing floating 1.65 m over its head.
+##
+## Only the BODY's model counts. A hero also carries meshes that are not its
+## body (SkySigns sits ~2.2 km up the node tree), so a union over every mesh
+## under the body measured the sky and put the wing out of frame entirely.
+static func body_top_of(body: Node3D, model_root: Node = null) -> float:
+	var root_node: Node = model_root
+	if root_node == null:
+		root_node = body.get_node_or_null("ModelRoot")
+	if root_node == null:
+		root_node = body
+	var box := AABB()
+	var first := true
+	for m in root_node.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		if mi.mesh == null or _under_worn_wing(mi, body):
+			continue
+		# Composed by hand, in the BODY's frame: a node added this frame has no
+		# propagated global transform yet, so reading global_transform here would
+		# measure a model mounted a moment ago as if it sat at the body's origin.
+		var here: AABB = _in_body_frame(mi, body) * mi.get_aabb()
+		if first:
+			box = here
+			first = false
+		else:
+			box = box.merge(here)
+	if first:
+		return GRIP_ABOVE_FEET_M
+	return box.end.y
+
+
+## True when `node` sits under a worn wing (this visual, or a sibling one): the
+## wing must never be measured as part of the body it is being seated on.
+static func _under_worn_wing(node: Node, body: Node) -> bool:
+	var cur: Node = node
+	while cur != null and cur != body:
+		if cur.name == "GliderVisual":
+			return true
+		cur = cur.get_parent()
+	return false
+
+
+## Seat this wing on the body that wears it: the grip bar lands on that body's
+## own crown, so the skin rides a fixed distance over its head.
+func seat_on_body(body: Node3D, model_root: Node = null) -> void:
+	var crown := body_top_of(body, model_root) if body != null else GRIP_ABOVE_FEET_M
+	position = Vector3(0.0, maxf(crown - grip_height(), 0.0), 0.0)
+
+
+## A node's transform relative to `root_node`, walked up the parent chain.
+static func _in_body_frame(node: Node, root_node: Node) -> Transform3D:
+	var xf := Transform3D.IDENTITY
+	var cur: Node = node
+	while cur != null and cur != root_node:
+		if cur is Node3D:
+			xf = (cur as Node3D).transform * xf
+		cur = cur.get_parent()
+	return xf

@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-31T10:41:56.270Z",
+  "lastSyncedAt": "2026-12-31T10:49:55.934Z",
   "counts": {
     "accessories": 54,
     "achievements": 40,
@@ -8,12 +8,12 @@
     "balance": 35,
     "biomes": 8,
     "classes": 39,
-    "consumables": 14,
+    "consumables": 18,
     "containers": 1,
     "content_packs": 2,
     "currencies": 5,
     "dialogue_variants": 170,
-    "dialogues": 39,
+    "dialogues": 41,
     "enemies": 32,
     "events": 1,
     "factions": 4,
@@ -25,7 +25,7 @@
     "hitbox_profiles": 9,
     "hordes": 7,
     "houses": 3,
-    "items": 34,
+    "items": 36,
     "landmarks": 15,
     "loot_tables": 23,
     "lore_sources": 14,
@@ -36,14 +36,14 @@
     "mysteries": 5,
     "notice_boards": 14,
     "npc_offerings": 26,
-    "npcs": 39,
+    "npcs": 41,
     "oceans": 5,
     "physics_layers": 1,
     "quality": 3,
-    "quests": 94,
-    "recipes": 44,
+    "quests": 100,
+    "recipes": 48,
     "reputation_sources": 8,
-    "resources": 33,
+    "resources": 37,
     "roads": 2,
     "roots": 4,
     "security": 13,
@@ -11512,6 +11512,36 @@
       "_sourceFile": "game/data/consumables/item_sky_crate_daily.tres",
       "_scriptClass": "Item"
     },
+    "paint_veldt_ochre": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "paint_veldt_ochre",
+      "display_name": "Veldt Ochre Paint",
+      "description": "Veldt ochre ground with golden grass into a thick red-gold paint. Strength +8 for forty-five seconds; the herders wear a stripe of it when they walk the totem ring.",
+      "icon_path": "res://icons/items/elixir_ironblood.png",
+      "item_category": 3,
+      "rarity": 1,
+      "equip_slot": 0,
+      "stack_size": 10,
+      "sell_price": 29,
+      "buy_price": 116,
+      "item_level": 7,
+      "required_level": 6,
+      "use_skill_id": "",
+      "cooldown": 8,
+      "duration": 0,
+      "buff_effects": [
+        {
+          "type": "stat_buff",
+          "stat": "strength",
+          "value": 8,
+          "duration": 45
+        }
+      ],
+      "_sourceFile": "game/data/consumables/paint_veldt_ochre.tres",
+      "_scriptClass": "Item"
+    },
     "potion_health_large": {
       "script": {
         "_extResource": "1"
@@ -11673,6 +11703,36 @@
       "_sourceFile": "game/data/consumables/potion_soul_gem.tres",
       "_scriptClass": "Item"
     },
+    "salve_verdant_resin": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "salve_verdant_resin",
+      "display_name": "Verdant Resin Salve",
+      "description": "Resin and crushed shrine petal worked into a smooth green salve on a sinew-wrapped pad. Vitality +6 for sixty seconds; it warms the skin where the night is damp.",
+      "icon_path": "res://icons/items/elixir_ironblood.png",
+      "item_category": 3,
+      "rarity": 1,
+      "equip_slot": 0,
+      "stack_size": 10,
+      "sell_price": 30,
+      "buy_price": 118,
+      "item_level": 7,
+      "required_level": 6,
+      "use_skill_id": "",
+      "cooldown": 8,
+      "duration": 0,
+      "buff_effects": [
+        {
+          "type": "stat_buff",
+          "stat": "vitality",
+          "value": 6,
+          "duration": 60
+        }
+      ],
+      "_sourceFile": "game/data/consumables/salve_verdant_resin.tres",
+      "_scriptClass": "Item"
+    },
     "tea_kelp_broth": {
       "script": {
         "_extResource": "1"
@@ -11761,6 +11821,66 @@
         }
       ],
       "_sourceFile": "game/data/consumables/tea_pans_clear.tres",
+      "_scriptClass": "Item"
+    },
+    "tea_veldt_gold": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "tea_veldt_gold",
+      "display_name": "Veldt Gold Tea",
+      "description": "Sun-dried golden grass and a moonpetal steeped in a travel flask. Agility +8 for forty-five seconds; the road feels a little shorter after the first swallow.",
+      "icon_path": "res://icons/items/tea_mooncap.png",
+      "item_category": 3,
+      "rarity": 1,
+      "equip_slot": 0,
+      "stack_size": 10,
+      "sell_price": 27,
+      "buy_price": 108,
+      "item_level": 7,
+      "required_level": 6,
+      "use_skill_id": "",
+      "cooldown": 8,
+      "duration": 0,
+      "buff_effects": [
+        {
+          "type": "stat_buff",
+          "stat": "agility",
+          "value": 8,
+          "duration": 45
+        }
+      ],
+      "_sourceFile": "game/data/consumables/tea_veldt_gold.tres",
+      "_scriptClass": "Item"
+    },
+    "tea_verdant_clear": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "tea_verdant_clear",
+      "display_name": "Verdant Clear Brew",
+      "description": "Verdant resin and shrine petal steeped with a bruised mooncap. Wisdom +8 for forty-five seconds; the head clears like the shrine air after rain.",
+      "icon_path": "res://icons/items/tea_mooncap.png",
+      "item_category": 3,
+      "rarity": 1,
+      "equip_slot": 0,
+      "stack_size": 10,
+      "sell_price": 28,
+      "buy_price": 112,
+      "item_level": 7,
+      "required_level": 6,
+      "use_skill_id": "",
+      "cooldown": 8,
+      "duration": 0,
+      "buff_effects": [
+        {
+          "type": "stat_buff",
+          "stat": "wisdom",
+          "value": 8,
+          "duration": 45
+        }
+      ],
+      "_sourceFile": "game/data/consumables/tea_verdant_clear.tres",
       "_scriptClass": "Item"
     }
   },
@@ -20094,6 +20214,458 @@
       "_sourceFile": "game/data/dialogues/underdeck_fixer_intro.tres",
       "_scriptClass": "DialogueData"
     },
+    "veldt_totem_dyer_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "veldt_totem_dyer_talk",
+      "npc_id": "npc_veldt_totem_dyer",
+      "display_name": "Nuru, the Totem Dyer",
+      "nodes": [
+        {
+          "speaker": "Totem Dyer",
+          "text": "The rings on the totem fade when the dry wind scours them, and the herders like them bright before the season turns. I am Nuru. I keep the color on the pole.",
+          "choices": [
+            {
+              "text": "What needs doing at the totem?",
+              "next_node": 1
+            },
+            {
+              "text": "Here is the ochre paint.",
+              "next_node": 3
+            },
+            {
+              "text": "Sefa has the parcel.",
+              "next_node": 6
+            },
+            {
+              "text": "The gold tea is ready.",
+              "next_node": 9
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Totem Dyer",
+          "text": "Grind a pot of Veldt Ochre Paint at the workbench: two lumps of veldt ochre dug from the shaded bank, and one bundle of golden grass. Bring it to me and I will color the rings.",
+          "choices": [
+            {
+              "text": "I will grind the ochre paint.",
+              "next_node": 2,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_veldt_ochre_pot"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Totem Dyer",
+          "text": "The ochre sits in the shaded bank below the totem. The grass is tallest along the dry edge, where the wind can cure it.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Totem Dyer",
+          "text": "A good thick stripe. Set it down. Sefa has been walking the herd hard and could use a gift from the totem foot. Carry a Veldt Ochre Parcel to her at the shaded side of the pole.",
+          "choices": [
+            {
+              "text": "Here is the ochre paint.",
+              "next_node": 4,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_veldt_ochre_pot"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Totem Dyer",
+          "text": "Sefa the Veldt Herder will take one Veldt Ochre Parcel from you at the totem's shaded side. Press E at her door and she will take it from your bag.",
+          "choices": [
+            {
+              "text": "I will carry the parcel to Sefa.",
+              "next_node": 5,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_veldt_gold_delivery"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Totem Dyer",
+          "text": "Sefa stands by the totem's shaded side with the herd. Bring her the parcel before the sun climbs too high.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Totem Dyer",
+          "text": "Sefa took the parcel and the herd is calmer for it. Last, brew a flask of Veldt Gold Tea at the cauldron: two bundles of golden grass and a moonpetal. Bring it to me for the totem's own cup.",
+          "choices": [
+            {
+              "text": "Sefa has the parcel.",
+              "next_node": 7,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_veldt_gold_delivery"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Totem Dyer",
+          "text": "Steep two bundles of golden grass with a moonpetal at the cauldron, then bring the flask back to me. The herders share it at the totem foot when the dry wind rises.",
+          "choices": [
+            {
+              "text": "I will brew the Veldt Gold Tea.",
+              "next_node": 8,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_veldt_ochre_bundle"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Totem Dyer",
+          "text": "The cauldron does the steeping; bring the flask back to the totem when it is poured.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Totem Dyer",
+          "text": "The tea is ready? Set it by the pole. The herders will pass the flask around when the wind drops. Take this for your trouble, and walk with the grass at your back.",
+          "choices": [
+            {
+              "text": "The gold tea is ready.",
+              "next_node": 10,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_veldt_ochre_bundle"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Totem Dyer",
+          "text": "The totem's rings will hold another season. Walk easy through the tall grass, walker.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/veldt_totem_dyer_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
+    "verdant_vineward_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "verdant_vineward_talk",
+      "npc_id": "npc_verdant_vineward",
+      "display_name": "Tavi, the Vineward",
+      "nodes": [
+        {
+          "speaker": "Vineward",
+          "text": "The green keeps its own ledger, walker. I am Tavi, and I keep the shrine's vines cut back where Oren cannot reach. There is work here if you have walked the court already.",
+          "choices": [
+            {
+              "text": "What needs doing among the vines?",
+              "next_node": 1
+            },
+            {
+              "text": "Here is the Verdant clear brew.",
+              "next_node": 3
+            },
+            {
+              "text": "Oren has the parcel.",
+              "next_node": 6
+            },
+            {
+              "text": "The salve is ready.",
+              "next_node": 9
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Vineward",
+          "text": "The wet work in the outer court needs a steadier draught than water. Brew one Verdant Clear at the cauldron: two measures of verdant resin, a shrine petal, and a mooncap. Bring it back and I will pay you for the batch.",
+          "choices": [
+            {
+              "text": "I will brew the Verdant Clear.",
+              "next_node": 2,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_shrine_vine_brew"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Vineward",
+          "text": "Tap the vines at the edge of the clearing and take only the petals the shade has opened. The cauldron does the rest.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Vineward",
+          "text": "That is the color of a clean steep. Set it down. Oren has been coughing over the old wall, and he will not take the flask from my hand. Carry a Verdant Shrine Parcel to him in the outer court.",
+          "choices": [
+            {
+              "text": "Here is the brew.",
+              "next_node": 4,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_shrine_vine_brew"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Vineward",
+          "text": "Oren keeps the outer court by the cut stones. Take one Verdant Shrine Parcel to him; press E at his door and he will take it from your bag.",
+          "choices": [
+            {
+              "text": "I will carry the parcel to Oren.",
+              "next_node": 5,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_shrine_brew_run"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Vineward",
+          "text": "Oren stands just inside the court where the canopy opens. He will know the parcel by its leaf wrap.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Vineward",
+          "text": "Oren took the parcel, then? Good. The court will sleep easier tonight. One more thing: I need a fresh pot of Verdant Resin Salve worked at the workbench for the shrine's own shelf. Bring the jar back to me.",
+          "choices": [
+            {
+              "text": "Oren has the parcel.",
+              "next_node": 7,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_shrine_brew_run"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Vineward",
+          "text": "Work a Verdant Resin Salve at the workbench: two measures of resin, two shrine petals and a sinew thread. Bring the jar to me and I will see it stored before the wet season turns.",
+          "choices": [
+            {
+              "text": "I will work the resin salve.",
+              "next_node": 8,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_shrine_bundle_home"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Vineward",
+          "text": "The workbench stands with Fenwick the Tidewright in the Haven village center. The salve sets best when the resin is fresh.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Vineward",
+          "text": "The salve is ready? Set it on the stone. The shrine keeps its own cures, and this jar will outlast the rain. Take this for the road, and come back when the vines grow restless again.",
+          "choices": [
+            {
+              "text": "The salve is ready.",
+              "next_node": 10,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_shrine_bundle_home"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Vineward",
+          "text": "The shrine remembers a hand that carries its work outward. Walk easy, walker.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/verdant_vineward_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
     "village_banker_intro": {
       "script": {
         "_extResource": "1"
@@ -25418,6 +25990,44 @@
       "buy_price": 55,
       "required_level": 0,
       "_sourceFile": "game/data/items/item_tide_token.tres",
+      "_scriptClass": "Item"
+    },
+    "item_veldt_ochre_parcel": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "item_veldt_ochre_parcel",
+      "display_name": "Veldt Ochre Parcel",
+      "description": "A grass-bound pot of red-gold ochre paint wrapped in dry leaves for the walk across the savanna. Nuru sends these to the herders who keep the totem's rings bright.",
+      "icon_path": "res://icons/items/elixir_ironblood.png",
+      "item_category": 8,
+      "rarity": 1,
+      "equip_slot": 0,
+      "stack_size": 5,
+      "sell_price": 21,
+      "buy_price": 68,
+      "item_level": 6,
+      "required_level": 0,
+      "_sourceFile": "game/data/items/item_veldt_ochre_parcel.tres",
+      "_scriptClass": "Item"
+    },
+    "item_verdant_shrine_parcel": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "item_verdant_shrine_parcel",
+      "display_name": "Verdant Shrine Parcel",
+      "description": "A broad leaf wrapped around a stoppered flask and a folded salve pad, tied with sinew. Tavi sends these up to the outer court for the keepers who work the wet stones.",
+      "icon_path": "res://icons/items/tea_mooncap.png",
+      "item_category": 8,
+      "rarity": 1,
+      "equip_slot": 0,
+      "stack_size": 5,
+      "sell_price": 20,
+      "buy_price": 64,
+      "item_level": 6,
+      "required_level": 0,
+      "_sourceFile": "game/data/items/item_verdant_shrine_parcel.tres",
       "_scriptClass": "Item"
     }
   },
@@ -32351,6 +32961,22 @@
         {
           "item_id": "res_under_amber",
           "qty": 8
+        },
+        {
+          "item_id": "res_verdant_resin",
+          "qty": 12
+        },
+        {
+          "item_id": "res_shrine_petal",
+          "qty": 12
+        },
+        {
+          "item_id": "res_veldt_ochre",
+          "qty": 12
+        },
+        {
+          "item_id": "res_golden_grass",
+          "qty": 12
         }
       ],
       "price_multiplier": 1.25,
@@ -34343,6 +34969,86 @@
         }
       ],
       "_sourceFile": "game/data/npc/npc_tundra_cairn_keeper.tres",
+      "_scriptClass": "NPCData"
+    },
+    "npc_veldt_totem_dyer": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_veldt_totem_dyer",
+      "model_id": "npc_merchant_capital",
+      "icon_path": "res://icons/npcs/merchant_capital.png",
+      "display_name": "Nuru, the Totem Dyer",
+      "description": "Nuru mixes ochre paint from the shaded bank below the Golden Veldt Totem and repaints the carved rings whenever the dry wind scours them pale.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "The rings on the totem fade when the dry wind scours them, and the herders like them bright before the season turns. I am Nuru.",
+      "farewell": "Mind the herd on your way out, and keep to the shaded side of the pole.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": -5,
+        "y": 0,
+        "z": 3
+      },
+      "zone_id": "zone_biome_savanna_totem",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "veldt_totem_dyer_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_veldt_ochre_pot",
+            "quest_veldt_gold_delivery",
+            "quest_veldt_ochre_bundle"
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_veldt_totem_dyer.tres",
+      "_scriptClass": "NPCData"
+    },
+    "npc_verdant_vineward": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_verdant_vineward",
+      "model_id": "npc_herbalist_village",
+      "icon_path": "res://icons/npcs/herbalist_village.png",
+      "display_name": "Tavi, the Vineward",
+      "description": "Tavi cuts back the vines around the Verdant Shrine's outer court and keeps a small store of resin and petals for the pilgrims who come up the steps.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "The green keeps its own ledger, walker. I am Tavi, and I keep the shrine's vines cut back where Oren cannot reach.",
+      "farewell": "Take only what the shade has opened, and leave the old stones where they lie.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": 4,
+        "y": 0,
+        "z": 2
+      },
+      "zone_id": "zone_biome_jungle_shrine",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "verdant_vineward_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_shrine_vine_brew",
+            "quest_shrine_brew_run",
+            "quest_shrine_bundle_home"
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_verdant_vineward.tres",
       "_scriptClass": "NPCData"
     },
     "npc_village_elder": {
@@ -38383,6 +39089,114 @@
       "_sourceFile": "game/data/quests/quest_shoal_freight.tres",
       "_scriptClass": "QuestData"
     },
+    "quest_shrine_brew_run": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_shrine_brew_run",
+      "display_name": "Parcel for the Shrine Keeper",
+      "description": "Tavi has a Verdant Shrine Parcel ready for Oren, the Shrine Keeper. Carry one parcel to Oren in the outer court and hand it over at his door.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_verdant_vineward",
+      "turn_in_npc_id": "npc_verdant_vineward",
+      "next_quest_id": "quest_shrine_bundle_home",
+      "previous_quest_id": "quest_shrine_vine_brew",
+      "min_level": 1,
+      "max_level": 100,
+      "required_quests": [
+        "quest_shrine_vine_brew"
+      ],
+      "objectives": [
+        {
+          "id": "deliver_parcel_to_oren",
+          "type": 6,
+          "target": "npc_jungle_shrine_keeper",
+          "item_id": "item_verdant_shrine_parcel",
+          "count": 1,
+          "description": "Deliver one Verdant Shrine Parcel to Oren, the Shrine Keeper"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 100
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 220
+        },
+        {
+          "type": "item",
+          "id": "salve_verdant_resin",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 100,
+      "xp_reward": 220,
+      "completion_reaction": "Oren took the parcel. The court will sleep easier tonight.",
+      "icon_path": "res://icons/quests/tide_salvage.png",
+      "map_marker": "collect",
+      "_sourceFile": "game/data/quests/quest_shrine_brew_run.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_shrine_bundle_home": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_shrine_bundle_home",
+      "display_name": "Salve for the Shrine",
+      "description": "Tavi needs a fresh pot of Verdant Resin Salve worked at the workbench for the shrine's own shelf: two measures of verdant resin, two shrine petals and a sinew thread. Bring the jar back to Tavi.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_verdant_vineward",
+      "turn_in_npc_id": "npc_verdant_vineward",
+      "next_quest_id": "",
+      "previous_quest_id": "quest_shrine_brew_run",
+      "min_level": 1,
+      "max_level": 100,
+      "required_quests": [
+        "quest_shrine_brew_run"
+      ],
+      "objectives": [
+        {
+          "id": "work_resin_salve",
+          "type": 8,
+          "target": "recipe_verdant_resin_salve",
+          "record_id": "recipe_verdant_resin_salve",
+          "count": 1,
+          "description": "Work a Verdant Resin Salve at the workbench"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 140
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 300
+        },
+        {
+          "type": "item",
+          "id": "salve_verdant_resin",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 140,
+      "xp_reward": 300,
+      "completion_reaction": "The salve will keep the shrine's hands warm through the wet season.",
+      "icon_path": "res://icons/quests/herb.png",
+      "map_marker": "collect",
+      "_sourceFile": "game/data/quests/quest_shrine_bundle_home.tres",
+      "_scriptClass": "QuestData"
+    },
     "quest_shrine_old_stone_moss": {
       "script": {
         "_extResource": "1"
@@ -38487,7 +39301,7 @@
       "difficulty": 2,
       "giver_npc_id": "npc_jungle_shrine_keeper",
       "turn_in_npc_id": "npc_jungle_shrine_keeper",
-      "next_quest_id": "",
+      "next_quest_id": "quest_shrine_vine_brew",
       "previous_quest_id": "quest_shrine_old_stone_moss",
       "min_level": 1,
       "max_level": 10,
@@ -38530,6 +39344,66 @@
       "icon_path": "res://icons/quests/wolf_hunt.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_shrine_pilgrim_word.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_shrine_vine_brew": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_shrine_vine_brew",
+      "display_name": "Brew for the Wet Work",
+      "description": "Tavi, the Vineward, needs a Verdant Clear Brew for the wet work in the outer court: two measures of verdant resin, a shrine petal, and a mooncap steeped at the cauldron.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_verdant_vineward",
+      "turn_in_npc_id": "npc_verdant_vineward",
+      "next_quest_id": "quest_shrine_brew_run",
+      "previous_quest_id": "quest_shrine_pilgrim_word",
+      "min_level": 1,
+      "max_level": 100,
+      "required_quests": [
+        "quest_shrine_pilgrim_word"
+      ],
+      "objectives": [
+        {
+          "id": "brew_verdant_clear",
+          "type": 8,
+          "target": "recipe_verdant_resin_brew",
+          "record_id": "recipe_verdant_resin_brew",
+          "count": 1,
+          "description": "Brew a Verdant Clear at the cauldron"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 80
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 180
+        },
+        {
+          "type": "item",
+          "id": "tea_verdant_clear",
+          "quantity": 1,
+          "chance": 1
+        },
+        {
+          "type": "item",
+          "id": "item_verdant_shrine_parcel",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 80,
+      "xp_reward": 180,
+      "completion_reaction": "That is the color of a clean steep. Oren will take this parcel.",
+      "icon_path": "res://icons/quests/herb.png",
+      "map_marker": "collect",
+      "_sourceFile": "game/data/quests/quest_shrine_vine_brew.tres",
       "_scriptClass": "QuestData"
     },
     "quest_stela_owl_count": {
@@ -39047,6 +39921,60 @@
       "_sourceFile": "game/data/quests/quest_veldt_cord_and_sinew.tres",
       "_scriptClass": "QuestData"
     },
+    "quest_veldt_gold_delivery": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_veldt_gold_delivery",
+      "display_name": "Parcel for the Herder",
+      "description": "Nuru has a Veldt Ochre Parcel ready for Sefa, the Veldt Herder. Carry one parcel to Sefa at the shaded side of the Golden Veldt Totem and hand it over at her door.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_veldt_totem_dyer",
+      "turn_in_npc_id": "npc_veldt_totem_dyer",
+      "next_quest_id": "quest_veldt_ochre_bundle",
+      "previous_quest_id": "quest_veldt_ochre_pot",
+      "min_level": 1,
+      "max_level": 100,
+      "required_quests": [
+        "quest_veldt_ochre_pot"
+      ],
+      "objectives": [
+        {
+          "id": "deliver_parcel_to_sefa",
+          "type": 6,
+          "target": "npc_savanna_veldt_herder",
+          "item_id": "item_veldt_ochre_parcel",
+          "count": 1,
+          "description": "Deliver one Veldt Ochre Parcel to Sefa, the Veldt Herder"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 105
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 230
+        },
+        {
+          "type": "item",
+          "id": "tea_veldt_gold",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 105,
+      "xp_reward": 230,
+      "completion_reaction": "Sefa took the parcel and the herd is calmer for it.",
+      "icon_path": "res://icons/quests/tideline.png",
+      "map_marker": "collect",
+      "_sourceFile": "game/data/quests/quest_veldt_gold_delivery.tres",
+      "_scriptClass": "QuestData"
+    },
     "quest_veldt_herd_guards": {
       "script": {
         "_extResource": "1"
@@ -39092,6 +40020,120 @@
       "_sourceFile": "game/data/quests/quest_veldt_herd_guards.tres",
       "_scriptClass": "QuestData"
     },
+    "quest_veldt_ochre_bundle": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_veldt_ochre_bundle",
+      "display_name": "Tea for the Totem",
+      "description": "Nuru wants a flask of Veldt Gold Tea brewed at the cauldron for the herders at the totem foot: two bundles of golden grass and a moonpetal. Bring the flask back to Nuru.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_veldt_totem_dyer",
+      "turn_in_npc_id": "npc_veldt_totem_dyer",
+      "next_quest_id": "",
+      "previous_quest_id": "quest_veldt_gold_delivery",
+      "min_level": 1,
+      "max_level": 100,
+      "required_quests": [
+        "quest_veldt_gold_delivery"
+      ],
+      "objectives": [
+        {
+          "id": "brew_veldt_gold_tea",
+          "type": 8,
+          "target": "recipe_veldt_gold_tea",
+          "record_id": "recipe_veldt_gold_tea",
+          "count": 1,
+          "description": "Brew a Veldt Gold Tea at the cauldron"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 145
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 310
+        },
+        {
+          "type": "item",
+          "id": "tea_veldt_gold",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 145,
+      "xp_reward": 310,
+      "completion_reaction": "The tea will keep the herders going through the dry wind.",
+      "icon_path": "res://icons/quests/herb.png",
+      "map_marker": "collect",
+      "_sourceFile": "game/data/quests/quest_veldt_ochre_bundle.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_veldt_ochre_pot": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_veldt_ochre_pot",
+      "display_name": "Ochre for the Totem",
+      "description": "Nuru, the Totem Dyer, needs a fresh pot of Veldt Ochre Paint to recolor the carved rings: two lumps of veldt ochre and one bundle of golden grass ground at the workbench.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_veldt_totem_dyer",
+      "turn_in_npc_id": "npc_veldt_totem_dyer",
+      "next_quest_id": "quest_veldt_gold_delivery",
+      "previous_quest_id": "quest_veldt_totem_watch",
+      "min_level": 1,
+      "max_level": 100,
+      "required_quests": [
+        "quest_veldt_totem_watch"
+      ],
+      "objectives": [
+        {
+          "id": "grind_ochre_paint",
+          "type": 8,
+          "target": "recipe_veldt_ochre_paint",
+          "record_id": "recipe_veldt_ochre_paint",
+          "count": 1,
+          "description": "Grind a pot of Veldt Ochre Paint at the workbench"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 85
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 190
+        },
+        {
+          "type": "item",
+          "id": "paint_veldt_ochre",
+          "quantity": 1,
+          "chance": 1
+        },
+        {
+          "type": "item",
+          "id": "item_veldt_ochre_parcel",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 85,
+      "xp_reward": 190,
+      "completion_reaction": "A good thick stripe. The totem's rings will hold their color again.",
+      "icon_path": "res://icons/quests/tide_salvage.png",
+      "map_marker": "collect",
+      "_sourceFile": "game/data/quests/quest_veldt_ochre_pot.tres",
+      "_scriptClass": "QuestData"
+    },
     "quest_veldt_totem_watch": {
       "script": {
         "_extResource": "1"
@@ -39103,7 +40145,7 @@
       "difficulty": 2,
       "giver_npc_id": "npc_savanna_veldt_herder",
       "turn_in_npc_id": "npc_savanna_veldt_herder",
-      "next_quest_id": "",
+      "next_quest_id": "quest_veldt_ochre_pot",
       "previous_quest_id": "quest_veldt_cord_and_sinew",
       "min_level": 1,
       "max_level": 10,
@@ -40672,6 +41714,135 @@
       "_sourceFile": "game/data/recipes/recipe_under_amber_bracer.tres",
       "_scriptClass": "RecipeData"
     },
+    "recipe_veldt_gold_tea": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "recipe_veldt_gold_tea",
+      "display_name": "Brew Veldt Gold Tea",
+      "description": "Golden grass cut at the totem's foot and a moonpetal steeped slow over the cauldron. The tea is sweet, bright, and steadying on a long walk.",
+      "station": 3,
+      "inputs": [
+        {
+          "item_id": "res_golden_grass",
+          "qty": 2
+        },
+        {
+          "item_id": "res_moonpetal",
+          "qty": 1
+        }
+      ],
+      "output": {
+        "item_id": "tea_veldt_gold",
+        "qty": 1
+      },
+      "byproducts": [],
+      "craft_time_sec": 0,
+      "required_level": 5,
+      "failure_rate": 0.06,
+      "_sourceFile": "game/data/recipes/recipe_veldt_gold_tea.tres",
+      "_scriptClass": "RecipeData"
+    },
+    "recipe_veldt_ochre_paint": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "recipe_veldt_ochre_paint",
+      "display_name": "Grind Veldt Ochre Paint",
+      "description": "Veldt ochre ground down with golden grass on the workbench until it holds a thick red-gold stripe. The herders paint the totem and their own brows with it.",
+      "station": 2,
+      "inputs": [
+        {
+          "item_id": "res_veldt_ochre",
+          "qty": 2
+        },
+        {
+          "item_id": "res_golden_grass",
+          "qty": 1
+        }
+      ],
+      "output": {
+        "item_id": "paint_veldt_ochre",
+        "qty": 1
+      },
+      "byproducts": [],
+      "craft_time_sec": 0,
+      "required_level": 5,
+      "failure_rate": 0.08,
+      "_sourceFile": "game/data/recipes/recipe_veldt_ochre_paint.tres",
+      "_scriptClass": "RecipeData"
+    },
+    "recipe_verdant_resin_brew": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "recipe_verdant_resin_brew",
+      "display_name": "Brew Verdant Clear",
+      "description": "Verdant resin, shrine petal and a mooncap steeped slow over the cauldron. The steam clears the head and settles the hands.",
+      "station": 3,
+      "inputs": [
+        {
+          "item_id": "res_verdant_resin",
+          "qty": 2
+        },
+        {
+          "item_id": "res_shrine_petal",
+          "qty": 1
+        },
+        {
+          "item_id": "res_mooncap",
+          "qty": 1
+        }
+      ],
+      "output": {
+        "item_id": "tea_verdant_clear",
+        "qty": 1
+      },
+      "byproducts": [],
+      "craft_time_sec": 0,
+      "required_level": 5,
+      "failure_rate": 0.08,
+      "_sourceFile": "game/data/recipes/recipe_verdant_resin_brew.tres",
+      "_scriptClass": "RecipeData"
+    },
+    "recipe_verdant_resin_salve": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "recipe_verdant_resin_salve",
+      "display_name": "Work a Verdant Resin Salve",
+      "description": "Resin and crushed shrine petal folded into a sinew-wrapped pad on the workbench. The salve keeps its warmth for a full day of travel.",
+      "station": 2,
+      "inputs": [
+        {
+          "item_id": "res_verdant_resin",
+          "qty": 2
+        },
+        {
+          "item_id": "res_shrine_petal",
+          "qty": 2
+        },
+        {
+          "item_id": "res_sinew_thread",
+          "qty": 1
+        }
+      ],
+      "output": {
+        "item_id": "salve_verdant_resin",
+        "qty": 1
+      },
+      "byproducts": [
+        {
+          "item_id": "res_slag",
+          "qty": 1
+        }
+      ],
+      "craft_time_sec": 0,
+      "required_level": 5,
+      "failure_rate": 0.1,
+      "_sourceFile": "game/data/recipes/recipe_verdant_resin_salve.tres",
+      "_scriptClass": "RecipeData"
+    },
     "recipe_walnut_staff": {
       "script": {
         "_extResource": "1"
@@ -40984,6 +42155,24 @@
       "buy_price": 20,
       "required_level": 0,
       "_sourceFile": "game/data/resources/res_gloam_spore.tres",
+      "_scriptClass": "Item"
+    },
+    "res_golden_grass": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "res_golden_grass",
+      "display_name": "Golden Grass",
+      "description": "A bundle of sun-dried savanna grass cut at the totem's foot. The stalk is sweet in tea and tough enough to twist into pennant cord.",
+      "icon_path": "res://icons/resources/timber.png",
+      "item_category": 4,
+      "rarity": 0,
+      "equip_slot": 0,
+      "stack_size": 100,
+      "sell_price": 6,
+      "buy_price": 18,
+      "required_level": 0,
+      "_sourceFile": "game/data/resources/res_golden_grass.tres",
       "_scriptClass": "Item"
     },
     "res_golden_ingot": {
@@ -41347,6 +42536,24 @@
       "_sourceFile": "game/data/resources/res_shoal_pearl.tres",
       "_scriptClass": "Item"
     },
+    "res_shrine_petal": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "res_shrine_petal",
+      "display_name": "Shrine Petal",
+      "description": "A pale waxy petal from the flowers that open in the shrine's green shade. Steeped or crushed, it soothes a raw throat and a tired eye.",
+      "icon_path": "res://icons/resources/moonpetal.png",
+      "item_category": 4,
+      "rarity": 1,
+      "equip_slot": 0,
+      "stack_size": 100,
+      "sell_price": 10,
+      "buy_price": 28,
+      "required_level": 0,
+      "_sourceFile": "game/data/resources/res_shrine_petal.tres",
+      "_scriptClass": "Item"
+    },
     "res_silver_dust": {
       "script": {
         "_extResource": "1"
@@ -41489,6 +42696,42 @@
       "buy_price": 65,
       "required_level": 0,
       "_sourceFile": "game/data/resources/res_under_amber.tres",
+      "_scriptClass": "Item"
+    },
+    "res_veldt_ochre": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "res_veldt_ochre",
+      "display_name": "Veldt Ochre",
+      "description": "A red-gold clay dug from the shaded bank below the Golden Veldt Totem. The herders paint the totem's worn rings with it when the dry season turns.",
+      "icon_path": "res://icons/resources/ore_golden.png",
+      "item_category": 4,
+      "rarity": 1,
+      "equip_slot": 0,
+      "stack_size": 100,
+      "sell_price": 11,
+      "buy_price": 30,
+      "required_level": 0,
+      "_sourceFile": "game/data/resources/res_veldt_ochre.tres",
+      "_scriptClass": "Item"
+    },
+    "res_verdant_resin": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "res_verdant_resin",
+      "display_name": "Verdant Resin",
+      "description": "A golden-green resin tapped from the warm-bark vines around the Verdant Shrine. It smells of rain and crushed stems, and it sets into a vapor balm when steeped.",
+      "icon_path": "res://icons/resources/kelp_fiber.png",
+      "item_category": 4,
+      "rarity": 1,
+      "equip_slot": 0,
+      "stack_size": 100,
+      "sell_price": 14,
+      "buy_price": 36,
+      "required_level": 0,
+      "_sourceFile": "game/data/resources/res_verdant_resin.tres",
       "_scriptClass": "Item"
     }
   },
@@ -59460,7 +60703,8 @@
         "z": 8
       },
       "npcs": [
-        "npc_jungle_shrine_keeper"
+        "npc_jungle_shrine_keeper",
+        "npc_verdant_vineward"
       ],
       "loot_multiplier": 1,
       "xp_multiplier": 1,
@@ -59529,7 +60773,8 @@
         "z": 8
       },
       "npcs": [
-        "npc_savanna_veldt_herder"
+        "npc_savanna_veldt_herder",
+        "npc_veldt_totem_dyer"
       ],
       "loot_multiplier": 1,
       "xp_multiplier": 1,
