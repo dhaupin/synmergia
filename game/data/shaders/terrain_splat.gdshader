@@ -572,7 +572,9 @@ void fragment() {
 	// THE CRAG STRATA: steep rock faces get ledge shading from a banded
 	// slow field -- dark crevices and pale ledges -- so cliffs read as
 	// layered stone instead of a stretched noise sheet.
-	float crag = clamp(slope * 1.4, 0.0, 1.0) * clamp(w.b * 1.3, 0.0, 1.0) * u_crag_strata;
+	// ROUND 31: crag strata only on real cliff faces (slope gate), never on
+	// the rolling Emberreach hillsides where it read as contour lines.
+	float crag = smoothstep(0.30, 0.58, slope) * clamp(w.b * 1.3, 0.0, 1.0) * u_crag_strata;
 	if (crag > 0.001) {
 		float ledge = _macro_tone(vec2(ground.x * 0.055 + ground.y * 0.012, ground.y * 0.024) + vec2(1.7, 4.2));
 		albedo.rgb *= mix(vec3(1.0), vec3(0.80 + 0.42 * ledge), crag);
@@ -586,7 +588,7 @@ void fragment() {
 		// a vertically stretched field draws dark water-seep streaks down it.
 		float alt = dot(ppos, wup);
 		float warp = _macro_tone(ground * 0.019 + vec2(3.7, 8.1));
-		float alt_band = _macro_tone(vec2(alt * 0.36 + warp * 2.6, ground.x * 0.011 + ground.y * 0.014) + vec2(2.3, 5.9));
+		float alt_band = _macro_tone(vec2(alt * 0.21 + warp * 4.4, ground.x * 0.026 + ground.y * 0.033) + vec2(2.3, 5.9));
 		float ledge_alt = smoothstep(0.30, 0.72, alt_band);
 		albedo.rgb *= mix(vec3(1.0), vec3(0.82 + 0.34 * ledge_alt), crag * u_strata_alt);
 		float seep = _macro_tone(vec2(ground.x * 0.42 + ground.y * 0.35, alt * 0.045) + vec2(9.4, 1.3));
@@ -595,11 +597,11 @@ void fragment() {
 		// own height axis (warm/cool mineral bands with a dark seam between),
 		// and thin dark cracks running down the face. A vertical cliff shows
 		// layered, cracked stone instead of one flat colour.
-		float bed = _macro_tone(vec2(alt * 0.95 + warp * 1.4, ground.x * 0.016 + ground.y * 0.021) + vec2(4.3, 7.9));
+		float bed = _macro_tone(vec2(alt * 0.52 + warp * 3.1, ground.x * 0.022 + ground.y * 0.030) + vec2(4.3, 7.9));
 		float bed_k = smoothstep(0.32, 0.68, bed);
-		albedo.rgb *= mix(vec3(1.0), mix(vec3(0.80, 0.83, 0.88), vec3(1.16, 1.09, 0.96), bed_k), crag * 0.55);
+		albedo.rgb *= mix(vec3(1.0), mix(vec3(0.80, 0.83, 0.88), vec3(1.16, 1.09, 0.96), bed_k), crag * 0.34);
 		float bed_seam = 1.0 - smoothstep(0.0, 0.045, abs(bed - 0.5));
-		albedo.rgb *= 1.0 - bed_seam * crag * 0.30;
+		albedo.rgb *= 1.0 - bed_seam * crag * 0.16;
 		float crack_n = _macro_tone(vec2(ground.x * 0.52 + ground.y * 0.46, alt * 0.085) + vec2(2.7, 9.1));
 		float crack = 1.0 - smoothstep(0.0, 0.030, abs(crack_n - 0.50));
 		albedo.rgb *= 1.0 - crack * u_cliff_cracks * 0.52 * smoothstep(0.42, 0.78, slope) * smoothstep(0.25, 0.70, w.b);
@@ -613,8 +615,12 @@ void fragment() {
 	// dark undercut seams, meandering vertical joints, warm granite against
 	// cool shadow beds, and a normal tilt on every ledge lip so the sun
 	// separates shelf from undercut instead of one flat shading.
-	float t154_rock = smoothstep(0.10, 0.34, slope) * (1.0 - snow_cover_w);
-	float t154_str = t154_rock * smoothstep(0.12, 0.32, slope);
+	// ROUND 31: T154 also claimed rolling hills (slope 0.10-0.34) and its
+	// altitude beds drew contour streaks + a dark-to-pale slope cap band.
+	// It now starts on true cliff faces only, with more lateral warp so the
+	// remaining beds wander instead of ringing the hill.
+	float t154_rock = smoothstep(0.32, 0.60, slope) * (1.0 - snow_cover_w);
+	float t154_str = t154_rock * smoothstep(0.42, 0.68, slope);
 	float t154_wob = 0.5;
 	float t154_bx = 0.0;
 	float t154_bz = 0.0;
@@ -624,13 +630,13 @@ void fragment() {
 		float t154_s = mix(wall_a.x, wall_b.x, wall_mix);
 		float t154_alt = dot(ppos, wup);
 		t154_wob = _macro_tone(vec2(t154_s * 0.040 + 3.7, t154_alt * 0.028 + 8.1));
-		t154_bx = t154_alt * 0.38 + t154_s * 0.055 + t154_wob * 2.3;
-		t154_bz = t154_s * 0.016 + 4.9;
+		t154_bx = t154_alt * 0.20 + t154_s * 0.12 + t154_wob * 4.0;
+		t154_bz = t154_s * 0.030 + 4.9;
 		float t154_bed = _macro_tone(vec2(t154_bx, t154_bz) + vec2(2.3, 6.1));
 		float t154_led = smoothstep(0.28, 0.74, t154_bed);
-		albedo.rgb *= mix(vec3(1.0), mix(vec3(0.58, 0.63, 0.74), vec3(1.32, 1.21, 1.02), t154_led), t154_str * 0.88);
+		albedo.rgb *= mix(vec3(1.0), mix(vec3(0.58, 0.63, 0.74), vec3(1.32, 1.21, 1.02), t154_led), t154_str * 0.58);
 		float t154_seam = smoothstep(0.04, 0.16, t154_led) * (1.0 - smoothstep(0.16, 0.46, t154_led));
-		albedo.rgb *= 1.0 - t154_seam * t154_str * 0.60;
+		albedo.rgb *= 1.0 - t154_seam * t154_str * 0.38;
 		float t154_j1 = _macro_tone(vec2(t154_s * 0.150 + t154_wob * 0.55, t154_alt * 0.022) + vec2(9.1, 2.3));
 		float t154_c1 = 1.0 - smoothstep(0.0, 0.105, abs(t154_j1 - 0.50));
 		float t154_g1 = 1.0 - smoothstep(0.0, 0.26, abs(t154_j1 - 0.50));
@@ -681,7 +687,9 @@ void fragment() {
 	bm_dry = clamp(bm_dry * (1.0 - clamp((bm_wet - 0.55) / 0.20, 0.0, 1.0)) + (patch - 0.5) * 0.30, 0.0, 1.0);
 	float bm_high = 0.0;
 	if (u_sea_radius > 0.0) {
-		bm_high = smoothstep(60.0, 190.0, length(ppos) - u_sea_radius);
+		// Wider, gentler altitude ramp: the old 60-190 m band cut a visible
+		// cold/pale height line across the mid-altitude Emberreach hills.
+		bm_high = smoothstep(75.0, 230.0, length(ppos) - u_sea_radius);
 	}
 	float bm_land = clamp(1.0 - snow_cover_w, 0.0, 1.0) * (1.0 - trail_cover);
 	float bm_g_dom = smoothstep(0.25, 0.75, w.r);

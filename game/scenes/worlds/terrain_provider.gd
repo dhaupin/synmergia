@@ -180,6 +180,11 @@ func water_tint(dir: Vector3, depth: float) -> Color:
 		wcol = wcol.lerp(Color(0.30, 0.44, 0.55), clampf((depth - 2.0) / 4.0, 0.0, 1.0))
 	if TerrainGen.climate_temperature(dir, _seed) < TerrainGen.SNOWLINE_T:
 		wcol = wcol.lerp(Color(0.86, 0.90, 0.94), 0.8)
+	elif TerrainGen.swamp_site_arc_m(dir) <= TerrainGen.SWAMP_SITE_RADIUS_M:
+		# ROUND 31: the Drowned Causeway pond is dark bog water, not pale
+		# snow-melt shallows (the pond bed resolves as LAKE, so the SWAMP
+		# murk branch below never fired there).
+		wcol = wcol.lerp(Color(0.17, 0.22, 0.13), 0.85)
 	elif TerrainGen.climate_biome_id(dir, _seed) == TerrainGen.BiomeId.SWAMP:
 		wcol = wcol.lerp(Color(0.42, 0.46, 0.30), 0.7)
 	return wcol
@@ -475,6 +480,31 @@ func scatter_refusal(dir: Vector3, family: String) -> String:
 		return "structure"
 	if SNOW_BURIED.has(family) and snow_cover(dir) >= TerrainGen.SNOW_COVER_MAX:
 		return "snow"
+	var unit_d: Vector3 = dir.normalized()
+	# ROUND 31: no boulders or field rocks in the Drowned Causeway basin; the
+	# landmark's own footing stones and reed belt dress it (the stray blue
+	# boulder sat in the pond).
+	if TerrainGen.swamp_site_arc_m(unit_d) <= TerrainGen.SWAMP_SITE_RADIUS_M \
+			and (family == "boulder" or family == "rock" or family == "stone"):
+		return "marsh"
+	# ROUND 31: no scatter on the steep hillsides whose coarse far rings
+	# interpolate below the exact seat height -- those were the floating
+	# specks above the Emberreach hills. Bare eroded slope reads correctly.
+	if family == "detail" or family == "rock" or family == "grass" or family == "tree" \
+			or family == "boulder" or family == "stone":
+		var bid: int = TerrainGen.climate_biome_id(unit_d, _seed)
+		if bid == TerrainGen.BiomeId.BADLANDS or bid == TerrainGen.BiomeId.ALPINE:
+			var slope: float = TerrainGen.terrain_slope(unit_d, _seed)
+			var limit: float = 0.20 if family == "grass" else 0.07
+			if slope > limit:
+				return "steep"
+		# The pale ridge behind Emberreach Arch sits well above the seat and
+		# its scatter reads as floating on the coarse mesh: keep scatter on
+		# the gentler shelf around the Arch only.
+		if bid == TerrainGen.BiomeId.BADLANDS \
+				and unit_d.angle_to(TerrainGen.BADLANDS_ARCH_SITE_DIR) * 20000.0 < 260.0 \
+				and TerrainGen.terrain_height(unit_d, _seed) > 93.0:
+			return "high_ridge"
 	return ""
 
 

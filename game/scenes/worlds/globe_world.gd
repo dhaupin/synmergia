@@ -2135,7 +2135,7 @@ func _dress_biome_landmarks() -> void:
 			PL.KIND_FLOWER, PL.KIND_STUMP, PL.KIND_ORE, PL.KIND_BUSH],
 		"tundra_cairn": [PL.KIND_LICHEN, PL.KIND_DRYGRASS, PL.KIND_PANSCRUB, PL.KIND_STUMP,
 			PL.KIND_ORE, PL.KIND_LOG, PL.KIND_BUSH],
-		"swamp_causeway": [PL.KIND_BROADLEAF, PL.KIND_FERN, PL.KIND_MUSHROOM, PL.KIND_MYCELIUM,
+		"swamp_causeway": [PL.KIND_BROADLEAF, PL.KIND_FERN, PL.KIND_MUSHROOM, PL.KIND_REED,
 			PL.KIND_TALLGRASS, PL.KIND_LOG, PL.KIND_LICHEN, PL.KIND_BUSH],
 	}
 	var dress_root := Node3D.new()
@@ -2157,12 +2157,43 @@ func _dress_biome_landmarks() -> void:
 			var local: Vector3 = frame.x * (cos(ang) * reach) + frame.z * (sin(ang) * reach)
 			var spot: Vector3 = (dir * planet_radius + local).normalized()
 			var h: float = float(clipmap.walk_surface_h(spot))
+			if kind == "swamp_causeway":
+				# ROUND 31: land dress stays on the mud bank, never underwater.
+				var ws_row: float = float(TerrainGenRef.hydro_water_surface(spot, clipmap.world_seed))
+				if ws_row > -1.0e8 and ws_row > h + 0.05:
+					continue
 			var rec: Dictionary = PL.detail_record(int(row[i]), spot, h,
 				{"yaw": ang * 1.7 + float(i) * 0.6, "tint": 0.35 + 0.15 * float(i), "hue": 0.4 + 0.1 * float(i)})
 			var placed: Node3D = layer.place_detail(rec, dress_root)
 			if placed != null:
 				placed.set_meta("dress_kind", int(row[i]))
 				placed.set_meta("dress_source", "landmark")
+		if kind == "swamp_causeway":
+			# ROUND 31: the reeds/cattails stand in a real belt around the
+			# basin waterline, sampled against the ground + water laws.
+			for i in range(24):
+				var ang_m: float = TAU * float(i) / 24.0 + 0.37
+				var reach_m: float = 4.2 + 22.5 * fposmod(float(i) * 0.6180339 + 0.17, 1.0)
+				var loc_m: Vector3 = frame.x * (cos(ang_m) * reach_m) + frame.z * (sin(ang_m) * reach_m)
+				var spot_m: Vector3 = (dir * planet_radius + loc_m).normalized()
+				var h_m: float = float(clipmap.walk_surface_h(spot_m))
+				var ws_m: float = float(TerrainGenRef.hydro_water_surface(spot_m, clipmap.world_seed))
+				if ws_m < -1.0e8:
+					continue
+				var gap_m: float = h_m - ws_m
+				var mkind: int = -1
+				if gap_m <= 0.12 and gap_m >= -0.78:
+					mkind = PL.KIND_CATTAIL if i % 3 == 0 else PL.KIND_REED
+				elif gap_m > 0.12 and gap_m < 0.85:
+					mkind = PL.KIND_TALLGRASS if i % 2 == 0 else PL.KIND_FERN
+				if mkind < 0:
+					continue
+				var rec_m: Dictionary = PL.detail_record(mkind, spot_m, h_m,
+					{"yaw": ang_m * 1.9 + float(i) * 0.4, "tint": 0.4, "hue": 0.35 + 0.1 * float(i % 4)})
+				var placed_m: Node3D = layer.place_detail(rec_m, dress_root)
+				if placed_m != null:
+					placed_m.set_meta("dress_kind", mkind)
+					placed_m.set_meta("dress_source", "marsh_belt")
 	# Each wrapper holds one leaf per material, so the per-wrapper fold in
 	# place_detail cannot fire; fold the auto-named leaves across the wrappers
 	# and merge the static MultiMesh parts that share a mesh + material into
