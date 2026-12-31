@@ -264,12 +264,12 @@ func _test_water_law() -> void:
 	for line in wsrc.split("\n"):
 		if line.strip_edges().begins_with("uniform sampler"):
 			wsamp += 1
-	_check("W4 still_water.gdshader parses, zero samplers (%d), mirrors the law uniforms and carries foam, ripple, sparkle and the underwater branch" % wsamp,
-		wsh != null and wsamp == 0 and wnames.has("u_min_depth") and wnames.has("u_clear_depth") and wnames.has("u_deep_depth")
+	_check("W4 still_water.gdshader parses, one sampler (%d, the generated weed bed), mirrors the law uniforms and carries foam, ripple, sparkle, the underwater branch, refraction, caustics and the weed texture" % wsamp,
+		wsh != null and wsamp == 1 and wnames.has("u_min_depth") and wnames.has("u_clear_depth") and wnames.has("u_deep_depth")
 		and wnames.has("u_clear_alpha") and wnames.has("u_deep_alpha") and wnames.has("u_foam_depth_m")
 		and wsrc.contains("uniform float u_min_depth : hint_range(0.02, 1.0) = 0.10;")
 		and wsrc.contains("UV.x") and wsrc.contains("FRONT_FACING") and wsrc.contains("u_sparkle") and wsrc.contains("foam")
-		and str(wsh.code).contains("v_depth = UV.x"))
+		and str(wsh.code).contains("v_depth = UV.x") and wnames.has("u_weed_uv") and wnames.has("u_weed_mix") and wnames.has("u_refract") and wnames.has("u_caustics") and wnames.has("u_caustic_tint") and wsrc.contains("weed_tex") and wsrc.contains("u_caustic_tint"))
 	var rsh: Shader = load(RIPPLE_PATH) as Shader
 	_check("W5 reed_ripple.gdshader parses (unshaded ring quad, zero samplers)", rsh != null and rsh.code.contains("shader_type spatial") and rsh.code.contains("unshaded") and rsh.code.contains("blend_mix"))
 	# Clipmap: the sheet material is the shader and the 0.10 line = the reed line.
@@ -290,6 +290,14 @@ func _test_water_law() -> void:
 		and not GrassCarpet.kelp_ok({"water_gap": -3.0, "sea_gap": 30.0}) and not GrassCarpet.kelp_ok({"water_gap": -1.5, "sea_gap": 0.0})
 		and GrassCarpet.species_for({"water_gap": -1.5, "sea_gap": 30.0, "grass": 1.0}, 0.0) == GrassCarpet.SPECIES_KELP
 		and GrassCarpet.CHILD_NAMES.has("GrassKelp") and GrassCarpet.CHILD_NAMES.has("GrassRipples"))
+
+	# T0G06T-SYN-BGNAZ: the generated weed texture ships at 256 px and the
+	# clipmap binds it into the water material.
+	var weed: Texture2D = load("res://data/textures/kelp/weed.png") as Texture2D
+	var weed_sz: Vector2 = weed.get_size() if weed != null else Vector2.ZERO
+	var bound: bool = is_sh and (wmat as ShaderMaterial).get_shader_parameter("weed_tex") != null
+	_check("W8 weed bed texture loads at %s and the clipmap binds it into the water material" % str(weed_sz),
+		weed != null and weed_sz == Vector2(256, 256) and bound)
 
 
 # ---- G: per-biome ground mix + all-layer far blend --------------------------

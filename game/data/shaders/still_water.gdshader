@@ -16,7 +16,8 @@
 //     (specular sparkle on open water, never a flat sheet).
 //   * Seen from below (back face): the sheet thickens and leans deep blue-green
 //     -- the underwater light falloff of the kelp bed (rewild_6).
-// WebGL2 / Compatibility safe: zero texture units, no screen or depth reads.
+// WebGL2 / Compatibility safe: one texture unit (the generated weed bed); no
+// screen or depth reads.
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, specular_schlick_ggx, shadows_disabled;
 
@@ -43,6 +44,15 @@ uniform float u_roughness : hint_range(0.02, 1.0) = 0.08;
 // with a blue-green falloff instead of one flat teal sheet.
 uniform float u_light_shafts : hint_range(0.0, 1.0) = 0.62;
 uniform vec3 u_shaft_color : source_color = vec3(0.72, 0.93, 0.84);
+// T0G06T-SYN-BGNAZ KELP BED: a generated weed texture on the underwater bed,
+// sampled with a ripple-normal UV offset (refraction) and lit by animated
+// caustics. One texture unit; still no screen or depth reads.
+uniform sampler2D weed_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
+uniform float u_weed_uv : hint_range(0.02, 2.0) = 0.42;
+uniform float u_weed_mix : hint_range(0.0, 1.0) = 0.55;
+uniform float u_refract : hint_range(0.0, 0.30) = 0.08;
+uniform float u_caustics : hint_range(0.0, 1.0) = 0.60;
+uniform vec3 u_caustic_tint : source_color = vec3(0.80, 0.98, 0.88);
 
 varying float v_depth;
 varying vec2 v_loc;
@@ -126,8 +136,20 @@ void fragment() {
 		// 1.0-1.3 m, where the kelp sits) falling to the deep blue-green by
 		// 2.6 m, so the bed reads against a lit depth gradient instead of one
 		// murky teal plate (T154 section 7 gap 6).
-		vec3 bed_col = mix(u_shaft_color * 0.62, deep_col, smoothstep(1.0, 2.6, depth));
+            vec3 bed_col = mix(u_shaft_color * 0.80, deep_col * 0.90, smoothstep(0.9, 2.9, depth));
 		alb = mix(alb, bed_col * 1.20 + vec3(0.02, 0.10, 0.08), clamp(u_under_deep_mix * (0.45 + 0.55 * smoothstep(0.3, 2.2, depth)), 0.0, 0.92));
+            // T0G06T-SYN-BGNAZ: the weed bed. Refraction offsets the bed sample
+            // by the ripple normal so the fronds warp with the surface (seen
+            // through wavy water, not a flat plate); the generated weed texture
+            // gives the bed grain; caustics add the dancing bright filaments
+            // sunlight leaves on a shallow bed.
+            vec2 bed_uv = v_loc * u_weed_uv + g * u_refract * 6.0;
+            float weed = texture(weed_tex, bed_uv).r;
+            alb *= 1.0 + (weed - 0.5) * 1.4 * u_weed_mix;
+            float ca = _w_fbm(bed_uv * 3.4 + vec2(t * 0.55, t * 0.31));
+            float cb = _w_noise(bed_uv * 8.1 - vec2(t * 0.47, t * 0.23));
+            float caust = smoothstep(0.66, 0.95, ca * 0.62 + cb * 0.38) * u_caustics * smoothstep(0.8, 2.2, depth);
+            alb = mix(alb, u_caustic_tint, caust * 0.55);
 		// Light shafts: long soft wedges drifting across the sheet from below.
 		float sh_n = _w_fbm(vec2(v_loc.x * 0.42 + t * 0.16, v_loc.y * 0.16 - t * 0.05));
 		float sh_n2 = _w_noise(vec2(v_loc.x * 1.05 - t * 0.12, v_loc.y * 0.38 + t * 0.04));
@@ -135,6 +157,17 @@ void fragment() {
 		shaft *= u_light_shafts * smoothstep(0.8, 2.4, depth);
 		alpha = clamp(alpha + u_under_alpha_add * (0.55 + 0.45 * smoothstep(0.4, 2.4, depth)) + shaft * 0.20, 0.0, 0.95);
 		alb = mix(alb, u_shaft_color * (0.9 + 0.3 * sh_n), shaft * 0.55);
+	} else {
+		// T0G06T-SYN-BGNAZ: caustics + weed grain on the SURFACE too, so a kelp
+		// bed seen from above (the usual shot) reads as a lit, textured bed
+		// through the translucent sheet, not just from below.
+		vec2 f_uv = v_loc * u_weed_uv + g * u_refract * 6.0;
+		float f_weed = texture(weed_tex, f_uv).r;
+		float f_ca = _w_fbm(f_uv * 3.4 + vec2(t * 0.55, t * 0.31));
+		float f_cb = _w_noise(f_uv * 8.1 - vec2(t * 0.47, t * 0.23));
+		float f_caust = smoothstep(0.58, 0.90, f_ca * 0.62 + f_cb * 0.38) * u_caustics * smoothstep(0.9, 2.4, depth);
+		alb = mix(alb, u_caustic_tint, f_caust * 0.55);
+		alb *= 1.0 + (f_weed - 0.5) * 0.6 * u_weed_mix;
 	}
 	ALBEDO = alb;
 	ALPHA = clamp(alpha, 0.0, 0.96);

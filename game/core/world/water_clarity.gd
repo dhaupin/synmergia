@@ -47,6 +47,16 @@ const KELP_FULL_HI: float = 1.90
 const KELP_MAX_DEPTH: float = 2.80
 const KELP_WEIGHT_PEAK: float = 0.62
 const KELP_WEIGHT_EDGE: float = 0.20
+## T0G06T-SYN-BGNAZ KELP BED LOOK: the underwater bed is a generated weed
+## texture (data/textures/kelp/weed.png) sampled by world XZ, offset by the
+## ripple normal (refraction) and lit by animated caustics; the bed's depth
+## gradient is strengthened so the kelp clumps read against a strong falloff
+## (T154 section 7 gap 6: "the falloff gradient is weak").
+const WEED_UV_SCALE: float = 0.42
+const WEED_MIX: float = 0.55
+const REFRACT: float = 0.08
+const CAUSTICS: float = 0.60
+const CAUSTIC_TINT := Color(0.80, 0.98, 0.88)
 
 
 ## True when the sheet draws at this depth of water (all corners wet).
