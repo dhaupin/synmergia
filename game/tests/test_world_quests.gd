@@ -124,6 +124,18 @@ const CHAINS := [
 			{"id": "quest_mire_word_fieldward", "type": "TALK", "target": "npc_meadowhaven_fieldward", "count": 1, "gold": 100, "xp": 250, "item": "potion_health_small", "faction": "faction_human"},
 		],
 	},
+	# --- Round 29: the Emberreach Arch chain, hooking into Halim's salt chain ---
+	{
+		"key": "emberreach_arch",
+		"zone": "zone_biome_badlands_arch",
+		"giver": "npc_emberreach_archward",
+		"tree": "emberreach_archward_talk",
+		"quests": [
+			{"id": "quest_arch_hound_clearing", "type": "KILL", "target": "mirage_hound", "count": 2, "gold": 60, "xp": 150, "item": "", "faction": ""},
+			{"id": "quest_arch_red_seam", "type": "COLLECT", "target": "res_iron_ore", "count": 2, "gold": 70, "xp": 170, "item": "", "faction": ""},
+			{"id": "quest_arch_salt_word", "type": "TALK", "target": "npc_sun_pans_saltwright", "count": 1, "gold": 100, "xp": 250, "item": "potion_health_small", "faction": "faction_human"},
+		],
+	},
 	{
 		"key": "nexus_central",
 		"zone": "zone_nexus_central",
@@ -495,7 +507,7 @@ func _run() -> void:
 				if str(qdata.faction_reward) != reward_faction or int(qdata.faction_amount) <= 0 or ds.get_faction(reward_faction) == null:
 					bad.append("%s: faction reward %s does not resolve" % [qid, reward_faction])
 	_check(bad.is_empty(), "all %d quest records have placed givers, resolving steps, offer/turn-in dialogue and real rewards" % total_quests, str(bad))
-	_check(total_quests == 30, "ten chains of three quests are authored (got %d)" % total_quests)
+	_check(total_quests == 33, "eleven chains of three quests are authored (got %d)" % total_quests)
 
 	# --- B. LIVE FLOW PER CHAIN: accept via dialogue, real event, reload, pay once
 	for chain in CHAINS:

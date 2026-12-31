@@ -15,6 +15,7 @@ nodes = [
             {"text": "What is Meadowhaven?", "next_node": 1},
             {"text": "Where should I walk next?", "next_node": 2},
             {"text": "Any work for the watch?", "next_node": 3},
+            {"text": "Any word from the Drowned Causeway?", "next_node": 10},
             {"text": "Farewell.", "next_node": -1}
         ]
     },
@@ -89,6 +90,14 @@ nodes = [
     {
         "speaker": "Meadowhaven Fieldward",
         "text": "Fresh petals and a quiet lane. The watch will walk easier tonight, and the Alliance will remember the hand.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Meadowhaven Fieldward",
+        "text": "Nell of the Drowned Causeway sends word when the old causeway is kept, and her last letter says the reeds and polies are cleared. The marsh road stands open for the dry weeks, and the watch will know the causeway still holds.",
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}
