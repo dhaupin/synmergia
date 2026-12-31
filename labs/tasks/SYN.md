@@ -40,3 +40,4 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G0JJ-SYN-7633T | DATA: side content and the systems players touch daily -- chests, mail rewards, event tables | done | data-buffy | 2026-12-31 | #523 |
 | T0G0PM-SYN-QFHZ0 | DATA: make the hazard cache seals require a focused ward | done | data-buffy | 2026-12-31 | #530 |
 | T0G0R7-SYN-TA1TH | DATA: the other factions get standing and a face | done | data-buffy | 2026-12-31 | #532 |
+| T0G0RM-SYN-K6P65 | WORLD: arch stone that reads as stone, and water that reads as water | done | world-freebuff | 2026-12-31 | #533 |

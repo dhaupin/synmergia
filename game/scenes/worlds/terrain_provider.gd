@@ -184,7 +184,7 @@ func water_tint(dir: Vector3, depth: float) -> Color:
 		# ROUND 31: the Drowned Causeway pond is dark bog water, not pale
 		# snow-melt shallows (the pond bed resolves as LAKE, so the SWAMP
 		# murk branch below never fired there).
-		wcol = wcol.lerp(Color(0.17, 0.22, 0.13), 0.85)
+		wcol = wcol.lerp(Color(0.12, 0.16, 0.09), 0.90)
 	elif TerrainGen.climate_biome_id(dir, _seed) == TerrainGen.BiomeId.SWAMP:
 		wcol = wcol.lerp(Color(0.42, 0.46, 0.30), 0.7)
 	return wcol
