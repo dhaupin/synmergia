@@ -283,7 +283,7 @@ Focused tests on this tree (Godot 4.7.2 headless, 2026-12-31):
   `achievements.required_achievements`; inherited from `cairn` `06f5e42d`,
   this tree's `game/data` equals cairn's; the earlier
   `gates.key_mounts -> "mounts"` removed edge is gone with T160-SYN-DBX68);
-  `tsc --noEmit` exit 0; docs links OK (446 files); task keys ok (116 rows,
+  `tsc --noEmit` exit 0; docs links OK (444 tracked md files); task keys ok (116 rows,
   max T162); `git diff --check` clean. Web pack re-exported from the merged
   tree: **37,174,964 bytes**, sha256
   `8d1144f4a2d186cf90e4c9ece5b6764167e705eb4bddd238f715ae3a1e7be021`
@@ -291,6 +291,11 @@ Focused tests on this tree (Godot 4.7.2 headless, 2026-12-31):
   `0c050f85...b8f8`). Merge: `cairn` `06f5e42d` into
   `feat/T160-SYN-GSW58`; only `labs/TASKS.md` conflicted, incoming sections
   keep their suffixes and this section is `2026-12-30y`.
+- PR #486 head run 1 (`f5fafb88`): 15 of 16 checks green, `godot (g7)` red
+  on `test_room_party_clear` (g7: 104 passed, 1 failed). That test is a
+  room/netcode test this round does not touch; it passes locally 2/2
+  (7 passed, 0 failed each, headless, private `/tmp`). The next head's run
+  is the re-run.
 
 ## 6. Where it still falls short
 

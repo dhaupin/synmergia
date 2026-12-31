@@ -19530,7 +19530,7 @@ Files: `game/core/world/prop_stream.gd`, `prop_layer.gd`, `grass_carpet.gd`,
    reader reachability OK); `sync:data` only `lastSyncedAt`, reverted;
    `test:codex-graph` 17/0; `verify:codex` 19/0; tresridge lint 61
    families / 1600 records / 5667 edges, 0/0; `tsc --noEmit` exit 0; docs
-   links OK (446 files); task keys ok (116 rows, max T162); `git diff
+   links OK (444 tracked md files); task keys ok (116 rows, max T162); `git diff
    --check` clean; web pack re-exported from the merged tree: 37,174,964
    bytes, sha256
    `8d1144f4a2d186cf90e4c9ece5b6764167e705eb4bddd238f715ae3a1e7be021`
@@ -19542,7 +19542,9 @@ Files: `game/core/world/prop_stream.gd`, `prop_layer.gd`, `grass_carpet.gd`,
    pre-existing `achievements.required_achievements` not inferable):
    inherited from cairn 06f5e42d, this tree's `game/data` is identical to
    cairn's; the earlier `gates.key_mounts -> "mounts"` removed edge is gone
-   (T160-SYN-DBX68).
+   (T160-SYN-DBX68). PR #486 head run 1 (`f5fafb88`): 15/16 checks green,
+   `godot (g7)` red on `test_room_party_clear` (room netcode, untouched
+   here; passes locally 2/2, 7 passed 0 failed each); the next head re-runs.
    Merge: `cairn` 06f5e42d (PR #485 T161, T160-SYN-DBX68, T162-SYN-8FVFD,
    T160-SYN-0P5QA, T151 round 12, T157 round 11) merged into
    `feat/T160-SYN-GSW58`; only `labs/TASKS.md` conflicted: incoming
