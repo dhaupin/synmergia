@@ -277,7 +277,7 @@ func _run() -> void:
 		"zone_biome_taiga_stela": "taiga_stela_trapper_talk",
 		"zone_biome_swamp_causeway": "swamp_causeway_warden_talk",
 		"zone_biome_badlands_arch": "emberreach_archward_talk",
-		"zone_biome_tundra_cairn": "pale_cairn_factor_talk",
+		"zone_biome_tundra_cairn": "tundra_cairn_keeper_talk",
 	}
 	var tied_chains: Array = []
 	for zid in new_chain_trees.keys():

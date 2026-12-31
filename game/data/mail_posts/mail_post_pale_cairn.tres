@@ -4,7 +4,7 @@
 
 [resource]
 script = ExtResource("1")
-id = "mail_post_tundra_cairn"
+id = "mail_post_pale_cairn"
 display_name = "Pale Cairn Letter Post"
 zone_id = "zone_biome_tundra_cairn"
 world_offset = Vector3(16, 0, -14)

@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-31T11:11:31.610Z",
+  "lastSyncedAt": "2026-12-31T11:46:34.944Z",
   "counts": {
     "accessories": 54,
     "achievements": 40,
@@ -13,7 +13,7 @@
     "content_packs": 2,
     "currencies": 5,
     "dialogue_variants": 170,
-    "dialogues": 42,
+    "dialogues": 43,
     "enemies": 32,
     "events": 1,
     "factions": 4,
@@ -36,11 +36,11 @@
     "mysteries": 5,
     "notice_boards": 14,
     "npc_offerings": 28,
-    "npcs": 42,
+    "npcs": 43,
     "oceans": 5,
     "physics_layers": 1,
     "quality": 3,
-    "quests": 103,
+    "quests": 106,
     "recipes": 48,
     "reputation_sources": 8,
     "resources": 39,
@@ -20431,6 +20431,185 @@
       "_sourceFile": "game/data/dialogues/tidewright_fenwick_intro.tres",
       "_scriptClass": "DialogueData"
     },
+    "tundra_cairn_keeper_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "tundra_cairn_keeper_talk",
+      "npc_id": "npc_tundra_cairn_keeper",
+      "display_name": "Sela, the Cairn Keeper",
+      "nodes": [
+        {
+          "speaker": "Cairn Keeper",
+          "text": "The wind up here carries chalk dust and cold. Rest by the stones and say what you need.",
+          "choices": [
+            {
+              "text": "What is the Pale Cairn?",
+              "next_node": 1
+            },
+            {
+              "text": "Have you work at the cairn?",
+              "next_node": 2
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Keeper",
+          "text": "The Pale Cairn is a stacked stone cairn on the high frozen tundra plateau above the treeline, with a dark ribbon tied at its top that snaps in the wind. It was built as a waymark on the old road over the Home Ring, and every traveller who reaches it adds one stone to keep the road alive. The wind carries chalk dust and cold up here, so rest by the stones and move on before the weather turns.",
+          "place_id": "zone_biome_tundra_cairn",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Keeper",
+          "text": "Wolves have come up from the treeline to worry the cairn stones and the offerings left beneath them. Two fewer on the plateau and the waymark will stand quiet through the cold.",
+          "choices": [
+            {
+              "text": "I will drive off the wolves.",
+              "next_node": 3,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_cairn_wolf_watch"
+              }
+            },
+            {
+              "text": "The wolves are gone.",
+              "next_node": 4,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_cairn_wolf_watch"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Keeper",
+          "text": "The Note at the Pale Cairn already names this work under the board. They run the bare shoulder where the snows thin, just off the old road.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Keeper",
+          "text": "The wolves are gone and the plateau is quiet. The wind has split the cairn's windbreak slats, and two lengths of timber would brace them before the next storm.",
+          "choices": [
+            {
+              "text": "I will gather the timber.",
+              "next_node": 5,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_cairn_timber_brace"
+              }
+            },
+            {
+              "text": "I have the timber.",
+              "next_node": 6,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_cairn_timber_brace"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Keeper",
+          "text": "Look for dry timber along the lower ledge, where the storm leaves it wedged between the stones.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Keeper",
+          "text": "The windbreak will hold now and the cairn is quiet. Torv, the Stela Trapper, keeps the lower stands below the snowline and should hear the cairn road is kept. Carry my word to him.",
+          "choices": [
+            {
+              "text": "I will carry your word to Torv.",
+              "next_node": 7,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_cairn_stela_word"
+              }
+            },
+            {
+              "text": "Torv has the word.",
+              "next_node": 8,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_cairn_stela_word"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Keeper",
+          "text": "Torv keeps the trap line below the Frostpine Stela, past the bare shoulder where the pines begin again. Tell him Sela sent the word.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Keeper",
+          "text": "Torv has the word now. The Human Alliance will hear the Pale Cairn was kept, and the road over the Home Ring will stay open.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/tundra_cairn_keeper_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
     "underdeck_fixer_intro": {
       "script": {
         "_extResource": "1"
@@ -29113,26 +29292,6 @@
       "_sourceFile": "game/data/lore_sources/lore_nexus_central_pillar.tres",
       "_scriptClass": "LoreSourceData"
     },
-    "lore_pale_cairn_note": {
-      "script": {
-        "_extResource": "1"
-      },
-      "id": "lore_pale_cairn_note",
-      "display_name": "Note at the Pale Cairn",
-      "kind": "note",
-      "zone_id": "zone_biome_tundra_cairn",
-      "quest_id": "quest_cairn_boundary_walk",
-      "npc_id": "npc_pale_cairn_factor",
-      "faction_id": "",
-      "body": "The Pale Cairn keeps a note pinned under a flat stone for anyone who climbs the white road above the treeline. Halla, the Cairn Factor, asks travellers to walk the old boundary path down to the Frostpine Stela and see the stone stands clear. She also sells Cairn Root and Pale Cairn Hearth Tea from the last supply post before the snow. The note warns that the wind on the plateau takes the warmth out of a body fast, and the highland holds keep their lanterns lit for those who come down the cairn's shadow. Add one stone to the stack on your way past, and leave the loose stones where they lie.",
-      "world_offset": {
-        "x": 7,
-        "y": 0,
-        "z": -13
-      },
-      "_sourceFile": "game/data/lore_sources/lore_pale_cairn_note.tres",
-      "_scriptClass": "LoreSourceData"
-    },
     "lore_root_camp_hearth_note": {
       "script": {
         "_extResource": "1"
@@ -29231,6 +29390,26 @@
         "z": -13
       },
       "_sourceFile": "game/data/lore_sources/lore_taiga_stela_book.tres",
+      "_scriptClass": "LoreSourceData"
+    },
+    "lore_tundra_cairn_note": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_tundra_cairn_note",
+      "display_name": "Note at the Pale Cairn",
+      "kind": "note",
+      "zone_id": "zone_biome_tundra_cairn",
+      "quest_id": "quest_cairn_wolf_watch",
+      "npc_id": "npc_tundra_cairn_keeper",
+      "faction_id": "",
+      "body": "The Pale Cairn keeps a note pinned beneath the wind-bitten board for anyone who climbs past the last pines. Sela, the Cairn Keeper, asks for two wolves to be driven back from the stones before the offerings are scattered. The wolves come up from the treeline when the snows thin, and they run the bare shoulder where the old road crosses the plateau. Sela has also marked dry timber along the lower ledge, where a brace of slats can be gathered to mend the cairn's windbreak. Add a stone when you pass, leave the dark ribbon where it is tied, and do not sleep on the open plateau when the weather turns.",
+      "world_offset": {
+        "x": 7,
+        "y": 0,
+        "z": -13
+      },
+      "_sourceFile": "game/data/lore_sources/lore_tundra_cairn_note.tres",
       "_scriptClass": "LoreSourceData"
     }
   },
@@ -29385,6 +29564,21 @@
       "_sourceFile": "game/data/mail_posts/mail_post_nexus_central.tres",
       "_scriptClass": "MailPostData"
     },
+    "mail_post_pale_cairn": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mail_post_pale_cairn",
+      "display_name": "Pale Cairn Letter Post",
+      "zone_id": "zone_biome_tundra_cairn",
+      "world_offset": {
+        "x": 16,
+        "y": 0,
+        "z": -14
+      },
+      "_sourceFile": "game/data/mail_posts/mail_post_pale_cairn.tres",
+      "_scriptClass": "MailPostData"
+    },
     "mail_post_root_camp": {
       "script": {
         "_extResource": "1"
@@ -29413,21 +29607,6 @@
         "z": -14
       },
       "_sourceFile": "game/data/mail_posts/mail_post_sundered_sea.tres",
-      "_scriptClass": "MailPostData"
-    },
-    "mail_post_tundra_cairn": {
-      "script": {
-        "_extResource": "1"
-      },
-      "id": "mail_post_tundra_cairn",
-      "display_name": "Pale Cairn Letter Post",
-      "zone_id": "zone_biome_tundra_cairn",
-      "world_offset": {
-        "x": 16,
-        "y": 0,
-        "z": -14
-      },
-      "_sourceFile": "game/data/mail_posts/mail_post_tundra_cairn.tres",
       "_scriptClass": "MailPostData"
     },
     "mail_post_verdant_shrine": {
@@ -34939,9 +35118,9 @@
       "buy_multiplier": 0.5,
       "sell_multiplier": 1,
       "spawn_offset": {
-        "x": 4,
+        "x": -5,
         "y": 0,
-        "z": 2
+        "z": 3
       },
       "zone_id": "zone_biome_tundra_cairn",
       "includes": [
@@ -35384,6 +35563,46 @@
         }
       ],
       "_sourceFile": "game/data/npc/npc_tidewright_fenwick.tres",
+      "_scriptClass": "NPCData"
+    },
+    "npc_tundra_cairn_keeper": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_tundra_cairn_keeper",
+      "model_id": "npc_herbalist_village",
+      "icon_path": "res://icons/npcs/herbalist_village.png",
+      "display_name": "Sela, the Cairn Keeper",
+      "description": "She keeps the Pale Cairn's board, windbreak and waymark on the high tundra plateau, and meets travellers at the edge of the snows.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "The wind up here carries chalk dust and cold. Rest by the stones and say what you need.",
+      "farewell": "Mind the weather on the open plateau, and add a stone when you pass.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": 4,
+        "y": 0,
+        "z": 2
+      },
+      "zone_id": "zone_biome_tundra_cairn",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "tundra_cairn_keeper_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_cairn_wolf_watch",
+            "quest_cairn_timber_brace",
+            "quest_cairn_stela_word"
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_tundra_cairn_keeper.tres",
       "_scriptClass": "NPCData"
     },
     "npc_veldt_totem_dyer": {
@@ -36661,6 +36880,155 @@
       "icon_path": "res://icons/quests/herb.png",
       "map_marker": "",
       "_sourceFile": "game/data/quests/quest_cairn_hearth_dose.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_cairn_stela_word": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_cairn_stela_word",
+      "display_name": "Word for the Trapper",
+      "description": "Sela keeps the Pale Cairn for travellers on the old road over the Home Ring. Carry word of the plateau to Torv, the Stela Trapper, below the snowline.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_tundra_cairn_keeper",
+      "turn_in_npc_id": "npc_tundra_cairn_keeper",
+      "next_quest_id": "",
+      "previous_quest_id": "quest_cairn_timber_brace",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_cairn_timber_brace"
+      ],
+      "objectives": [
+        {
+          "id": "tell_trapper",
+          "type": 5,
+          "target": "npc_taiga_stela_trapper",
+          "record_id": "npc_taiga_stela_trapper",
+          "count": 1,
+          "description": "Carry Sela's word to Torv, the Stela Trapper"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 100
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 250
+        },
+        {
+          "type": "item",
+          "id": "potion_health_small",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 100,
+      "xp_reward": 250,
+      "faction_reward": "faction_human",
+      "faction_amount": 25,
+      "completion_reaction": "The Pale Cairn road will hear the plateau is kept. The Human Alliance will remember the hand.",
+      "icon_path": "res://icons/quests/tide_salvage.png",
+      "map_marker": "talk",
+      "_sourceFile": "game/data/quests/quest_cairn_stela_word.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_cairn_timber_brace": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_cairn_timber_brace",
+      "display_name": "The Split Windbreak",
+      "description": "The wind has split the windbreak slats at the Pale Cairn. Sela wants two lengths of dry timber from the lower ledge to brace them before the next storm.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_tundra_cairn_keeper",
+      "turn_in_npc_id": "npc_tundra_cairn_keeper",
+      "next_quest_id": "quest_cairn_stela_word",
+      "previous_quest_id": "quest_cairn_wolf_watch",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_cairn_wolf_watch"
+      ],
+      "objectives": [
+        {
+          "id": "gather_timber",
+          "type": 1,
+          "target": "res_timber",
+          "record_id": "res_timber",
+          "count": 2,
+          "description": "Gather 2 lengths of timber from the lower ledge"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 70
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 170
+        }
+      ],
+      "gold_reward": 70,
+      "xp_reward": 170,
+      "completion_reaction": "The windbreak will hold now and the cairn is quiet.",
+      "icon_path": "res://icons/quests/herb.png",
+      "map_marker": "collect",
+      "_sourceFile": "game/data/quests/quest_cairn_timber_brace.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_cairn_wolf_watch": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_cairn_wolf_watch",
+      "display_name": "Wolves at the Cairn",
+      "description": "Wolves have come up from the treeline to worry the Pale Cairn stones and the offerings left beneath them. Sela, the Cairn Keeper, asks for two of them to be driven back from the plateau.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_tundra_cairn_keeper",
+      "turn_in_npc_id": "npc_tundra_cairn_keeper",
+      "next_quest_id": "quest_cairn_timber_brace",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 10,
+      "objectives": [
+        {
+          "id": "clear_wolves",
+          "type": 0,
+          "target": "wolf",
+          "record_id": "wolf",
+          "count": 2,
+          "description": "Drive off 2 wolves from the Pale Cairn plateau"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 60
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 150
+        }
+      ],
+      "gold_reward": 60,
+      "xp_reward": 150,
+      "completion_reaction": "The wolves are gone and the plateau is quiet.",
+      "icon_path": "res://icons/quests/wolf_hunt.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_cairn_wolf_watch.tres",
       "_scriptClass": "QuestData"
     },
     "quest_copper_seam": {
@@ -61578,6 +61946,7 @@
         "z": 8
       },
       "npcs": [
+        "npc_tundra_cairn_keeper",
         "npc_pale_cairn_factor"
       ],
       "loot_multiplier": 1,

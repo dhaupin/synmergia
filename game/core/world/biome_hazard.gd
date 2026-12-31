@@ -5,9 +5,10 @@
 ## `take_damage(..., damage_type)`. Until now only the sea used it (the
 ## "drowning" -> deep alias). This law gates a hazard to a BIOME, not a zone
 ## or a scripted room: the broken red BADLANDS country carries a dry heat
-## hazard, so a body standing on that ground takes fractional heat damage
-## unless its equipped tablet wards heat. The damage still lands through the
-## body's real take_damage door, so mitigation stays one law.
+## hazard, and the frozen TUNDRA plateau carries a cold hazard (round 30), so
+## a body standing on that ground takes fractional damage of that type unless
+## its equipped tablet wards it. The damage still lands through the body's
+## real take_damage door, so mitigation stays one law.
 extends RefCounted
 
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
@@ -16,6 +17,7 @@ const WorldHazard = preload("res://core/schemas/world_hazard.gd")
 ## biome id -> {hazard: WorldHazard key, dps: points per second}.
 const HAZARD_BY_BIOME := {
 	TerrainGen.BiomeId.BADLANDS: {"hazard": "heat", "dps": 1.0},
+	TerrainGen.BiomeId.TUNDRA: {"hazard": "cold", "dps": 1.0},
 }
 
 
