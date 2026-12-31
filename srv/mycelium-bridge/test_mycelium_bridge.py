@@ -28,7 +28,7 @@ sys.path.insert(0, os.path.join(_HERE, "..", "pg-bridge"))
 
 from test_pg_bridge import PgBridgeHarness  # noqa: E402
 
-from mycelium_backend import MyceliumBackend  # noqa: E402
+from mycelium_backend import MyceliumBackend, MyceliumBridgeError  # noqa: E402
 
 KV_DDL = (
     "CREATE TABLE IF NOT EXISTS kv ("
@@ -201,6 +201,59 @@ class TestMyceliumBridge(unittest.TestCase):
             self.assertEqual(error.code, 500)
         else:
             self.fail("an unknown table must surface as a 500")
+
+    def test_a_relation_name_is_an_identifier_not_a_path(self):
+        """A table name off the wire becomes a FILE name, so it must be one name.
+
+        ``_engine_for`` opens ``<root>/<table>.myc`` (and a ``.lock`` beside it),
+        so a table spelled ``../escape`` is a path, not an identifier. Measured
+        with the validator removed: the lock file landed OUTSIDE the root and
+        ``tables.json`` gained ``"../escape": "id"`` -- an arbitrary name written
+        to disk by whoever can name a table. The wire's SQL parser also refuses
+        a non-identifier, but ``insert_many`` calls ``_engine_for`` BEFORE any
+        parsing, so this is the door that has to hold on its own.
+
+        The negative control is the last block: a plain identifier still works,
+        so the gate refuses the spelling and not the feature.
+        """
+        import urllib.error
+
+        parent = os.path.dirname(self.h.root)
+        stray = [n for n in ("escape.myc", "escape.myc.lock") if os.path.exists(os.path.join(parent, n))]
+        self.assertEqual(stray, [], "a previous leg left a store outside the root")
+
+        with self.assertRaises(MyceliumBridgeError) as caught:
+            self.h.backend._engine_for("../escape", "id")
+        self.assertIn("not an identifier", str(caught.exception))
+        self.assertFalse(os.path.exists(os.path.join(parent, "escape.myc.lock")),
+                         "a lock file was created outside the root")
+
+        try:
+            self.h.post("/insert_many", {"table": "../escape", "columns": ["id"],
+                                         "rows": [["a"]]})
+        except urllib.error.HTTPError as error:
+            self.assertEqual(error.code, 500)
+            self.assertIn("identifier", error.read().decode())
+        else:
+            self.fail("a traversal in a table name must be refused")
+
+        # a column is interpolated too, and the table has to exist for the
+        # column gate to be the one that answers.
+        self.h.post("/execute", {"sql": "CREATE TABLE legal_name (id TEXT PRIMARY KEY)"})
+        try:
+            self.h.post("/insert_many", {"table": "legal_name",
+                                         "columns": ["id); DROP TABLE legal_name; --"],
+                                         "rows": [["a"]]})
+        except urllib.error.HTTPError as error:
+            self.assertEqual(error.code, 500)
+            self.assertIn("identifier", error.read().decode())
+        else:
+            self.fail("a column name that is not an identifier must be refused")
+
+        # the negative control: a plain identifier still works.
+        _, body = self.h.post("/insert_many", {"table": "legal_name", "columns": ["id"],
+                                               "rows": [["a"]]})
+        self.assertEqual(body["affected"], 1)
 
     def test_a_keyless_table_is_refused_by_name(self):
         import urllib.error
