@@ -323,6 +323,42 @@ const LEAVES = [
     round: 5,
   },
   {
+    record: "models/gliders/glider_drift_kite.tres",
+    reason: "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row",
+    reader: { file: "game/entities/glider_visual.gd", symbol: "model_for" },
+    round: 16,
+  },
+  {
+    record: "models/gliders/glider_gullwing_shade.tres",
+    reason: "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row",
+    reader: { file: "game/entities/glider_visual.gd", symbol: "model_for" },
+    round: 16,
+  },
+  {
+    record: "models/gliders/glider_reclaimer_ribs.tres",
+    reason: "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row",
+    reader: { file: "game/entities/glider_visual.gd", symbol: "model_for" },
+    round: 16,
+  },
+  {
+    record: "models/gliders/glider_sewn_swallow.tres",
+    reason: "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row",
+    reader: { file: "game/entities/glider_visual.gd", symbol: "model_for" },
+    round: 16,
+  },
+  {
+    record: "models/gliders/glider_storm_spine.tres",
+    reason: "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row",
+    reader: { file: "game/entities/glider_visual.gd", symbol: "model_for" },
+    round: 16,
+  },
+  {
+    record: "models/gliders/glider_weaver_kite.tres",
+    reason: "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row",
+    reader: { file: "game/entities/glider_visual.gd", symbol: "model_for" },
+    round: 16,
+  },
+  {
     record: "achievements/achievement_first_chat.tres",
     reason: "code-owned: AchievementListeners._on_chat_message tracks target_type 'chat' (achievement_listeners.gd:214); no data record points at it",
     reader: { file: "game/core/services/achievement_listeners.gd", symbol: "_on_chat_message" },

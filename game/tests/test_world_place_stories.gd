@@ -154,11 +154,15 @@ const BEATS := [
 	{"tree": "haven_hull_keeper_talk", "speaker": "Haven Hull Keeper", "node": 3, "from": 0,
 		"choice": "What is the Haven Sandpit?", "place_id": "zone_arena_sandpit",
 		"place_title": "Haven Sandpit", "words": ["practice yard", "widened", "marshals"]},
+	{"tree": "swamp_causeway_warden_talk", "speaker": "Fen Warden", "node": 1, "from": 0,
+		"choice": "What is the Drowned Causeway?", "place_id": "zone_biome_swamp_causeway",
+		"place_title": "The Drowned Causeway", "words": ["timber causeway", "reed beds", "waymarker"]},
 ]
 const STANDABLE_PLACES := ["zone_dungeon_forest_depths", "zone_arena_coliseum", "zone_royale_valley",
 	"zone_dungeon_sunken_vault", "zone_deep_root_camp", "zone_gull_island", "zone_dark_highlands"]
 const SINGLE_VOICE_PLACES := ["zone_biome_jungle_shrine", "zone_biome_savanna_totem",
-	"zone_biome_taiga_stela", "zone_biome_tundra_cairn", "zone_starter_plains",
+	"zone_biome_taiga_stela", "zone_biome_tundra_cairn", "zone_biome_swamp_causeway",
+	"zone_starter_plains",
 	"zone_village_center", "zone_forest_meadow", "zone_sundered_sea", "zone_nexus_central",
 	"zone_sun_pans", "zone_biome_badlands_arch", "zone_arena_sandpit"]
 const RESIDENT_SPEAKERS := [
@@ -178,6 +182,8 @@ const RESIDENT_SPEAKERS := [
 		"speaker": "Veldt Herder", "beat_node": 1, "place_id": "zone_biome_savanna_totem"},
 	{"npc": "npc_taiga_stela_trapper", "tree": "taiga_stela_trapper_talk", "zone": "zone_biome_taiga_stela",
 		"speaker": "Stela Trapper", "beat_node": 1, "place_id": "zone_biome_taiga_stela"},
+	{"npc": "npc_swamp_causeway_warden", "tree": "swamp_causeway_warden_talk", "zone": "zone_biome_swamp_causeway",
+		"speaker": "Fen Warden", "beat_node": 1, "place_id": "zone_biome_swamp_causeway"},
 	{"npc": "npc_haven_hull_keeper", "tree": "haven_hull_keeper_talk", "zone": "zone_village_center",
 		"speaker": "Haven Hull Keeper", "beat_node": 1, "place_id": "zone_village_center"},
 	{"npc": "npc_meadowhaven_fieldward", "tree": "meadowhaven_fieldward_talk", "zone": "zone_starter_plains",
@@ -401,9 +407,9 @@ func _run() -> void:
 		if entries.size() != 1:
 			bad_beats.append("%s has %d beats (want 1)" % [str(pid), entries.size()])
 	if place_trees.size() != STANDABLE_PLACES.size() + SINGLE_VOICE_PLACES.size():
-		bad_beats.append("story places %s != expected seven plus twelve" % str(place_trees.keys()))
+		bad_beats.append("story places %s != expected seven plus thirteen" % str(place_trees.keys()))
 	_check(bad_beats.is_empty(),
-		"twenty-six speakers each speak a 2-4 line beat about a real, resolved place record; every two-voice place has two voices in different trees and every single-voice place has one",
+		"twenty-seven speakers each speak a 2-4 line beat about a real, resolved place record; every two-voice place has two voices in different trees and every single-voice place has one",
 		str(bad_beats))
 
 	# --- B. THE GRAPH EDGE --------------------------------------------------
@@ -426,7 +432,7 @@ func _run() -> void:
 			if pid != "" and ds.get_zone(pid) != null:
 				resolved_edges.append("%s->%s" % [str(spec.tree), pid])
 	_check(edge_ok and baselines_ok and resolved_edges.size() == BEATS.size(),
-		"relations.json declares dialogues.nodes.place_id -> zones/biomes and all twenty-six beats resolve",
+		"relations.json declares dialogues.nodes.place_id -> zones/biomes and all twenty-seven beats resolve",
 		str(resolved_edges))
 
 	# --- Setup the local player body and ledger -----------------------------
@@ -469,8 +475,8 @@ func _run() -> void:
 		if not nworld.is_empty() and nworld != "main":
 			continue
 		placed_npcs.append(npc)
-	_check(placed_npcs.size() == 35,
-		"thirty-five offering NPC records belong to main-world zones", "%d records" % placed_npcs.size())
+	_check(placed_npcs.size() == 36,
+		"thirty-six offering NPC records belong to main-world zones", "%d records" % placed_npcs.size())
 	var resident_specs := {}
 	for spec in RESIDENT_SPEAKERS:
 		var rid := str(spec.npc)

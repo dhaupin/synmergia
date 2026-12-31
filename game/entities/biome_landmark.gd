@@ -38,6 +38,7 @@ const KINDS: Array[String] = [
 	"taiga_stela",
 	"savanna_totem",
 	"tundra_cairn",
+	"swamp_causeway",
 ]
 
 ## One warning per unknown kind (a world boot asks once per atlas row).
@@ -82,6 +83,13 @@ static var _TUN_LICHEN: StandardMaterial3D = _make_mat(Color(0.78, 0.72, 0.36))
 static var _TUN_WOOD: StandardMaterial3D = _make_mat(Color(0.36, 0.26, 0.18))
 static var _TUN_GLOW: StandardMaterial3D = _make_glow(Color(0.95, 0.76, 0.38), Color(1.0, 0.62, 0.22), 1.0)
 
+# Swamp causeway: wet timber, dark timber, marsh reed, mossy stone, amber lantern.
+static var _SWA_TIMBER: StandardMaterial3D = _make_mat(Color(0.34, 0.26, 0.18))
+static var _SWA_TIMBER_DARK: StandardMaterial3D = _make_mat(Color(0.22, 0.17, 0.12))
+static var _SWA_REED: StandardMaterial3D = _make_mat(Color(0.42, 0.50, 0.24))
+static var _SWA_STONE: StandardMaterial3D = _make_mat(Color(0.42, 0.45, 0.40))
+static var _SWA_GLOW: StandardMaterial3D = _make_glow(Color(0.95, 0.72, 0.40), Color(1.0, 0.58, 0.22), 1.0)
+
 
 ## The kind slug a landmark id names, or "" when the id is not a biome
 ## landmark or names a kind this builder does not own.
@@ -107,6 +115,8 @@ static func palette(kind: String) -> Array:
 			return [_SAV_WOOD, _SAV_WOOD_DARK, _SAV_OCHRE, _SAV_RED, _SAV_TEAL, _SAV_GOLD, _SAV_SUN]
 		"tundra_cairn":
 			return [_TUN_STONE, _TUN_PALE, _TUN_DARK, _TUN_LICHEN, _TUN_WOOD, _TUN_GLOW]
+		"swamp_causeway":
+			return [_SWA_TIMBER, _SWA_TIMBER_DARK, _SWA_REED, _SWA_STONE, _SWA_GLOW]
 	return []
 
 
@@ -135,6 +145,8 @@ static func seed_for_kind(kind: String) -> int:
 			return 53
 		"tundra_cairn":
 			return 71
+		"swamp_causeway":
+			return 89
 	return 0
 
 
@@ -174,6 +186,8 @@ static func build(parent: Node3D, kind: String, planet_radius: float, ground_lif
 			_build_savanna_totem(node, rng)
 		"tundra_cairn":
 			_build_tundra_cairn(node, rng)
+		"swamp_causeway":
+			_build_swamp_causeway(node, rng)
 	PropCollider.attach(node)
 	# THE DRESS MERGE: every landmark part is an auto-named leaf sharing one of
 	# the kind's 4-7 palette materials, so the whole structure folds to one draw
@@ -489,6 +503,44 @@ static func _build_tundra_cairn(root: Node3D, rng: RandomNumberGenerator) -> voi
 		var pz: float = sin(ang) * rad
 		_box(root, "CairnLichenStone%d" % i, Vector3(px, 0.5, pz), Vector3(1.3, 1.0, 1.05), _TUN_STONE, Vector3(0, ang, 0))
 		_box(root, "CairnLichenCap%d" % i, Vector3(px, 1.05, pz), Vector3(1.15, 0.11, 0.92), _TUN_LICHEN, Vector3(0, ang, 0))
+
+
+# -- swamp_causeway -----------------------------------------------------------
+# A broken timber causeway stepping out into the low marsh: a stone abutment,
+# three pairs of leaning pilings, a split plank deck with one span given way,
+# reed clumps at the edges, and a tall waymarker post with a board and an
+# amber lantern topping out near 7 m.
+static func _build_swamp_causeway(root: Node3D, rng: RandomNumberGenerator) -> void:
+	_box(root, "CausewayAbutment", Vector3(0, 0.3, 0), Vector3(8.4, 0.6, 3.8), _SWA_STONE)
+	_box(root, "CausewayAbutmentCap", Vector3(0, 0.68, 0), Vector3(7.6, 0.16, 3.2), _SWA_STONE)
+	_box(root, "CausewayBankL", Vector3(-4.3, 0.55, 1.2), Vector3(1.3, 1.1, 1.5), _SWA_STONE, Vector3(0, 0.2, 0.12))
+	_box(root, "CausewayBankR", Vector3(4.25, 0.45, -1.0), Vector3(1.5, 0.9, 1.3), _SWA_STONE, Vector3(0, -0.25, -0.08))
+	for i in range(3):
+		var x := -2.9 + 2.9 * float(i)
+		var h := 2.7 + 0.5 * float(i) + rng.randf_range(-0.12, 0.12)
+		_box(root, "CausewayPilingA%d" % i, Vector3(x, h * 0.5, 0.95),
+			Vector3(0.44, h, 0.44), _SWA_TIMBER, Vector3(0, 0, rng.randf_range(-0.05, 0.05)))
+		_box(root, "CausewayPilingB%d" % i, Vector3(x, (h - 0.3) * 0.5, -0.95),
+			Vector3(0.4, h - 0.3, 0.4), _SWA_TIMBER_DARK, Vector3(0, 0, rng.randf_range(-0.06, 0.06)))
+	_box(root, "CausewayDeckL", Vector3(-2.2, 2.75, 0), Vector3(3.2, 0.28, 3.1), _SWA_TIMBER)
+	_box(root, "CausewayDeckM", Vector3(0.9, 2.95, 0), Vector3(2.8, 0.26, 3.0), _SWA_TIMBER, Vector3(0, 0.03, -0.03))
+	_box(root, "CausewayDeckR", Vector3(3.7, 2.55, 0.1), Vector3(2.1, 0.24, 2.9), _SWA_TIMBER_DARK, Vector3(0, -0.05, 0.08))
+	_box(root, "CausewayFallenPlank", Vector3(4.4, 1.45, 1.2), Vector3(2.6, 0.2, 0.9), _SWA_TIMBER, Vector3(0.2, 0.35, 0.85))
+	for i in range(4):
+		var rx := -3.2 + 2.1 * float(i)
+		var rz := 1.7 if i % 2 == 0 else -1.75
+		_cyl(root, "CausewayReed%d" % i, Vector3(rx, 1.05, rz), 0.06, 0.24, 2.1, _SWA_REED,
+			Vector3(0.06 * (1 if i % 2 == 0 else -1), 0, rng.randf_range(-0.08, 0.08)))
+	var post_base := Vector3(-3.9, 0.0, -0.5)
+	var post_basis := Basis.from_euler(Vector3(0, 0, -0.14))
+	_box(root, "CausewayMarkerPost", post_base + post_basis * Vector3(0, 3.4, 0), Vector3(0.32, 6.8, 0.32),
+		_SWA_TIMBER_DARK, post_basis.get_euler())
+	var board_pos: Vector3 = post_base + post_basis * Vector3(0, 5.5, 0)
+	_box(root, "CausewayMarkerBoard", board_pos, Vector3(2.4, 0.9, 0.18), _SWA_TIMBER, post_basis.get_euler())
+	_box(root, "CausewayMarkerBand", board_pos + Vector3(0, 0, 0.12), Vector3(2.05, 0.16, 0.06), _SWA_REED, post_basis.get_euler())
+	var lantern_pos: Vector3 = post_base + post_basis * Vector3(1.5, 5.8, 0)
+	_box(root, "CausewayLanternArm", lantern_pos + Vector3(-0.6, 0.1, 0), Vector3(1.3, 0.14, 0.14), _SWA_TIMBER_DARK)
+	_sphere(root, "CausewayLantern", lantern_pos, 0.28, _SWA_GLOW)
 
 
 # -- primitive helpers ---------------------------------------------------------

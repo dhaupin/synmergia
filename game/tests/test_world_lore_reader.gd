@@ -16,8 +16,8 @@
 extends SceneTree
 
 const PLAYER_ID := "lore_reader_probe"
-const PLACES_TOTAL := 27
-const ZONE_COUNT := 19
+const PLACES_TOTAL := 28
+const ZONE_COUNT := 20
 const MOON_BANDS := 3
 const UNDERWORLD_BANDS := 5
 const ZONE_A := "zone_starter_plains"

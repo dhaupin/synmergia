@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-31T07:27:05.256Z",
+  "lastSyncedAt": "2026-12-31T08:59:28.271Z",
   "counts": {
     "accessories": 54,
     "achievements": 40,
@@ -13,7 +13,7 @@
     "content_packs": 2,
     "currencies": 5,
     "dialogue_variants": 170,
-    "dialogues": 36,
+    "dialogues": 37,
     "enemies": 32,
     "events": 1,
     "factions": 4,
@@ -26,21 +26,21 @@
     "hordes": 7,
     "houses": 3,
     "items": 34,
-    "landmarks": 14,
+    "landmarks": 15,
     "loot_tables": 23,
-    "lore_sources": 11,
-    "mail_posts": 11,
-    "models": 114,
+    "lore_sources": 12,
+    "mail_posts": 12,
+    "models": 120,
     "mounts": 11,
     "movement_profiles": 12,
     "mysteries": 5,
-    "notice_boards": 11,
+    "notice_boards": 12,
     "npc_offerings": 26,
-    "npcs": 36,
+    "npcs": 37,
     "oceans": 5,
     "physics_layers": 1,
     "quality": 3,
-    "quests": 85,
+    "quests": 88,
     "recipes": 44,
     "reputation_sources": 8,
     "resources": 33,
@@ -62,7 +62,7 @@
     "world_bosses": 5,
     "world_content": 5,
     "worlds": 4,
-    "zones": 19
+    "zones": 20
   },
   "vocab": {
     "enums": {
@@ -2648,6 +2648,30 @@
       {
         "record": "hitbox_profiles/hitbox_player.tres",
         "reason": "code-owned default: playable species resolve 'hitbox_player' through DataService.resolve_player_hitbox_profile (core/services/data_service.gd:1270); no data record names it"
+      },
+      {
+        "record": "models/gliders/glider_drift_kite.tres",
+        "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
+      },
+      {
+        "record": "models/gliders/glider_gullwing_shade.tres",
+        "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
+      },
+      {
+        "record": "models/gliders/glider_reclaimer_ribs.tres",
+        "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
+      },
+      {
+        "record": "models/gliders/glider_sewn_swallow.tres",
+        "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
+      },
+      {
+        "record": "models/gliders/glider_storm_spine.tres",
+        "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
+      },
+      {
+        "record": "models/gliders/glider_weaver_kite.tres",
+        "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
       },
       {
         "record": "models/markers/marker_ancient_door.tres",
@@ -19062,6 +19086,185 @@
       "_sourceFile": "game/data/dialogues/sundered_wreck_diver_talk.tres",
       "_scriptClass": "DialogueData"
     },
+    "swamp_causeway_warden_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "swamp_causeway_warden_talk",
+      "npc_id": "npc_swamp_causeway_warden",
+      "display_name": "Nell, the Fen Warden",
+      "nodes": [
+        {
+          "speaker": "Fen Warden",
+          "text": "The planks hold if you keep to the middle and do not run. The mire takes a careless step.",
+          "choices": [
+            {
+              "text": "What is the Drowned Causeway?",
+              "next_node": 1
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            },
+            {
+              "text": "Have you work on the causeway?",
+              "next_node": 2
+            }
+          ]
+        },
+        {
+          "speaker": "Fen Warden",
+          "text": "The Drowned Causeway is a broken timber causeway running out into the low marsh, with reed beds closed in on both sides and still water beyond the fallen planks. The causeway was laid when the old road still ran this way, and when the middle span gave way, the fen people kept the ends and the waymarker standing. I keep the planks clear for reed cutters and travellers who cross in the dry weeks.",
+          "place_id": "zone_biome_swamp_causeway",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Fen Warden",
+          "text": "Gloam polies have settled in the reed bed beside the broken span. Two of them must go before the planks are safe to walk again.",
+          "choices": [
+            {
+              "text": "I will clear the polies.",
+              "next_node": 3,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_mire_polyp_clearing"
+              }
+            },
+            {
+              "text": "The reed bed is quiet.",
+              "next_node": 4,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_mire_polyp_clearing"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Fen Warden",
+          "text": "The Note Left at the Drowned Causeway already names this work under the waymarker post. They sit in the wet reeds where the middle planks gave way.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Fen Warden",
+          "text": "The reed bed is quiet again. The planks are safe enough to walk to the waymarker. A traveller burned her hands on a tow rope. Two mooncap from the shade behind the tall reeds would make a poultice that does what the fen asks of us.",
+          "choices": [
+            {
+              "text": "I will gather the mooncap.",
+              "next_node": 5,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_mire_caps_shade"
+              }
+            },
+            {
+              "text": "I have the mooncap.",
+              "next_node": 6,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_mire_caps_shade"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Fen Warden",
+          "text": "They grow where the reeds keep the sun off, close to the older timbers. Take only the caps you need.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Fen Warden",
+          "text": "The poultice will do. The traveller can pull a rope again by morning. The reed bed is clear, but Meadowhaven should hear that the old causeway still stands. Carry my word to Maren, the Fieldward, and tell her the marsh road is open.",
+          "choices": [
+            {
+              "text": "I will carry your word to Maren.",
+              "next_node": 7,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_mire_word_fieldward"
+              }
+            },
+            {
+              "text": "Maren has the word.",
+              "next_node": 8,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_mire_word_fieldward"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Fen Warden",
+          "text": "Maren keeps the Fieldward post at Meadowhaven, past the forest edge where the road opens into the plains.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Fen Warden",
+          "text": "Maren has the word now. The Human Alliance will hear the Drowned Causeway was kept, and the planks will hold another season.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/swamp_causeway_warden_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
     "synthetic_quartermaster_talk": {
       "script": {
         "_extResource": "1"
@@ -23162,7 +23365,7 @@
       "display_name": "Drift Kite",
       "description": "A ridged linen wing on a willow frame. Snap it open over a drop and the valley slows down beneath you.",
       "icon_path": "res://icons/mounts/gullwing.png",
-      "model_path": "",
+      "model_path": "res://data/models/gliders/glider_drift_kite.glb",
       "kind": 4,
       "speed_multiplier": 1.25,
       "movement_profile_id": "movement_glider",
@@ -23190,7 +23393,7 @@
       "display_name": "Gullwing Shade",
       "description": "A gull-boned frame under dyed canvas, tuned by the harbor wind-readers. Holds a thermal like it owes it something.",
       "icon_path": "res://icons/mounts/gullwing.png",
-      "model_path": "",
+      "model_path": "res://data/models/gliders/glider_gullwing_shade.glb",
       "kind": 4,
       "speed_multiplier": 1.65,
       "movement_profile_id": "movement_glider",
@@ -23218,7 +23421,7 @@
       "display_name": "Reclaimer Ribs",
       "description": "A wing of salvaged alloy ribs and patched membrane, carried up the Spire rung by rung. The favor that bought it is sewn into every seam.",
       "icon_path": "res://icons/mounts/gullwing.png",
-      "model_path": "",
+      "model_path": "res://data/models/gliders/glider_reclaimer_ribs.glb",
       "kind": 4,
       "speed_multiplier": 1.8,
       "movement_profile_id": "movement_glider",
@@ -23246,7 +23449,7 @@
       "display_name": "Sewn Swallow",
       "description": "A swallow-cut wing stitched from retted flax. Answers a lean before you finish making it.",
       "icon_path": "res://icons/mounts/gullwing.png",
-      "model_path": "",
+      "model_path": "res://data/models/gliders/glider_sewn_swallow.glb",
       "kind": 4,
       "speed_multiplier": 1.45,
       "movement_profile_id": "movement_glider",
@@ -23274,7 +23477,7 @@
       "display_name": "Storm Spine",
       "description": "A spine of storm-forged struts carrying a wing of woven sky. It does not fall so much as choose where the ground happens.",
       "icon_path": "res://icons/mounts/gullwing.png",
-      "model_path": "",
+      "model_path": "res://data/models/gliders/glider_storm_spine.glb",
       "kind": 4,
       "speed_multiplier": 1.95,
       "movement_profile_id": "movement_glider",
@@ -23302,7 +23505,7 @@
       "display_name": "Weaver's Kite",
       "description": "A workbench kite: pine spars, flax web, and a stone-weighted tail. The cheapest wings in the reclaim that still answer a lean -- the training kite a carpenter sews for their own first jump.",
       "icon_path": "res://icons/mounts/gullwing.png",
-      "model_path": "",
+      "model_path": "res://data/models/gliders/glider_weaver_kite.glb",
       "kind": 4,
       "speed_multiplier": 1.25,
       "movement_profile_id": "movement_glider",
@@ -24907,6 +25110,28 @@
       "gateway_id": "",
       "codex_ref": "",
       "_sourceFile": "game/data/landmarks/landmark_biome_savanna_totem.tres",
+      "_scriptClass": "LandmarkData"
+    },
+    "landmark_biome_swamp_causeway": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "landmark_biome_swamp_causeway",
+      "display_name": "The Drowned Causeway",
+      "description": "A broken timber causeway running out into the low marsh, where reed beds close around a leaning waymarker post and the water stands still on either side.",
+      "kind": 7,
+      "dir": {
+        "x": 0.927186,
+        "y": 0.363125,
+        "z": -0.092008
+      },
+      "world_id": "main",
+      "zone_id": "zone_biome_swamp_causeway",
+      "map_icon": "site",
+      "discover": 0,
+      "gateway_id": "",
+      "codex_ref": "",
+      "_sourceFile": "game/data/landmarks/landmark_biome_swamp_causeway.tres",
       "_scriptClass": "LandmarkData"
     },
     "landmark_biome_taiga_stela": {
@@ -27657,6 +27882,26 @@
       "_sourceFile": "game/data/lore_sources/lore_sundered_sea_wreck_log.tres",
       "_scriptClass": "LoreSourceData"
     },
+    "lore_swamp_causeway_note": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_swamp_causeway_note",
+      "display_name": "Note Left at the Drowned Causeway",
+      "kind": "note",
+      "zone_id": "zone_biome_swamp_causeway",
+      "quest_id": "quest_mire_polyp_clearing",
+      "npc_id": "npc_swamp_causeway_warden",
+      "faction_id": "",
+      "body": "Nell, the Fen Warden, left this note under the waymarker post for anyone who comes down the planks early. Gloam polies have settled in the reed bed beside the broken span, and two of them must be cleared before the walk can be kept open. Mooncap grows in the shade behind the tall reeds, and two caps steeped in water make a poultice for a warden whose hands are raw from the rope. Leave the old timbers where they lie; they hold the causeway above the mire. The fen remembers a careful step and does not forgive a careless one.",
+      "world_offset": {
+        "x": 7,
+        "y": 0,
+        "z": -13
+      },
+      "_sourceFile": "game/data/lore_sources/lore_swamp_causeway_note.tres",
+      "_scriptClass": "LoreSourceData"
+    },
     "lore_taiga_stela_book": {
       "script": {
         "_extResource": "1"
@@ -27692,6 +27937,21 @@
         "z": -14
       },
       "_sourceFile": "game/data/mail_posts/mail_post_dark_highlands.tres",
+      "_scriptClass": "MailPostData"
+    },
+    "mail_post_drowned_causeway": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mail_post_drowned_causeway",
+      "display_name": "Drowned Causeway Letter Post",
+      "zone_id": "zone_biome_swamp_causeway",
+      "world_offset": {
+        "x": 16,
+        "y": 0,
+        "z": -14
+      },
+      "_sourceFile": "game/data/mail_posts/mail_post_drowned_causeway.tres",
       "_scriptClass": "MailPostData"
     },
     "mail_post_frostpine_stela": {
@@ -28884,6 +29144,156 @@
       "generator": "sculta 0.5.1 (npx -y sculta-3d eval --scene --critique)",
       "license": "MIT",
       "_sourceFile": "game/data/models/gear/gear_wand.tres",
+      "_scriptClass": "ModelData"
+    },
+    "glider_drift_kite": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "glider_drift_kite",
+      "display_name": "Drift Kite",
+      "description": "A ridged linen wing on a willow frame: linen sail panels over a willow keel, a teal seam along each leading edge, and a grip bar the hands hold. Base at the grip bar, wing skin 0.60 m above it.",
+      "kind": 1,
+      "asset_path": "res://data/models/gliders/glider_drift_kite.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/glider_drift_kite/glider_drift_kite.sculta",
+      "attachment_points": {
+        "grip": {
+          "v3": [
+            0,
+            0.02,
+            -0.16
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (sculta eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/gliders/glider_drift_kite.tres",
+      "_scriptClass": "ModelData"
+    },
+    "glider_gullwing_shade": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "glider_gullwing_shade",
+      "display_name": "Gullwing Shade",
+      "description": "Slate canvas panels that bend up at the tips the way a gull's wing does, over an iron frame with a rusted kingpost. Base at the grip bar, wing skin 0.60 m above it.",
+      "kind": 1,
+      "asset_path": "res://data/models/gliders/glider_gullwing_shade.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/glider_gullwing_shade/glider_gullwing_shade.sculta",
+      "attachment_points": {
+        "grip": {
+          "v3": [
+            0,
+            0.02,
+            -0.16
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (sculta eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/gliders/glider_gullwing_shade.tres",
+      "_scriptClass": "ModelData"
+    },
+    "glider_reclaimer_ribs": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "glider_reclaimer_ribs",
+      "display_name": "Reclaimer Ribs",
+      "description": "Salvaged alloy ribs over patched parchment, the rust showing through every seam. Base at the grip bar, wing skin 0.60 m above it.",
+      "kind": 1,
+      "asset_path": "res://data/models/gliders/glider_reclaimer_ribs.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/glider_reclaimer_ribs/glider_reclaimer_ribs.sculta",
+      "attachment_points": {
+        "grip": {
+          "v3": [
+            0,
+            0.02,
+            -0.16
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (sculta eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/gliders/glider_reclaimer_ribs.tres",
+      "_scriptClass": "ModelData"
+    },
+    "glider_sewn_swallow": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "glider_sewn_swallow",
+      "display_name": "Sewn Swallow",
+      "description": "A swallow-cut wing of indigo flax with three rows of cream stitching and a forked tail. Base at the grip bar, wing skin 0.60 m above it.",
+      "kind": 1,
+      "asset_path": "res://data/models/gliders/glider_sewn_swallow.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/glider_sewn_swallow/glider_sewn_swallow.sculta",
+      "attachment_points": {
+        "grip": {
+          "v3": [
+            0,
+            0.02,
+            -0.16
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (sculta eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/gliders/glider_sewn_swallow.tres",
+      "_scriptClass": "ModelData"
+    },
+    "glider_storm_spine": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "glider_storm_spine",
+      "display_name": "Storm Spine",
+      "description": "A steel sail over a ventral spine of four storm-forged struts, arced with teal lightning. Base at the grip bar, wing skin 0.60 m above it.",
+      "kind": 1,
+      "asset_path": "res://data/models/gliders/glider_storm_spine.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/glider_storm_spine/glider_storm_spine.sculta",
+      "attachment_points": {
+        "grip": {
+          "v3": [
+            0,
+            0.02,
+            -0.16
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (sculta eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/gliders/glider_storm_spine.tres",
+      "_scriptClass": "ModelData"
+    },
+    "glider_weaver_kite": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "glider_weaver_kite",
+      "display_name": "Weaver's Kite",
+      "description": "A workbench kite: reed spars, ochre web and three woven weft strips per side. Base at the grip bar, wing skin 0.60 m above it.",
+      "kind": 1,
+      "asset_path": "res://data/models/gliders/glider_weaver_kite.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/glider_weaver_kite/glider_weaver_kite.sculta",
+      "attachment_points": {
+        "grip": {
+          "v3": [
+            0,
+            0.02,
+            -0.16
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (sculta eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/gliders/glider_weaver_kite.tres",
       "_scriptClass": "ModelData"
     },
     "marker_ancient_door": {
@@ -31008,6 +31418,23 @@
         "z": -10
       },
       "_sourceFile": "game/data/notice_boards/notice_board_sundered_sea.tres",
+      "_scriptClass": "NoticeBoardData"
+    },
+    "notice_board_swamp_causeway": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "notice_board_swamp_causeway",
+      "display_name": "Drowned Causeway Notice Board",
+      "zone_id": "zone_biome_swamp_causeway",
+      "intro": "Work posted for the Drowned Causeway. Ask the giver named below; the board keeps only the list.",
+      "mount_kind": "board",
+      "world_offset": {
+        "x": 12,
+        "y": 0,
+        "z": -10
+      },
+      "_sourceFile": "game/data/notice_boards/notice_board_swamp_causeway.tres",
       "_scriptClass": "NoticeBoardData"
     },
     "notice_board_taiga_stela": {
@@ -33224,6 +33651,46 @@
         }
       ],
       "_sourceFile": "game/data/npc/npc_sundered_wreck_diver.tres",
+      "_scriptClass": "NPCData"
+    },
+    "npc_swamp_causeway_warden": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_swamp_causeway_warden",
+      "model_id": "npc_herbalist_village",
+      "icon_path": "res://icons/npcs/herbalist_village.png",
+      "display_name": "Nell, the Fen Warden",
+      "description": "She keeps the planks of the Drowned Causeway clear of reeds and polies, and meets travellers where the solid ground gives out.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "The planks hold if you keep to the middle and do not run. The mire takes a careless step.",
+      "farewell": "Keep to the planks, and leave the old timbers where they lie.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": -4,
+        "y": 0,
+        "z": 2
+      },
+      "zone_id": "zone_biome_swamp_causeway",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "swamp_causeway_warden_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_mire_polyp_clearing",
+            "quest_mire_caps_shade",
+            "quest_mire_word_fieldward"
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_swamp_causeway_warden.tres",
       "_scriptClass": "NPCData"
     },
     "npc_taiga_stela_trapper": {
@@ -35830,6 +36297,155 @@
       "icon_path": "res://icons/quests/waypoint.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_meadow_walk_edge.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_mire_caps_shade": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_mire_caps_shade",
+      "display_name": "Caps in the Mire Shade",
+      "description": "Nell needs two mooncap mushrooms from the shade behind the tall reeds to make a poultice for a traveller's rope-burned hands. The Fen Warden keeps the old cures of the marsh.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_swamp_causeway_warden",
+      "turn_in_npc_id": "npc_swamp_causeway_warden",
+      "next_quest_id": "quest_mire_word_fieldward",
+      "previous_quest_id": "quest_mire_polyp_clearing",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_mire_polyp_clearing"
+      ],
+      "objectives": [
+        {
+          "id": "gather_mooncap",
+          "type": 1,
+          "target": "res_mooncap",
+          "record_id": "res_mooncap",
+          "count": 2,
+          "description": "Gather 2 mooncap from the shade behind the tall reeds"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 70
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 170
+        }
+      ],
+      "gold_reward": 70,
+      "xp_reward": 170,
+      "completion_reaction": "The poultice will do. The traveller can pull a rope again by morning.",
+      "icon_path": "res://icons/quests/herb.png",
+      "map_marker": "collect",
+      "_sourceFile": "game/data/quests/quest_mire_caps_shade.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_mire_polyp_clearing": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_mire_polyp_clearing",
+      "display_name": "Polyp in the Reedbed",
+      "description": "Gloam polies have settled in the reed bed beside the broken span of the Drowned Causeway. Nell, the Fen Warden, asks for two of them to be cleared before the walk can be kept open.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_swamp_causeway_warden",
+      "turn_in_npc_id": "npc_swamp_causeway_warden",
+      "next_quest_id": "quest_mire_caps_shade",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 10,
+      "objectives": [
+        {
+          "id": "clear_polies",
+          "type": 0,
+          "target": "gloam_polyp",
+          "record_id": "gloam_polyp",
+          "count": 2,
+          "description": "Clear 2 gloam polies from the reed bed"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 60
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 150
+        }
+      ],
+      "gold_reward": 60,
+      "xp_reward": 150,
+      "completion_reaction": "The reed bed is quiet again. The planks are safe enough to walk to the waymarker.",
+      "icon_path": "res://icons/quests/tide_salvage.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_mire_polyp_clearing.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_mire_word_fieldward": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_mire_word_fieldward",
+      "display_name": "Word for Meadowhaven",
+      "description": "Nell has the poultice made and the reed bed cleared, but Meadowhaven should hear the old causeway still stands. Carry her word to Maren, the Fieldward.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_swamp_causeway_warden",
+      "turn_in_npc_id": "npc_swamp_causeway_warden",
+      "next_quest_id": "",
+      "previous_quest_id": "quest_mire_caps_shade",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_mire_caps_shade"
+      ],
+      "objectives": [
+        {
+          "id": "tell_fieldward",
+          "type": 5,
+          "target": "npc_meadowhaven_fieldward",
+          "record_id": "npc_meadowhaven_fieldward",
+          "count": 1,
+          "description": "Carry Nell's word to Maren, the Fieldward"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 100
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 250
+        },
+        {
+          "type": "item",
+          "id": "potion_health_small",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 100,
+      "xp_reward": 250,
+      "faction_reward": "faction_human",
+      "faction_amount": 25,
+      "completion_reaction": "The drovers will know the marsh road is open. The Human Alliance will hear the Drowned Causeway was kept.",
+      "icon_path": "res://icons/quests/wolf_hunt.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_mire_word_fieldward.tres",
       "_scriptClass": "QuestData"
     },
     "quest_mooncap_beds": {
@@ -57224,6 +57840,16 @@
           "zone_id": "zone_biome_tundra_cairn"
         },
         {
+          "first_sight": "The planks give a little underfoot and the air turns cool and green, with still water shining on both sides of the broken causeway.",
+          "history": "The causeway was laid as a crossing over the low marsh when the old road still ran this way, and when the middle span gave way, the fen people kept the ends and the waymarker standing.",
+          "hook": "Walk the planks to the leaning waymarker and read the note a Fen Warden leaves under the post for travellers who come early.",
+          "id": "lore_zone_biome_swamp_causeway",
+          "overview": "A broken timber causeway runs out into the low marsh, where reed beds close around a leaning waymarker post and the water stands still on either side.",
+          "people": "Few people live out in the marsh; reed cutters and travellers use the causeway in the dry weeks, and a Fen Warden keeps the planks clear and the waymarker mended.",
+          "title": "The Drowned Causeway",
+          "zone_id": "zone_biome_swamp_causeway"
+        },
+        {
           "first_sight": "A traveller steps into a root-lined throat of stone, where pale fungus shows the path and something moves in the mud beyond the torch.",
           "history": "The caverns were hollowed out by the old root system long ago, and the vault door the looters pry at was sealed by people who meant it to stay shut.",
           "hook": "Follow the roots deeper to the sealed chamber, where the vault's keepers are still at their post.",
@@ -58051,6 +58677,75 @@
       "instance_capacity": 0,
       "world_id": "main",
       "_sourceFile": "game/data/zones/zone_biome_savanna_totem.tres",
+      "_scriptClass": "ZoneData"
+    },
+    "zone_biome_swamp_causeway": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "zone_biome_swamp_causeway",
+      "display_name": "The Drowned Causeway",
+      "description": "The low marsh around a broken timber causeway, where reed beds close in on both sides and the ground stays soft underfoot. The harvest zone law stays with the Meadowhaven plains, so this zone claims no biome of its own.",
+      "pvp_mode": 0,
+      "level_requirement": 1,
+      "max_level": 999,
+      "allowed_factions": [],
+      "blocked_species": [],
+      "respawn_at_bind": true,
+      "respawn_timer": 6,
+      "bounds": null,
+      "zone_center": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "zone_radius": 300,
+      "zone_seat_dir": {
+        "x": 0.927186,
+        "y": 0.363125,
+        "z": -0.092008
+      },
+      "ambient_light_color": {
+        "r": 0.38,
+        "g": 0.46,
+        "b": 0.34,
+        "a": 1
+      },
+      "ambient_light_energy": 1,
+      "environment_path": "res://environments/day_01.tres",
+      "music": "synmergia_theme",
+      "has_weather": false,
+      "weather_type": "clear",
+      "spawn_points": [
+        {
+          "v3": [
+            12,
+            0,
+            8
+          ]
+        },
+        {
+          "v3": [
+            -12,
+            0,
+            8
+          ]
+        }
+      ],
+      "bind_point": {
+        "x": 0,
+        "y": 0,
+        "z": 8
+      },
+      "npcs": [
+        "npc_swamp_causeway_warden"
+      ],
+      "loot_multiplier": 1,
+      "xp_multiplier": 1,
+      "is_instanced": false,
+      "instance_capacity": 0,
+      "world_id": "main",
+      "_sourceFile": "game/data/zones/zone_biome_swamp_causeway.tres",
       "_scriptClass": "ZoneData"
     },
     "zone_biome_taiga_stela": {

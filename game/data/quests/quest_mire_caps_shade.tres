@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_mire_caps_shade"
+display_name = "Caps in the Mire Shade"
+description = "Nell needs two mooncap mushrooms from the shade behind the tall reeds to make a poultice for a traveller's rope-burned hands. The Fen Warden keeps the old cures of the marsh."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_swamp_causeway_warden"
+turn_in_npc_id = "npc_swamp_causeway_warden"
+next_quest_id = "quest_mire_word_fieldward"
+previous_quest_id = "quest_mire_polyp_clearing"
+min_level = 1
+max_level = 10
+required_quests = ["quest_mire_polyp_clearing"]
+objectives = [{"id": "gather_mooncap", "type": 1, "target": "res_mooncap", "record_id": "res_mooncap", "count": 2, "description": "Gather 2 mooncap from the shade behind the tall reeds"}]
+rewards = [{"type": "gold", "id": "", "quantity": 70}, {"type": "experience", "id": "", "quantity": 170}]
+gold_reward = 70
+xp_reward = 170
+completion_reaction = "The poultice will do. The traveller can pull a rope again by morning."
+icon_path = "res://icons/quests/herb.png"
+map_marker = "collect"

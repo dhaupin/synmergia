@@ -42,6 +42,7 @@ const ZONE_KEYS := {
 	"zone_biome_savanna_totem": "golden_veldt_totem",
 	"zone_biome_taiga_stela": "frostpine_stela",
 	"zone_biome_tundra_cairn": "pale_cairn",
+	"zone_biome_swamp_causeway": "drowned_causeway",
 	"zone_deep_root_camp": "root_camp",
 	"zone_dungeon_sunken_vault": "sunken_vault",
 	"zone_gull_island": "gull_island",
