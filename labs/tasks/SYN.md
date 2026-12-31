@@ -15,4 +15,4 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G06V-SYN-0XPWG | ART: an art round on the shipped models, with frames as the receipt | todo | - | 2026-12-31 | - |
 | T0G06V-SYN-26635 | TASKS: adopt the slot store -- migrate the board, gate it in CI | done | openhands | 2026-12-31 | #487 |
 | T0G06V-SYN-2MJ1T | EXPERIENCES: the finished experiences the systems add up to | todo | - | 2026-12-31 | - |
-| T0G06V-SYN-VPQ1A | ENGINEERING: keep the gates honest -- the full 831-test run, the playthrough driver, the terrain probes and the heal on write | todo | - | 2026-12-31 | - |
+| T0G06V-SYN-VPQ1A | ENGINEERING: keep the gates honest -- the full 831-test run, the playthrough driver, the terrain probes and the heal on write | done | engineering-openhands | 2026-12-31 | #490 |

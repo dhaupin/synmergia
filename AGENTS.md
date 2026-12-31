@@ -1981,10 +1981,22 @@ test container or use the memory backend as the oracle.
 
 ### The playthrough slices
 
-The `playthrough_{core,shop,progress,social}` slices and their harness were
+The four `playthrough_{core,shop,progress,social}` slices and their harness were
 removed before the world reseed. They booted the real globe and drove live
 input, which cost 20-35 s each and depended on the old spawn content. Cover
 the same laws with focused tests that do not walk the world.
+
+**The vertical slice is a different family, and it is ALIVE** (corrected
+2026-12-30, T0G06V-SYN-VPQ1A): `play_vertical_slice` (917 lines: quests, shop,
+craft, a level-gated door, an instance boss, death and respawn, a class skill),
+`play_world_loop` (the body half: physics, input, a mounted skeleton) and
+`play_dungeon_run` (two live rooms, two wardens, one payment) all run
+**headless** in 25-59 s and live in `[world-slow]` (nightly / on demand), not
+the PR gate. They were pinned as `[untriaged]` with no reason and never ran, so
+two drifts hid there: the vertical slice's door leg compared the hero's ROOM id
+to the destination ZONE id (an instanced dungeon can never match), and the prop
+facade had lost four wrappers and one constant. A playthrough receipt is only a
+receipt if a set runs it -- and a room id is not a zone id.
 
 ### Adapter layer overview
 
@@ -2182,6 +2194,38 @@ the file existed ONLY in the sandbox when the disk filled, and
     `gh workflow list` until it is promoted, which is why it must ride a
     promote PR rather than sit on staging.
 
+### A CI cache may only hold UNTRACKED sidecars (learned 2026-12-30)
+
+- **`godot-ci.yml` caches `game/**/*.import` beside `game/.godot`, and a
+  near-miss restore SHADOWED tracked files.** 25 of those `.import` files are
+  tracked and carry policy (`compress/mode=2`, mipmaps, `normal_map=1`: the 15
+  terrain skins from R4, the 10 grain tiles from T108). The exact cache key is
+  `hashFiles('game/**')`, which any game change busts, so the common path is
+  `restore-keys` -- a PREFIX match that hands back a cache made BEFORE a policy
+  landed. The checkout's files were silently replaced by lossless ones and
+  `--import` then saw them as valid and left them alone, so
+  `test_grain_texture_import` was **green locally, green in a fresh worktree,
+  and red only in CI** (#490).
+- **The fix is a step after the cache restore, in every job that caches:**
+  `git checkout -- '*.import' '*.uid'`. The CHECKOUT is authoritative; the
+  cache may only fill in the untracked sidecars. A re-import follows by itself
+  -- flipping the policy rewrites `dest_files` from `*.s3tc.ctex`/`*.etc2.ctex`
+  to a plain `.ctex`, so the restored `.import` names a dest the stale cache
+  does not have.
+- **Reproduce a CI-only red by clobbering the file, not by re-running.** Copying
+  the pre-policy settings over the 10 grain `.import` produced the same three
+  FAILED lines and the same `bad` lists as CI in one command; `git checkout --`
+  restored them and the same test went 13/0. A gate is honest only if the tree
+  it reads is the tree in git.
+- **A push that touches only docs or workflows does NOT re-trigger
+  `Godot Tests`** (push runs are path-filtered to `game/**`, `scripts/**` and
+  the workflow file itself; `pull_request` is not filtered, but an agent-token
+  synchronize may create no run at all -- see the 2026-12-01 note). After a fix
+  that lives in `.github/workflows/`, dispatch it:
+  `POST /actions/workflows/godot-ci.yml/dispatches {"ref": "<branch>", "inputs": {"sets": "all"}}`
+  -- that run's green check is what makes the PR's required check green on the
+  real head.
+
 ### An agent-opened PR may show NO CI at all (learned 2026-12-01)
 
 - **A green tick on an agent PR can mean "nothing ran".** PRs #178/#179 showed
@@ -2319,14 +2363,18 @@ engine-side filesystem/import scan (394 `.import` assets, 1298 `.tres`,
   generously oversampled, BUT downscaling to 256 drops the tested 512 contract:
   it is a DESIGN change (update the test + accept a softer close-up), not a
   free win. Do not "just downscale" -- the test fails 14 legs, and that is right.
-- **The real bill/VRAM lever is VRAM compression, and it is BLOCKED by
-  `.gitignore`.** `*.import` is untracked ("keep the public repo clean; Godot
-  rebuilds on first import"), so any `compress/mode` lives only on the machine
-  that set it. The web preset is `vram_texture_compression/for_desktop=true,
-  for_mobile=false`, so a committed `.import` with `compress/mode=2` would cut
-  the terrain pck ~30% AND VRAM ~65% on desktop web (still 512; lossy BC).
-  Making it durable means TRACKING `.import` -- a deliberate policy call, not a
-  drive-by edit.
+- **The bill/VRAM lever IS VRAM compression, and R4 spent the policy call**
+  (corrected 2026-12-30, T0G06V-SYN-VPQ1A -- this bullet used to say the lever
+  was "BLOCKED by `.gitignore`"; it is not blocked any more). The 15 terrain
+  `.import` files ARE tracked, each at `compress/mode=2` +
+  `mipmaps/generate=true`, so the policy travels with the tree instead of being
+  regenerated lossless on CI; `.gitignore` re-includes them explicitly. The web
+  preset additionally forces `vram_texture_compression/for_desktop=true,
+  for_mobile=false`. `test_terrain_texture_import` is the gate: it reads the
+  tracked `.import` files, asserts the S3TC/RGTC variants and the normal-map
+  flags, and binds the real clipmap skin material to prove the arrays are
+  compressed and under 5 MB. It is headless and clock-free, so it runs in
+  `[world]` on every PR -- it was pinned and never ran until T0G06V-SYN-VPQ1A.
 - Net: boot AND textures are already deliberate/optimal. The real frame-rate
   lever is the render path (draw calls, grass band, shader cost), which needs a
   real-GPU / web measurement, not headless.
