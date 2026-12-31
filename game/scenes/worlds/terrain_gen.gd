@@ -295,6 +295,23 @@ const VILLAGE_HILLSIDE_LIFT: float = TerrainLayout.VILLAGE_HILLSIDE_LIFT
 ## Defined in terrain_layout.gd; re-exported so TerrainGen.SPAWN_CENTER
 ## (and every facade call below) is unchanged.
 const SPAWN_CENTER: Vector3 = TerrainLayout.SPAWN_CENTER
+
+## THE DROWNED CAUSEWAY MARSH BASIN (round 31): the swamp seat's own
+## local hydrology. The site resolves SWAMP but the global hydrology is dry
+## there, so the marsh stood in temperate meadow on a grey slab. This basin
+## is authored ONLY around the landmark direction: a mud bank tongue under
+## the abutment, a shallow pond around the open span, and a gated standing
+## water surface (hydro_water_surface) that the clipmap sheet and the
+## splat wetness read. Same dir the landmark row uses; 1 m = 1/20000 dir.
+const SWAMP_SITE_DIR: Vector3 = Vector3(0.927186, 0.363125, -0.092008)
+## Emberreach Arch seat; the high ridge behind it is where coarse rings let
+## provider scatter float (ROUND 31).
+const BADLANDS_ARCH_SITE_DIR: Vector3 = Vector3(0.923262, 0.311513, -0.224825)
+const SWAMP_SITE_RADIUS_M: float = 48.0
+const SWAMP_SITE_WATER_DROP: float = 0.26
+const SWAMP_SITE_BED_DROP: float = 0.92
+const SWAMP_SITE_BANK_RISE: float = 0.32
+
 static func cove_axis() -> Vector3:
 	return TerrainLayout.cove_axis()
 
@@ -2120,6 +2137,73 @@ static func climate_biome_id(d: Vector3, world_seed: PackedByteArray) -> int:
 	return ground_sample(d.normalized(), world_seed).biome_id
 
 
+## THE DROWNED CAUSEWAY SITE FRAME / BASIN helpers (round 31). The tangent
+## basis matches BiomeLandmark.surface_basis so the pond, bank tongue and
+## landmark local metres share one frame.
+static func swamp_site_basis() -> Basis:
+	var up: Vector3 = SWAMP_SITE_DIR.normalized()
+	var ref: Vector3 = Vector3(0, 1, 0)
+	if absf(ref.dot(up)) > 0.98:
+		ref = Vector3(1, 0, 0)
+	var east: Vector3 = ref.cross(up).normalized()
+	var zref: Vector3 = east.cross(up).normalized()
+	return Basis(east, up, zref)
+
+
+static func _swamp_site_local_xz(d: Vector3) -> Vector2:
+	var off: Vector3 = (d.normalized() - SWAMP_SITE_DIR) * ROCK_FIELD_RADIUS
+	var b: Basis = swamp_site_basis()
+	return Vector2(off.dot(b.x), off.dot(b.z))
+
+
+static func swamp_site_arc_m(d: Vector3) -> float:
+	return (d.normalized() - SWAMP_SITE_DIR).length() * ROCK_FIELD_RADIUS
+
+
+static func swamp_site_water_h(world_seed: PackedByteArray) -> float:
+	return _terrain_height_base(SWAMP_SITE_DIR, world_seed) - SWAMP_SITE_WATER_DROP
+
+
+## The marsh form: pond bed inside ~22 m, waterline near ~27 m, a dry mud
+## bank rising to +0.32 m, and a land tongue on the -X side carrying the
+## abutment and marker so the open span stands in water. Continuous to the
+## natural field at the 48 m rim.
+static func swamp_site_carve(d: Vector3, world_seed: PackedByteArray, h: float) -> float:
+	var l: Vector2 = _swamp_site_local_xz(d)
+	var dist: float = sqrt(l.x * l.x + l.y * l.y)
+	if dist > SWAMP_SITE_RADIUS_M:
+		return h
+	var base: float = _terrain_height_base(SWAMP_SITE_DIR, world_seed)
+	# Ragged bank edges so the mud tongue reads as an eroded shore, not a
+	# ruled rectangle in the water.
+	var wob: float = (_vnoise(d, _seed_salt(world_seed, "swamp_site_bank"), 85.0) - 0.5) * 1.1
+	var pad_x: float = 1.0 - smoothstep(0.3 + wob * 0.35, 1.5 + wob * 0.35, l.x)
+	var pad_z: float = 1.0 - smoothstep(2.25, 3.5, absf(l.y + wob * 0.65))
+	var tongue_end: float = 1.0 - smoothstep(6.0, 7.8, -l.x + wob)
+	var pad: float = pad_x * pad_z * tongue_end
+	var w_bed: float = 1.0 - smoothstep(22.0, 31.0, dist)
+	var w_bank: float = 1.0 - smoothstep(36.0, 48.0, dist)
+	var bed_h: float = base - SWAMP_SITE_BED_DROP \
+		+ (_vnoise(d, _seed_salt(world_seed, "swamp_site_bed"), 140.0) - 0.5) * 0.18
+	var out: float = lerpf(h, base + SWAMP_SITE_BANK_RISE, w_bank)
+	out = lerpf(out, bed_h, w_bed)
+	out = lerpf(out, base, pad)
+	return out
+
+
+## How muddy the Causeway basin paints: full mud through the pond and the
+## low bank, fading out at the outer rim. Preserves the weight budget; the
+## pinned biome palette and skin laws stay untouched.
+static func swamp_site_mud_weight(d: Vector3, world_seed: PackedByteArray, height: float) -> float:
+	var dist: float = swamp_site_arc_m(d)
+	if dist > 44.0:
+		return 0.0
+	var w_loc: float = 1.0 - smoothstep(34.0, 44.0, dist)
+	var gap: float = height - swamp_site_water_h(world_seed)
+	var near: float = 1.0 - smoothstep(0.55, 1.25, gap)
+	return w_loc * near
+
+
 ## THE GATED WATER SURFACE: where standing water actually IS. The raw
 ## table filtered by the shared gates, with the surface FADED to the
 ## bed at the fill window's rim (so it joins the ground continuously
@@ -2170,6 +2254,10 @@ static func hydro_water_surface(d: Vector3, world_seed: PackedByteArray) -> floa
 			var surface: float = lerpf(table, h, window)
 			out = maxf(lerpf(surface, h, dry), h)  # gate fades it into the ground;
 	# never under it: a buried plane is invisible water
+	# ROUND 31: the Drowned Causeway marsh holds its own standing water
+	# around the authored basin; the global dry gate stays as it was.
+	if swamp_site_arc_m(d) <= SWAMP_SITE_RADIUS_M:
+		out = swamp_site_water_h(world_seed)
 	_water_surface_cache.set_value(d, world_seed, out)  # bounds evict, never clear
 	return out
 
@@ -2466,7 +2554,7 @@ static func _skin_from(weights: Dictionary) -> Color:
 		var w: float = float(weights[id])
 		match int(id):
 			BiomeId.GRASSLAND, BiomeId.ALPINE_MEADOW, BiomeId.STEPPE, \
-			BiomeId.JUNGLE, BiomeId.FOREST, BiomeId.TAIGA, BiomeId.SWAMP, \
+			BiomeId.JUNGLE, BiomeId.FOREST, BiomeId.TAIGA, \
 			BiomeId.TUNDRA:
 				w_grass += w
 			BiomeId.SAVANNA:
@@ -2474,6 +2562,11 @@ static func _skin_from(weights: Dictionary) -> Color:
 				w_sand += w * 0.4
 			BiomeId.ALPINE, BiomeId.BADLANDS:
 				w_rock += w
+			BiomeId.SWAMP:
+				# Marsh ground is mud first: wet earth and silt, not lawn.
+				w_grass += w * 0.45
+				w_dirt += w * 0.35
+				w_sand += w * 0.20
 			BiomeId.SHORE, BiomeId.DESERT:
 				w_sand += w
 			BiomeId.OCEAN_DEEP, BiomeId.OCEAN_SHELF, BiomeId.LAKE, \
@@ -2585,6 +2678,13 @@ static func biome_tint_from(gs: GroundSample, lift: float, f_rock: float, scree:
 		wet = maxf(wet, 0.55 + 0.45 * (1.0 - clampf((lift - sea) / 0.8, 0.0, 1.0)))
 	if lift < sea - 0.2:
 		wet = 1.0
+	# ROUND 31: the Causeway basin is soaked mud and a dark pond bed; lean
+	# the tint from marsh green toward wet earth and hold the wetness high.
+	var site_dist: float = swamp_site_arc_m(gs.dir)
+	if site_dist < 44.0:
+		var site_w: float = 1.0 - smoothstep(28.0, 44.0, site_dist)
+		wet = maxf(wet, lerpf(0.38, 0.92, site_w))
+		tint = tint.lerp(Color(1.12, 0.99, 0.72), site_w * 0.62)
 	return Color(tint.r, tint.g, tint.b, clampf(wet, 0.0, 1.0))
 
 
@@ -2610,6 +2710,16 @@ static func splat_skin_from(gs: GroundSample, world_seed: PackedByteArray, lift:
 	var w_rock: float = cls.b
 	var w_sand: float = cls.a
 	var sea: float = gs.sea
+	# ROUND 31: the Drowned Causeway basin paints mud (dirt + silt) through
+	# the pond bed, waterline and bank; mix toward a mud split while keeping
+	# the weight budget.
+	var site_mud: float = swamp_site_mud_weight(d, world_seed, gs.height)
+	if site_mud > 0.001:
+		var total: float = w_grass + w_dirt + w_rock + w_sand
+		w_grass = lerpf(w_grass, total * 0.08, site_mud)
+		w_dirt = lerpf(w_dirt, total * 0.50, site_mud)
+		w_rock = lerpf(w_rock, total * 0.04, site_mud)
+		w_sand = lerpf(w_sand, total * 0.38, site_mud)
 	# THE SLOPE PHYSICS: the same rock lerp factor vertex_color rides.
 	var f_rock: float = clampf(steep * 0.75, 0.0, 1.0)
 	w_grass *= 1.0 - f_rock
@@ -3179,6 +3289,7 @@ static func _terrain_height_carved_uncached(d: Vector3, world_seed: PackedByteAr
 	# "_raw" is unchanged (river carving only).
 	if mode != "_raw" and mode != "_noroad":
 		h = road_height_override(d, world_seed, h)
+		h = swamp_site_carve(d, world_seed, h)
 	# THE PAVING IS THE LAST WORD: the settlement's paving outranks hydrology and
 	# the cartway (a lake basin under the plaza is not a plaza). Inside the
 	# paving's FULL angle the ground is exactly the plaza height, so the village
@@ -3487,7 +3598,8 @@ static func rock_field_specs(world_seed: PackedByteArray, chunk_key: int) -> Arr
 	if h < sea - 0.6:
 		_rock_field_cache[ckey] = out
 		return out
-	var base: float = float(ROCK_FIELD_DENSITY_KM2.get(climate_biome_id(center, world_seed), 0.0))
+	var center_bid: int = climate_biome_id(center, world_seed)
+	var base: float = float(ROCK_FIELD_DENSITY_KM2.get(center_bid, 0.0))
 	if base <= 0.0:
 		_rock_field_cache[ckey] = out
 		return out

@@ -5,8 +5,8 @@
 ## scatter/dress, real sky and lighting), teleports the local body to the zone
 ## seat, lets the clipmap cold-build around the site, then stands a receipt
 ## camera on the walk surface and saves PNGs of:
-##   round30_drowned_causeway_{wide,eye,rear}.png
-##   round30_emberreach_arch_{wide,eye,rear}.png
+##   round31_drowned_causeway_{wide,eye,rear}.png
+##   round31_emberreach_arch_{wide,eye,rear}.png
 ##
 ## It is a visual receipt, not a build gate: `--headless` runs the data leg and
 ## exits 0 without drawing. Run under Xvfb + Vulkan lavapipe:
@@ -153,6 +153,14 @@ func _render_leg() -> void:
 		var gh: float = float(clip.walk_surface_h(seat_dir))
 		player.global_position = center + seat_dir * (radius + TILE_LIFT + gh + PLAYER_SKIN)
 		player.velocity = Vector3.ZERO
+		# The HUD is hidden outside play; the compass band lives on its own
+		# CanvasLayer and must follow the HUD canvas (no empty top-centre bar).
+		var comp_node = root.get_node_or_null("HudLayer/Compass")
+		if comp_node != null:
+			var band_layer = comp_node.get_node_or_null("TapeBandLayer") as CanvasLayer
+			var hud_canvas = root.get_node_or_null("HudLayer") as CanvasLayer
+			if band_layer != null and hud_canvas != null and not hud_canvas.visible:
+				_assert(not band_layer.visible, "the compass band hides with the hidden HUD canvas (no empty top bar)")
 		var shift0: int = int(globe.get("scene_shift_count"))
 		var guard := 0
 		while int(globe.get("scene_shift_count")) == shift0 and guard < 12:
@@ -163,8 +171,18 @@ func _render_leg() -> void:
 		var t0: int = Time.get_ticks_msec()
 		while bool(clip.get("_cold_pending")) and Time.get_ticks_msec() - t0 < 180000:
 			await physics_frame
-		# Fixed settle for the budgeted near prop chunks and detail scatter.
+		# Fixed settle for the budgeted near prop chunks and detail scatter,
+		# then wait for the async build queue to drain so the frame is not a
+		# half-streamed receipt (round 30 captured at prop_pending 69/72).
 		for i in range(36):
+			await physics_frame
+		var t_settle: int = Time.get_ticks_msec()
+		while Time.get_ticks_msec() - t_settle < 60000:
+			await physics_frame
+			var pl = clip.prop_layer() if clip.has_method("prop_layer") else null
+			if pl == null or int(pl.pending_build()) <= 0:
+				break
+		for i in range(8):
 			await physics_frame
 		center = globe.get("planet_center")
 		lm_node = landmarks.get(lm_id)
@@ -195,7 +213,7 @@ func _render_leg() -> void:
 			cam.current = true
 			await RenderingServer.frame_post_draw
 			var img: Image = root.get_texture().get_image()
-			var fname: String = "round30_%s_%s.png" % [str(site["slug"]), str(view["slug"])]
+			var fname: String = "round31_%s_%s.png" % [str(site["slug"]), str(view["slug"])]
 			var path: String = _out_dir.path_join(fname)
 			if img != null:
 				img.save_png(path)
