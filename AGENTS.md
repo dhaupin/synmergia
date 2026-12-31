@@ -152,6 +152,15 @@ Facts from that log that still shape every round:
   reason (`AUTHORITY_UNNAMED`), so naming one without a decision reds the gate;
   `labs/tasks/reports/T167-SYN-12TKW_ADMIN_MONEY_STORES.md` carries the table
   and the audit path for each (GameLog / the admin notification).
+- **A `complete` states its AMOUNT, and the PROCESSOR owns it.** A payment
+  provider's `"complete"` answer must carry `sigils` -- the figure it
+  authorises -- and `PremiumShopService.poll_purchase` credits the order's
+  quoted figure only when the two AGREE (`payment_provider.gd` is the contract
+  file). Over, under and silent are all refused with the order LEFT OPEN, so a
+  corrected report can settle it and nothing is buried or overpaid; the order
+  row records what the buyer was quoted, and it is not an authority for what
+  gets paid. `test_premium_amount_authority` is the gate (fails-first proven:
+  disabling the check pays the quote on a 50-sigil report).
   **Round 5 (T0G06V-SYN-2MJ1T) finished the player-owned half of that list.**
   `InventoryService` and `VaultService` were the two services whose rows a
   player notices first, and both still built `DictStore.new()` -- so

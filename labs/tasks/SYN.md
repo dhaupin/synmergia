@@ -11,6 +11,8 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T165-SYN-657XV | SCALE: probe_clipmap G5 split into the two costs it had -- the clipmap budget and the flora install are graded, the full-tick budget is pinned to #516 | done | SYN-openhands | 2026-12-31 | #516 |
 | T166-SYN-9WZCJ | LEDGER: the log treadmill -- per-lane day files under log/<date>/<lane>.md plus a generated day index, filed as appstruct#138 (design in labs/prd-task-logs.md) | done | SYN-openhands | 2026-12-31 | appstruct#138 |
 | T167-SYN-12TKW | EXPERIENCES: name the admin and money stores, with the audit trail they need | done | SYN-openhands | 2026-12-31 | #524 |
+| T168-SYN-12TKW | EXPERIENCES: the processor owns the premium amount -- a complete states it, a mismatch is refused | done | SYN-openhands | 2026-12-31 | #528 |
+| T169-SYN-12TKW | ART: probe_placeable_stations went red in #525 -- the placed bench's Craft press and the mount law | done | - | 2026-12-31 | #528 #523 |
 | T0G06T-SYN-2MQPM | WORLD: housing, mail, quests and title IDs -- every system already has a row, a service and a test | done | world-freebuff | 2026-12-31 | #492 |
 | T0G06T-SYN-7JY32 | DATA: dead content and honest reachability -- every quest, item, recipe and gate reaches a door that reads its own fields | done | data-buffy | 2026-12-31 | #496 |
 | T0G06T-SYN-B0SCT | SECURITY: gate the baseline sweep and close the untrusted-input boundary | done | - | 2026-12-31 | #501 |
