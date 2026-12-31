@@ -5,4 +5,4 @@
 
 ### Changed
 
-- **Content graph pins (#503, T0G09G-SYN-4ZZY9).** Regenerated `src/data/godot_data.json`; Codex graph moves to 1632 records and 6083 edges, and the placed offering-NPC pin moves to 35.
+- **Content graph pins (#503, T0G09G-SYN-4ZZY9).** Regenerated `src/data/godot_data.json`; Codex graph moves to 1632 records and 6083 edges, the placed offering-NPC pin moves to 35, the NPC registry pin moves to 36, and the model-less ring pin moves to 11.

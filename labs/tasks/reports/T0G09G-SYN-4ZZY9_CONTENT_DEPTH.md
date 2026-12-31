@@ -45,6 +45,11 @@ zone by `zone_id` and `spawn_offset` and is spawned and walked to by
   Village Elder panel hash is unchanged (`8a133e...`).
 - `game/tests/test_world_place_stories.gd`: placed main-world offering NPC pin
   updated from 34 to 35 for the new Saltwright.
+- `game/tests/test_npc_anim_roots.gd`: NPC registry count pin updated from 35
+  to 36 for the new Saltwright record.
+- `game/tests/probe_gear_library.gd`: model-less ring pin updated from 10 to 11
+  for the new Sunstone Ember Ring (the canon skeleton has no finger bone, so
+  the ring stays model-less).
 - Godot `test_data_graph_receipt` / `test_data_graph_walker` family and edge
   counts stay 62 / 150; both pass.
 
@@ -58,7 +63,8 @@ zone by `zone_id` and `spawn_offset` and is spawned and walked to by
   `test_world_copy_receipt.gd`, `test_world_next_place_return.gd`,
   `test_content_ref_integrity.gd`, `test_data_family_parity.gd`,
   `test_title_grant_parity.gd`, `test_data_graph_receipt.gd`,
-  `test_data_graph_walker.gd`: all exit 0.
+  `test_data_graph_walker.gd`, `test_npc_anim_roots.gd`,
+  `probe_gear_library.gd`: all exit 0.
 - `bun run test:codex-graph`: 17 passed, 0 failed.
 - `bun run check:data`: OK (web mirror current, 103 leaves).
 - `bun run verify:codex`: 19 passed, 0 failed.
@@ -69,8 +75,9 @@ zone by `zone_id` and `spawn_offset` and is spawned and walked to by
 
 ## Notes for the board
 
-- No new gate work this round; the only test edits are the two pin updates
-  required by the new records (graph totals/family hash and placed-NPC count).
+- No new gate work this round; the only test edits are the pin updates
+  required by the new records (graph totals/family hash, placed-NPC count,
+  NPC registry count and model-less ring count).
 - No `@creadev.org/tasks` issue; the CLI behaved and `scripts/tasks_gate.sh`
   remains the gate.
 - Live client/browser was skipped.
