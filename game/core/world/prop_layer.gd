@@ -209,6 +209,10 @@ var _build_queue: Array = []      # keys awaiting build (nearest first)
 var _near_flags: Dictionary = {}  # key -> built as near nodes (colliders/harvest forms)
 var _promote_queue: Array = []    # far-built keys the viewer walked into
 var _grass_jobs: Dictionary = {}   # key -> resumable near-field carpet
+## T160: key -> the chunk's ground lattice {dirs, buf, near, mixed, wk, ak}.
+## It is a pure property of the chunk key and the provider, so it is derived
+## once and reused by every viewer (the band test reads it too).
+var _grass_lat_cache: Dictionary = {}
 ## T143: the viewer direction the grass band last streamed for. Blade
 ## placement measures its distance falloff and near-viewer size against it;
 ## Vector3.ZERO (direct probe calls that never ran the band) means "no

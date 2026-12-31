@@ -581,3 +581,51 @@ static func lattice_shore_grass(lat_buf: PackedFloat32Array, u: float, v: float)
 	var c: int = a + n * stride
 	var d: int = c + stride
 	return maxf(maxf(lat_buf[a], lat_buf[b]), maxf(lat_buf[c], lat_buf[d]))
+
+
+## T160 proposal floor: a near-water or mixed lattice node whose own splat gate
+## refuses still keeps this proposal weight, because candidates in its cell
+## take an exact ground read that can pass where the node does not (wading
+## reeds, kelp, grass between refused corners).
+const PROPOSAL_FLOOR: float = 0.35
+
+
+## T160 band test: how many lattice nodes with a proposal weight above zero
+## lie inside the viewer's stop radius. A chunk with none has no grass the
+## disc can grow under this viewer (bare rock, or grass only outside the
+## radius), so the band does not enqueue it and no zero-blade job cycles.
+static func lattice_grass_nodes(lat_dirs: PackedVector3Array, lat_ak: PackedFloat32Array,
+		viewer: Vector3, planet_radius_m: float, stop_m: float) -> int:
+	if lat_ak.size() < LAT_N * LAT_N or lat_dirs.size() < LAT_N * LAT_N:
+		return 0
+	if viewer == Vector3.ZERO:
+		var all_n: int = 0
+		for k in range(lat_ak.size()):
+			if lat_ak[k] > 0.0:
+				all_n += 1
+		return all_n
+	var max_ang: float = stop_m / maxf(planet_radius_m, 1.0)
+	var n: int = 0
+	for k in range(lat_ak.size()):
+		if lat_ak[k] > 0.0 and lat_dirs[k].angle_to(viewer) <= max_ang:
+			n += 1
+	return n
+
+
+## Bilinear read of the node proposal weights (`lat_ak`) at (u, v). The
+## importance sampler divides a site's density weight by this proposal weight
+## so the planted density stays falloff x splat density.
+static func lattice_ak(lat_ak: PackedFloat32Array, u: float, v: float) -> float:
+	var n: int = LAT_N
+	if lat_ak.size() < n * n:
+		return 0.0
+	var fu: float = clampf(u, 0.0, 1.0) * float(n - 1)
+	var fv: float = clampf(v, 0.0, 1.0) * float(n - 1)
+	var i0: int = mini(int(fu), n - 2)
+	var j0: int = mini(int(fv), n - 2)
+	var tx: float = fu - float(i0)
+	var ty: float = fv - float(j0)
+	var a: int = j0 * n + i0
+	var top: float = lat_ak[a] * (1.0 - tx) + lat_ak[a + 1] * tx
+	var bot: float = lat_ak[a + n] * (1.0 - tx) + lat_ak[a + n + 1] * tx
+	return top * (1.0 - ty) + bot * ty
