@@ -47,13 +47,23 @@ const WIRE_HASH_NAME: String = "game.pck.hash"
 ## #494's six sewn gliders -- reads 1106, so the gliders cost ONE mesh and the
 ## +179 arrived across the rows between T107 and 2239daf3: T159 mounts, T159
 ## notice boards, T160 quartermasters, the mail posts (4cb7c024), T161 rider
-## gear and T161 rival standing. The ceiling is 1106 + 12 %. Materials sit at
-## 331/338 (98 %), so the next content row trips H5, not this.
+## gear and T161 rival standing. The ceiling is 1106 + 12 %.
+## The MATERIAL ceiling moved the same way, and a one-off census named the
+## movers (one line per distinct material -- owner node, shader, albedo -- at
+## this same seat, diffed between two trees). T163 read 337; cairn 0006ae47
+## read 341, and all four rows belonged to ee0be16d (T0G0HZ CauseWay +
+## Emberreach seating): Emberreach's terrain-conforming apron and seated slabs
+## add `_BAD_BASE` and `_BAD_EDGE`, the marsh basin adds `_SWA_BANK`, the
+## verdant shrine cache adds its own timber, and the contact shadows add one
+## more -- except that material was `_BAD_SHADOW` and `_SWA_SHADOW`, TWO
+## instances of the SAME `_make_shadow()` (it takes no arguments), so that
+## duplicate went and the bill read 340.
+## The ceiling is 340 + 12 %, the same headroom as the mesh rung.
 const CEIL_NODES: int = 4250          # T097: 3,695; T099: 3,634; T103: 3,650; T107 measured 3,801-3,821
 const CEIL_MESHES: int = 1240         # T097: 901; T099: 903; T103: 913; T107 seat 926; 2026-12-31: 1106
 const CEIL_MULTIMESHES: int = 260     # T097: 180; T099: 116; T103: 116; T107 measured 192-203
 const CEIL_MM_INSTANCES: int = 44000  # T097: 39,286; T099: 39,311; T103: 39,308; T107 measured 39,944-40,044
-const CEIL_MATERIALS: int = 338       # T097: 313; T099: 313; T103: 320; T107 measured 323
+const CEIL_MATERIALS: int = 380       # T097: 313; T099: 313; T103: 320; T107: 323; T163: 337; 2026-12-31: 340
 const CEIL_BATCH_TRIS: int = 460000   # T097: 348,356; T099: 349,892; T103: 349,850; T107 measured 392,132-398,620
 const CEIL_MESH_TRIS: int = 410000    # T103: 611,474 at boot before the caps, 376,974 at this seat; T107 377,622-377,682
 

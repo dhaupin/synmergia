@@ -251,20 +251,25 @@ func stages() -> void:
 		mv_hurt == "hurt" and mv_os == "hurt",
 		"clip='%s' one_shot='%s'" % [mv_hurt, mv_os])
 	var mv_back := ""
-	for mv_i in range(120):
+	# THE HURT ONE-SHOT IS LONG, and the frame that ends it is not a fixed
+	# distance away: measured at 169-171 physics frames on this host, so a
+	# 120-frame window expired while the flinch was STILL playing and graded
+	# clip='' -- the leg never saw the one-shot end at all.
+	for mv_i in range(400):
 		await physics_frame
 		var mv_rig_now = _rig()
 		if mv_rig_now != null and not bool(mv_rig_now.call("is_playing_one_shot")):
-			# The rig clears its one-shot at the END of the physics step; the
-			# AnimationPlayer's current clip follows on the next frame, and the
-			# flinch has stopped the body, so it re-accelerates through 'walk'
-			# before it can read 'run'. Sampling the first non-hurt frame graded
-			# a real recovery as 'walk' at 1.80 m/s (measured, at both heads), so
-			# poll a bounded window for the STRIDE and still fail if it never
-			# returns -- the assertion is unchanged, only the sample is fair.
-			for mv_settle in range(30):
+			# The rig clears its one-shot at the END of the physics step, the clip
+			# follows on the next frame, and a flinch STOPS the body -- so the
+			# recovery climbs from rest back through the walk band into the run
+			# band (measured: run at settle frame 230). Poll a bounded window for
+			# the STRIDE and still fail if it never returns; an empty clip is the
+			# one-frame gap before the stride is re-applied, not a stride.
+			for mv_settle in range(600):
 				await physics_frame
-				mv_back = _body_clip()
+				var mv_now := _body_clip()
+				if mv_now != "":
+					mv_back = mv_now
 				if mv_back == "run":
 					break
 			break
