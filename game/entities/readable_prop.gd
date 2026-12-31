@@ -57,13 +57,30 @@ func try_interact(player) -> Dictionary:
 		return {"ok": false, "reason": "no_board_door", "message": "The board is silent."}
 	if source_kind == "mail_post":
 		if mm.has_method("open_mail"):
+			var delivery: Dictionary = {}
+			if pid != "":
+				var ms = _mail_service()
+				if ms != null and ms.has_method("deliver_post"):
+					delivery = ms.deliver_post(record_id, pid)
 			mm.open_mail(pid)
-			return {"ok": true, "reason": "mail_opened", "message": "You check %s." % display_name}
+			var result := {"ok": true, "reason": "mail_opened", "message": "You check %s." % display_name}
+			if not delivery.is_empty():
+				result["delivery"] = delivery
+				if str(delivery.get("reason", "")) == "quest_required":
+					result["message"] = str(delivery.get("sentence", result["message"]))
+			return result
 		return {"ok": false, "reason": "no_mail_door", "message": "The post is sealed."}
 	if mm.has_method("open_lore_source"):
 		mm.open_lore_source(record_id, pid, zone_id)
 		return {"ok": true, "reason": "lore_opened", "message": "You read %s." % display_name}
 	return {"ok": false, "reason": "no_lore_door", "message": "The page is silent."}
+
+
+func _mail_service():
+	var tree := get_tree()
+	if tree == null or tree.root == null:
+		return null
+	return tree.root.get_node_or_null(NodePath("MailService"))
 
 
 func _menu_manager():

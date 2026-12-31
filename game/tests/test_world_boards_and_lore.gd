@@ -471,6 +471,53 @@ func _run() -> void:
 			post_bad.append("%s: zone %s is missing or has no NPCs" % [post_id, post_zone])
 	_check(post_bad.is_empty() and post_zones.size() == board_zones.size(),
 		"all 14 hub zones have exactly one valid mail post record", str(post_bad))
+	# --- F2. AUTHORED MAIL DELIVERIES (starter parcel, quest follow-up, region reward)
+	var ms = root.get_node_or_null("MailService")
+	_check(ms != null, "MailService autoload present for post deliveries")
+	var delivery_pid := "r24_mail_delivery_probe"
+	if ms != null:
+		ms.clear_test_state()
+		qs._player_quests.erase(delivery_pid)
+		var delivery_bad: Array = []
+		var delivered_count := 0
+		for post in posts:
+			if post == null or not ("delivery_id" in post) or str(post.delivery_id).strip_edges() == "":
+				continue
+			delivered_count += 1
+			if str(post.subject).strip_edges() == "" or str(post.letter).strip_edges() == "":
+				delivery_bad.append("%s: missing subject/letter" % str(post.id))
+			for entry in post.parcel:
+				if not (entry is Dictionary) or ds.get_item(str((entry as Dictionary).get("item_id", ""))) == null:
+					delivery_bad.append("%s: parcel item missing" % str(post.id))
+			if str(post.requires_quest).strip_edges() != "" and ds.get_quest(str(post.requires_quest)) == null:
+				delivery_bad.append("%s: required quest missing" % str(post.id))
+		_check(delivered_count >= 3 and delivery_bad.is_empty(),
+			"three hub posts author a real parcel/letter delivery with resolving items and quests (%d, %s)" % [delivered_count, str(delivery_bad)])
+		var haven_delivery: Dictionary = ms.deliver_post("mail_post_haven", delivery_pid)
+		var haven_rows: Array = ms.list_mailbox(delivery_pid)
+		var haven_row: Dictionary = haven_rows[0] if haven_rows.size() > 0 else {}
+		_check(bool(haven_delivery.get("ok", false)) and bool(haven_delivery.get("delivered", false))
+				and haven_rows.size() == 1 and str(haven_row.get("subject", "")) == "A Welcome Parcel"
+				and int(haven_row.get("cash", 0)) == 25 and int(haven_row.get("parcel_items", 0)) == 4,
+			"the Haven post delivers its starter parcel into the mailbox (%s)" % str(haven_delivery.get("reason", "")))
+		var again: Dictionary = ms.deliver_post("mail_post_haven", delivery_pid)
+		_check(str(again.get("reason", "")) == "already_delivered" and ms.mailbox_count(delivery_pid) == 1,
+			"checking the same post again does not deliver a second parcel")
+		var gated: Dictionary = ms.deliver_post("mail_post_meadowhaven", delivery_pid)
+		_check(not bool(gated.get("ok", true)) and str(gated.get("reason", "")) == "quest_required",
+			"the Meadowhaven follow-up waits for its quest (%s)" % str(gated.get("reason", "")))
+		qs._player_quests[delivery_pid] = {"quest_meadow_moonpetal": {"state": QuestData.QuestState.REWARDED}}
+		var followup: Dictionary = ms.deliver_post("mail_post_meadowhaven", delivery_pid)
+		_check(bool(followup.get("ok", false)) and bool(followup.get("delivered", false))
+				and ms.mailbox_count(delivery_pid) == 2,
+			"after the quest is rewarded the follow-up letter lands in the mailbox")
+		var region: Dictionary = ms.deliver_post("mail_post_emberreach_arch", delivery_pid)
+		_check(bool(region.get("ok", false)) and bool(region.get("delivered", false))
+				and ms.mailbox_count(delivery_pid) == 3,
+			"the Emberreach post delivers its region reward")
+		qs._player_quests.erase(delivery_pid)
+		qs._persist_player_quests(delivery_pid)
+		ms.clear_test_state()
 	await process_frame
 	var mail_prop = ReadableProp.new()
 	mail_prop.name = "R27MailPostProp"
@@ -501,6 +548,23 @@ func _run() -> void:
 			and str(mm_stub.get("opened_for")) == str(["r24_boards_lore_probe"]),
 		"checking the mail post opens the Mail pane for the player through MenuManager.open_mail",
 		"result=%s opened=%s" % [str(mail_ok), str(mm_stub.get("opened_for"))])
+	# A delivering post hands its authored parcel through the same ReadableProp door.
+	if ms != null:
+		var prop_pid := "r24_mail_prop_delivery_probe"
+		ms.clear_test_state()
+		var deliver_prop = ReadableProp.new()
+		deliver_prop.name = "R27MailDeliveryProp"
+		deliver_prop.setup("mail_post", "mail_post_haven", "zone_village_center", "Haven Letter Post", "mail_post")
+		root.add_child(deliver_prop)
+		await process_frame
+		var deliver_res: Dictionary = deliver_prop.try_interact({"entity_id": prop_pid})
+		var deliver_d: Dictionary = deliver_res.get("delivery", {}) if deliver_res.get("delivery", {}) is Dictionary else {}
+		_check(bool(deliver_res.get("ok", false)) and bool(deliver_d.get("delivered", false))
+				and ms.mailbox_count(prop_pid) == 1,
+			"checking the Haven post through ReadableProp delivers its starter parcel (%s)" % str(deliver_d))
+		root.remove_child(deliver_prop)
+		deliver_prop.queue_free()
+		ms.clear_test_state()
 	root.remove_child(hud_stub)
 	hud_stub.queue_free()
 	root.remove_child(mail_prop)

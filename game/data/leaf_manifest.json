@@ -407,15 +407,6 @@
       "round": 5
     },
     {
-      "path": "game/data/consumables/tea_kelp_broth.tres",
-      "reader": {
-        "file": "game/core/services/vendor_service.gd",
-        "symbol": "_get_items_by_categories"
-      },
-      "reason": "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists",
-      "round": 5
-    },
-    {
       "path": "game/data/containers/container_configs.tres",
       "reader": {
         "file": "game/core/services/data_service.gd",

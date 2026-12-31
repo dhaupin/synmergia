@@ -1,0 +1,53 @@
+[gd_resource type="Resource" script_class="LootTable" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/loot_table.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "loot_cache_veldt_totem"
+name = "Veldt Totem Trove"
+description = "The totem's trove keeps the colours of the golden grass: ochre, golden grass, a pot of paint and a flask of Veldt Gold tea."
+entries = [{
+"item_id": "res_veldt_ochre",
+"min_quantity": 1,
+"max_quantity": 3,
+"drop_rate": 0.70,
+"rarity_weight": 1.4,
+"is_guaranteed": false,
+"conditions": []
+}, {
+"item_id": "res_golden_grass",
+"min_quantity": 1,
+"max_quantity": 2,
+"drop_rate": 0.50,
+"rarity_weight": 1.1,
+"is_guaranteed": false,
+"conditions": []
+}, {
+"item_id": "paint_veldt_ochre",
+"min_quantity": 1,
+"max_quantity": 1,
+"drop_rate": 0.25,
+"rarity_weight": 0.8,
+"is_guaranteed": false,
+"conditions": []
+}, {
+"item_id": "tea_veldt_gold",
+"min_quantity": 1,
+"max_quantity": 1,
+"drop_rate": 0.20,
+"rarity_weight": 0.6,
+"is_guaranteed": false,
+"conditions": []
+}]
+currency_id = "currency_gold"
+currency_drops = [{
+"min_amount": 8,
+"max_amount": 18,
+"drop_rate": 0.65,
+"is_guaranteed": false
+}]
+base_drop_chance = 1.0
+min_items_dropped = 2
+max_items_dropped = 4
+level = 5

@@ -103,6 +103,11 @@ const CURATED = {
   'notice_boards.zone_id': { target: 'zones', kind: 'ref' },
   // T0G06T (round 27): a hub letter post names the zone it stands in.
   'mail_posts.zone_id': { target: 'zones', kind: 'ref' },
+  // Round 14: an authored post delivery is keyed once-only and may gate on a
+  // completed quest and carry a parcel of real items.
+  'mail_posts.delivery_id': { literal: true, required: false, note: 'once-only delivery key for a world post, not a record id' },
+  'mail_posts.requires_quest': { target: 'quests', kind: 'ref', required: false },
+  'mail_posts.parcel.item_id': { target: ITEM_FAMILIES, kind: 'nested', required: false },
   // T0G06T: a quest may grant a title by id (optional; most quests leave it empty).
   'quests.title_reward': { target: 'titles', kind: 'ref', required: false },
   'lore_sources.zone_id': { target: 'zones', kind: 'ref' },
@@ -120,6 +125,9 @@ const CURATED = {
   'classes.skill_tree_unlocks': { target: 'skills', kind: 'nested' },
   'classes.starting_skills': { target: 'skills', kind: 'nested' },
   'events.rewards.id': { target: 'items', kind: 'nested' },
+  // Round 14: a zone-scoped ambient event names the hub zone whose kills/loot
+  // it modifies; empty means every zone (the shipped weekend event).
+  'events.affected_zones': { target: 'zones', kind: 'refs', required: false },
   'furnishings.dismantle_returns.id': { target: 'resources', kind: 'nested' },
   'gates.key_mount_ids': { target: 'mounts', kind: 'refs' },
   'mounts.source_ref': { target: 'loot_tables', kind: 'ref' },
@@ -252,12 +260,6 @@ const LEAVES = [
   },
   {
     record: "consumables/potion_mana_large.tres",
-    reason: "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists",
-    reader: { file: "game/core/services/vendor_service.gd", symbol: "_get_items_by_categories" },
-    round: 5,
-  },
-  {
-    record: "consumables/tea_kelp_broth.tres",
     reason: "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists",
     reader: { file: "game/core/services/vendor_service.gd", symbol: "_get_items_by_categories" },
     round: 5,

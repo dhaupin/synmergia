@@ -15,10 +15,13 @@
 ##                id or its item_category: a placed vendor's catalog or
 ##                category sweep, a live loot table (enemy, harvest node, black
 ##                market roll, opened consumable), a hosted recipe, a quest /
-##                starter-kit / event / dialogue reward, a gate or gateway key,
-##                or a sigil sink row. The six ward tablets that rode no door
-##                were wired to the Haven jeweler's bench (vendor_haven_jewelry)
-##                in this round; the sweep now pins them.
+##                starter-kit / event / dialogue reward, a mail-post delivery,
+##                a gate or gateway key, or a sigil sink row. The six ward
+##                tablets that rode no door were wired to the Haven jeweler's
+##                bench (vendor_haven_jewelry) in this round; the sweep pins them.
+##   B2. SIDE     every authored cache row resolves its zone/item/table/gate,
+##                every mail-post delivery resolves its parcel/quest, and every
+##                event resolves its zones/rewards and carries a live effect.
 ##   C. RECIPES   every recipe names a hosted station (NONE = hand, an NPC
 ##                CraftingService offering, or a placeable furnishing whose
 ##                provides_function maps through HousingService.STATION_FUNCTIONS),
@@ -47,6 +50,9 @@ const GatewayDataScript = preload("res://core/schemas/gateway_data.gd")
 const WardGateDataScript = preload("res://core/schemas/ward_gate_data.gd")
 const GateRuleDataScript = preload("res://core/schemas/gate_rule_data.gd")
 const TitleDataScript = preload("res://core/schemas/title_data.gd")
+const WorldHazardScript = preload("res://core/schemas/world_hazard.gd")
+const MailPostDataScript = preload("res://core/schemas/mail_post_data.gd")
+const EventDataScript = preload("res://core/schemas/event_data.gd")
 
 const ITEM_DIRS := ["items", "weapons", "armors", "accessories", "consumables", "resources", "furnishings"]
 ## Code-owned title grants that no data record points at (the leaf manifest
@@ -438,6 +444,18 @@ func _build_item_doors(ds, items: Dictionary, npcs: Dictionary, zones: Dictionar
 		for reward in ev.rewards:
 			if reward is Dictionary and str(reward.get("type", "")) == "item":
 				_add_door(doors, str(reward.get("id", "")), "event:" + str(ev.id))
+	# Authored mail-post deliveries.
+	if ds.has_method("get_all_mail_posts"):
+		for post in ds.get_all_mail_posts():
+			if post == null or not ("delivery_id" in post) or str(post.delivery_id).strip_edges() == "":
+				continue
+			if not ("parcel" in post):
+				continue
+			for entry in post.parcel:
+				if entry is Dictionary:
+					var piid := str((entry as Dictionary).get("item_id", ""))
+					if items.has(piid):
+						_add_door(doors, piid, "mail_post:%s" % str(post.id))
 	# Gate and gateway keys.
 	for gid in ds.get_all_gates():
 		var gate = ds.get_all_gates()[gid]
@@ -496,6 +514,124 @@ func _item_door_misses(items: Dictionary, doors: Dictionary) -> Array:
 	for iid in items:
 		if doors.get(iid, []).is_empty():
 			out.append("%s (category %d)" % [iid, int(items[iid].item_category)])
+	return out
+
+
+# --- B2. side content: caches, mail deliveries, events ---------------------
+
+func _cache_row_problems(rows: Array, items: Dictionary, zones: Dictionary, factions: Dictionary) -> Array:
+	var out: Array = []
+	for raw in rows:
+		if not (raw is Dictionary):
+			out.append("cache row is not a Dictionary")
+			continue
+		var row: Dictionary = raw
+		if str(row.get("kind", "node")) != "cache":
+			continue
+		var cid := str(row.get("id", "?"))
+		if str(row.get("display_name", "")).strip_edges() == "":
+			out.append("%s: cache has no display_name" % cid)
+		var zid := str(row.get("zone_id", ""))
+		if zid == "" or not zones.has(zid):
+			out.append("%s: zone '%s' missing" % [cid, zid])
+		if not items.has(str(row.get("item_id", ""))):
+			out.append("%s: item '%s' missing" % [cid, str(row.get("item_id", ""))])
+		var lt := str(row.get("loot_table_id", ""))
+		if lt == "" or not ResourceLoader.exists("res://data/loot_tables/%s.tres" % lt):
+			out.append("%s: loot table '%s' missing" % [cid, lt])
+		var hazard := str(row.get("requires_hazard", ""))
+		if hazard != "" and not WorldHazardScript.is_hazard(hazard):
+			out.append("%s: hazard '%s' not in WorldHazard" % [cid, hazard])
+		var fid := str(row.get("requires_faction", ""))
+		if fid != "" and not factions.has(fid):
+			out.append("%s: faction '%s' missing" % [cid, fid])
+		if int(row.get("min_faction_rank", 0)) > 0 and fid == "":
+			out.append("%s: min_faction_rank has no faction" % cid)
+	return out
+
+
+func _mail_delivery_problems(posts: Array, items: Dictionary, quests: Dictionary) -> Array:
+	var out: Array = []
+	for post in posts:
+		if post == null or not ("delivery_id" in post):
+			continue
+		var did := str(post.delivery_id).strip_edges()
+		if did == "":
+			continue
+		var pid := "mail_post:" + str(post.id)
+		if str(post.subject).strip_edges() == "":
+			out.append("%s: delivery has no subject" % pid)
+		if str(post.letter).strip_edges() == "":
+			out.append("%s: delivery has no letter" % pid)
+		var req := str(post.requires_quest).strip_edges() if "requires_quest" in post else ""
+		if req != "" and not quests.has(req):
+			out.append("%s: required quest '%s' missing" % [pid, req])
+		var parcel_v: Variant = post.parcel if "parcel" in post else []
+		if not (parcel_v is Array):
+			out.append("%s: parcel is not an array" % pid)
+		else:
+			for entry in (parcel_v as Array):
+				if not (entry is Dictionary):
+					out.append("%s: malformed parcel row" % pid)
+					continue
+				var iid := str((entry as Dictionary).get("item_id", ""))
+				if not items.has(iid):
+					out.append("%s: parcel item '%s' missing" % [pid, iid])
+	return out
+
+
+func _event_problems(events: Array, items: Dictionary, zones: Dictionary) -> Array:
+	var out: Array = []
+	for ev in events:
+		if ev == null:
+			continue
+		var eid := str(ev.get("id", "?"))
+		if not eid.begins_with("event_"):
+			out.append("%s: id has no event_ prefix" % eid)
+		var az_v: Variant = ev.get("affected_zones")
+		if az_v is Array:
+			for zid in (az_v as Array):
+				if not zones.has(str(zid)):
+					out.append("%s: affected zone '%s' missing" % [eid, str(zid)])
+		for reward in ev.get("rewards"):
+			if reward is Dictionary and str((reward as Dictionary).get("type", "")) == "item":
+				var iid := str((reward as Dictionary).get("id", ""))
+				if not items.has(iid):
+					out.append("%s: reward item '%s' missing" % [eid, iid])
+		var has_effect := absf(float(ev.get("xp_multiplier")) - 1.0) > 0.0001 \
+				or absf(float(ev.get("gold_multiplier")) - 1.0) > 0.0001 \
+				or absf(float(ev.get("drop_rate_multiplier")) - 1.0) > 0.0001 \
+				or absf(float(ev.get("reputation_multiplier")) - 1.0) > 0.0001 \
+				or absf(float(ev.get("pvp_honor_multiplier")) - 1.0) > 0.0001 \
+				or float(ev.get("crafting_cost_reduction")) > 0.0001 \
+				or not (ev.get("rewards") as Array).is_empty() \
+				or not (ev.get("event_quests") as Array).is_empty()
+		if not has_effect:
+			out.append("%s: event carries no live modifier, reward or quest" % eid)
+	return out
+
+
+func _side_content_problems(ds, items: Dictionary, zones: Dictionary, factions: Dictionary, quests: Dictionary) -> Array:
+	var out: Array = []
+	var harvest = load("res://data/balance/harvest_nodes.tres")
+	var rows: Array = harvest.rows if harvest != null and "rows" in harvest else []
+	var cache_count := 0
+	for raw in rows:
+		if raw is Dictionary and str((raw as Dictionary).get("kind", "node")) == "cache":
+			cache_count += 1
+	if cache_count < 1:
+		out.append("no authored cache rows in the harvest catalog")
+	out.append_array(_cache_row_problems(rows, items, zones, factions))
+	var posts: Array = ds.get_all_mail_posts() if ds.has_method("get_all_mail_posts") else []
+	var delivery_count := 0
+	for post in posts:
+		if post != null and "delivery_id" in post and str(post.delivery_id).strip_edges() != "":
+			delivery_count += 1
+	if delivery_count < 1:
+		out.append("no authored mail-post deliveries")
+	out.append_array(_mail_delivery_problems(posts, items, quests))
+	var events: Array = ds.get_all_events() if ds.has_method("get_all_events") else []
+	out.append_array(_event_problems(events, items, zones))
 	return out
 
 
@@ -866,6 +1002,26 @@ func _run() -> void:
 	_check(gateway_list.size() >= 15, "gateways load", str(gateway_list.size()))
 	var gmisses := _gateway_problems(gateway_list, zones, factions, items, qids)
 	_check(gmisses.is_empty(), "every gateway's zones, requirement and key item resolve", str(gmisses))
+	var side_misses := _side_content_problems(ds, items, zones, factions, qids)
+	_check(side_misses.is_empty(), "every cache, mail delivery and event resolves its zone, item, table, gate and quest", str(side_misses))
+	var fake_cache: Dictionary = {"kind": "cache", "id": "cache_control_unreachable", "display_name": "", "zone_id": "zone_nowhere", "item_id": "item_missing_control", "loot_table_id": "loot_missing_control", "requires_hazard": "not_a_hazard", "requires_faction": "faction_missing_control"}
+	var fake_post := MailPostDataScript.new()
+	fake_post.id = "mail_post_control_unreachable"
+	fake_post.delivery_id = "control_delivery"
+	fake_post.subject = "control"
+	fake_post.letter = "control"
+	fake_post.requires_quest = "quest_missing_control"
+	var fake_parcel: Array[Dictionary] = [{"item_id": "item_missing_control", "quantity": 1}]
+	fake_post.parcel = fake_parcel
+	var fake_event = EventDataScript.new()
+	fake_event.id = "control_missing_prefix"
+	var fake_zones: Array[String] = ["zone_nowhere"]
+	fake_event.affected_zones = fake_zones
+	var side_ctl: Array = []
+	side_ctl.append_array(_cache_row_problems([fake_cache], items, zones, factions))
+	side_ctl.append_array(_mail_delivery_problems([fake_post], items, qids))
+	side_ctl.append_array(_event_problems([fake_event], items, zones))
+	_check(not side_ctl.is_empty(), "NEGATIVE side content: dangling cache, mail delivery and inert event are refused", str(side_ctl))
 	var fake_gw = GatewayDataScript.new()
 	fake_gw.id = "gateway_control_unreachable"
 	fake_gw.source_zone_id = "zone_nowhere"

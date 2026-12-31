@@ -384,7 +384,7 @@ Every column below comes from the declaration the runtime, the loader, the
 data-graph walker and the web Codex read. A reference edge must resolve in the
 tree; a `literal` field is explicitly not a reference.
 
-### 4.1 Declared references (138)
+### 4.1 Declared references (141)
 
 | Family | Field | Kind | Target | Required |
 |---|---|---|---|---|
@@ -425,6 +425,7 @@ tree; a `literal` field is explicitly not a reference.
 | `enemies` | `secondary_loot_table_id` | ref | `loot_tables` | yes |
 | `enemies` | `skills` | refs | `skills` | yes |
 | `enemies` | `species_id` | ref | `species` | yes |
+| `events` | `affected_zones` | refs | `zones` | no |
 | `events` | `rewards.id` | nested | `items` | yes |
 | `factions` | `species_id` | ref | `species` | yes |
 | `furnishings` | `dismantle_returns.id` | nested | `resources` | yes |
@@ -455,6 +456,8 @@ tree; a `literal` field is explicitly not a reference.
 | `lore_sources` | `npc_id` | ref | `npc` | no |
 | `lore_sources` | `quest_id` | ref | `quests` | no |
 | `lore_sources` | `zone_id` | ref | `zones` | yes |
+| `mail_posts` | `parcel.item_id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders` | no |
+| `mail_posts` | `requires_quest` | ref | `quests` | no |
 | `mail_posts` | `zone_id` | ref | `zones` | yes |
 | `mounts` | `currency_id` | ref | `currencies` | yes |
 | `mounts` | `faction_id` | ref | `factions` | yes |
@@ -527,7 +530,7 @@ tree; a `literal` field is explicitly not a reference.
 | `zones` | `npcs` | nested | `models`, `npc` | yes |
 | `zones` | `world_id` | ref | `worlds` | yes |
 
-### 4.2 Literal fields (not references) (12)
+### 4.2 Literal fields (not references) (13)
 
 | Family | Field |
 |---|---|
@@ -538,6 +541,7 @@ tree; a `literal` field is explicitly not a reference.
 | `dialogues` | `nodes.choices` |
 | `factions` | `rival_faction_id` |
 | `hordes` | `instance_scope` |
+| `mail_posts` | `delivery_id` |
 | `npc_offerings` | `service_id` |
 | `quests` | `objectives.target` |
 | `territories` | `active_war_id` |
