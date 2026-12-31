@@ -727,7 +727,10 @@ func _wear_glider() -> void:
 	var ds = tree.root.get_node_or_null("DataService") if tree != null and tree.root != null else null
 	var record = ds.get_mount(glider_id) if ds != null and ds.has_method("get_mount") else null
 	glider_visual.wear(record, ds)
-	glider_visual.position = Vector3(0.0, glider_visual.origin_lift(), 0.0)
+	# The seat is MEASURED off this body, not assumed: a body's node origin is
+	# wherever its model was authored around (the hero's is its waist), so the
+	# grip bar lands on this body's own crown.
+	glider_visual.seat_on_body(self)
 
 
 ## Stow the wing: the drawn mesh goes away, the glide numbers do not (the state
