@@ -35,4 +35,4 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G0G9-SYN-GZ8M8 | DATA: the remaining thin hubs and the biome goods they should sell | done | data-buffy | 2026-12-31 | #519 |
 | T0G0HM-SYN-SKA3H | ART: a glider equip lane -- slot, GliderData records and one reachable acquisition path | done | art-openhands | 2026-12-31 | #525 |
 | T0G0JJ-SYN-7633T | DATA: side content and the systems players touch daily -- chests, mail rewards, event tables | done | data-buffy | 2026-12-31 | #523 |
-| T0G0PM-SYN-QFHZ0 | DATA: make the hazard cache seals require a focused ward | in progress | data-buffy | 2026-12-31 | - |
+| T0G0PM-SYN-QFHZ0 | DATA: make the hazard cache seals require a focused ward | done | data-buffy | 2026-12-31 | #530 |

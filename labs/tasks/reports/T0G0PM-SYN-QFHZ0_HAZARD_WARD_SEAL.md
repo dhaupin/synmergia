@@ -1,6 +1,7 @@
 # T0G0PM-SYN-QFHZ0 -- DATA round 15: hazard cache seals require a focused ward
 
 Task key: `T0G0PM-SYN-QFHZ0`. Branch `freebuff/data-r15` off `cairn`.
+PR into `cairn`: **#530**.
 
 ## Why this row replaced the proposed Akkan/ward row
 
