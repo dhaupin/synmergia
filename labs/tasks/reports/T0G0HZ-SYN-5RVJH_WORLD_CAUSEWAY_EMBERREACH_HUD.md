@@ -138,7 +138,8 @@ is hidden while the HUD canvas is hidden.
   `-2.0..0.5`), `probe_biome_hub_frames` (headless data leg + Vulkan frames),
   `test_prop_ground_agreement`, `test_rock_field`, `test_structure_clearance`,
   `test_compass_always_on` (new C6 band follows parent CanvasLayer),
-  `test_compass_band`, `test_world_boards_and_lore`.
+  `test_compass_band`, `test_world_boards_and_lore`, `test_meadow_rocks_t146`
+  (biome palette pin updated to the widened `bm_high` ramp 75-230 m).
 - `probe_biome_hub_frames.gd` Vulkan run: 26 passed, 0 failed.
 - Smoke set (`sh scripts/godot_test_runner.sh`): 27 passed, 0 failed.
 - `sh scripts/godot_test_runner.sh --lint-sets`: OK (871 names, 48 pinned
