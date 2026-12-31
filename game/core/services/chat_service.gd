@@ -158,6 +158,14 @@ signal player_chat_unignored(ignorer_id: String, ignored_id: String)
 signal channel_settings_changed(entity_id: String, channel: Channel)
 
 const _kv_ignored := "chat:ignored:"
+
+## The named store this service's rows live in (T0G0F9-SYN-GKV0M).
+## An ignore list and a per-channel preference are player settings by any
+## other name, and "player_settings" is already a durable, consumed store.
+## The unnamed "default" store is plain memory on a memory backend, so a row
+## written there died with the client process -- the bag/vault defect one round
+## over.
+const STORE_NAME: String = "player_settings"
 const _kv_player_settings := "chat:settings:"
 
 func _ready() -> void:
@@ -317,6 +325,11 @@ func _check_spam(entity_id: String) -> bool:
 	return _spam_count[entity_id] <= SPAM_THRESHOLD * 10	# Allow burst
 
 ## Load profanity word list from file
+## The ONE door to this service's rows. Every reader and writer goes through
+## it, so a row can never be written into a different book than it is read from.
+func _store() -> DictStore:
+	return DictStore.new(STORE_NAME)
+
 func _load_profanity_list() -> void:
 	_profanity_filter_enabled = _gconfig().Chat.PROFANITY_FILTER_ENABLED
 	if not _profanity_filter_enabled:
@@ -2308,7 +2321,7 @@ func _notify_player(player_id: String, message: String) -> void:
 ## == Persistence ============================================================
 
 func _load_chat_state() -> void:
-	var store := DictStore.new()
+	var store := _store()
 	_ignored_players = {}
 	_player_settings = {}
 	var ignored: Dictionary = store.load_prefix(_kv_ignored)
@@ -2319,14 +2332,14 @@ func _load_chat_state() -> void:
 		_player_settings[key.substr(_kv_player_settings.length())] = settings[key]
 
 func _persist_ignored(ignorer_id: String) -> void:
-	var store := DictStore.new()
+	var store := _store()
 	if _ignored_players		.has(ignorer_id):
 		store.set_value(_kv_ignored + ignorer_id, _ignored_players[ignorer_id])
 	else:
 		store.erase(_kv_ignored + ignorer_id)
 
 func _persist_player_settings(player_id: String) -> void:
-	var store := DictStore.new()
+	var store := _store()
 	if _player_settings		.has(player_id):
 		store.set_value(_kv_player_settings + player_id, _player_settings[player_id])
 	else:

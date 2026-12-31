@@ -15,6 +15,14 @@ const UIStyles = preload("res://ui/components/ui_styles.gd")
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
 const _kv_prefix := "quest:player:"
 
+## The named store this service's rows live in (T0G0F9-SYN-GKV0M).
+## A quest log is the row a player opens first: accepted quests,
+## objective counters and turn-ins.
+## The unnamed "default" store is plain memory on a memory backend, so a row
+## written there died with the client process -- the bag/vault defect one round
+## over.
+const STORE_NAME: String = "player_quests"
+
 static func _esc(text: String) -> String:
 	# Neutralize only '[': a bare ']' cannot open a BBCode tag. Replacing
 	# ']' too corrupted the '[lb]' tokens the first replace had just
@@ -764,13 +772,18 @@ func _on_item_picked_up_for_quest(entity, item) -> void:
 ## QUEST LOADING / PERSISTENCE
 ## ============================================================================
 
+## The ONE door to this service's rows. Every reader and writer goes through
+## it, so a row can never be written into a different book than it is read from.
+func _store() -> DictStore:
+	return DictStore.new(STORE_NAME)
+
 func load_player_quests(player_id: String) -> void:
 	# The boot loader (_load_player_quests) reads the shared KV through
 	# the DictStore with the quest:player:<id> key; the former db-stub
 	# load returned {} and DISCARDED synced quest state. Read the same
 	# living path per-player (a db-backed specialization stays a
 	# later contract -- the adapter layer remains the only storage).
-	var store := DictStore.new()
+	var store := _store()
 	var raw: Variant = store.get_value(_kv_prefix + player_id)
 	if raw is Dictionary and not (raw as Dictionary).is_empty():
 		_player_quests[player_id] = _rehydrate_quests(raw)
@@ -1763,7 +1776,7 @@ func _is_valid_quest_id(quest_id: String) -> bool:
 	return regex.search(quest_id) != null
 
 func _load_player_quests() -> void:
-	var store := DictStore.new()
+	var store := _store()
 	_player_quests.clear()
 	# load_prefix filters OUR prefix: the store is shared KV -- other services'
 	# entries used to hit the cast below and crash _ready.
@@ -1804,7 +1817,7 @@ func _rehydrate_quests(quests: Dictionary) -> Dictionary:
 	return quests
 
 func _persist_player_quests(player_id: String) -> void:
-	var store := DictStore.new()
+	var store := _store()
 	var quests: Dictionary = _player_quests.get(player_id, {})
 	if quests.is_empty():
 		store.erase(_kv_prefix + player_id)
