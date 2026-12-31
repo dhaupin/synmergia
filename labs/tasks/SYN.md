@@ -17,3 +17,4 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G06V-SYN-2MJ1T | EXPERIENCES: the finished experiences the systems add up to | todo | - | 2026-12-31 | - |
 | T0G06V-SYN-VPQ1A | ENGINEERING: keep the gates honest -- the full 831-test run, the playthrough driver, the terrain probes and the heal on write | done | engineering-openhands | 2026-12-31 | #490 |
 | T0G08Q-SYN-6515B | SCALE: the 6x100 soak asserts a fixed 100 while the derived cap varies under load | done | SYN-openhands | 2026-12-31 | #488 #497 |
+| T0G09G-SYN-4ZZY9 | DATA: content depth -- quests, items and recipes the hubs and biomes do not have yet | done | data-buffy | 2026-12-31 | #503 |

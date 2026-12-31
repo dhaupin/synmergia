@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="RecipeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/recipe_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "recipe_moonsilver_dust_strand"
+display_name = "String a Moonsilver Dust Strand"
+description = "Regolith dust folded into sinew thread around a silver ingot. The braid holds the dust where lamplight can find it."
+station = 2
+inputs = [{"item_id": "res_moon_dust", "qty": 2}, {"item_id": "res_silver_ingot", "qty": 1}, {"item_id": "res_sinew_thread", "qty": 1}]
+output = {"item_id": "acc_necklace_moonsilver_dust", "qty": 1}
+byproducts = [{"item_id": "res_slag", "qty": 1}]
+craft_time_sec = 0.0
+required_level = 11
+failure_rate = 0.15

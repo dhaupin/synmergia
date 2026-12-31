@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_pans_crust_run"
+display_name = "The Crust Run"
+description = "Halim the saltwright camps at the edge of the Sun Pans, where the white crust breaks under a step and the mirage hounds hunt along the cracks. Thin the hounds, gather a measure of pan salt, and bring it back to the camp."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_sun_pans_saltwright"
+turn_in_npc_id = "npc_sun_pans_saltwright"
+next_quest_id = "quest_pans_salt_road"
+previous_quest_id = "quest_salt_line"
+min_level = 10
+max_level = 100
+required_quests = ["quest_salt_line"]
+objectives = [{"id": "thin_the_hounds", "type": 0, "target": "Mirage Hound", "count": 5}, {"id": "gather_pan_salt", "type": 1, "target": "Pan Salt", "record_id": "res_pans_salt", "count": 4}]
+rewards = [{"type": "gold", "id": "", "quantity": 280}, {"type": "experience", "id": "", "quantity": 640}, {"type": "item", "id": "tea_pans_clear", "quantity": 1, "chance": 1.0}]
+gold_reward = 280
+xp_reward = 640
+completion_reaction = "The crust run is finished and the pan salt is in Halim's measure."
+icon_path = "res://icons/quests/tide_salvage.png"
+map_marker = "collect"

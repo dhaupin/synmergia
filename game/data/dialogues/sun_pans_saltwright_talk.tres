@@ -1,0 +1,108 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "sun_pans_saltwright_talk"
+npc_id = "npc_sun_pans_saltwright"
+display_name = "Halim the Saltwright"
+nodes = [
+    {
+        "speaker": "Halim the Saltwright",
+        "text": "You walked the salt line and came out the far side. I am Halim, saltwright of the pans. There is work here if your boots hold.",
+        "choices": [
+            {"text": "What needs doing at the pan edge?", "next_node": 1},
+            {"text": "I have walked the crust.", "next_node": 3},
+            {"text": "The salt road is clear.", "next_node": 6},
+            {"text": "I have word for the jeweler.", "next_node": 9},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Halim the Saltwright",
+        "text": "The white crust breaks under a heavy step, and the mirage hounds hunt along the cracks. Thin five of them, gather four measures of pan salt, and bring it all back to the camp.",
+        "choices": [
+            {"text": "I will walk the crust run.", "next_node": 2, "action_type": 1, "action_data": {"quest_id": "quest_pans_crust_run"}},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Halim the Saltwright",
+        "text": "Mind the soft ground and keep the wind at your back. The salt will tell you where the hounds have been.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Halim the Saltwright",
+        "text": "You broke the crust and the hounds are fewer. A clean measure of pan salt, too. Let me see it and we will talk about the road.",
+        "choices": [
+            {"text": "Here is the pan salt.", "next_node": 4, "action_type": 2, "action_data": {"quest_id": "quest_pans_crust_run"}},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Halim the Saltwright",
+        "text": "The salt road runs between the pan edge and the outer badlands, and the salt wretches have taken to hauling sunstone off the flats. Break their line and carry back two sunstones.",
+        "choices": [
+            {"text": "I will clear the salt road.", "next_node": 5, "action_type": 1, "action_data": {"quest_id": "quest_pans_salt_road"}},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Halim the Saltwright",
+        "text": "The wretches stack what they haul in lines. Break the lines and the sunstone will be loose for the taking.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Halim the Saltwright",
+        "text": "The salt road is clear and the sunstone is cut loose. Two pieces is enough to send word to Haven.",
+        "choices": [
+            {"text": "Here are the sunstones.", "next_node": 7, "action_type": 2, "action_data": {"quest_id": "quest_pans_salt_road"}},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Halim the Saltwright",
+        "text": "I trust the first cut of far-country sunstone to a walker who knows the road. Carry word of the find to the Haven Jeweler and see what the bench makes of it.",
+        "choices": [
+            {"text": "I will take word to the Haven Jeweler.", "next_node": 8, "action_type": 1, "action_data": {"quest_id": "quest_pans_haven_setting"}},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Halim the Saltwright",
+        "text": "The Haven Jeweler keeps a bench of pearls and settings in the village center. Tell her Halim sent the sunstone and she will know the rest.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Halim the Saltwright",
+        "text": "You carried the word across the sea. Let us hear what the bench said of our sunstone.",
+        "choices": [
+            {"text": "The Jeweler has the word.", "next_node": 10, "action_type": 2, "action_data": {"quest_id": "quest_pans_haven_setting"}},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Halim the Saltwright",
+        "text": "Then the far country has a setting at last. Take this ring with my thanks, and walk easy on the salt.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]
