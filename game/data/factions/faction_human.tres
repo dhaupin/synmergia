@@ -19,6 +19,9 @@ relations = {
 "faction_synthetic": 0,
 "faction_neutral": 1
 }
+rival_faction_id = "faction_akkan"
+rival_loss_fraction = 0.5
+rival_floor = 0
 shop_discount = 0.05
 quest_rewards_bonus = 0.0
 is_joinable = true

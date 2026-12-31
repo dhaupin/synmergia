@@ -70,6 +70,9 @@ const CURATED = {
   // BiomeBand id held on the node dict; empty/absent = no place beat.
   'dialogues.nodes.place_id': { target: ['zones', 'biomes'], kind: 'nested', required: false },
   // Host-owned, not references:
+  // T161 (round 26): the rival pair is deliberately symmetric (Human<->Akkan,
+  // Synthetic<->Neutral), so it is a standing lookup, not a DAG graph edge.
+  'factions.rival_faction_id': { literal: true, required: false, note: 'a mutual rival pair id (symmetric ring, not a DAG edge)' },
   'npc_offerings.service_id': { literal: true, note: 'a service class name (PremiumShopService), not a record id' },
   // T160 (round 25): a quartermaster offering names the faction whose rank
   // gates its wares (optional; ordinary vendors leave it empty).
@@ -114,7 +117,7 @@ const CURATED = {
   'classes.starting_skills': { target: 'skills', kind: 'nested' },
   'events.rewards.id': { target: 'items', kind: 'nested' },
   'furnishings.dismantle_returns.id': { target: 'resources', kind: 'nested' },
-  'gates.key_mounts': { target: 'mounts', kind: 'nested' },
+  'gates.key_mount_ids': { target: 'mounts', kind: 'refs' },
   'mounts.source_ref': { target: 'loot_tables', kind: 'ref' },
   'npc.includes.ref_id': { target: 'npc_offerings', kind: 'nested' },
   // A quest reward names any item id (`item_gear_cloak_canon`,
@@ -934,6 +937,7 @@ for (const [key, rule] of Object.entries(CURATED)) {
     if (existing) {
       existing.kind = 'literal';
       delete existing.target;
+      if (rule.required !== undefined) existing.required = rule.required;
     } else {
       declaration.edges.push({ family, field, kind: 'literal' });
     }

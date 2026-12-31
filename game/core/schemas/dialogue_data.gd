@@ -35,6 +35,11 @@ enum DialogActionType {
 #   text: String,
 #   choices: Array of choice dicts,
 #   place_id: String (optional, a ZoneData or BiomeBand id the node speaks about; T151),
+#   reaction_faction: String (optional, faction_id for rank-keyed greetings; T161),
+#   friendly_rank: int (optional, rank index at/above which friendly_text is spoken; default 2),
+#   friendly_text: String (optional, the friendly greeting line),
+#   cold_rank: int (optional, rank index at/below which cold_text is spoken; default 0),
+#   cold_text: String (optional, the cold/guarded greeting line),
 #   action_type: DialogActionType (optional),
 #   action_data: Dictionary (optional, e.g. {quest_id: "q001"})
 # }

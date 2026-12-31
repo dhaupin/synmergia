@@ -19,12 +19,12 @@ extends SceneTree
 const Families = preload("res://core/data/relation_families.gd")
 const DECL_PATH := "res://data/relations.json"
 const FAMILY_COUNT := 61
-const EDGE_COUNT := 147
+const EDGE_COUNT := 148
 const LEAF_COUNT := 103
 const FAMILY_HASH := "78e578e6c7c51c165c8c548cd8ea2522ffb09edc6addc71292b6e8219f0f939c"
-## T160-SYN-DBX68 re-pinned the edge table for gates.key_mounts ->
-## gates.key_mount_ids (147 edges, same count, same family hash).
-const EDGE_HASH := "a5b44d3c04f37cfc8b2d685f192eb95fbc9bba1c9734a3d3c591a86cbdaacf0f"
+## T161-SYN-EK3E2 re-pinned the edge table for the literal factions.rival_faction_id
+## line; with T160-SYN-DBX68 key_mount_ids rename the merged table is 148 edges.
+const EDGE_HASH := "521cde944f2dce08b73e2c4b0d136532ddbb100277abd8bdd70760f330fd0791"
 
 const KEPT_RESIDUE := {
 	"enemies.secondary_loot_table_id": ["ref", "loot_tables"],
@@ -44,6 +44,7 @@ const KEPT_RESIDUE := {
 	"balance.skus.sku_id": ["literal", ""],
 	"worlds.terrain_backend_id": ["literal", ""],
 	"zones.horde_config_id": ["ref", "hordes"],
+	"factions.rival_faction_id": ["literal", ""],
 }
 
 const REMOVED_RESIDUE := {

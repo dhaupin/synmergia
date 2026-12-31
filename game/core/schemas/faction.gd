@@ -55,6 +55,14 @@ enum {
 # carries it (round 25, T160).
 @export var purpose: String = ""
 
+# Rival standing (round 26). Every positive gain with this faction lowers
+# `rival_faction_id` by `rival_loss_fraction` of the gain, rounded down, and
+# never pushes the rival below `rival_floor` (0 = Neutral, so nobody is ever
+# locked out of the map by rivalry alone). Empty rival = no rivalry.
+@export var rival_faction_id: String = ""
+@export var rival_loss_fraction: float = 0.0
+@export var rival_floor: int = 0
+
 # Named reputation ranks, ascending by threshold. Every entry is
 # {"name": String, "threshold": int}. The first rank is the floor at 0;
 # every record ships at least three rungs (round 25).

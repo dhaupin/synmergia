@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-31T00:47:19.760Z",
+  "lastSyncedAt": "2026-12-31T01:08:14.049Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -19,7 +19,7 @@
     "factions": 4,
     "furnishings": 11,
     "gates": 1,
-    "gateways": 11,
+    "gateways": 15,
     "gliders": 6,
     "guards": 2,
     "hitbox_profiles": 9,
@@ -1605,6 +1605,12 @@
         "target": "items",
         "kind": "nested",
         "required": true
+      },
+      {
+        "family": "factions",
+        "field": "rival_faction_id",
+        "kind": "literal",
+        "required": false
       },
       {
         "family": "factions",
@@ -14321,6 +14327,11 @@
         {
           "speaker": "Highlands Quartermaster",
           "text": "The Akkan Horde exists to stand guard at the Convergence gates again, as the old blood did before the Silence. The clans do not open the store chest to strangers. Stand well with the cairn and the wares will show themselves.",
+          "reaction_faction": "faction_akkan",
+          "friendly_rank": 2,
+          "friendly_text": "Cairn-Sworn and steady, the Horde knows your tread. The store chest opens to you gladly, and the Pale Cairn gate answers your standing.",
+          "cold_rank": 0,
+          "cold_text": "A stranger on the cairn road. The rank wares stay behind the chest, and the Pale Cairn gate stays barred until you stand Gate-Warden with the Horde.",
           "choices": [
             {
               "text": "Show me what you keep for standing.",
@@ -14360,7 +14371,7 @@
         },
         {
           "speaker": "Highlands Quartermaster",
-          "text": "Bring two pieces of iron ore once a day for the gate stores and I will record fifteen standing. A single ancient coin returned as a lost-item deed earns forty standing once and is then closed.",
+          "text": "Bring two pieces of iron ore once a day for the gate stores and I will record fifteen standing. A single ancient coin returned as a lost-item deed earns forty standing once and is then closed. Gains here lower the Human Alliance by half, rounded down, never below 0: a 15-point hand-in lowers them 7, a 40-point deed lowers them 20.",
           "choices": [
             {
               "text": "Hand in gathered goods (once per day).",
@@ -16082,7 +16093,7 @@
         },
         {
           "speaker": "Haven Hull Keeper",
-          "text": "The Human Alliance exists to mend what the old machine left broken: to wake the old network and set it turning for the living again. Sworn work waits for those who stand Trusted with us: iron for the stores, a word with the village banker, and the oath before Maren, the quartermaster.",
+          "text": "The Human Alliance exists to mend what the old machine left broken: to wake the old network and set it turning for the living again. Sworn work waits for those who stand Trusted with us: iron for the stores, a word with the village banker, and the oath before Maren, the quartermaster. Every point of Alliance standing from this work lowers the Akkan Horde by half, rounded down, never below 0: a 10-point step lowers them 5, the final 20-point step lowers them 10.",
           "choices": [
             {
               "text": "I will take the first sworn task. (Accept: Iron for the Alliance Oath)",
@@ -16405,7 +16416,7 @@
         },
         {
           "speaker": "Highlands Gateward",
-          "text": "The Akkan Horde exists to stand guard at the Convergence gates again, as the old blood did before the Silence. Sworn work waits for those who stand Cairn-Sworn with us: two wolves off the cairn road, iron for the gate stores, and the ash oath before Dagr, the quartermaster.",
+          "text": "The Akkan Horde exists to stand guard at the Convergence gates again, as the old blood did before the Silence. Sworn work waits for those who stand Cairn-Sworn with us: two wolves off the cairn road, iron for the gate stores, and the ash oath before Dagr, the quartermaster. Every point of Horde standing from this work lowers the Human Alliance by half, rounded down, never below 0: a 10-point step lowers them 5, the final 20-point step lowers them 10.",
           "choices": [
             {
               "text": "I will take the first sworn task. (Accept: Wolves on the Ash Oath)",
@@ -16618,6 +16629,11 @@
         {
           "speaker": "Haven Quartermaster",
           "text": "The Human Alliance exists to mend what the old machine left broken: to wake the old network and set it turning for the living again. The Alliance keeps its stores here for those who have earned a place at the bench. Ask to see the wares, or bring what you have gathered.",
+          "reaction_faction": "faction_human",
+          "friendly_rank": 2,
+          "friendly_text": "You have stood with the Alliance long enough that the bench knows your name. The stores are open to you gladly, and the old archive gate knows your standing.",
+          "cold_rank": 0,
+          "cold_text": "A stranger at the bench. You may buy a plain potion and nothing more: the rank wares stay locked, and the Alliance archive gate stays barred until you stand Honoured with us.",
           "choices": [
             {
               "text": "Show me what you keep for standing.",
@@ -16657,7 +16673,7 @@
         },
         {
           "speaker": "Haven Quartermaster",
-          "text": "Bring two pieces of iron ore once a day for the hull stores and I will record fifteen standing. A single ancient coin returned as a lost-item deed earns forty standing once and is then closed.",
+          "text": "Bring two pieces of iron ore once a day for the hull stores and I will record fifteen standing. A single ancient coin returned as a lost-item deed earns forty standing once and is then closed. Gains here lower the Akkan Horde by half, rounded down, never below 0: a 15-point hand-in lowers them 7, a 40-point deed lowers them 20.",
           "choices": [
             {
               "text": "Hand in gathered goods (once per day).",
@@ -17346,6 +17362,11 @@
         {
           "speaker": "Free Quartermaster",
           "text": "The unclaimed paths exist as a road for those who carry no banner, so no hall can claim the whole world. No hall owns this meadow. I keep a pack for those who walk the open road and carry their own weight.",
+          "reaction_faction": "faction_neutral",
+          "friendly_rank": 2,
+          "friendly_text": "You have walked the open road long enough to be Road-Kept. The pack is open to you gladly, and the free totem gate answers your step.",
+          "cold_rank": 0,
+          "cold_text": "A stranger with no road-name yet. You may buy a plain potion, but the rank wares stay tied, and the free totem gate stays shut until you walk Road-Kept among us.",
           "choices": [
             {
               "text": "Show me what you keep for standing.",
@@ -17385,7 +17406,7 @@
         },
         {
           "speaker": "Free Quartermaster",
-          "text": "Bring one ancient coin once a day for the road fund and I will record fifteen standing. A single ancient coin returned as a lost-item deed earns forty standing once and is then closed.",
+          "text": "Bring one ancient coin once a day for the road fund and I will record fifteen standing. A single ancient coin returned as a lost-item deed earns forty standing once and is then closed. Gains here lower the Synthetic Collective by half, rounded down, never below 0: a 15-point hand-in lowers it 7, a 40-point deed lowers it 20.",
           "choices": [
             {
               "text": "Hand in gathered goods (once per day).",
@@ -18560,6 +18581,11 @@
         {
           "speaker": "Nexus Quartermaster",
           "text": "The Synthetic Collective exists to tend the halls of Nexus Central and to treat every waking machine as kin. Stores online. Standing determines access. State your request before the ledger closes the counter.",
+          "reaction_faction": "faction_synthetic",
+          "friendly_rank": 2,
+          "friendly_text": "Your standing is logged and steady. The Collective opens its stores to you gladly, and the Frostpine relay gate answers a Linked hand.",
+          "cold_rank": 0,
+          "cold_text": "Unlinked and unknown. A plain potion is all the counter will release; the rank wares stay sealed, and the Frostpine relay gate stays shut until you are Linked with the Collective.",
           "choices": [
             {
               "text": "Show me what you keep for standing.",
@@ -18599,7 +18625,7 @@
         },
         {
           "speaker": "Nexus Quartermaster",
-          "text": "Bring one piece of conduit wire once a day for the relay stores and I will record fifteen standing. A single ancient coin returned as a lost-item deed earns forty standing once and is then closed.",
+          "text": "Bring one piece of conduit wire once a day for the relay stores and I will record fifteen standing. A single ancient coin returned as a lost-item deed earns forty standing once and is then closed. Gains here lower Neutral by half, rounded down, never below 0: a 15-point hand-in lowers it 7, a 40-point deed lowers it 20.",
           "choices": [
             {
               "text": "Hand in gathered goods (once per day).",
@@ -21458,6 +21484,9 @@
         "faction_synthetic": 0,
         "faction_neutral": 1
       },
+      "rival_faction_id": "faction_human",
+      "rival_loss_fraction": 0.5,
+      "rival_floor": 0,
       "shop_discount": 0.05,
       "quest_rewards_bonus": 0,
       "is_joinable": true,
@@ -21501,6 +21530,9 @@
         "faction_synthetic": 0,
         "faction_neutral": 1
       },
+      "rival_faction_id": "faction_akkan",
+      "rival_loss_fraction": 0.5,
+      "rival_floor": 0,
       "shop_discount": 0.05,
       "quest_rewards_bonus": 0,
       "is_joinable": true,
@@ -21540,6 +21572,9 @@
       "peaceful_until_level": 20,
       "species_id": "",
       "relations": {},
+      "rival_faction_id": "faction_synthetic",
+      "rival_loss_fraction": 0.5,
+      "rival_floor": 0,
       "shop_discount": 0.03,
       "quest_rewards_bonus": 0,
       "is_joinable": true,
@@ -21583,6 +21618,9 @@
         "faction_akkan": 0,
         "faction_neutral": 1
       },
+      "rival_faction_id": "faction_neutral",
+      "rival_loss_fraction": 0.5,
+      "rival_floor": 0,
       "shop_discount": 0.05,
       "quest_rewards_bonus": 0,
       "is_joinable": true,
@@ -22265,6 +22303,134 @@
       "is_two_way": true,
       "reverse_gateway_id": "",
       "_sourceFile": "game/data/gateways/dungeon_sunken_vault_entrance.tres",
+      "_scriptClass": "GatewayData"
+    },
+    "gate_akkan_pale_cairn": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_akkan_pale_cairn",
+      "display_name": "Pale Cairn Gate",
+      "description": "A cairn-marked gap in the highland ridge that climbs to the Pale Cairn on the frozen tundra. Only a Gate-Warden of the Akkan Horde may walk it.",
+      "gateway_type": 3,
+      "source_zone_id": "zone_dark_highlands",
+      "source_position": {
+        "x": 3,
+        "y": 0,
+        "z": 58
+      },
+      "destination_zone_id": "zone_biome_tundra_cairn",
+      "destination_position": {
+        "x": 0,
+        "y": 0,
+        "z": 8
+      },
+      "model_path": "",
+      "particle_effect": "waypoint_glow_blue",
+      "icon_path": "res://icons/waypoint.png",
+      "activation_requirement": 3,
+      "requirement_value": "faction_akkan",
+      "requirement_value_int": 2,
+      "refusal_text": "The Horde gatewards bar the Pale Cairn: only {rank} rank in the {faction} may walk it (you are {current}).",
+      "min_level": 1,
+      "is_two_way": true,
+      "_sourceFile": "game/data/gateways/gate_akkan_pale_cairn.tres",
+      "_scriptClass": "GatewayData"
+    },
+    "gate_human_archive": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_human_archive",
+      "display_name": "Alliance Archive Gate",
+      "description": "A charter-sealed stair from Haven down to the old archive beneath the capitol. The wardens open it only to an Honoured ally of the Human Alliance.",
+      "gateway_type": 3,
+      "source_zone_id": "zone_village_center",
+      "source_position": {
+        "x": 16,
+        "y": 0,
+        "z": 4
+      },
+      "destination_zone_id": "zone_nexus_central",
+      "destination_position": {
+        "x": 0,
+        "y": 0,
+        "z": 8
+      },
+      "model_path": "",
+      "particle_effect": "waypoint_glow_blue",
+      "icon_path": "res://icons/waypoint.png",
+      "activation_requirement": 3,
+      "requirement_value": "faction_human",
+      "requirement_value_int": 2,
+      "refusal_text": "The Alliance wardens bar the archive gate: only {rank} rank in the {faction} may pass (you are {current}).",
+      "min_level": 1,
+      "is_two_way": true,
+      "_sourceFile": "game/data/gateways/gate_human_archive.tres",
+      "_scriptClass": "GatewayData"
+    },
+    "gate_neutral_free_totem": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_neutral_free_totem",
+      "display_name": "Free Totem Gate",
+      "description": "A trail mouth out of the Gloamwood meadow that opens onto the Golden Veldt Totem. The free road keeps it shut to all but the Road-Kept.",
+      "gateway_type": 3,
+      "source_zone_id": "zone_forest_meadow",
+      "source_position": {
+        "x": 48,
+        "y": 0,
+        "z": 53
+      },
+      "destination_zone_id": "zone_biome_savanna_totem",
+      "destination_position": {
+        "x": 0,
+        "y": 0,
+        "z": 8
+      },
+      "model_path": "",
+      "particle_effect": "waypoint_glow_blue",
+      "icon_path": "res://icons/waypoint.png",
+      "activation_requirement": 3,
+      "requirement_value": "faction_neutral",
+      "requirement_value_int": 2,
+      "refusal_text": "The free road keeps its own counsel: only {rank} rank among the {faction} may pass the totem (you are {current}).",
+      "min_level": 1,
+      "is_two_way": true,
+      "_sourceFile": "game/data/gateways/gate_neutral_free_totem.tres",
+      "_scriptClass": "GatewayData"
+    },
+    "gate_synthetic_frostpine_relay": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_synthetic_frostpine_relay",
+      "display_name": "Frostpine Relay Gate",
+      "description": "A sealed relay passage from Nexus Central out to the old stela above Frostpine. Its seal answers only to a Linked member of the Synthetic Collective.",
+      "gateway_type": 3,
+      "source_zone_id": "zone_nexus_central",
+      "source_position": {
+        "x": 5,
+        "y": 0,
+        "z": 9
+      },
+      "destination_zone_id": "zone_biome_taiga_stela",
+      "destination_position": {
+        "x": 0,
+        "y": 0,
+        "z": 8
+      },
+      "model_path": "",
+      "particle_effect": "waypoint_glow_blue",
+      "icon_path": "res://icons/waypoint.png",
+      "activation_requirement": 3,
+      "requirement_value": "faction_synthetic",
+      "requirement_value_int": 2,
+      "refusal_text": "The Collective seal holds the relay shut: only {rank} rank in the {faction} may enter (you are {current}).",
+      "min_level": 1,
+      "is_two_way": true,
+      "_sourceFile": "game/data/gateways/gate_synthetic_frostpine_relay.tres",
       "_scriptClass": "GatewayData"
     },
     "waypoint_capitol_pier": {

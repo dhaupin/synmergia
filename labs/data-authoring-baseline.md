@@ -524,7 +524,7 @@ tree; a `literal` field is explicitly not a reference.
 | `zones` | `npcs` | nested | `models`, `npc` | yes |
 | `zones` | `world_id` | ref | `worlds` | yes |
 
-### 4.2 Literal fields (not references) (11)
+### 4.2 Literal fields (not references) (12)
 
 | Family | Field |
 |---|---|
@@ -533,6 +533,7 @@ tree; a `literal` field is explicitly not a reference.
 | `balance` | `sinks.offer_id` |
 | `balance` | `skus.sku_id` |
 | `dialogues` | `nodes.choices` |
+| `factions` | `rival_faction_id` |
 | `hordes` | `instance_scope` |
 | `npc_offerings` | `service_id` |
 | `quests` | `objectives.target` |

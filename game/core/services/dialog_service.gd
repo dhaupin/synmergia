@@ -565,11 +565,34 @@ func _node_to_dict(node: Dictionary, remember := true) -> Dictionary:
 				"next": choice.get("next_node", -1)
 			})
 	var speaker: String = str(node.get("speaker", ""))
+	var text: String = _weather_variant_text(node, str(node.get("text", "")), remember)
+	text = _rank_reaction_text(node, text)
 	return {
 		"speaker": speaker,
-		"text": _weather_variant_text(node, str(node.get("text", "")), remember),
+		"text": text,
 		"choices": choices
 	}
+
+## Rank-keyed greeting reactions (round 26). A node may carry
+## reaction_faction, friendly_rank (default 2), friendly_text, cold_rank
+## (default 0) and cold_text. At or above friendly_rank the friend line is
+## spoken; at or below cold_rank the cold line is spoken; between them the
+## node's own text stays. The rank comes from the one FactionManager ladder.
+func _rank_reaction_text(node: Dictionary, base_text: String) -> String:
+	var fid := str(node.get("reaction_faction", ""))
+	if fid == "":
+		return base_text
+	var fsvc := _faction_svc()
+	if fsvc == null or not fsvc.has_method("rank_index"):
+		return base_text
+	var pid := get_local_player_id()
+	var rep: int = int(fsvc.get_reputation(pid, fid)) if pid != "" else 0
+	var idx: int = int(fsvc.rank_index(fid, rep))
+	if idx >= int(node.get("friendly_rank", 2)) and str(node.get("friendly_text", "")) != "":
+		return str(node.get("friendly_text", ""))
+	if idx <= int(node.get("cold_rank", 0)) and str(node.get("cold_text", "")) != "":
+		return str(node.get("cold_text", ""))
+	return base_text
 
 func end_dialogue() -> void:
 	var npc_id: String = _current_npc_id

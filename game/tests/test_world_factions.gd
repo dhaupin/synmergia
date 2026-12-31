@@ -54,6 +54,24 @@ const QUARTERMASTERS := {
 	"faction_neutral": {"offering": "vendor_quartermaster_neutral", "npc": "npc_gloamwood_quartermaster", "tree": "neutral_quartermaster_talk", "lore": "lore_gloamwood_woodcutter_log"},
 }
 
+## Round 26 rival ring and rank-2 doors, one place per faction.
+const RIVAL_PAIRS := {
+	"faction_human": {"rival": "faction_akkan", "faction_name": "Human Alliance", "rival_name": "Akkan Horde"},
+	"faction_akkan": {"rival": "faction_human", "faction_name": "Akkan Horde", "rival_name": "Human Alliance"},
+	"faction_synthetic": {"rival": "faction_neutral", "faction_name": "Synthetic Collective", "rival_name": "Neutral"},
+	"faction_neutral": {"rival": "faction_synthetic", "faction_name": "Neutral", "rival_name": "Synthetic Collective"},
+}
+const DOORS := [
+	{"faction": "faction_human", "id": "gate_human_archive", "rank_name": "Honoured", "below_name": "Trusted",
+		"source": "zone_village_center", "dest": "zone_nexus_central"},
+	{"faction": "faction_akkan", "id": "gate_akkan_pale_cairn", "rank_name": "Gate-Warden", "below_name": "Cairn-Sworn",
+		"source": "zone_dark_highlands", "dest": "zone_biome_tundra_cairn"},
+	{"faction": "faction_synthetic", "id": "gate_synthetic_frostpine_relay", "rank_name": "Linked", "below_name": "Acknowledged",
+		"source": "zone_nexus_central", "dest": "zone_biome_taiga_stela"},
+	{"faction": "faction_neutral", "id": "gate_neutral_free_totem", "rank_name": "Road-Kept", "below_name": "Wayfarer",
+		"source": "zone_forest_meadow", "dest": "zone_biome_savanna_totem"},
+]
+
 var _pass: int = 0
 var _fail: int = 0
 var _body = null
@@ -572,6 +590,196 @@ func _run() -> void:
 		if not found:
 			identity_bad.append("%s giver tree does not state purpose" % str(chain["key"]))
 	_check(identity_bad.is_empty(), "quartermaster and giver dialogue and tied lore all state the faction's purpose", "; ".join(identity_bad))
+
+	# --- G. RIVAL STANDING: TABLE, RULE, FLOOR, TURN-IN, COPY ---------------
+	var pair_bad: Array = []
+	for fid in faction_ids:
+		var fres = ds.get_faction(fid)
+		var want_rival := str(RIVAL_PAIRS[fid]["rival"])
+		if fres == null or str(fres.rival_faction_id) != want_rival:
+			pair_bad.append("%s rival=%s want=%s" % [fid, str(fres.rival_faction_id) if fres != null else "null", want_rival])
+			continue
+		if absf(float(fres.rival_loss_fraction) - 0.5) > 0.0001:
+			pair_bad.append("%s fraction=%s" % [fid, str(fres.rival_loss_fraction)])
+		if int(fres.rival_floor) != 0:
+			pair_bad.append("%s floor=%d" % [fid, int(fres.rival_floor)])
+		var back = ds.get_faction(want_rival)
+		if back == null or str(back.rival_faction_id) != fid:
+			pair_bad.append("%s rival pair is not mutual" % fid)
+	_check(pair_bad.is_empty(), "rival table is the reciprocal ring Human<->Akkan and Synthetic<->Neutral, half rounded down, floor 0", "; ".join(pair_bad))
+
+	var rule_bad: Array = []
+	fsvc.set_reputation(PLAYER, "faction_human", 100)
+	fsvc.set_reputation(PLAYER, "faction_akkan", 40)
+	fsvc.modify_reputation(PLAYER, "faction_human", 15)
+	if fsvc.get_reputation(PLAYER, "faction_human") != 115 or fsvc.get_reputation(PLAYER, "faction_akkan") != 33:
+		rule_bad.append("Human +15 gave %d/%d (want 115/33)" % [fsvc.get_reputation(PLAYER, "faction_human"), fsvc.get_reputation(PLAYER, "faction_akkan")])
+	if fsvc.rival_loss("faction_human", 15) != 7:
+		rule_bad.append("rival_loss(15)=%d want 7" % fsvc.rival_loss("faction_human", 15))
+	fsvc.set_reputation(PLAYER, "faction_akkan", 5)
+	fsvc.modify_reputation(PLAYER, "faction_human", 40)
+	if fsvc.get_reputation(PLAYER, "faction_akkan") != 0:
+		rule_bad.append("floor did not hold at 5-20: %d" % fsvc.get_reputation(PLAYER, "faction_akkan"))
+	if fsvc.rival_loss("faction_human", 40) != 20:
+		rule_bad.append("rival_loss(40)=%d want 20" % fsvc.rival_loss("faction_human", 40))
+	fsvc.modify_reputation(PLAYER, "faction_human", 40)
+	if fsvc.get_reputation(PLAYER, "faction_akkan") != 0:
+		rule_bad.append("floor did not stay at 0: %d" % fsvc.get_reputation(PLAYER, "faction_akkan"))
+	fsvc.set_reputation(PLAYER, "faction_akkan", 25)
+	fsvc.modify_reputation(PLAYER, "faction_human", -10)
+	if fsvc.get_reputation(PLAYER, "faction_akkan") != 25:
+		rule_bad.append("a Human loss changed Akkan to %d" % fsvc.get_reputation(PLAYER, "faction_akkan"))
+	fsvc.set_reputation(PLAYER, "faction_synthetic", 0)
+	fsvc.set_reputation(PLAYER, "faction_neutral", 36)
+	fsvc.modify_reputation(PLAYER, "faction_synthetic", 40)
+	if fsvc.get_reputation(PLAYER, "faction_neutral") != 16:
+		rule_bad.append("Synthetic +40 left Neutral %d (want 16)" % fsvc.get_reputation(PLAYER, "faction_neutral"))
+	fsvc.set_reputation(PLAYER, "faction_neutral", 3)
+	fsvc.modify_reputation(PLAYER, "faction_synthetic", 10)
+	if fsvc.get_reputation(PLAYER, "faction_neutral") != 0:
+		rule_bad.append("Synthetic +10 left Neutral %d (floor want 0)" % fsvc.get_reputation(PLAYER, "faction_neutral"))
+	_check(rule_bad.is_empty(), "a gain lowers its rival by half rounded down and never past floor 0 (both rival pairs)", "; ".join(rule_bad))
+	# The real turn-in path (the ledger quartermasters call) applies the same rule.
+	fsvc._source_states.erase(PLAYER)
+	fsvc.set_reputation(PLAYER, "faction_human", 0)
+	fsvc.set_reputation(PLAYER, "faction_akkan", 40)
+	_comp.add_item(ds.get_item("item_ancient_coin"), 1)
+	var deed_rival: Dictionary = fsvc.turn_in_reputation_source(PLAYER, "rep_human_ancient_coin_deed", NOW)
+	_check(bool(deed_rival.get("success", false)) and fsvc.get_reputation(PLAYER, "faction_human") == 40
+		and fsvc.get_reputation(PLAYER, "faction_akkan") == 20
+		and str(deed_rival.get("rival_faction_id", "")) == "faction_akkan"
+		and int(deed_rival.get("rival_loss", -1)) == 20 and int(deed_rival.get("rival_after", -1)) == 20,
+		"the real ancient-coin deed (+40 Human) lowers Akkan Horde by 20 to 20", str(deed_rival))
+	# Pane words and quartermaster/giver copy state the same numbers.
+	var copy_bad: Array = []
+	for fid in faction_ids:
+		var cfg: Dictionary = QUARTERMASTERS[fid]
+		var line := str(fsvc.rival_line(fid, PLAYER))
+		var rival_name := str(RIVAL_PAIRS[fid]["rival_name"])
+		if not line.contains("Rival: %s" % rival_name) or not line.contains("half, rounded down, never below 0"):
+			copy_bad.append("%s rival_line rule missing: %s" % [fid, line])
+		if not line.contains("a 15-point hand-in lowers it by %d" % fsvc.rival_loss(fid, 15)) \
+				or not line.contains("a 40-point deed by %d" % fsvc.rival_loss(fid, 40)):
+			copy_bad.append("%s rival_line numbers wrong: %s" % [fid, line])
+		var qtree = dlg.get_dialogue(str(cfg["tree"]))
+		var handin_text := str(qtree.get_node(2).get("text", "")) if qtree != null else ""
+		var h15: int = int(fsvc.rival_loss(fid, 15))
+		var h40: int = int(fsvc.rival_loss(fid, 40))
+		var has15 := handin_text.contains("lowers them %d" % h15) or handin_text.contains("lowers it %d" % h15)
+		var has40 := handin_text.contains("lowers them %d" % h40) or handin_text.contains("lowers it %d" % h40)
+		if not handin_text.contains("lowers") or not has15 or not has40:
+			copy_bad.append("%s quartermaster hand-in copy does not carry %d/%d: %s" % [fid, h15, h40, handin_text])
+	for chain in GATED:
+		var fid := str(chain["faction"])
+		var gtree = dlg.get_dialogue(str(chain["tree"]))
+		var hub := ""
+		if gtree != null:
+			for n in gtree.nodes:
+				if str(n.get("text", "")).contains("Sworn work waits"):
+					hub = str(n.get("text", ""))
+					break
+		if not hub.contains("lowers the %s by half, rounded down, never below 0" % str(RIVAL_PAIRS[fid]["rival_name"])) \
+				or not hub.contains("step lowers them %d" % fsvc.rival_loss(fid, 10)) \
+				or not hub.contains("step lowers them %d" % fsvc.rival_loss(fid, 20)):
+			copy_bad.append("%s gated giver copy does not carry %d/%d" % [fid, fsvc.rival_loss(fid, 10), fsvc.rival_loss(fid, 20)])
+	_check(copy_bad.is_empty(), "pane rival line, quartermaster hand-in and gated giver copy all state the applied 7/20 and 5/10 numbers", "; ".join(copy_bad))
+
+	# --- H. RANK-KEYED REACTIONS IN THE QUARTERMASTER DIALOGUE ----------------
+	var react_bad: Array = []
+	for fid in faction_ids:
+		var cfg: Dictionary = QUARTERMASTERS[fid]
+		var tree = dlg.get_dialogue(str(cfg["tree"]))
+		if tree == null:
+			react_bad.append("%s tree missing" % fid)
+			continue
+		var root: Dictionary = tree.get_node(0)
+		if str(root.get("reaction_faction", "")) != fid:
+			react_bad.append("%s root has no rank reaction" % fid)
+			continue
+		var friendly := str(root.get("friendly_text", ""))
+		var cold := str(root.get("cold_text", ""))
+		var base := str(root.get("text", ""))
+		if friendly == "" or cold == "" or friendly == base or cold == base:
+			react_bad.append("%s friendly/cold lines missing or equal to base" % fid)
+			continue
+		for probe in [[0, cold, "cold"], [100, base, "base"], [250, friendly, "friendly rank 2"], [500, friendly, "friendly top"]]:
+			fsvc.set_reputation(PLAYER, fid, int(probe[0]))
+			_reset_limit()
+			if not dlg.start_dialogue(str(cfg["npc"]), str(cfg["tree"])):
+				react_bad.append("%s dialogue did not open at %d" % [fid, int(probe[0])])
+				continue
+			var shown := str(dlg._present_current_node().get("text", ""))
+			dlg.end_dialogue()
+			if shown != str(probe[1]):
+				react_bad.append("%s at %d showed %s (%s)" % [fid, int(probe[0]), probe[2], shown.left(60)])
+	_check(react_bad.is_empty(), "every faction greets friendly at rank 2+, cold below rank 1, and base in between", "; ".join(react_bad))
+
+	# --- I. RANK-2 GATED DOORS: REFUSE BELOW, OPEN AT RANK --------------------
+	var zm = root.get_node_or_null("ZoneManager")
+	var ws = root.get_node_or_null("WorldService")
+	var door_bad: Array = []
+	if zm == null or ws == null:
+		door_bad.append("ZoneManager/WorldService missing")
+	else:
+		zm.load_zones()
+		var refused_calls: Array = []
+		var on_refused := func(gid: String, _e, why: String) -> void:
+			refused_calls.append([gid, why])
+		ws.gateway_refused.connect(on_refused)
+		for d in DOORS:
+			var fid := str(d["faction"])
+			var did := str(d["id"])
+			var source := str(d["source"])
+			var dest := str(d["dest"])
+			var rank_name := str(d["rank_name"])
+			var below_name := str(d["below_name"])
+			var fres = ds.get_faction(fid)
+			var rec = ws.get_gateway(did)
+			if rec == null or rec.authored == null:
+				door_bad.append("%s is not registered from data/gateways" % did)
+				continue
+			if int(rec.authored.activation_requirement) != 3 or str(rec.authored.requirement_value) != fid \
+					or int(rec.authored.requirement_value_int) != 2 or str(rec.authored.refusal_text) == "":
+				door_bad.append("%s is not authored as a rank-2 FACTION_RANK lock" % did)
+				continue
+			var src_zone = zm.get_zone(source)
+			if src_zone == null:
+				door_bad.append("%s source zone %s missing" % [did, source])
+				continue
+			fsvc.set_reputation(PLAYER, fid, 100)
+			zm.entity_exit_zone(_body)
+			_body.global_position = src_zone.bind_point
+			zm.entity_enter_zone(_body, src_zone)
+			if str(zm.get_entity_zone_id(_body)) != source:
+				door_bad.append("%s body did not stand in %s" % [did, source])
+				continue
+			var want_reason := str(rec.authored.refusal_text).replace("{rank}", rank_name).replace("{faction}", str(fres.display_name)).replace("{current}", below_name)
+			var before_calls := refused_calls.size()
+			var shut: Dictionary = ws.use_gateway(did, _body)
+			var why := str(shut.get("reason", ""))
+			if not bool(shut.get("refused", false)):
+				door_bad.append("%s did not refuse at rank 1" % did)
+			if why != want_reason or not why.contains(rank_name) or not why.contains(below_name):
+				door_bad.append("%s refusal is not the in-voice reason with ranks: %s" % [did, why])
+			if str(zm.get_entity_zone_id(_body)) != source:
+				door_bad.append("%s moved the body while shut" % did)
+			if refused_calls.size() != before_calls + 1 or str(refused_calls[-1][1]) != why:
+				door_bad.append("%s refusal signal did not carry the visible reason" % did)
+			var summary: Dictionary = rec.authored.get_activation_summary()
+			var want_summary := "%s rank %s" % [str(fres.display_name), rank_name]
+			if str(summary.get("requirement", "")) != want_summary:
+				door_bad.append("%s summary %s want %s" % [did, str(summary.get("requirement", "")), want_summary])
+			fsvc.set_reputation(PLAYER, fid, 250)
+			var opened: Dictionary = ws.use_gateway(did, _body)
+			if bool(opened.get("refused", false)) or str(opened.get("zone_id", "")) != dest:
+				door_bad.append("%s did not open at rank 2: %s" % [did, str(opened)])
+			elif str(zm.get_entity_zone_id(_body)) != dest:
+				door_bad.append("%s body did not arrive in %s" % [did, dest])
+		if ws.gateway_refused.is_connected(on_refused):
+			ws.gateway_refused.disconnect(on_refused)
+		if zm.get_entity_zone_id(_body) != "":
+			zm.entity_exit_zone(_body)
+	_check(door_bad.is_empty(), "all four rank-2 doors refuse below rank with in-voice reason and open at rank 2", "; ".join(door_bad))
 
 	# --- F. CLEANUP -----------------------------------------------------------
 	qs._player_quests.erase(PLAYER)

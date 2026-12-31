@@ -282,6 +282,97 @@ func get_reputation(player_id: String, faction_id: String) -> int:
 		return 0
 	return _player_reputations[player_id].get(faction_id, 0)
 
+## == Rival standing (round 26) ===========================================
+
+## The rival faction this faction's gains cost, or "" when it has none.
+func rival_faction_id(faction_id: String) -> String:
+	var f = _rank_faction(faction_id)
+	if f == null or f.get("rival_faction_id") == null:
+		return ""
+	return str(f.get("rival_faction_id"))
+
+## The stated fraction of a gain the rival loses (0.5 = half).
+func rival_loss_fraction(faction_id: String) -> float:
+	var f = _rank_faction(faction_id)
+	if f == null or f.get("rival_loss_fraction") == null:
+		return 0.0
+	return float(f.get("rival_loss_fraction"))
+
+## The reputation floor rivalry can never push a rival past (0 = Neutral).
+func rival_floor(faction_id: String) -> int:
+	var f = _rank_faction(faction_id)
+	if f == null or f.get("rival_floor") == null:
+		return 0
+	return int(f.get("rival_floor"))
+
+## How much standing a rival loses when this faction gains `gain` standing.
+## The ONE rule the pane, the dialogue copy, the receipt and the service apply:
+## floor(gain * fraction), rounded down; 0 for a loss or a non-gain.
+func rival_loss(faction_id: String, gain: int) -> int:
+	if gain <= 0 or rival_faction_id(faction_id) == "":
+		return 0
+	var fraction := rival_loss_fraction(faction_id)
+	if fraction <= 0.0:
+		return 0
+	return int(floor(float(gain) * fraction))
+
+## Plain-word rival line for the Factions pane (and mirrored by the
+## quartermaster and gated-giver copy). It names the rival, the stated
+## fraction, the floor, and the exact numbers for every gain in this round:
+## the 15-point hand-in, the 40-point coin deed, and the 10/20-point task steps.
+func rival_line(faction_id: String, player_id: String = "") -> String:
+	var rival_id := rival_faction_id(faction_id)
+	if rival_id == "" or rival_loss(faction_id, 40) <= 0:
+		return ""
+	var rival_name := rival_id
+	var rival = _rank_faction(rival_id)
+	if rival != null and rival.get("display_name") != null and str(rival.get("display_name")) != "":
+		rival_name = str(rival.get("display_name"))
+	var floor_val := rival_floor(faction_id)
+	var frac := rival_loss_fraction(faction_id)
+	var frac_word := "half" if absf(frac - 0.5) < 0.0001 else "%d%%" % int(round(frac * 100.0))
+	var out := "Rival: %s. Gains here lower %s by %s, rounded down, never below %d: a 15-point hand-in lowers it by %d, a 40-point deed by %d (a 10-point task step by %d, a 20-point step by %d)." % [
+		rival_name, rival_name, frac_word, floor_val,
+		rival_loss(faction_id, 15), rival_loss(faction_id, 40),
+		rival_loss(faction_id, 10), rival_loss(faction_id, 20),
+	]
+	if player_id != "":
+		out += " %s standing now: %d." % [rival_name, get_reputation(player_id, rival_id)]
+	return out
+
+## Apply the rival loss after an actual positive gain. The rival is lowered
+## once, directly (never through modify_reputation, so it cannot cascade), and
+## stops at the authored floor.
+func _apply_rival_loss(player_id: String, faction_id: String, actual_gain: int) -> void:
+	var rival_id := rival_faction_id(faction_id)
+	var loss := rival_loss(faction_id, actual_gain)
+	if rival_id == "" or loss <= 0:
+		return
+	var floor_val := rival_floor(faction_id)
+	var old_rival := get_reputation(player_id, rival_id)
+	if old_rival <= floor_val:
+		return
+	var new_rival := clampi(maxi(floor_val, old_rival - loss), -10000, 10000)
+	if new_rival == old_rival:
+		return
+	if not _player_reputations.has(player_id):
+		_player_reputations[player_id] = {}
+	_player_reputations[player_id][rival_id] = new_rival
+	_persist_reputation(player_id)
+	reputation_changed.emit(player_id, rival_id, old_rival, new_rival)
+	GameLog.debug("FactionManager: %s reputation with rival %s: %d -> %d (from %s +%d)" % [
+		player_id, rival_id, old_rival, new_rival, faction_id, actual_gain])
+	var old_rank: String = get_reputation_rank(old_rival, rival_id)
+	var new_rank: String = get_reputation_rank(new_rival, rival_id)
+	if old_rank != new_rank:
+		_emit_faction(
+			NotifKind.FACTION_REP_CHANGED,
+			"Reputation with %s: %s -> %s" % [rival_id, old_rank, new_rank],
+			"rep_rank:%s:%s" % [player_id, new_rank],
+			{"faction_id": rival_id, "old_rank": old_rank, "new_rank": new_rank, "old_rep": old_rival, "new_rep": new_rival, "delta": new_rival - old_rival, "rival_of": faction_id},
+			player_id
+		)
+
 ## Modify player reputation with a faction
 func modify_reputation(player_id: String, faction_id: String, delta: int) -> void:
 	if not _player_reputations.has(player_id):
@@ -308,6 +399,10 @@ func modify_reputation(player_id: String, faction_id: String, delta: int) -> voi
 			{"faction_id": faction_id, "old_rank": old_rank, "new_rank": new_rank, "old_rep": old_rep, "new_rep": new_rep, "delta": delta},
 			player_id
 		)
+
+	# Round 26: only an actual gain (not a loss, not a capped non-gain) costs
+	# the rival, by the faction's stated fraction, down to its floor.
+	_apply_rival_loss(player_id, faction_id, new_rep - old_rep)
 
 ## Set player reputation with a faction
 func set_reputation(player_id: String, faction_id: String, value: int) -> void:
@@ -480,14 +575,23 @@ func turn_in_reputation_source(player_id: String, source_id: String, now_unix: i
 		"count": int(prev.get("count", 0)) + 1,
 	}
 	_persist_source_states(player_id)
+	var rival_id := rival_faction_id(fid)
+	var rival_before: int = get_reputation(player_id, rival_id) if rival_id != "" else 0
 	modify_reputation(player_id, fid, rep)
-	return {
+	var result := {
 		"success": true,
 		"message": "Offering accepted: %s +%d" % [fid, rep],
 		"reputation": rep,
 		"faction_id": fid,
 		"source_id": source_id,
 	}
+	if rival_id != "":
+		var rival_after: int = get_reputation(player_id, rival_id)
+		result["rival_faction_id"] = rival_id
+		result["rival_before"] = rival_before
+		result["rival_after"] = rival_after
+		result["rival_loss"] = maxi(0, rival_before - rival_after)
+	return result
 
 func _persist_source_states(player_id: String) -> void:
 	var store := DictStore.new()
