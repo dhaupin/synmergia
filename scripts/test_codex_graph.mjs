@@ -98,7 +98,7 @@ test('banker and wolf panels pin both directions', () => {
   const banker = relatedForEntry('npcs:npc_banker_village');
   assert.equal(sha256(banker), '51d519c31a56bab2db6fe70f9a0888f75cf27bcc314b028a58a032a1bd3f5d76');
   const wolf = relatedForEntry('enemies:wolf');
-  assert.equal(sha256(wolf), 'c96eba249599d2b05be7dfce993a32a020709b3f75a9798cfe70fce25c4eca2c');
+  assert.equal(sha256(wolf), 'a4e67ad88368892e7db3f4a05bd2f99e45139aacaf393e81a23c51ac1226ceb1');
   assert.deepEqual(
     wolf.outgoing.flatMap((g) => g.links.map((l) => l.entryId)),
     [
@@ -111,7 +111,7 @@ test('banker and wolf panels pin both directions', () => {
   );
   assert.deepEqual(
     wolf.incoming.flatMap((g) => g.links.map((l) => l.entryId)),
-    ['quests:quest_haven_rib_watch', 'quests:quest_highlands_cairn_count', 'quests:quest_akkan_ash_oath_count', 'spawn_tables:spawn_starter_plains', 'world_content:main'],
+    ['quests:quest_haven_rib_watch', 'quests:quest_highlands_cairn_count', 'quests:quest_cairn_wolf_watch', 'quests:quest_akkan_ash_oath_count', 'spawn_tables:spawn_starter_plains', 'world_content:main'],
   );
 });
 
@@ -256,6 +256,7 @@ test('place story beats: dialogue trees link to their real place records', () =>
     ['dialogues:savanna_veldt_herder_talk', 'zones:zone_biome_badlands_arch', 'The Emberreach Arch'],
     ['dialogues:emberreach_archward_talk', 'zones:zone_biome_badlands_arch', 'The Emberreach Arch'],
     ['dialogues:haven_hull_keeper_talk', 'zones:zone_arena_sandpit', 'Haven Sandpit'],
+    ['dialogues:tundra_cairn_keeper_talk', 'zones:zone_biome_tundra_cairn', 'The Pale Cairn'],
   ];
   for (const [dialogueId, placeId, placeName] of beats) {
     const related = relatedForEntry(dialogueId);
@@ -272,8 +273,8 @@ test('graph report totals and family counts match the generated declaration', ()
   const decl = loadDeclaration(DECLARATION);
   assert.deepEqual(report.totals, {
     families: 62,
-    records: 1680,
-    edges: 6680,
+    records: 1688,
+    edges: 6808,
     orphans: 109,
     checkFirst: 0,
     leaves: 109,
@@ -295,7 +296,7 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    '6db1d54d63b5f43bde95924efa06533830d83dfdc366eb9756e081d1b9a1a504',
+    'e1957e866478fd2f33322f12e7c9e411fe410ecbe74c24ee030596fc93bea029',
   );
 });
 

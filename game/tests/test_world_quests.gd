@@ -136,6 +136,18 @@ const CHAINS := [
 			{"id": "quest_arch_salt_word", "type": "TALK", "target": "npc_sun_pans_saltwright", "count": 1, "gold": 100, "xp": 250, "item": "potion_health_small", "faction": "faction_human"},
 		],
 	},
+	# --- Round 30: the Pale Cairn chain, hooking into Torv's Stela chain ---
+	{
+		"key": "tundra_cairn",
+		"zone": "zone_biome_tundra_cairn",
+		"giver": "npc_tundra_cairn_keeper",
+		"tree": "tundra_cairn_keeper_talk",
+		"quests": [
+			{"id": "quest_cairn_wolf_watch", "type": "KILL", "target": "wolf", "count": 2, "gold": 60, "xp": 150, "item": "", "faction": ""},
+			{"id": "quest_cairn_timber_brace", "type": "COLLECT", "target": "res_timber", "count": 2, "gold": 70, "xp": 170, "item": "", "faction": ""},
+			{"id": "quest_cairn_stela_word", "type": "TALK", "target": "npc_taiga_stela_trapper", "count": 1, "gold": 100, "xp": 250, "item": "potion_health_small", "faction": "faction_human"},
+		],
+	},
 	{
 		"key": "nexus_central",
 		"zone": "zone_nexus_central",
@@ -507,7 +519,7 @@ func _run() -> void:
 				if str(qdata.faction_reward) != reward_faction or int(qdata.faction_amount) <= 0 or ds.get_faction(reward_faction) == null:
 					bad.append("%s: faction reward %s does not resolve" % [qid, reward_faction])
 	_check(bad.is_empty(), "all %d quest records have placed givers, resolving steps, offer/turn-in dialogue and real rewards" % total_quests, str(bad))
-	_check(total_quests == 33, "eleven chains of three quests are authored (got %d)" % total_quests)
+	_check(total_quests == 36, "twelve chains of three quests are authored (got %d)" % total_quests)
 
 	# --- B. LIVE FLOW PER CHAIN: accept via dialogue, real event, reload, pay once
 	for chain in CHAINS:
