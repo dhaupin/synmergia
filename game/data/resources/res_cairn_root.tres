@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="Item" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/item.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "res_cairn_root"
+display_name = "Cairn Root"
+description = "A pale, frost-hard root dug from under the snow at the foot of the Pale Cairn. It stays sweet in the cold and steeps into a warming tea."
+icon_path = "res://icons/resources/kelp_fiber.png"
+item_category = 4
+rarity = 1
+equip_slot = 0
+stack_size = 100
+sell_price = 12
+buy_price = 32
+required_level = 0
