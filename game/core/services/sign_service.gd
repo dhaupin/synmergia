@@ -53,6 +53,14 @@ const MAX_INSIGHTS_PER_WINDOW: int = 64
 
 const _KV := "signs:"
 
+## The named store this service's rows live in (T0G0F9-SYN-GKV0M).
+## Sky-sign reveals, insights and unlocked days are the puzzle a player
+## solves one night at a time; a restart must not hand back the answers.
+## The unnamed "default" store is plain memory on a memory backend, so a row
+## written there died with the client process -- the bag/vault defect one round
+## over.
+const STORE_NAME: String = "sky_signs"
+
 var _signs: Dictionary = {}
 var _sign_ids: Array[String] = []
 var _blessing_balance: BlessingBalanceData = null
@@ -80,6 +88,12 @@ var _revealed: Dictionary = {}
 var _aurora_windows: Dictionary = {}
 ## day_index -> true (that day's Ancient door is unlocked server-wide)
 var _unlocked_days: Dictionary = {}
+
+## The sky day the persisted rumor ledgers (_revealed/_insights) belong to,
+## written with them. -1 = no marker (an old row, or a fresh install).
+## Without it a boot cannot tell "the same day, reloaded" from "a new day",
+## and the first-boot branch below wiped the rows it had just loaded.
+var _stored_day: int = -1
 
 
 func _ready() -> void:
@@ -559,10 +573,18 @@ func _maybe_roll_day() -> void:
 		return
 	var first_boot: bool = _current_day == -1
 	_current_day = day
-	_insights.clear()
-	_revealed.clear()
-	_save_revealed()
-	_save_insights()
+	# A first boot has nothing to roll FROM: the ledgers it just loaded ARE this
+	# run's state. They are stale only when the row carries a DIFFERENT day.
+	# Clearing unconditionally made the durable sky_signs row a dead write --
+	# loaded, then erased before the first frame.
+	var stale: bool = first_boot and _stored_day != -1 and _stored_day != day
+	if not first_boot or stale:
+		_insights.clear()
+		_revealed.clear()
+		_save_revealed()
+		_save_insights()
+	_stored_day = day
+	_save_day()
 	# Announce the window that is live right now (skip announcement on
 	# the very first boot -- the world has not asked yet).
 	if not first_boot:
@@ -655,6 +677,11 @@ func _on_player_entered_world(player_id: String, character_data: Resource) -> vo
 # Data + persistence
 # ------------------------------------------------------------------
 
+## The ONE door to this service's rows. Every reader and writer goes through
+## it, so a row can never be written into a different book than it is read from.
+func _store() -> DictStore:
+	return DictStore.new(STORE_NAME)
+
 func _load_signs() -> void:
 	if DataService == null:
 		GameLog.warn("SignService: DataService missing -- no signs")
@@ -668,7 +695,7 @@ func _load_signs() -> void:
 	_sign_ids.sort()
 
 func _load_state() -> void:
-	var store := DictStore.new()
+	var store := _store()
 	var keys: Array = store.all_keys()
 	for k in keys:
 		var ks := str(k)
@@ -681,15 +708,22 @@ func _load_state() -> void:
 			_insights = val.duplicate()
 		elif ks == _KV + "unlocked" and val is Dictionary:
 			_unlocked_days = val.duplicate()
+		elif ks == _KV + "day":
+			_stored_day = int(val)
 
 func _save_revealed() -> void:
-	var store := DictStore.new()
+	var store := _store()
 	store.set_kv(_KV + "revealed", _revealed.duplicate())
 
 func _save_insights() -> void:
-	var store := DictStore.new()
+	var store := _store()
 	store.set_kv(_KV + "insights", _insights.duplicate())
 
 func _save_unlocked() -> void:
-	var store := DictStore.new()
+	var store := _store()
 	store.set_kv(_KV + "unlocked", _unlocked_days.duplicate())
+
+
+func _save_day() -> void:
+	var store := _store()
+	store.set_kv(_KV + "day", _current_day)

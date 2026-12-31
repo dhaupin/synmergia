@@ -107,6 +107,28 @@ Facts from that log that still shape every round:
   whole row set in ONE `_commit()` (`save_batch`) and read it in ONE
   `_load_all()` (`get_many`), so a crash cannot split a deed from its receipt.
   `test_durable_stores` is the gate: a durable name must have a CONSUMER, and no
+
+- **The ratchet is a LIST, not a number: 34 files still build an unnamed store,
+  and each one is filed with a reason.** Round T0G06V-SYN-2MJ1T counted every
+  file that builds an unnamed `DictStore` (46 files / 129 sites) and pinned the
+  count. T0G0F9-SYN-GKV0M named the twelve that own a PLAYER's row (quests,
+  achievements, waypoints, skills, reputation, karma, death stats, the vendor
+  once-claimed ledger, chat settings, the transfer ledger, the Chronicle, the
+  sky signs), and
+  `labs/tasks/reports/T0G0F9-SYN-GKV0M_UNNAMED_STORES.md` classifies the 34 that
+  remain into session/scratch rows, world/frame state, and the admin/money rows
+  deferred to their own round. A pin that falls without that list is a number
+  nobody can act on; a row taken for a session cache is worse (see
+  `player_lock_service` -- a durable lock wedges a player after a crash).
+- **A store name is only durable if the BOOT does not wipe it.** Naming
+  `sky_signs` exposed a second defect one layer up: `SignService._maybe_roll_day`
+  treated a first boot (`_current_day == -1`) as a day flip, so it cleared and
+  saved the rumor ledgers one frame after `_load_state()` had loaded them --
+  a durable row that no boot could ever read. The row now carries its sky day
+  (`signs:day`) and only a DIFFERENT day clears. `test_owned_rows_restart` pins
+  both halves: a same-day reboot keeps an insight across two real processes, and
+  a row stamped yesterday is rolled. When you name a store, read the loader's
+  first-boot branch before believing the write.
   file may write a named service's key prefix through the unnamed store --
   `DialogService`'s deed reader did exactly that, and the Concord Herald went
   blind to a held deed the moment housing named its store (on a memory backend

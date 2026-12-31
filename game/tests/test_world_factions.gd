@@ -171,7 +171,9 @@ func _run() -> void:
 	fsvc._player_reputations.erase(PLAYER)
 	fsvc._source_states.erase(PLAYER)
 	fsvc._persist_source_states(PLAYER)
-	var store = load("res://adapters/persistence/dict_store.gd").new()
+	# FactionManager names its store (T0G0F9-SYN-GKV0M), so this cleanup has to
+	# clear the SAME book the service reads -- an unnamed erase would be a no-op.
+	var store = load("res://adapters/persistence/dict_store.gd").new("factions")
 	store.erase("faction:rep:" + PLAYER)
 	store.erase("vendor:once:" + PLAYER)
 	var vendor = load("res://core/services/vendor_service.gd").singleton()

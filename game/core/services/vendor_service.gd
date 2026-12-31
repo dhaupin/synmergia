@@ -40,6 +40,14 @@ static func singleton():
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
 const _kv_prefix := "vendor:"
 
+## The named store this service's rows live in (T0G0F9-SYN-GKV0M).
+## A vendor's once-claimed row is the record that a one-time purchase or
+## reward was taken; losing it re-arms the claim.
+## The unnamed "default" store is plain memory on a memory backend, so a row
+## written there died with the client process -- the bag/vault defect one round
+## over.
+const STORE_NAME: String = "trade_history"
+
 const Item = preload("res://core/schemas/item.gd")
 const NPCOffering = preload("res://core/schemas/npc_offering.gd")
 const InventoryComponent = preload("res://core/components/inventory_component.gd")
@@ -780,8 +788,13 @@ func _fail(msg: String) -> Dictionary:
 
 ## == Persistence ============================================================
 
+## The ONE door to this service's rows. Every reader and writer goes through
+## it, so a row can never be written into a different book than it is read from.
+func _store() -> DictStore:
+	return DictStore.new(STORE_NAME)
+
 func _load_state() -> void:
-	var store := DictStore.new()
+	var store := _store()
 	_buyback = {}
 	_once_claimed = {}
 	var loaded: Dictionary = store.load_prefix(_kv_prefix + "buyback:")
@@ -793,14 +806,14 @@ func _load_state() -> void:
 		_once_claimed[key.substr(_kv_prefix.length() + 5)] = once[key]
 
 func _persist_once(player_id: String) -> void:
-	var store := DictStore.new()
+	var store := _store()
 	if _once_claimed.has(player_id):
 		store.set_kv(_kv_prefix + "once:" + player_id, _once_claimed[player_id])
 	else:
 		store.erase(_kv_prefix + "once:" + player_id)
 
 func _persist_buyback(player_id: String) -> void:
-	var store := DictStore.new()
+	var store := _store()
 	if _buyback.has(player_id):
 		store.set_kv(_kv_prefix + "buyback:" + player_id, _buyback[player_id])
 	else:

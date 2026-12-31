@@ -18,10 +18,12 @@ class_name MemoryPersistenceStoreDurable
 #
 # Scope law: registered ONLY for the store names that must survive a
 # browser reload ("accounts", "characters", "inventories",
-# "vaults", "player_settings", "sessions",
-# "durable_mounts"). Heavy session stores (chat, loot, votes) stay on
-# the plain memory backend. And snapshotting itself is web-only: on
-# desktop/headless the wasm-heap death does not exist, and snapshots
+# "vaults", "player_settings", "sessions", "durable_mounts", and the
+# progress ledger "player_quests" / "player_achievements" /
+# "player_waypoints" / "player_skills" / "factions"). Heavy session
+# stores (chat, loot, votes) stay on the plain memory backend. And
+# snapshotting itself is web-only: on desktop/headless the wasm-heap death
+# does not exist, and snapshots
 # would make --script tests leak state across invocations.
 
 var _snapshot_path: String = ""

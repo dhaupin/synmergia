@@ -18,6 +18,10 @@
 ##      that still builds a `DictStore.new()` with NO NAME is counted. The count
 ##      may fall (name a store) but may not grow: an unnamed store is plain
 ##      memory on a memory backend, so whatever it holds dies with the process.
+##      T0G0F9-SYN-GKV0M took the five that own a player's PROGRESS (quests,
+##      achievements, waypoints, skills, reputation) and left the rest by name:
+##      labs/tasks/reports/T0G0F9-SYN-GKV0M_UNNAMED_STORES.md says why each
+##      remaining file is scratch, session or per-run cache.
 ##
 ## Run: godot --headless --path . --script res://tests/test_durable_stores.gd
 
@@ -30,16 +34,36 @@ const FACTORY := "res://adapters/backend_factory.gd"
 ## the inventory row, not a store); only the legacy "sessions" door is left.
 const UNCONSUMED_DURABLE_PIN := ["sessions"]
 ## Manifest keys no code names today (a comment map, per the factory's own note).
-const PHANTOM_MANIFEST_MAX := 59
+## Measured 51 after T0G0F9-SYN-GKV0M wired nine names (59 before).
+const PHANTOM_MANIFEST_MAX := 51
 ## Files under game/ that still build an unnamed DictStore. Counted when the
-## round-5 law landed; the ratchet only shrinks.
-const UNNAMED_STORE_FILES_MAX := 46
+## round-5 law landed (46 files / 129 sites); T0G0F9-SYN-GKV0M named the five
+## progress-ledger services and five more player-owned ledgers (death, vendor,
+## chat, transfers), then the Chronicle and the sky signs: 34. The ratchet
+## only shrinks.
+const UNNAMED_STORE_FILES_MAX := 34
 ## The services with a named, durable home.
 const NAMED_SERVICES := {
 	"mail": "res://core/services/mail_service.gd",
 	"housing": "res://core/services/housing_service.gd",
 	"inventories": "res://core/services/inventory_service.gd",
 	"vaults": "res://core/services/vault_service.gd",
+	# T0G0F9-SYN-GKV0M: the player's progress ledger. Each of these five rows is
+	# something a player would notice losing, and each was read and written
+	# through the unnamed "default" store.
+	"player_quests": "res://core/services/quest_service.gd",
+	"player_achievements": "res://core/services/achievement_service.gd",
+	"player_waypoints": "res://core/services/waypoint_service.gd",
+	"player_skills": "res://core/services/skill_academy_service.gd",
+	"factions": "res://core/services/faction_manager.gd",
+	# The same defect in the death, vendor, chat and transfer ledgers.
+	"respawn_points": "res://core/services/respawn_service.gd",
+	"death_log": "res://core/services/death_features.gd",
+	"trade_history": "res://core/services/vendor_service.gd",
+	"player_settings": "res://core/services/chat_service.gd",
+	"transfers": "res://core/services/same_account_transfer_service.gd",
+	"chronicle": "res://core/services/acts_service.gd",
+	"sky_signs": "res://core/services/sign_service.gd",
 }
 ## The key prefix each named store owns, for leg D.
 const STORE_PREFIX := {
@@ -47,6 +71,18 @@ const STORE_PREFIX := {
 	"housing": "housing:",
 	"inventories": "inventory:",
 	"vaults": "vault:",
+	"player_quests": "quest:player:",
+	"player_achievements": "achievement:player:",
+	"player_waypoints": "waypoint:player:",
+	"player_skills": "skill_academy:",
+	"factions": "faction:",
+	"respawn_points": "respawn:",
+	"death_log": "death:stats:",
+	"trade_history": "vendor:",
+	"player_settings": "chat:ignored:",
+	"transfers": "transfer:",
+	"chronicle": "acts:",
+	"sky_signs": "signs:",
 }
 
 var _passed: int = 0

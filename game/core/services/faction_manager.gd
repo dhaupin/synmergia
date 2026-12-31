@@ -31,6 +31,14 @@ var _war_cooldowns: Dictionary = {}
 ## DictStore key prefix
 const _kv_prefix := "faction:"
 
+## The named store this service's rows live in (T0G0F9-SYN-GKV0M).
+## Reputation is earned over hours and gates vendors, quests and
+## war; a restart that resets it rewinds the player's standing.
+## The unnamed "default" store is plain memory on a memory backend, so a row
+## written there died with the client process -- the bag/vault defect one round
+## over.
+const STORE_NAME: String = "factions"
+
 const WAR_COOLDOWN_HOURS: int = 24
 const WAR_DECLARATION_COST: int = 10000  # Gold cost to declare war
 
@@ -593,8 +601,13 @@ func turn_in_reputation_source(player_id: String, source_id: String, now_unix: i
 		result["rival_loss"] = maxi(0, rival_before - rival_after)
 	return result
 
+## The ONE door to this service's rows. Every reader and writer goes through
+## it, so a row can never be written into a different book than it is read from.
+func _store() -> DictStore:
+	return DictStore.new(STORE_NAME)
+
 func _persist_source_states(player_id: String) -> void:
-	var store := DictStore.new()
+	var store := _store()
 	if _source_states.has(player_id):
 		store.set_kv(_kv_prefix + "source:" + player_id, _source_states[player_id])
 	else:
@@ -691,7 +704,7 @@ func can_attack(attacker, target) -> bool:
 ## == Persistence ============================================================
 
 func _load_factions() -> void:
-	var store := DictStore.new()
+	var store := _store()
 	_factions = {}
 	_player_reputations = {}
 	_source_states = {}
@@ -710,21 +723,21 @@ func _load_factions() -> void:
 		_guild_alliances[key.substr(_kv_prefix.length() + 8)] = alliances[key]
 
 func _persist_faction(faction_id: String) -> void:
-	var store := DictStore.new()
+	var store := _store()
 	if _factions.has(faction_id):
 		store.set_kv(_kv_prefix + "faction:" + faction_id, _factions[faction_id])
 	else:
 		store.erase(_kv_prefix + "faction:" + faction_id)
 
 func _persist_reputation(player_id: String) -> void:
-	var store := DictStore.new()
+	var store := _store()
 	if _player_reputations.has(player_id):
 		store.set_kv(_kv_prefix + "rep:" + player_id, _player_reputations[player_id])
 	else:
 		store.erase(_kv_prefix + "rep:" + player_id)
 
 func _persist_alliances(guild_id: String) -> void:
-	var store := DictStore.new()
+	var store := _store()
 	if _guild_alliances.has(guild_id):
 		store.set_kv(_kv_prefix + "alliance:" + guild_id, _guild_alliances[guild_id])
 	else:

@@ -19,6 +19,11 @@
 ##   C. NEGATIVE CONTROL. The same two processes writing the same key prefixes
 ##      through the unnamed store lose both rows, and that store is the
 ##      non-snapshotting one -- which is what makes B non-vacuous.
+##   D. THE PROGRESS LEDGER (T0G0F9-SYN-GKV0M). Quest progress, achievements,
+##      discovered waypoints, learned skills and reputation cross the same
+##      boundary: process 1 writes one row of each through its service's own
+##      persist door, process 2 reads each back through its own LOAD door (so
+##      the reader is covered, not just the writer).
 ##
 ## Run: godot --headless --path . --script res://tests/test_owned_rows_restart.gd
 
@@ -39,6 +44,52 @@ const VAULT_PREFIX := "vault:personal:"
 
 const GOLD := 4321
 const VAULT_GOLD := 777
+
+## --- the progress ledger (T0G0F9-SYN-GKV0M) ---------------------------------
+## Five rows a player would notice losing. Each is written through its own
+## service's persist door and read back through its own LOAD door in a second
+## process, so the receipt covers the reader as well as the writer.
+const PROGRESS := [
+	["player_quests", "res://core/services/quest_service.gd", "quest:player:"],
+	["player_achievements", "res://core/services/achievement_service.gd", "achievement:player:"],
+	["player_waypoints", "res://core/services/waypoint_service.gd", "waypoint:player:"],
+	["player_skills", "res://core/services/skill_academy_service.gd", "skill_academy:"],
+	["factions", "res://core/services/faction_manager.gd", "faction:"],
+	["respawn_points", "res://core/services/respawn_service.gd", "respawn:"],
+	["death_log", "res://core/services/death_features.gd", "death:stats:"],
+	["trade_history", "res://core/services/vendor_service.gd", "vendor:"],
+	["player_settings", "res://core/services/chat_service.gd", "chat:ignored:"],
+	["transfers", "res://core/services/same_account_transfer_service.gd", "transfer:"],
+	["chronicle", "res://core/services/acts_service.gd", "acts:"],
+	["sky_signs", "res://core/services/sign_service.gd", "signs:"],
+]
+const QUEST_PATH := "res://core/services/quest_service.gd"
+const ACH_PATH := "res://core/services/achievement_service.gd"
+const WAYPOINT_PATH := "res://core/services/waypoint_service.gd"
+const SKILL_PATH := "res://core/services/skill_academy_service.gd"
+const FACTION_PATH := "res://core/services/faction_manager.gd"
+const RESPAWN_PATH := "res://core/services/respawn_service.gd"
+const DEATH_PATH := "res://core/services/death_features.gd"
+const VENDOR_PATH := "res://core/services/vendor_service.gd"
+const CHAT_PATH := "res://core/services/chat_service.gd"
+const TRANSFER_PATH := "res://core/services/same_account_transfer_service.gd"
+const ACTS_PATH := "res://core/services/acts_service.gd"
+const SIGN_PATH := "res://core/services/sign_service.gd"
+const QUEST_ID := "quest_wolves_hunt"
+const QUEST_COUNT := 2
+const ACH_ID := "first_blood"
+const ACH_PROGRESS := 3
+const SKILL_ID := "human_shield_toss"
+const REP_FACTION := "faction_human"
+const REP_VALUE := 250
+const WP_NAME := "Receipt Stone"
+const KARMA := 7
+const STREAK := 3
+const ONCE_CLAIM := "npc_general_store"
+const IGNORED := "troll_one"
+const GOLD_TODAY := 500
+const MYSTERY_ID := "mystery_the_first_vault"
+const SIGN_MARK := "WAKE"
 
 var _passed: int = 0
 var _failed: int = 0
@@ -73,7 +124,10 @@ func _check(cond: bool, ok_msg: String, fail_msg: String) -> void:
 
 func _run() -> void:
 	_leg_declared()
+	_leg_progress_declared()
+	_leg_sky_stale_day()
 	await _leg_two_processes()
+	await _leg_progress_processes()
 	_finish()
 
 
@@ -110,6 +164,137 @@ func _leg_declared() -> void:
 		_check(unnamed == 0,
 				"%s builds no unnamed DictStore" % path.get_file(),
 				"%s still builds %d unnamed DictStore(s)" % [path.get_file(), unnamed])
+
+
+## --- D. the progress ledger is named too ------------------------------------
+
+func _leg_progress_declared() -> void:
+	var factory := _read(FACTORY)
+	var durable := _list(factory, "const DURABLE_STORES := [", "]")
+	var manifest := _list(factory, "const STORE_MANIFEST := {", "}", true)
+	for row in PROGRESS:
+		var store_name: String = row[0]
+		var path: String = row[1]
+		var text := _read(path)
+		var file := path.get_file()
+		_check(durable.has(store_name),
+				"%s is a durable store name" % store_name,
+				"%s is not in DURABLE_STORES" % store_name)
+		_check(manifest.has(store_name),
+				"%s is a STORE_MANIFEST key" % store_name,
+				"%s is missing from STORE_MANIFEST" % store_name)
+		_check(_store_name(text) == store_name,
+				"%s declares STORE_NAME \"%s\"" % [file, store_name],
+				"%s declares STORE_NAME '%s', expected '%s'" % [file, _store_name(text), store_name])
+		_check(text.contains("return DictStore.new(STORE_NAME)"),
+				"%s reaches its store through ONE _store() door" % file,
+				"%s has no _store() helper returning DictStore.new(STORE_NAME)" % file)
+		var unnamed := 0
+		for line in text.split("\n"):
+			if line.split("#")[0].contains("DictStore.new()"):
+				unnamed += 1
+		_check(unnamed == 0,
+				"%s builds no unnamed DictStore" % file,
+				"%s still builds %d unnamed DictStore(s)" % [file, unnamed])
+
+
+## --- E. a stale sky day still clears -----------------------------------------
+## The durable sky_signs row is only worth having if a SAME-day reboot keeps it
+## AND a NEXT-day reboot drops it. Leg D proves the first half across two
+## processes; this proves the second half in-process, because a day is not
+## something a child process can be told to wait for.
+func _leg_sky_stale_day() -> void:
+	var sign_svc: Node = get_root().get_node_or_null("SignService")
+	if sign_svc == null:
+		_check(false, "the SignService autoload is reachable", "SignService missing")
+		return
+	var today: int = int(sign_svc.day_index_for(Time.get_unix_time_from_system()))
+	var DictStoreScript = load("res://adapters/persistence/dict_store.gd")
+	var store = DictStoreScript.new("sky_signs")
+	store.set_kv("signs:insights", {"0:0": {"stale_probe": true}})
+	store.set_kv("signs:revealed", {"0:0": true})
+	store.set_kv("signs:day", today - 1)
+	var script = load(SIGN_PATH)
+	var probe = script.new()
+	probe.name = "OwnedRowsSkyProbe"
+	get_root().add_child(probe)
+	probe.ensure_initialized()
+	_check(int(probe._stored_day) == today,
+			"a row written on an older sky day is rolled to today",
+			"stored_day=%d today=%d" % [int(probe._stored_day), today])
+	_check(probe._insights.is_empty(),
+			"a row from an older sky day does not keep yesterday's insights",
+			"insights=%s" % str(probe._insights))
+	probe.queue_free()
+	for key in ["signs:insights", "signs:revealed", "signs:day"]:
+		store.erase(key)
+
+
+func _leg_progress_processes() -> void:
+	var nonce := "%d_%d" % [int(Time.get_unix_time_from_system()), OS.get_process_id()]
+	var snap_root := "user://durable_receipts/progress_%s" % nonce
+	var w := DurableRestart.run(SELF, ["write-progress", nonce], snap_root)
+	var r := DurableRestart.run(SELF, ["read-progress", nonce], snap_root)
+	var w_res: Dictionary = w.get("result", {})
+	var r_res: Dictionary = r.get("result", {})
+
+	var wrote: Dictionary = w_res.get("wrote", {})
+	_check(bool(w_res.get("ok", false)) and bool(wrote.get("quests", false)) \
+			and bool(wrote.get("achievement", false)) and bool(wrote.get("waypoint", false)) \
+			and bool(wrote.get("skill", false)) and bool(wrote.get("reputation", false)) \
+			and bool(wrote.get("karma", false)) and bool(wrote.get("streak", false)) \
+			and bool(wrote.get("once", false)) and bool(wrote.get("ignored", false)) \
+			and bool(wrote.get("transfer", false)) and bool(wrote.get("chronicle", false)) \
+			and bool(wrote.get("sky", false)),
+			"process %d wrote one row of each progress store" % int(w.get("pid", -1)),
+			"write=%s" % str(w.get("lines", [])))
+	_check(bool(w_res.get("snapshots", {}).get("enabled", false)),
+			"the writer rode the snapshotting progress stores",
+			"snapshots=%s" % str(w_res.get("snapshots")))
+
+	var read_back: Dictionary = r_res.get("read", {})
+	_check(int(read_back.get("quest_count", -1)) == QUEST_COUNT,
+			"process %d read the quest row back (objective counter %d)" % [int(r.get("pid", -1)), QUEST_COUNT],
+			"read=%s" % str(r.get("lines", [])))
+	_check(int(read_back.get("achievement_progress", -1)) == ACH_PROGRESS,
+			"process %d read the achievement row back (progress %d)" % [int(r.get("pid", -1)), ACH_PROGRESS],
+			"read=%s" % str(r.get("lines", [])))
+	_check(int(read_back.get("waypoints", -1)) == 1,
+			"process %d read the waypoint row back (1 waypoint)" % int(r.get("pid", -1)),
+			"read=%s" % str(r.get("lines", [])))
+	_check(bool(read_back.get("skill", false)),
+			"process %d read the learned skill back" % int(r.get("pid", -1)),
+			"read=%s" % str(r.get("lines", [])))
+	_check(int(read_back.get("reputation", -1)) == REP_VALUE,
+			"process %d read the reputation row back (%d)" % [int(r.get("pid", -1)), REP_VALUE],
+			"read=%s" % str(r.get("lines", [])))
+	_check(int(read_back.get("karma", -1)) == KARMA,
+			"process %d read the karma row back (%d)" % [int(r.get("pid", -1)), KARMA],
+			"read=%s" % str(r.get("lines", [])))
+	_check(int(read_back.get("streak", -1)) == STREAK,
+			"process %d read the kill-streak row back (%d)" % [int(r.get("pid", -1)), STREAK],
+			"read=%s" % str(r.get("lines", [])))
+	_check(bool(read_back.get("once", false)),
+			"process %d read the once-claimed vendor row back" % int(r.get("pid", -1)),
+			"read=%s" % str(r.get("lines", [])))
+	_check(bool(read_back.get("ignored", false)),
+			"process %d read the chat ignore list back" % int(r.get("pid", -1)),
+			"read=%s" % str(r.get("lines", [])))
+	_check(bool(read_back.get("chronicle", false)),
+			"process %d read the Chronicle mystery ledger back" % int(r.get("pid", -1)),
+			"read=%s" % str(r.get("lines", [])))
+	_check(bool(read_back.get("sky", false)),
+			"process %d read the sky-sign insight back" % int(r.get("pid", -1)),
+			"read=%s" % str(r.get("lines", [])))
+	_check(int(read_back.get("gold_today", -1)) == GOLD_TODAY,
+			"process %d read the transfer ledger back (%d gold today)" % [int(r.get("pid", -1)), GOLD_TODAY],
+			"read=%s" % str(r.get("lines", [])))
+	_check(int(w.get("pid", -1)) > 0 and int(r.get("pid", -1)) > 0 \
+			and int(w.get("pid", -1)) != int(r.get("pid", -1)),
+			"the progress writer and reader are different processes",
+			"writer=%s reader=%s" % [str(w.get("pid")), str(r.get("pid"))])
+	await process_frame
+	_remove_tree(snap_root)
 
 
 ## --- B. two processes -------------------------------------------------------
@@ -186,6 +371,99 @@ func _run_child(scenario: Array) -> void:
 		quit(0)
 		return
 
+	if mode == "write-progress" or mode == "read-progress":
+		var quests := _mount(QUEST_PATH, "OwnedRowsQuestChild")
+		var ach := _mount(ACH_PATH, "OwnedRowsAchChild")
+		var wps := _mount(WAYPOINT_PATH, "OwnedRowsWaypointChild")
+		var skills := _mount(SKILL_PATH, "OwnedRowsSkillChild")
+		var factions := _mount(FACTION_PATH, "OwnedRowsFactionChild")
+		var respawn := _mount(RESPAWN_PATH, "OwnedRowsRespawnChild")
+		var deaths := _mount(DEATH_PATH, "OwnedRowsDeathChild")
+		var vendor := _mount(VENDOR_PATH, "OwnedRowsVendorChild")
+		var chat := _mount(CHAT_PATH, "OwnedRowsChatChild")
+		var transfers := _mount(TRANSFER_PATH, "OwnedRowsTransferChild")
+		var acts := _mount(ACTS_PATH, "OwnedRowsActsChild")
+		var signs := _mount(SIGN_PATH, "OwnedRowsSignChild")
+		if mode == "write-progress":
+			quests._player_quests[owner_id] = {QUEST_ID: {"state": 1, "objectives": [
+				{"type": 0, "current": QUEST_COUNT, "required": 5}]}}
+			quests.save_player_quests(owner_id)
+			ach._player_achievements[owner_id] = {ACH_ID: {"unlocked": true, "progress": ACH_PROGRESS}}
+			ach._persist_player_achievements(owner_id)
+			var wp_res: Dictionary = wps.create_waypoint(owner_id, WP_NAME, Vector3(1, 2, 3), "zone_starter_plains")
+			skills._player_data[owner_id] = {"learned": [SKILL_ID], "signature": "sig_a"}
+			skills._persist_player_data(owner_id)
+			factions._player_reputations[owner_id] = {REP_FACTION: REP_VALUE}
+			factions._persist_reputation(owner_id)
+			respawn._karma[owner_id] = KARMA
+			respawn._persist_karma(owner_id)
+			deaths._kill_streaks[owner_id] = {"streak": STREAK, "last_kill_time": 0}
+			deaths._persist_kill_streak(owner_id)
+			vendor._once_claimed[owner_id] = [ONCE_CLAIM]
+			vendor._persist_once(owner_id)
+			chat._ignored_players[owner_id] = [IGNORED]
+			chat._persist_ignored(owner_id)
+			transfers._transfer_stats[owner_id] = {"gold_today": GOLD_TODAY, "items_today": 2, "last_reset": 0}
+			transfers._persist_transfer_stats(owner_id)
+			acts._solved[MYSTERY_ID] = {owner_id: true}
+			acts._save_solved()
+			signs._insights[owner_id] = [SIGN_MARK]
+			signs._save_insights()
+			DurableRestart.child_answer({"mode": mode, "ok": bool(wp_res.get("success", false)),
+					"wrote": {"quests": quests._player_quests.has(owner_id),
+						"achievement": ach._player_achievements.has(owner_id),
+						"waypoint": bool(wp_res.get("success", false)),
+						"skill": skills._player_data.has(owner_id),
+						"reputation": factions._player_reputations.has(owner_id),
+					"karma": respawn._karma.has(owner_id),
+					"streak": deaths._kill_streaks.has(owner_id),
+					"once": vendor._once_claimed.has(owner_id),
+					"ignored": chat._ignored_players.has(owner_id),
+					"transfer": transfers._transfer_stats.has(owner_id),
+					"chronicle": acts._solved.has(MYSTERY_ID),
+					"sky": signs._insights.has(owner_id)},
+					"snapshots": _snapshots_on("player_quests")})
+			quit(0)
+			return
+		quests.load_player_quests(owner_id)
+		ach._load_player_achievements()
+		wps._load_waypoints()
+		skills._load_state()
+		factions._load_factions()
+		respawn._load_state()
+		deaths._load_state()
+		vendor._load_state()
+		chat._load_chat_state()
+		transfers._load_state()
+		acts._load_state()
+		signs._load_state()
+		var quest_row: Dictionary = quests._player_quests.get(owner_id, {})
+		var quest_count := -1
+		if quest_row.has(QUEST_ID):
+			var objs: Array = quest_row[QUEST_ID].get("objectives", [])
+			if not objs.is_empty():
+				quest_count = int(objs[0].get("current", -1))
+		var ach_row: Dictionary = ach._player_achievements.get(owner_id, {})
+		var ach_progress := -1
+		if ach_row.has(ACH_ID):
+			ach_progress = int(ach_row[ACH_ID].get("progress", -1))
+		var learned: Array = skills._player_data.get(owner_id, {}).get("learned", [])
+		DurableRestart.child_answer({"mode": mode, "read": {
+				"quest_count": quest_count,
+				"achievement_progress": ach_progress,
+				"waypoints": wps.get_waypoints(owner_id).size(),
+				"skill": learned.has(SKILL_ID),
+				"reputation": factions.get_reputation(owner_id, REP_FACTION),
+				"karma": int(respawn._karma.get(owner_id, -1)),
+				"streak": int(deaths._kill_streaks.get(owner_id, {}).get("streak", -1)),
+				"once": (vendor._once_claimed.get(owner_id, []) as Array).has(ONCE_CLAIM),
+				"ignored": (chat._ignored_players.get(owner_id, []) as Array).has(IGNORED),
+				"gold_today": int(transfers._transfer_stats.get(owner_id, {}).get("gold_today", -1)),
+				"chronicle": (acts._solved.get(MYSTERY_ID, {}) as Dictionary).has(owner_id),
+				"sky": (signs._insights.get(owner_id, []) as Array).has(SIGN_MARK)}})
+		quit(0)
+		return
+
 	var Inv = load(INV_PATH)
 	var inv = Inv.new()
 	inv.name = "OwnedRowsInvChild"
@@ -225,6 +503,16 @@ func _run_child(scenario: Array) -> void:
 	quit(0 if found else 1)
 
 
+## One service instance on the child's root, the same way the bag and vault
+## children mount theirs.
+func _mount(path: String, node_name: String) -> Node:
+	var script = load(path)
+	var node = script.new()
+	node.name = node_name
+	get_root().add_child(node)
+	return node
+
+
 func _snapshots_on(store_name: String) -> Dictionary:
 	return DurableRestart.snapshots_on(store_name, get_root())
 
@@ -250,7 +538,7 @@ func _store_name(text: String) -> String:
 	return ""
 
 
-func _list(text: String, open: String, close: String) -> Array:
+func _list(text: String, open: String, close: String, first_only: bool = false) -> Array:
 	var out: Array = []
 	var at := text.find(open)
 	if at < 0:
@@ -263,7 +551,7 @@ func _list(text: String, open: String, close: String) -> Array:
 		var i := 1
 		while i < parts.size():
 			out.append(parts[i])
-			i += 2
+			i += 2 if not first_only else parts.size()
 	return out
 
 
