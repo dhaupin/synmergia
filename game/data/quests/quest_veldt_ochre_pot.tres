@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_veldt_ochre_pot"
+display_name = "Ochre for the Totem"
+description = "Nuru, the Totem Dyer, needs a fresh pot of Veldt Ochre Paint to recolor the carved rings: two lumps of veldt ochre and one bundle of golden grass ground at the workbench."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_veldt_totem_dyer"
+turn_in_npc_id = "npc_veldt_totem_dyer"
+next_quest_id = "quest_veldt_gold_delivery"
+previous_quest_id = "quest_veldt_totem_watch"
+min_level = 1
+max_level = 20
+required_quests = ["quest_veldt_totem_watch"]
+objectives = [{"id": "grind_ochre_paint", "type": 8, "target": "recipe_veldt_ochre_paint", "record_id": "recipe_veldt_ochre_paint", "count": 1, "description": "Grind a pot of Veldt Ochre Paint at the workbench"}]
+rewards = [{"type": "gold", "id": "", "quantity": 85}, {"type": "experience", "id": "", "quantity": 190}, {"type": "item", "id": "paint_veldt_ochre", "quantity": 1, "chance": 1.0}]
+gold_reward = 85
+xp_reward = 190
+completion_reaction = "A good thick stripe. The totem's rings will hold their color again."
+icon_path = "res://icons/quests/tide_salvage.png"
+map_marker = "collect"

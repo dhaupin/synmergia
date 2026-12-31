@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="RecipeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/recipe_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "recipe_veldt_ochre_paint"
+display_name = "Grind Veldt Ochre Paint"
+description = "Veldt ochre ground down with golden grass on the workbench until it holds a thick red-gold stripe. The herders paint the totem and their own brows with it."
+station = 2
+inputs = [{"item_id": "res_veldt_ochre", "qty": 2}, {"item_id": "res_golden_grass", "qty": 1}]
+output = {"item_id": "paint_veldt_ochre", "qty": 1}
+byproducts = []
+craft_time_sec = 0.0
+required_level = 5
+failure_rate = 0.08

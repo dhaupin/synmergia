@@ -1,0 +1,108 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "verdant_vineward_talk"
+npc_id = "npc_verdant_vineward"
+display_name = "Tavi, the Vineward"
+nodes = [
+    {
+        "speaker": "Vineward",
+        "text": "The green keeps its own ledger, walker. I am Tavi, and I keep the shrine's vines cut back where Oren cannot reach. There is work here if you have walked the court already.",
+        "choices": [
+            {"text": "What needs doing among the vines?", "next_node": 1},
+            {"text": "Here is the Verdant clear brew.", "next_node": 3},
+            {"text": "Oren has the brew.", "next_node": 6},
+            {"text": "Maren has the shrine salve.", "next_node": 9},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Vineward",
+        "text": "The wet work in the outer court needs a steadier draught than water. Brew one Verdant Clear at the cauldron: two measures of verdant resin, a shrine petal, and a mooncap. Bring it back and I will pay you for the batch.",
+        "choices": [
+            {"text": "I will brew the Verdant Clear.", "next_node": 2, "action_type": 1, "action_data": {"quest_id": "quest_shrine_vine_brew"}},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Vineward",
+        "text": "Tap the vines at the edge of the clearing and take only the petals the shade has opened. The cauldron does the rest.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Vineward",
+        "text": "That is the color of a clean steep. Set it down. Oren has been coughing over the old wall, and he will not take the flask from my hand. Carry one brew to him in the outer court.",
+        "choices": [
+            {"text": "Here is the brew.", "next_node": 4, "action_type": 2, "action_data": {"quest_id": "quest_shrine_vine_brew"}},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Vineward",
+        "text": "Oren keeps the outer court by the cut stones. Take one Verdant Clear Brew to him; press E at his door and he will take it from your bag.",
+        "choices": [
+            {"text": "I will carry the brew to Oren.", "next_node": 5, "action_type": 1, "action_data": {"quest_id": "quest_shrine_brew_run"}},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Vineward",
+        "text": "Oren stands just inside the court where the canopy opens. He will know the flask by its color.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Vineward",
+        "text": "Oren took the brew, then? Good. The court will sleep easier tonight. One more thing: I need a resin salve carried out to Maren at Meadowhaven. She keeps the Fieldward post where the road opens into the plains.",
+        "choices": [
+            {"text": "Oren has the brew.", "next_node": 7, "action_type": 2, "action_data": {"quest_id": "quest_shrine_brew_run"}},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Vineward",
+        "text": "Work a Verdant Resin Salve at the workbench, then carry it to Maren, the Fieldward, in Meadowhaven. Tell her Tavi sent it for the pilgrims coming up from the shrine.",
+        "choices": [
+            {"text": "I will carry the salve to Maren.", "next_node": 8, "action_type": 1, "action_data": {"quest_id": "quest_shrine_bundle_home"}},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Vineward",
+        "text": "The road out of the green opens onto the Meadowhaven plains. Maren stands by the lane at the edge of town.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Vineward",
+        "text": "Maren has it? Then the shrine's green reaches a little further than its stones. Take this for the road, and come back when the vines grow restless again.",
+        "choices": [
+            {"text": "Maren has the shrine salve.", "next_node": 10, "action_type": 2, "action_data": {"quest_id": "quest_shrine_bundle_home"}},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Vineward",
+        "text": "The shrine remembers a hand that carries its work outward. Walk easy, walker.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

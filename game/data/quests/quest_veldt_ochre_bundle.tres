@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_veldt_ochre_bundle"
+display_name = "Ochre for the Herbalist"
+description = "Nuru wants a pot of Veldt Ochre Paint carried across the sea to the Herbalist in Haven, so the green village can see the dry-country color before the season turns."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_veldt_totem_dyer"
+turn_in_npc_id = "npc_veldt_totem_dyer"
+next_quest_id = ""
+previous_quest_id = "quest_veldt_gold_delivery"
+min_level = 1
+max_level = 20
+required_quests = ["quest_veldt_gold_delivery"]
+objectives = [{"id": "deliver_paint_to_herbalist", "type": 6, "target": "npc_herbalist_village", "item_id": "paint_veldt_ochre", "count": 1, "description": "Deliver one pot of Veldt Ochre Paint to the Herbalist in Haven"}]
+rewards = [{"type": "gold", "id": "", "quantity": 145}, {"type": "experience", "id": "", "quantity": 310}, {"type": "item", "id": "tea_veldt_gold", "quantity": 1, "chance": 1.0}]
+gold_reward = 145
+xp_reward = 310
+completion_reaction = "The Herbalist has the paint. The Veldt color travels farther than the wind."
+icon_path = "res://icons/quests/herb.png"
+map_marker = "collect"

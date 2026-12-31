@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="NPCData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "npc_veldt_totem_dyer"
+model_id = "npc_merchant_capital"
+icon_path = "res://icons/npcs/merchant_capital.png"
+display_name = "Nuru, the Totem Dyer"
+description = "Nuru mixes ochre paint from the shaded bank below the Golden Veldt Totem and repaints the carved rings whenever the dry wind scours them pale."
+level = 1
+faction = "friendly"
+scene_path = "res://scenes/npcs/merchant_general.tscn"
+greeting = "The rings on the totem fade when the dry wind scours them, and the herders like them bright before the season turns. I am Nuru."
+farewell = "Mind the herd on your way out, and keep to the shaded side of the pole."
+location_type = 1
+buy_multiplier = 0.5
+sell_multiplier = 1.0
+spawn_offset = Vector3(-5, 0, 3)
+zone_id = "zone_biome_savanna_totem"
+includes = [
+  {"type": "dialogue", "dialogue_id": "veldt_totem_dyer_talk"},
+  {"type": "quest", "quest_ids": ["quest_veldt_ochre_pot", "quest_veldt_gold_delivery", "quest_veldt_ochre_bundle"]}
+]
