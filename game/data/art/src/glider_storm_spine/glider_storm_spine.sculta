@@ -27,40 +27,59 @@
 #     --render glider_storm_spine.png --size 512 glider_storm_spine.sculta
 
 # --- airframe: keel, crossbar, leading-edge spars, nose -------------------
-keel = box(0.05, 1.72, 0.05) | bevel(top_rim, 0.01) | mat("storm_bone", color=(0.34, 0.36, 0.40), roughness=0.7) | align(z, min, 0.55) | align(y, center, 0.10)
+# --- SPAN LAW: the hang-glider plan ----------------------------------------
+# The first cut spanned 3.38 m over a 1.70 m body and read as a kite.
+# A hang glider wants about four times the pilot's height with a chord near a
+# third of the span, so this family flies at 7.00 m x 2.44 m. The wing
+# scales about the harness origin in PLAN only (z untouched), so the layer law
+# and the grip bar at z 0 both hold and the harness stays human-scale; the
+# leading-edge spars are re-derived rather than scaled, because an anisotropic
+# scale on a diagonal tube thins it (the lint reads it as a thin wall).
+SPAN = 7.0
+CHORD = 2.44
+sx = SPAN / 3.3792
+sy = CHORD / 1.82
+
+keel = box(0.09, 1.72, 0.09) | bevel(top_rim, 0.01) | mat("storm_bone", color=(0.34, 0.36, 0.40), roughness=0.7) | align(z, min, 0.51) | align(y, center, 0.10)
 cross = cyl(0.020, 0.90, segs=10) | rot(0.0, 90.0, 0.0) | mat("storm_bone", color=(0.34, 0.36, 0.40), roughness=0.7) | align(z, center, 0.575) | align(y, center, 0.02)
-spar_r = cyl(0.022, 1.76, segs=10) | rot(90.0, 0.0, 0.0) | rot(0.0, 0.0, 71.5) | mat("storm_bone", color=(0.34, 0.36, 0.40), roughness=0.7) | align(z, center, 0.575) | align(x, center, 0.78) | align(y, center, 0.64)
-spar_l = cyl(0.022, 1.76, segs=10) | rot(90.0, 0.0, 0.0) | rot(0.0, 0.0, -71.5) | mat("storm_bone", color=(0.34, 0.36, 0.40), roughness=0.7) | align(z, center, 0.575) | align(x, center, -0.78) | align(y, center, 0.64)
+spar_r = cyl(0.022, 3.5375, segs=10) | rot(90.0, 0.0, 0.0) | rot(0.0, 0.0, 77.7812) | mat("storm_bone", color=(0.34, 0.36, 0.40), roughness=0.7) | align(z, center, 0.575) | align(x, center, 1.6157) | align(y, center, 0.8580)
+spar_l = cyl(0.022, 3.5375, segs=10) | rot(90.0, 0.0, 0.0) | rot(0.0, 0.0, -77.7812) | mat("storm_bone", color=(0.34, 0.36, 0.40), roughness=0.7) | align(z, center, 0.575) | align(x, center, -1.6157) | align(y, center, 0.8580)
 nose = cone(0.055, 0.012, 0.16, segs=8) | rot(90.0, 0.0, 0.0) | mat("storm_bone", color=(0.34, 0.36, 0.40), roughness=0.7) | align(z, center, 0.575) | align(y, max, 1.06)
 spike1 = cone(0.048, 0.004, 0.26, segs=6) | rot(180.0, 0.0, 0.0) | mat("storm_bone", color=(0.34, 0.36, 0.40), roughness=0.7) | align(z, max, 0.575) | align(y, center, 0.60)
 spike2 = cone(0.052, 0.004, 0.32, segs=6) | rot(180.0, 0.0, 0.0) | mat("storm_bone", color=(0.34, 0.36, 0.40), roughness=0.7) | align(z, max, 0.575) | align(y, center, 0.33)
 spike3 = cone(0.046, 0.004, 0.24, segs=6) | rot(180.0, 0.0, 0.0) | mat("storm_bone", color=(0.34, 0.36, 0.40), roughness=0.7) | align(z, max, 0.575) | align(y, center, -0.22)
 spike4 = cone(0.040, 0.004, 0.18, segs=6) | rot(180.0, 0.0, 0.0) | mat("storm_bone", color=(0.34, 0.36, 0.40), roughness=0.7) | align(z, max, 0.575) | align(y, center, -0.48)
-frame = union([keel, cross, spar_r, spar_l, nose, spike1, spike2, spike3, spike4])
+frame = union([keel, cross, nose, spike1, spike2, spike3, spike4]) | scale(sx, sy, 1.0)
+frame = union([frame, spar_r, spar_l])
 
 # --- harness: grip bar, grips and straps; the straps butt the keel --------
 bar = cyl(0.022, 0.44, segs=10) | rot(0.0, 90.0, 0.0) | mat("storm_bone", color=(0.34, 0.36, 0.40), roughness=0.7) | align(z, min, 0.0) | align(x, center, 0.0) | align(y, center, 0.16)
 grip_r = cyl(0.030, 0.12, segs=8) | rot(0.0, 90.0, 0.0) | mat("kite_wrap", color=(0.20, 0.16, 0.12), roughness=0.9) | align(z, min, 0.0) | align(x, center, 0.25) | align(y, center, 0.16)
 grip_l = cyl(0.030, 0.12, segs=8) | rot(0.0, 90.0, 0.0) | mat("kite_wrap", color=(0.20, 0.16, 0.12), roughness=0.9) | align(z, min, 0.0) | align(x, center, -0.25) | align(y, center, 0.16)
-strap_r = box(0.03, 0.03, 0.53) | mat("kite_strap", color=(0.30, 0.24, 0.16), roughness=0.9) | align(z, min, 0.02) | align(x, center, 0.20) | align(y, center, 0.16)
-strap_l = box(0.03, 0.03, 0.53) | mat("kite_strap", color=(0.30, 0.24, 0.16), roughness=0.9) | align(z, min, 0.02) | align(x, center, -0.20) | align(y, center, 0.16)
-strap_c = box(0.03, 0.03, 0.53) | mat("kite_strap", color=(0.30, 0.24, 0.16), roughness=0.9) | align(z, min, 0.02) | align(x, center, 0.0) | align(y, center, 0.16)
+strap_r = box(0.03, 0.03, 0.49) | mat("kite_strap", color=(0.30, 0.24, 0.16), roughness=0.9) | align(z, min, 0.02) | align(x, center, 0.20) | align(y, center, 0.16)
+strap_l = box(0.03, 0.03, 0.49) | mat("kite_strap", color=(0.30, 0.24, 0.16), roughness=0.9) | align(z, min, 0.02) | align(x, center, -0.20) | align(y, center, 0.16)
+strap_c = box(0.03, 0.03, 0.49) | mat("kite_strap", color=(0.30, 0.24, 0.16), roughness=0.9) | align(z, min, 0.02) | align(x, center, 0.0) | align(y, center, 0.16)
 harness = union([bar, grip_r, grip_l, strap_r, strap_l, strap_c])
 
 # --- skin: linen panels ON the airframe, with a willow ridge and a seam ----
-sail_r = box(1.44, 1.02, 0.02) | rot(0.0, 0.0, -18.5) | mat("storm_steel", color=(0.44, 0.48, 0.52), roughness=0.8) | align(z, min, 0.60) | align(x, center, 0.845) | align(y, center, 0.14)
+sail_r = box(1.44, 1.02, 0.03) | rot(0.0, 0.0, -18.5) | mat("storm_steel", color=(0.44, 0.48, 0.52), roughness=0.8) | align(z, min, 0.60) | align(x, center, 0.845) | align(y, center, 0.14)
 ridge_r = cyl(0.013, 1.24, segs=8) | rot(90.0, 0.0, 0.0) | rot(0.0, 0.0, 71.5) | mat("storm_dark", color=(0.24, 0.26, 0.30), roughness=0.85) | align(z, min, 0.615) | align(x, center, 0.86) | align(y, center, 0.04)
-seam_r = box(1.40, 0.04, 0.012) | rot(0.0, 0.0, -18.5) | mat("storm_arc", color=(0.36, 0.72, 0.86), emissive=(0.30, 0.75, 0.95), roughness=0.3) | align(z, min, 0.615) | align(x, center, 0.94) | align(y, center, 0.62)
+seam_r = box(1.40, 0.04, 0.012) | rot(0.0, 0.0, -18.5) | mat("storm_arc", color=(0.36, 0.72, 0.86), emissive=(0.30, 0.75, 0.95), roughness=0.3) | align(z, min, 0.63) | align(x, center, 0.94) | align(y, center, 0.62)
 tip_r = box(0.13, 0.17, 0.03) | bevel(top_rim, 0.01) | rot(0.0, 0.0, -18.5) | mat("kite_wrap", color=(0.20, 0.16, 0.12), roughness=0.9) | align(z, min, 0.60) | align(x, center, 1.53) | align(y, center, -0.09)
 wing_r = union([sail_r, ridge_r, seam_r, tip_r])
 
-sail_l = box(1.44, 1.02, 0.02) | rot(0.0, 0.0, 18.5) | mat("storm_steel", color=(0.44, 0.48, 0.52), roughness=0.8) | align(z, min, 0.60) | align(x, center, -0.844) | align(y, center, 0.14)
+sail_l = box(1.44, 1.02, 0.03) | rot(0.0, 0.0, 18.5) | mat("storm_steel", color=(0.44, 0.48, 0.52), roughness=0.8) | align(z, min, 0.60) | align(x, center, -0.844) | align(y, center, 0.14)
 ridge_l = cyl(0.013, 1.24, segs=8) | rot(90.0, 0.0, 0.0) | rot(0.0, 0.0, -71.5) | mat("storm_dark", color=(0.24, 0.26, 0.30), roughness=0.85) | align(z, min, 0.615) | align(x, center, -0.86) | align(y, center, 0.04)
-seam_l = box(1.40, 0.04, 0.012) | rot(0.0, 0.0, 18.5) | mat("storm_arc", color=(0.36, 0.72, 0.86), emissive=(0.30, 0.75, 0.95), roughness=0.3) | align(z, min, 0.615) | align(x, center, -0.94) | align(y, center, 0.62)
+seam_l = box(1.40, 0.04, 0.012) | rot(0.0, 0.0, 18.5) | mat("storm_arc", color=(0.36, 0.72, 0.86), emissive=(0.30, 0.75, 0.95), roughness=0.3) | align(z, min, 0.63) | align(x, center, -0.94) | align(y, center, 0.62)
 tip_l = box(0.13, 0.17, 0.03) | bevel(top_rim, 0.01) | rot(0.0, 0.0, 18.5) | mat("kite_wrap", color=(0.20, 0.16, 0.12), roughness=0.9) | align(z, min, 0.60) | align(x, center, -1.53) | align(y, center, -0.09)
 wing_l = union([sail_l, ridge_l, seam_l, tip_l])
 
 # --- tail fan: butts the keel's rear face, flush ---------------------------
 tail = box(0.44, 0.30, 0.02) | mat("storm_steel", color=(0.38, 0.42, 0.46), roughness=0.8) | align(z, min, 0.555) | align(y, max, -0.76)
+
+# the flying surfaces take the same plan scale (boxes keep their shape)
+wing_r = wing_r | scale(sx, sy, 1.0)
+wing_l = wing_l | scale(sx, sy, 1.0)
+tail = tail | scale(sx, sy, 1.0)
 
 pivot("base")

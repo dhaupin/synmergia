@@ -27,20 +27,34 @@
 #     --render glider_reclaimer_ribs.png --size 512 glider_reclaimer_ribs.sculta
 
 # --- airframe: keel, crossbar, leading-edge spars, nose -------------------
-keel = box(0.05, 1.72, 0.05) | bevel(top_rim, 0.01) | mat("rib_bone", color=(0.76, 0.72, 0.60), roughness=0.8) | align(z, min, 0.55) | align(y, center, 0.10)
+# --- SPAN LAW: the hang-glider plan ----------------------------------------
+# The first cut spanned 3.38 m over a 1.70 m body and read as a kite.
+# A hang glider wants about four times the pilot's height with a chord near a
+# third of the span, so this family flies at 6.90 m x 2.40 m. The wing
+# scales about the harness origin in PLAN only (z untouched), so the layer law
+# and the grip bar at z 0 both hold and the harness stays human-scale; the
+# leading-edge spars are re-derived rather than scaled, because an anisotropic
+# scale on a diagonal tube thins it (the lint reads it as a thin wall).
+SPAN = 6.9
+CHORD = 2.4
+sx = SPAN / 3.2372
+sy = CHORD / 1.82
+
+keel = box(0.09, 1.72, 0.09) | bevel(top_rim, 0.01) | mat("rib_bone", color=(0.76, 0.72, 0.60), roughness=0.8) | align(z, min, 0.51) | align(y, center, 0.10)
 cross = cyl(0.020, 0.90, segs=10) | rot(0.0, 90.0, 0.0) | mat("rib_bone", color=(0.76, 0.72, 0.60), roughness=0.8) | align(z, center, 0.575) | align(y, center, 0.02)
-spar_r = cyl(0.022, 1.76, segs=10) | rot(90.0, 0.0, 0.0) | rot(0.0, 0.0, 71.5) | mat("rib_bone", color=(0.76, 0.72, 0.60), roughness=0.8) | align(z, center, 0.575) | align(x, center, 0.78) | align(y, center, 0.64)
-spar_l = cyl(0.022, 1.76, segs=10) | rot(90.0, 0.0, 0.0) | rot(0.0, 0.0, -71.5) | mat("rib_bone", color=(0.76, 0.72, 0.60), roughness=0.8) | align(z, center, 0.575) | align(x, center, -0.78) | align(y, center, 0.64)
+spar_r = cyl(0.022, 3.4867, segs=10) | rot(90.0, 0.0, 0.0) | rot(0.0, 0.0, 77.8066) | mat("rib_bone", color=(0.76, 0.72, 0.60), roughness=0.8) | align(z, center, 0.575) | align(x, center, 1.5927) | align(y, center, 0.8440)
+spar_l = cyl(0.022, 3.4867, segs=10) | rot(90.0, 0.0, 0.0) | rot(0.0, 0.0, -77.8066) | mat("rib_bone", color=(0.76, 0.72, 0.60), roughness=0.8) | align(z, center, 0.575) | align(x, center, -1.5927) | align(y, center, 0.8440)
 nose = cone(0.055, 0.012, 0.16, segs=8) | rot(90.0, 0.0, 0.0) | mat("rib_bone", color=(0.76, 0.72, 0.60), roughness=0.8) | align(z, center, 0.575) | align(y, max, 1.06)
-frame = union([keel, cross, spar_r, spar_l, nose])
+frame = union([keel, cross, nose]) | scale(sx, sy, 1.0)
+frame = union([frame, spar_r, spar_l])
 
 # --- harness: grip bar, grips and straps; the straps butt the keel --------
 bar = cyl(0.022, 0.44, segs=10) | rot(0.0, 90.0, 0.0) | mat("rib_bone", color=(0.76, 0.72, 0.60), roughness=0.8) | align(z, min, 0.0) | align(x, center, 0.0) | align(y, center, 0.16)
 grip_r = cyl(0.030, 0.12, segs=8) | rot(0.0, 90.0, 0.0) | mat("rib_iron", color=(0.28, 0.22, 0.18), roughness=0.85) | align(z, min, 0.0) | align(x, center, 0.25) | align(y, center, 0.16)
 grip_l = cyl(0.030, 0.12, segs=8) | rot(0.0, 90.0, 0.0) | mat("rib_iron", color=(0.28, 0.22, 0.18), roughness=0.85) | align(z, min, 0.0) | align(x, center, -0.25) | align(y, center, 0.16)
-strap_r = box(0.03, 0.03, 0.53) | mat("rib_leather", color=(0.34, 0.26, 0.18), roughness=0.9) | align(z, min, 0.02) | align(x, center, 0.20) | align(y, center, 0.16)
-strap_l = box(0.03, 0.03, 0.53) | mat("rib_leather", color=(0.34, 0.26, 0.18), roughness=0.9) | align(z, min, 0.02) | align(x, center, -0.20) | align(y, center, 0.16)
-strap_c = box(0.03, 0.03, 0.53) | mat("rib_leather", color=(0.34, 0.26, 0.18), roughness=0.9) | align(z, min, 0.02) | align(x, center, 0.0) | align(y, center, 0.16)
+strap_r = box(0.03, 0.03, 0.49) | mat("rib_leather", color=(0.34, 0.26, 0.18), roughness=0.9) | align(z, min, 0.02) | align(x, center, 0.20) | align(y, center, 0.16)
+strap_l = box(0.03, 0.03, 0.49) | mat("rib_leather", color=(0.34, 0.26, 0.18), roughness=0.9) | align(z, min, 0.02) | align(x, center, -0.20) | align(y, center, 0.16)
+strap_c = box(0.03, 0.03, 0.49) | mat("rib_leather", color=(0.34, 0.26, 0.18), roughness=0.9) | align(z, min, 0.02) | align(x, center, 0.0) | align(y, center, 0.16)
 harness = union([bar, grip_r, grip_l, strap_r, strap_l, strap_c])
 
 # --- skin: linen panels ON the airframe, with a willow ridge and a seam ----
@@ -62,5 +76,10 @@ wing_l = union([sail_l, ridge_l, seam_l, tip_l, rib2_l, rib3_l])
 
 # --- tail fan: butts the keel's rear face, flush ---------------------------
 tail = box(0.44, 0.30, 0.02) | mat("rib_parchment", color=(0.74, 0.68, 0.50), roughness=0.95) | align(z, min, 0.555) | align(y, max, -0.76)
+
+# the flying surfaces take the same plan scale (boxes keep their shape)
+wing_r = wing_r | scale(sx, sy, 1.0)
+wing_l = wing_l | scale(sx, sy, 1.0)
+tail = tail | scale(sx, sy, 1.0)
 
 pivot("base")
