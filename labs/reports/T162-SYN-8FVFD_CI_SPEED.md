@@ -439,6 +439,30 @@ dropped and nothing stays in the PR gate.
 
 The gate is 4 s of a runner and it is the only name a rule needs.
 
+### An unrelated red found on the way (`test_meadow_depth_t144`, leg T9)
+
+`godot (g3)` failed once on `test_meadow_depth_t144`:
+
+```
+FAIL T9 a 4912-clump carpet split over 3 ms slices (249 slices) is byte-identical to one 50 ms pass
+```
+
+It is not this branch's code, and it is not a re-run-to-green. The evidence:
+
+- `cairn`'s own head (`7d584189`) ran the same test green in `g3` in the same
+  hour, so it is load/machine dependent.
+- Here it passes 6/6, including four CONCURRENT runs; the clump count is 5094
+  every time and only the slice count varies (163-179).
+- CI derived **4912** clumps for the same chunk. The check's label prints the
+  REFERENCE count, so the derived carpet for one chunk is machine-dependent --
+  the slice boundary is not the suspect (`_grass_lattice_step` advances a prefix
+  index and the blade loop keeps its rng/blades/attempts in the job dict).
+
+That belongs to the terrain/grass lane: filed as
+[#483](https://github.com/dhaupin/synmergia/issues/483), with the numbers and
+the next diagnostic step. This lane did not re-run the group for a pass; the
+branch was rebased onto the newer `cairn`, which re-runs everything.
+
 ### Housekeeping this round
 
 - The task key moved `T160-SYN-DNRZP` -> `T162-SYN-8FVFD`: the security lane
