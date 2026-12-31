@@ -75,6 +75,30 @@ const DURABLE_STORES := [
 	# processes: "default" reads back null, a named durable store reads back.
 	"mail",
 	"housing",
+	# T0G0F9-SYN-GKV0M: the player's PROGRESS ledger. Quest progress,
+	# achievements, discovered waypoints, learned skills and reputation were all
+	# read and written through the unnamed "default" store -- plain memory on the
+	# memory backend -- while the manifest already named a store for each one
+	# (four of them were declared-but-unconsumed names). Every one of these rows
+	# is something a player would notice losing, so each service now declares its
+	# own STORE_NAME and reaches it through ONE _store().
+	"player_quests",
+	"player_achievements",
+	"player_waypoints",
+	"player_skills",
+	"factions",
+	# T0G0F9-SYN-GKV0M, second half: the same defect in the death, vendor, chat
+	# and transfer ledgers. A karma count, a once-claimed vendor row, an ignore
+	# list and the per-account transfer limits are all rows a player (or an
+	# exploit) notices on the other side of a restart; every one of these names
+	# was already in the manifest with no consumer.
+	"respawn_points",
+	"death_log",
+	"trade_history",
+	"transfers",
+	# The sky and the Chronicle: the two rows this lane is named for.
+	"chronicle",
+	"sky_signs",
 ]
 
 # Store name -> which service consumes it. Just a comment map for now;
@@ -96,6 +120,9 @@ const STORE_MANIFEST := {
 	"chat_log": "ChatService",
 	"votes": "CommunityGovernance",
 	"proposals": "CommunityGovernance",
+	"player_quests": "QuestService",
+	"chronicle": "ActsService",
+	"sky_signs": "SignService",
 	"factions": "FactionManager",
 	"player_waypoints": "WaypointService",
 	"zones": "ZoneManager",

@@ -185,6 +185,14 @@ var _revive_counts: Dictionary = {}  # entity_id -> {context: count}
 
 ## DictStore key prefix
 const _kv_prefix := "respawn:"
+
+## The named store this service's rows live in (T0G0F9-SYN-GKV0M).
+## Karma and revive counts are the death ledger a player earns back over
+## hours; a restart that zeroes them forgives every death.
+## The unnamed "default" store is plain memory on a memory backend, so a row
+## written there died with the client process -- the bag/vault defect one round
+## over.
+const STORE_NAME: String = "respawn_points"
 var _abuse_flags: Dictionary = {}  # entity_id -> abuse_count
 var _current_context: String = "open_world"  # Current zone/mode context
 var _self_revive_timestamps: Dictionary = {}  # entity_id -> last_self_revive_time
@@ -1371,8 +1379,13 @@ func configure_zone(zone_id: String, config: Dictionary) -> void:
 
 ## == Persistence ============================================================
 
+## The ONE door to this service's rows. Every reader and writer goes through
+## it, so a row can never be written into a different book than it is read from.
+func _store() -> DictStore:
+	return DictStore.new(STORE_NAME)
+
 func _load_state() -> void:
-	var store := DictStore.new()
+	var store := _store()
 	_karma = {}
 	_revive_counts = {}
 	var keys: Array = store.all_keys()
@@ -1397,7 +1410,7 @@ func _load_state() -> void:
 			_revive_counts[entity_id] = revive_results.get(key, {})
 
 func _persist_karma(entity_id: String) -> void:
-	var store := DictStore.new()
+	var store := _store()
 	if _karma.has(entity_id):
 		store.set_kv(_kv_prefix + "karma:" + entity_id, {"karma": _karma[entity_id]})
 	else:
@@ -1405,7 +1418,7 @@ func _persist_karma(entity_id: String) -> void:
 
 
 func persist_all() -> void:
-	var store := DictStore.new()
+	var store := _store()
 	var entries: Dictionary = {}
 	for entity_id in _karma.keys():
 		entries[_kv_prefix + "karma:" + entity_id] = {"karma": _karma[entity_id]}
