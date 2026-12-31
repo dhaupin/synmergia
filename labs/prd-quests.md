@@ -104,6 +104,14 @@ lint's grant-parity leg plus `game/tests/test_title_grant_parity.gd`
 (the live `AchievementService.unlock -> _grant_rewards -> TitleService.unlock`
 path). `guild_founder` (method QUEST, source `found_guild`) is a
 reserved door with no grant path yet -- leave it, do not delete.
+The same parity law now covers quest-granted titles: a quest's
+`title_reward` is paid through `QuestService._apply_rewards` ->
+`TitleService.unlock`, so every QUEST-method title with a real quest
+source must match that quest's `title_reward` (`test_title_grant_parity.gd`
+leg 3; first live pair is `relay_kin` on `quest_nexus_gantry_lease`).
+Nexus Central's first chain (`concord_herald_intro`: `quest_nexus_relay_tally`
+-> `quest_nexus_relay_wire` -> `quest_nexus_gantry_lease`) exercises
+the pattern end to end.
 
 ## 5. Engineering map (what exists, what is wired)
 

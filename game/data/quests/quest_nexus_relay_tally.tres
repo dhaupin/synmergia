@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_nexus_relay_tally"
+display_name = "The Relay Ledger"
+description = "The nexus letter relay has gone quiet since the last salvage tide, and the Concord Herald's pillar has no entry for it. Carry the Herald's tally to Unit Seven, the Nexus Quartermaster, and ask what the relay holds."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_concord_herald"
+turn_in_npc_id = "npc_concord_herald"
+next_quest_id = "quest_nexus_relay_wire"
+previous_quest_id = ""
+min_level = 1
+max_level = 10
+required_quests = []
+objectives = [{"id": "ask_unit_seven", "type": 5, "target": "npc_nexus_quartermaster", "record_id": "npc_nexus_quartermaster", "count": 1, "description": "Ask Unit Seven what the Nexus letter relay holds"}]
+rewards = [{"type": "gold", "id": "", "quantity": 45}, {"type": "experience", "id": "", "quantity": 100}, {"type": "item", "id": "potion_mana_small", "quantity": 1, "chance": 1.0}]
+gold_reward = 45
+xp_reward = 100
+faction_reward = "faction_synthetic"
+faction_amount = 10
+completion_reaction = "Unit Seven says the relay splice has corroded and no letter has moved in three days. The Herald will want that written down."
+icon_path = "res://icons/quests/intro_core_npcs.png"
+map_marker = "talk"

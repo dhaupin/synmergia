@@ -35,6 +35,8 @@ func setup(p_kind: String, p_record_id: String, p_zone_id: String, p_name: Strin
 func get_interaction_prompt() -> String:
 	if source_kind == "notice_board":
 		return "[E] Read the notice board"
+	if source_kind == "mail_post":
+		return "[E] Check %s" % display_name
 	return "[E] Read %s" % display_name
 
 
@@ -53,6 +55,11 @@ func try_interact(player) -> Dictionary:
 			mm.open_notice_board(zone_id, pid)
 			return {"ok": true, "reason": "board_opened", "message": "You read %s." % display_name}
 		return {"ok": false, "reason": "no_board_door", "message": "The board is silent."}
+	if source_kind == "mail_post":
+		if mm.has_method("open_mail"):
+			mm.open_mail(pid)
+			return {"ok": true, "reason": "mail_opened", "message": "You check %s." % display_name}
+		return {"ok": false, "reason": "no_mail_door", "message": "The post is sealed."}
 	if mm.has_method("open_lore_source"):
 		mm.open_lore_source(record_id, pid, zone_id)
 		return {"ok": true, "reason": "lore_opened", "message": "You read %s." % display_name}
@@ -97,6 +104,18 @@ func _build_visuals() -> void:
 		_add_box("BoardFace", Vector3(1.5, 0.78, 0.04), Vector3(0, 1.55, 0.07), parchment)
 		_add_box("BoardRoof", Vector3(1.9, 0.1, 0.24), Vector3(0, 2.08, 0), wood)
 		_add_label(Vector3(0, 2.42, 0), display_name, Color(0.96, 0.88, 0.66))
+		return
+	if source_kind == "mail_post":
+		# A letter post: a timber stake, a sealed dispatch box with a brass band,
+		# a slot plate and a small gold flag so it reads as mail from a distance.
+		_add_box("PostStake", Vector3(0.18, 1.35, 0.18), Vector3(0, 0.67, 0), wood)
+		_add_box("PostBase", Vector3(0.5, 0.12, 0.5), Vector3(0, 0.06, 0), stone)
+		_add_box("MailBox", Vector3(0.72, 0.5, 0.52), Vector3(0, 1.55, 0), wood)
+		_add_box("MailBoxLid", Vector3(0.8, 0.08, 0.6), Vector3(0, 1.84, 0), stone)
+		_add_box("BrassBand", Vector3(0.74, 0.06, 0.54), Vector3(0, 1.5, 0), gold)
+		_add_box("SlotPlate", Vector3(0.34, 0.05, 0.03), Vector3(0, 1.66, 0.27), gold)
+		_add_box("PostFlag", Vector3(0.06, 0.3, 0.06), Vector3(0.42, 1.9, 0), gold)
+		_add_label(Vector3(0, 2.35, 0), display_name, Color(0.96, 0.88, 0.66))
 		return
 	# Lore source: a plinth with a readable slab/cover on top, colour-keyed by kind.
 	var slab := parchment

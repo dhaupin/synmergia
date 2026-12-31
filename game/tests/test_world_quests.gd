@@ -112,6 +112,18 @@ const CHAINS := [
 			{"id": "quest_stela_snowline_word", "type": "TALK", "target": "npc_gloamwood_woodcutter", "count": 1, "gold": 115, "xp": 270, "item": "potion_health_small", "faction": "faction_human"},
 		],
 	},
+	# --- Round 27: Nexus Central's first chain, with the first quest-granted title ---
+	{
+		"key": "nexus_central",
+		"zone": "zone_nexus_central",
+		"giver": "npc_concord_herald",
+		"tree": "concord_herald_intro",
+		"quests": [
+			{"id": "quest_nexus_relay_tally", "type": "TALK", "target": "npc_nexus_quartermaster", "count": 1, "gold": 45, "xp": 100, "item": "potion_mana_small", "faction": "faction_synthetic"},
+			{"id": "quest_nexus_relay_wire", "type": "COLLECT", "target": "res_conduit_wire", "count": 2, "gold": 60, "xp": 130, "item": "", "faction": "faction_synthetic"},
+			{"id": "quest_nexus_gantry_lease", "type": "TALK", "target": "npc_banker_capital", "count": 1, "gold": 80, "xp": 170, "item": "potion_mana_small", "faction": "faction_synthetic", "title": "relay_kin"},
+		],
+	},
 ]
 
 var _pass: int = 0
@@ -286,10 +298,10 @@ func _fire_event(qs, dlg, ds, eh, zm, q: Dictionary) -> bool:
 			return _comp.add_item(item, 1)
 	return false
 
-func _potion_count() -> int:
+func _potion_count(item_id: String = "potion_health_small") -> int:
 	var n := 0
 	for it in _comp.get_all_items():
-		if it != null and str(it.id) == "potion_health_small":
+		if it != null and str(it.id) == item_id:
 			n += int(it.current_stack)
 	return n
 
@@ -416,7 +428,7 @@ func _run() -> void:
 						bad.append("%s: COLLECT item %s missing" % [qid, target])
 					else:
 						var dropped := false
-						for loot_id in ["loot_meadow_litter", "loot_gloam_litter", "loot_wolf", "loot_boar_tusks", "loot_bloom_corruption", "loot_coast_bounty", "loot_sunken_salvage"]:
+						for loot_id in ["loot_meadow_litter", "loot_gloam_litter", "loot_wolf", "loot_boar_tusks", "loot_bloom_corruption", "loot_coast_bounty", "loot_sunken_salvage", "loot_salvage_yard"]:
 							var loot_path := "res://data/loot_tables/%s.tres" % str(loot_id)
 							if not ResourceLoader.exists(loot_path):
 								continue
@@ -472,7 +484,7 @@ func _run() -> void:
 				if str(qdata.faction_reward) != reward_faction or int(qdata.faction_amount) <= 0 or ds.get_faction(reward_faction) == null:
 					bad.append("%s: faction reward %s does not resolve" % [qid, reward_faction])
 	_check(bad.is_empty(), "all %d quest records have placed givers, resolving steps, offer/turn-in dialogue and real rewards" % total_quests, str(bad))
-	_check(total_quests == 24, "eight chains of three quests are authored (got %d)" % total_quests)
+	_check(total_quests == 27, "nine chains of three quests are authored (got %d)" % total_quests)
 
 	# --- B. LIVE FLOW PER CHAIN: accept via dialogue, real event, reload, pay once
 	for chain in CHAINS:
@@ -536,7 +548,7 @@ func _run() -> void:
 			var xp_before: int = int(pm.experience)
 			var level_before: int = int(pm.level)
 			var xp_cost_before: int = int(pm.experience_to_next_level)
-			var potions_before := _potion_count()
+			var potions_before := _potion_count(str(spec["item"]))
 			var resp_before: int = fsvc.get_reputation(PLAYER_ID, str(spec["faction"])) if str(spec["faction"]) != "" else 0
 			var reward_count_before := _reward_log.count(qid)
 			var turned_in: bool = _dialogue_quest_action(dlg, giver, tree_id, first_id, qid, DialogueData.DialogActionType.COMPLETE_QUEST)
@@ -558,11 +570,16 @@ func _run() -> void:
 				"%s: %s pays xp once (+%d, level %d -> %d, exp %d -> %d)" % [key, qid, int(spec["xp"]), level_before, int(pm.level), xp_before, int(pm.experience)])
 			var reward_item := str(spec["item"])
 			if reward_item != "":
-				_check(_potion_count() - potions_before == 1, "%s: %s pays %s into the real bag (+1)" % [key, qid, reward_item])
+				_check(_potion_count(reward_item) - potions_before == 1, "%s: %s pays %s into the real bag (+1)" % [key, qid, reward_item])
 			var reward_faction := str(spec["faction"])
 			if reward_faction != "":
 				_check(fsvc.get_reputation(PLAYER_ID, reward_faction) - resp_before == int(qdata.faction_amount),
 					"%s: %s pays %s reputation +%d" % [key, qid, reward_faction, int(qdata.faction_amount)])
+			var reward_title := str(spec.get("title", ""))
+			if reward_title != "":
+				var tsvc = root.get_node_or_null("TitleService")
+				_check(tsvc != null and bool(tsvc.call("_has_title", PLAYER_ID, reward_title)),
+					"%s: %s grants the %s title through TitleService" % [key, qid, reward_title])
 			_check(_reward_log.count(qid) == reward_count_before + 1, "%s: %s emits quest_rewarded once" % [key, qid])
 
 			var gold_after: int = int(pm.gold)
@@ -582,6 +599,11 @@ func _run() -> void:
 	qs._persist_player_quests(PLAYER_ID)
 	if "_player_reputations" in fsvc:
 		fsvc._player_reputations.erase(PLAYER_ID)
+	var tsvc_clean = root.get_node_or_null("TitleService")
+	if tsvc_clean != null and "_player_titles" in tsvc_clean:
+		tsvc_clean._player_titles.erase(PLAYER_ID)
+		if tsvc_clean.has_method("_persist_player_titles"):
+			tsvc_clean._persist_player_titles(PLAYER_ID)
 	inv_svc.unregister_inventory(PLAYER_ID)
 	pm.set_local_player(null)
 	root.remove_child(_body)

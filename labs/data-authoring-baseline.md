@@ -111,7 +111,7 @@ Rules for the skeleton:
 The id in the file is the file's basename without `.tres`. Filename == id,
 always, for every prefixed family.
 
-### 2.1 Declared families (61)
+### 2.1 Declared families (62)
 
 | Family dir (`game/data/`) | id prefix | Schema |
 |---|---|---|
@@ -143,6 +143,7 @@ always, for every prefixed family.
 | `landmarks` | (none) | `LandmarkData` |
 | `loot_tables` | (none) | `LootTable` |
 | `lore_sources` | (none) | `LoreSourceData` |
+| `mail_posts` | (none) | `MailPostData` |
 | `models` | (none) | `ModelData` |
 | `mounts` | (none) | `MountData` |
 | `movement_profiles` | (none) | `MovementProfile` |
@@ -383,7 +384,7 @@ Every column below comes from the declaration the runtime, the loader, the
 data-graph walker and the web Codex read. A reference edge must resolve in the
 tree; a `literal` field is explicitly not a reference.
 
-### 4.1 Declared references (136)
+### 4.1 Declared references (138)
 
 | Family | Field | Kind | Target | Required |
 |---|---|---|---|---|
@@ -454,6 +455,7 @@ tree; a `literal` field is explicitly not a reference.
 | `lore_sources` | `npc_id` | ref | `npc` | no |
 | `lore_sources` | `quest_id` | ref | `quests` | no |
 | `lore_sources` | `zone_id` | ref | `zones` | yes |
+| `mail_posts` | `zone_id` | ref | `zones` | yes |
 | `mounts` | `currency_id` | ref | `currencies` | yes |
 | `mounts` | `faction_id` | ref | `factions` | yes |
 | `mounts` | `hitbox_profile_id` | ref | `hitbox_profiles` | yes |
@@ -479,6 +481,7 @@ tree; a `literal` field is explicitly not a reference.
 | `quests` | `objectives.record_id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders`, `enemies`, `zones`, `biomes`, `npc`, `recipes` | no |
 | `quests` | `previous_quest_id` | ref | `quests` | yes |
 | `quests` | `rewards.id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders` | yes |
+| `quests` | `title_reward` | ref | `titles` | no |
 | `quests` | `turn_in_npc_id` | ref | `npc` | yes |
 | `quests` | `zone_restriction` | ref | `zones` | yes |
 | `recipes` | `byproducts.item_id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders` | yes |
@@ -502,7 +505,7 @@ tree; a `literal` field is explicitly not a reference.
 | `territories` | `zone_ids` | refs | `zones` | yes |
 | `thermals` | `world_id` | ref | `worlds` | yes |
 | `thermals` | `zone_id` | ref | `zones` | yes |
-| `titles` | `unlock_source` | ref | `achievements`, `mysteries` | yes |
+| `titles` | `unlock_source` | ref | `achievements`, `mysteries`, `quests` | yes |
 | `vehicles` | `currency_id` | ref | `currencies` | yes |
 | `vehicles` | `route_gateways` | nested | `gateways` | yes |
 | `weapons` | `gear_model_id` | ref | `models` | yes |

@@ -32,4 +32,13 @@ plots = Array[Dictionary]([{
 "reach_rad": 0.0016,
 "upkeep_gold": 60,
 "zone_id": "zone_dark_highlands"
+}, {
+"bearing_deg": 122.0,
+"description": "A narrow shelf beside the lower gantry, where the relay conduit hums under the paving and the old machine ribs keep the wind off.",
+"display_name": "Nexus Gantry Shelf",
+"id": "plot_nexus_gantry",
+"price": 4500,
+"reach_rad": 0.0011,
+"upkeep_gold": 45,
+"zone_id": "zone_nexus_central"
 }])
