@@ -677,6 +677,28 @@ func open_lore_source(source_id: String, player_id: String = "", zone_id: String
 	menu_toggled.emit("lore", true)
 	_update_back_button()
 
+## Open the Mail pane from a hub letter post (round 27). Same panel and same
+## MailService the menu bar's Mail row opens; the post adds only the world door.
+func open_mail(player_id: String = "") -> void:
+	var panel := _get_panel("mail")
+	if panel == null:
+		_refuse_menu("mail")
+		return
+	if not _open_panels.has("mail"):
+		_open_panels.append("mail")
+		_note_panel_opened("mail")
+	_is_menu_open = true
+	var im_open = get_node_or_null("/root/InputManager")
+	if im_open != null and im_open.has_method("set_touch_hud_panels_open"):
+		im_open.set_touch_hud_panels_open(true)
+	var pid := player_id if player_id != "" else _local_player_id()
+	if "open" in panel:
+		panel.open(pid)
+	panel.visible = true
+	_restack_panels()
+	menu_toggled.emit("mail", true)
+	_update_back_button()
+
 ## Open the Lore shelf (read and unread list). The Main Menu "Lore" row and
 ## the panel's own button both land here.
 func open_lore_shelf(player_id: String = "") -> void:

@@ -198,6 +198,13 @@
       "codexCategory": "lore_sources"
     },
     {
+      "key": "mail_posts",
+      "schema": "MailPostData",
+      "idPrefix": "",
+      "category": "mail_posts",
+      "codexCategory": "mail_posts"
+    },
+    {
       "key": "models",
       "schema": "ModelData",
       "idPrefix": "",
@@ -940,6 +947,13 @@
       "required": true
     },
     {
+      "family": "mail_posts",
+      "field": "zone_id",
+      "target": "zones",
+      "kind": "ref",
+      "required": true
+    },
+    {
       "family": "mounts",
       "field": "currency_id",
       "target": "currencies",
@@ -1145,6 +1159,13 @@
       ],
       "kind": "nested",
       "required": true
+    },
+    {
+      "family": "quests",
+      "field": "title_reward",
+      "target": "titles",
+      "kind": "ref",
+      "required": false
     },
     {
       "family": "quests",
@@ -1354,7 +1375,8 @@
       "field": "unlock_source",
       "target": [
         "achievements",
-        "mysteries"
+        "mysteries",
+        "quests"
       ],
       "kind": "ref",
       "required": true

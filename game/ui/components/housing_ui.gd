@@ -40,7 +40,7 @@ const Modal = preload("res://ui/components/interaction_modal.gd")
 ## showed the third plot's zone and upkeep unreadable for exactly that reason.
 const PANEL_W: float = 560.0
 const LIST_MIN_H: float = 120.0
-const LIST_MAX_H: float = 260.0
+const LIST_MAX_H: float = 300.0
 ## The tallest the pane may stand. A panel sized by its CONTENT is a board; a
 ## panel stretched to the canvas is a slab with 250 px of dead space under it.
 const PANEL_MAX_H: float = 620.0

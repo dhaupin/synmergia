@@ -54,8 +54,10 @@ feature list.
 The demo plot is registered in `game/scenes/worlds/globe_world.gd` as
 `plot_haven_1` near the spawn surface, with a 50,000 gold price. There is no
 `data/plots/` directory and no plot resource schema; authored plots live in
-`data/balance/housing_catalog.tres` (round 103) and the housing panel
-(`game/ui/components/housing_ui.gd`, round 104) lists them beside the ring.
+`data/balance/housing_catalog.tres` (round 103; four plots since round 27,
+the fourth being `plot_nexus_gantry` in Nexus Central at 4,500 gold and 45
+upkeep) and the housing panel (`game/ui/components/housing_ui.gd`, round 104)
+lists them beside the ring.
 
 ## Commands
 

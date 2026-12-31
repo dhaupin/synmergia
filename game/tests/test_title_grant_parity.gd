@@ -16,6 +16,9 @@
 ## Leg 2 (live): the real AchievementService -> TitleService path lands a
 ##   title in the register for one of the fixed ids (trader), proving the
 ##   wiring rides the production reward door, not just the .tres text.
+## Leg 3 (data): every QUEST-method title (unlock_method = 1) whose
+##   unlock_source names a real quest is granted by that quest's
+##   title_reward; the live quest turn-in is proven in test_world_quests.
 ##
 ## Run: godot --headless --path . --script res://tests/test_title_grant_parity.gd
 
@@ -41,8 +44,50 @@ func _initialize() -> void:
 
 func _run() -> void:
         _test_data_parity()
+        _test_quest_title_parity()
         _test_live_grant()
         _finish()
+
+## --- Leg 3: quest-method title grant parity -----------------------------
+func _test_quest_title_parity() -> void:
+        var quest_reward := _title_reward_by_quest()
+        if quest_reward.is_empty():
+                _fail("no quest defs found under res://data/quests")
+                return
+        _ok("quest catalog read (%d defs)" % quest_reward.size())
+        var bad: Array = []
+        var checked: int = 0
+        for base in _tres_bases(TITLE_DIR):
+                var txt := _read(TITLE_DIR + "/" + base + ".tres")
+                var tid := _field(txt, "id")
+                if _int_field(txt, "unlock_method") != 1:
+                        continue
+                var source := _field(txt, "unlock_source")
+                if source == "" or not quest_reward.has(source):
+                        continue
+                checked += 1
+                if str(quest_reward.get(source, "")) != tid:
+                        bad.append("%s <- %s (quest title_reward '%s')" % [tid, source, str(quest_reward.get(source, ""))])
+        if bad.is_empty() and checked > 0:
+                _ok("every QUEST-method title is granted by its quest title_reward (%d checked)" % checked)
+        elif bad.is_empty():
+                _fail("no QUEST-method title names a real quest")
+        else:
+                _fail("quest titles never granted by their source: %s" % ", ".join(bad))
+        if str(quest_reward.get("quest_nexus_gantry_lease", "")) == "relay_kin":
+                _ok("quest_nexus_gantry_lease grants the relay_kin title")
+        else:
+                _fail("quest_nexus_gantry_lease does not name relay_kin as its title_reward")
+
+func _title_reward_by_quest() -> Dictionary:
+        var out: Dictionary = {}
+        for base in _tres_bases("res://data/quests"):
+                var txt := _read("res://data/quests/" + base + ".tres")
+                var qid := _field(txt, "id")
+                if qid == "":
+                        continue
+                out[qid] = _field(txt, "title_reward")
+        return out
 
 ## --- Leg 1: data cross-check -------------------------------------------
 func _test_data_parity() -> void:

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="TitleData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/title_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "relay_kin"
+display_name = "Relay-Kin"
+description = "Carried the Nexus letter relay errand and sealed the gantry lease"
+prefix_form = "The Relay-Kin"
+suffix_form = "the relay-kin"
+category = 5
+rarity = 1
+unlock_method = 1
+unlock_source = "quest_nexus_gantry_lease"
+is_account_title = false
+icon_path = "res://icons/titles/relay_kin.png"
+sort_order = 70

@@ -2,7 +2,7 @@
 // declaration, and labs/data-authoring-baseline.md section 4 is generated from
 // the same graph.
 //
-// Pins the panel contents for a known many-edge record (Village Elder, 33
+// Pins the panel contents for a known many-edge record (Village Elder, 32
 // links) and a leaf (sign_the_awakening, 0 links), checks the new world-lane
 // weather_event edge, proves every link resolves to a real Codex entry, and
 // gates the doc/graph agreement with negative controls.
@@ -270,9 +270,9 @@ test('graph report totals and family counts match the generated declaration', ()
   const report = graphReport();
   const decl = loadDeclaration(DECLARATION);
   assert.deepEqual(report.totals, {
-    families: 61,
-    records: 1600,
-    edges: 5780,
+    families: 62,
+    records: 1615,
+    edges: 5902,
     orphans: 103,
     checkFirst: 0,
     leaves: 103,
@@ -294,7 +294,7 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    'a53b8c02830227841817ab2df0a63104055699fe624d5311eda60feb3eeca94d',
+    'cfe68171ba348b008aa8c48909c5cda881cd30ad1767e3c27f6efa68e100e73b',
   );
 });
 
@@ -515,7 +515,7 @@ test('baseline sections 2 and 4 agree with the graph and the check fails on drif
   assert.equal(docGraphDiff(doc, decl), null, 'current doc matches game/data/relations.json');
   assert.match(doc, /\| `achievements` \| `required_achievements` \| refs \| `achievements` \| yes \|/);
   assert.match(doc, /\| `world_content` \| `structures\.target_world` \| nested \| `worlds` \| yes \|/);
-  assert.match(doc, /### 2\.1 Declared families \(61\)/);
+  assert.match(doc, /### 2\.1 Declared families \(62\)/);
   assert.match(doc, /\| `weather_events` \| `weather_` \| `WeatherEventData` \|/);
   assert.match(doc, /\| `dialogue_variants` \| `weather_event` \| ref \| `weather_events` \| no \|/);
   assert.match(doc, /\| `recipes` \| `inputs\.item_id` \| nested \|/);
