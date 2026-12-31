@@ -3679,11 +3679,6 @@ static func rock_field_specs(world_seed: PackedByteArray, chunk_key: int) -> Arr
 			# wet dark base sits at the local waterline); deeper water refuses.
 			if ws > -1.0e8 and ws > sh + ROCK_WATER_MAX_M:
 				continue
-			# ROUND 31: steep badlands/alpine hills shed their loose field
-			# stones -- coarse far rings under-seat them into floating specks.
-			if (center_bid == BiomeId.BADLANDS or center_bid == BiomeId.ALPINE) \
-					and terrain_slope(spec.dir, world_seed) > 0.07:
-				continue
 			out.append(spec)
 	_rock_field_cache[ckey] = out
 	return out

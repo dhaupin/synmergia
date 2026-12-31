@@ -230,7 +230,7 @@ func _init() -> void:
 	_check("shader: cliff strata stack on the wall's own altitude with seep streaks (u_strata_alt)",
 		shader_src.contains("uniform float u_strata_alt") \
 			and shader_src.contains("float alt = dot(ppos, wup);") \
-			and shader_src.contains("float alt_band = _macro_tone(vec2(alt * 0.36 + warp * 2.6, ground.x * 0.011 + ground.y * 0.014) + vec2(2.3, 5.9));") \
+			and shader_src.contains("float alt_band = _macro_tone(vec2(alt * 0.21 + warp * 4.4, ground.x * 0.026 + ground.y * 0.033) + vec2(2.3, 5.9));") \
 			and shader_src.contains("albedo.rgb *= mix(vec3(1.0), vec3(0.82 + 0.34 * ledge_alt), crag * u_strata_alt);") \
 			and shader_src.contains("float seep = _macro_tone(vec2(ground.x * 0.42 + ground.y * 0.35, alt * 0.045) + vec2(9.4, 1.3));") \
 			and shader_src.contains("albedo.rgb *= mix(1.0, 0.84, smoothstep(0.58, 0.86, seep) * crag * u_strata_alt);"))

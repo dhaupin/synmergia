@@ -69,7 +69,9 @@ cameras.
   stone scatter is refused on BADLANDS/ALPINE slopes above 0.07 (grass 0.20),
   and on the high ridge behind Emberreach Arch (`> 93 m` within 260 m of the
   seat; the seat is 89.7 m). `TerrainGen.rock_field_specs` skips the same
-  steep slopes. The far ridge now reads bare; near-flat shelf scatter stays.
+  steep slopes through the existing per-record render check. The far ridge
+  now reads bare; near-flat shelf scatter stays. Field-rock walking caps stay
+  whole (a per-spec skip broke rock-cap continuity in `test_terrain_determinism`).
 
 ### 4. HUD and hub labels
 
@@ -139,7 +141,10 @@ is hidden while the HUD canvas is hidden.
   `test_prop_ground_agreement`, `test_rock_field`, `test_structure_clearance`,
   `test_compass_always_on` (new C6 band follows parent CanvasLayer),
   `test_compass_band`, `test_world_boards_and_lore`, `test_meadow_rocks_t146`
-  (biome palette pin updated to the widened `bm_high` ramp 75-230 m).
+  (biome palette pin updated to the widened `bm_high` ramp 75-230 m),
+  `test_terrain_determinism`, `probe_placeable_stations` (stale wing-craft
+  checks updated to the #525 split acquisition law: wing in the bag, not the
+  ride ledger).
 - `probe_biome_hub_frames.gd` Vulkan run: 26 passed, 0 failed.
 - Smoke set (`sh scripts/godot_test_runner.sh`): 27 passed, 0 failed.
 - `sh scripts/godot_test_runner.sh --lint-sets`: OK (871 names, 48 pinned

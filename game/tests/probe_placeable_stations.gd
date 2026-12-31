@@ -179,11 +179,12 @@ func _run() -> void:
 	bag.add_item(ds.get_item("res_timber"), 6)
 	bag.add_item(ds.get_item("res_stone"), 1)
 	wb._on_craft_pressed("recipe_weaver_kite")
-	_check("the placed bench's Craft press executes the SAME gate (kite crafted)", \
-		ride.owns_mount("hall_owner", "glider_weaver_kite"))
-	_check("the mount law survives the placed bench (bag NEVER held a wing)", \
-		_count_id(bag, "glider_weaver_kite") == 0 \
-		and _count_id(bag, "res_timber") == 0 and _count_id(bag, "res_stone") == 0)
+	_check("the placed bench's Craft press executes the SAME gate (glider crafted into the bag)", \
+		_count_id(bag, "glider_weaver_kite") == 1 \
+		and bool(ride.owns_record("hall_owner", "glider_weaver_kite")) \
+		and not bool(ride.owns_mount("hall_owner", "glider_weaver_kite")))
+	_check("the split acquisition law survives the placed bench (wing in the bag, ingredients consumed)", \
+		_count_id(bag, "res_timber") == 0 and _count_id(bag, "res_stone") == 0)
 	var ws = root.get_node_or_null("/root/WorldStateProjection").world_state()
 	var delta_ok := false
 	for k in ws.world_state_keys("main"):
