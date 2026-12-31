@@ -42,7 +42,14 @@ const WIRE_HASH_NAME: String = "game.pck.hash"
 ## the seat while chunks stream (T107: 386 batches at +840 frames), so these
 ## ceilings bound the seat reading only.
 const CEIL_NODES: int = 4250          # T097: 3,695; T099: 3,634; T103: 3,650; T107 measured 3,801-3,821
-const CEIL_MESHES: int = 1080         # T097: 901; T099: 903; T103: 913; T107 measured 953-958
+const CEIL_MESHES: int = 1240         # T097: 901; T099: 903; T103: 913; T107 seat 25df7e34: 926
+                                      # (its own ceiling 950). The content rows since T107 -- T159
+                                      # mounts, T159 notice boards, T160 quartermasters, the mail
+                                      # posts (4cb7c024), T161 rider gear, T161 rival standing -- took
+                                      # the seat to 1105 (measured at 2239daf3, 2026-12-31), and #494's
+                                      # six sewn gliders add 1 on top (1106 at 113a9de1). Ceiling is
+                                      # 1106 + 12 %. NOTE: materials sit at 331/338 (98 %) -- the next
+                                      # content row trips H5, not this.
 const CEIL_MULTIMESHES: int = 260     # T097: 180; T099: 116; T103: 116; T107 measured 192-203
 const CEIL_MM_INSTANCES: int = 44000  # T097: 39,286; T099: 39,311; T103: 39,308; T107 measured 39,944-40,044
 const CEIL_MATERIALS: int = 338       # T097: 313; T099: 313; T103: 320; T107 measured 323
