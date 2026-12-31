@@ -1810,9 +1810,18 @@ sh ./scripts/godot_test_runner.sh test_foo               # one named test
 
 **Pick the set from the diff, not from habit.** `scripts/test_select.sh`
 maps changed paths to the sets that can see them (`smoke` always included),
-and `godot-ci.yml` uses it: a PR runs smoke + its area, a push to `staging`
-runs `all`. An unclassified path under `game/` selects `all` on purpose --
-guessing narrow on code nobody filed is how a regression ships untested.
+and `godot-ci.yml` uses it: a PR runs smoke + the sets its diff touches. The
+diff is taken against the branch the change is FOR (`pull_request.base.sha`,
+or a push's `before`), never against `staging` -- a `cairn`-based PR measured
+against staging carries every commit cairn has, which selected `all` (831
+tests, ~10 min) for a two-file change on every PR until T162-SYN-8FVFD. The
+matrix is sized from `--count` at <=100 tests per group (max 8), so an area
+set that grows fans out instead of becoming the critical path. An unclassified
+path under `game/` selects `all` on purpose -- guessing narrow on code nobody
+filed is how a regression ships untested. The heavy tier (the mesh soak, the
+full wasm export, `[all-heavy]`) lives in `ci-nightly.yml` on a schedule and
+`workflow_dispatch`; a PR runs the soak or the export only when its diff
+touches what they cover.
 
 **A test nobody registers is a test nobody runs.** `--lint-sets` is the
 coverage gate (plan-only, no Godot, seconds): every runnable test on disk --
@@ -2062,6 +2071,39 @@ var char_class_name := "warrior"  # OK
   the stone stays tracked and committed). If you must inspect the
   stone, use `vant horcrux inspect horcrux/<file>.svg` or read the
   README, never text search.
+
+## Lane working rules -- four, every round, on every box
+
+A lane lost a whole round when its sandbox died mid-way with the work only in
+that sandbox. These are the rules that make that cost a re-clone instead of a
+round. They are not advice; a lane that skips them is the lane that repeats it.
+
+1. **Push before you gate.** Commit and push the branch as soon as the first
+   small piece builds -- BEFORE running a gate, not after it goes green. Run
+   `git ls-remote --heads origin <branch>` first: if the branch is already
+   there you are adding to it, and if it is not, that first push is the thing
+   that survives a dead sandbox. `git push` needs no extra setup (the sandbox
+   provides the credential helper); a hook that fails is a cause to fix, never
+   something to bypass with `--no-verify`.
+2. **One gate set at a time, with limited jobs, and no full sweep.** A lane box
+   runs `JOBS=2 sh scripts/godot_test_runner.sh --set <area>`, one set at a
+   time. Two boots are ~1-1.5 GiB each; the runner's own cap is
+   `min(2 x cores, RAM/1536)`, which is 8 on a 4-core/16 GiB box, and letting
+   it choose is how the box OOMs. The full `--all` sweep is NOT a lane's job:
+   `godot-ci.yml` fans it out and `ci-nightly.yml` owns the heavy tier. A lane
+   runs the sets its diff can move, plus any gate the change could break.
+3. **Never run the same set twice to get a pass.** A red that goes green on a
+   re-run is a bug in the TEST, and re-running it teaches the lane that the
+   gate is noise -- which is how "merged with weaker evidence" starts. Reproduce
+   it deterministically first (a widened window, a shortened timer, a stubbed
+   predicate), fix the test, and record what proved the fix. The two worked
+   examples are in
+   [`labs/reports/T162-SYN-8FVFD_CI_SPEED.md`](./labs/reports/T162-SYN-8FVFD_CI_SPEED.md).
+4. **Stop a command that hangs past a few minutes, and report it.** A blocked
+   foreground command reads to the client as a lost sandbox. Kill it, say what
+   it was doing, and move on. A long run belongs in the background with its
+   output in a file -- `sh scripts/godot_test_runner.sh --set ui > /tmp/ui.log
+   2>&1 &` -- polled, not held open.
 
 ## Session hygiene (the 2026-10-13 disk-full incident — read this)
 
