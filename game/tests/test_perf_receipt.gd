@@ -57,13 +57,18 @@ const WIRE_HASH_NAME: String = "game.pck.hash"
 ## verdant shrine cache adds its own timber, and the contact shadows add one
 ## more -- except that material was `_BAD_SHADOW` and `_SWA_SHADOW`, TWO
 ## instances of the SAME `_make_shadow()` (it takes no arguments), so that
-## duplicate went and the bill read 340.
-## The ceiling is 340 + 12 %, the same headroom as the mesh rung.
+## duplicate went.
+## #533 then replaced the four badlands stone materials with one procedural
+## stone shader, so the seat reads 337 again -- the same number T163 read,
+## arrived at differently. The ceiling stays at 337 + 12 % = 380 rather than
+## tightening to the current reading, because STREAMING MOVES THIS SEAT: the
+## same journey measured 1149, 1161 and 1164 meshes on different runs, and a
+## material travels with a chunk that streams in.
 const CEIL_NODES: int = 4250          # T097: 3,695; T099: 3,634; T103: 3,650; T107 measured 3,801-3,821
 const CEIL_MESHES: int = 1240         # T097: 901; T099: 903; T103: 913; T107 seat 926; 2026-12-31: 1106
 const CEIL_MULTIMESHES: int = 260     # T097: 180; T099: 116; T103: 116; T107 measured 192-203
 const CEIL_MM_INSTANCES: int = 44000  # T097: 39,286; T099: 39,311; T103: 39,308; T107 measured 39,944-40,044
-const CEIL_MATERIALS: int = 380       # T097: 313; T099: 313; T103: 320; T107: 323; T163: 337; 2026-12-31: 340
+const CEIL_MATERIALS: int = 380       # T097: 313; T099: 313; T103: 320; T107: 323; T163: 337; 2026-12-31: 337
 const CEIL_BATCH_TRIS: int = 460000   # T097: 348,356; T099: 349,892; T103: 349,850; T107 measured 392,132-398,620
 const CEIL_MESH_TRIS: int = 410000    # T103: 611,474 at boot before the caps, 376,974 at this seat; T107 377,622-377,682
 
@@ -175,24 +180,40 @@ func _run() -> void:
 			"%d instances across %d batches" % [int(bill["multimesh_instances"]), int(bill["multimeshes"])])
 
 	# -- E fails-first: the counter is LIVE, not a constant -----------------
-	var probe := MeshInstance3D.new()
-	probe.name = "PerfReceiptProbe"
-	probe.mesh = QuadMesh.new()
-	var probe_mat := StandardMaterial3D.new()
-	probe_mat.albedo_color = Color(0.123, 0.456, 0.789)
-	probe.material_override = probe_mat
-	globe.add_child(probe)
-	await process_frame
-	var after: Dictionary = Receipt.draw_bill(globe)
-	var d_mesh: int = int(after["meshes"]) - int(bill["meshes"])
-	var d_mat: int = int(after["materials"]) - int(bill["materials"])
+	# THE PROBE'S DELTA IS MEASURED AGAINST A FRESH BASELINE, up to three
+	# times. The lanes are time-sliced, so the single frame the probe lives
+	# through can also carry a chunk install: that read meshes +3 / materials
+	# +1 with the material being the probe's, and charged two streamed meshes
+	# to a counter that was working fine. A retry re-baselines AFTER the chunk
+	# lands instead of widening the tolerance, so a counter that cannot move
+	# still fails all three times.
+	var d_mesh: int = 0
+	var d_mat: int = 0
+	var e_attempts: int = 0
+	while e_attempts < 3:
+		e_attempts += 1
+		var e_base: Dictionary = Receipt.draw_bill(globe)
+		var probe := MeshInstance3D.new()
+		probe.name = "PerfReceiptProbe"
+		probe.mesh = QuadMesh.new()
+		var probe_mat := StandardMaterial3D.new()
+		probe_mat.albedo_color = Color(0.123, 0.456, 0.789)
+		probe.material_override = probe_mat
+		globe.add_child(probe)
+		await process_frame
+		var after: Dictionary = Receipt.draw_bill(globe)
+		d_mesh = int(after["meshes"]) - int(e_base["meshes"])
+		d_mat = int(after["materials"]) - int(e_base["materials"])
+		probe.queue_free()
+		await process_frame
+		if d_mesh == 1 and d_mat == 1:
+			break
 	_check("E one added mesh with one new material moves the bill by exactly one of each",
 			d_mesh == 1 and d_mat == 1,
-			"meshes +%d, materials +%d (a counter that cannot move proves nothing)" % [d_mesh, d_mat])
-	probe.queue_free()
-	await process_frame
+			"meshes +%d, materials +%d in %d attempt(s) (a counter that cannot move proves nothing)" % [
+					d_mesh, d_mat, e_attempts])
 
-	# -- F the memory bill (info + a sanity floor) -------------------------
+# -- F the memory bill (info + a sanity floor) -------------------------
 	_info("memory / objects", "static=%.2f MB peak=%.2f MB objects=%d nodes=%d" % [
 			float(block["memory_mb"]),
 			snapped(Performance.get_monitor(Performance.MEMORY_STATIC_MAX) / Receipt.BYTES_MB, 0.01),
