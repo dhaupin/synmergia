@@ -18,7 +18,7 @@
 ##      memoized, no fall at the flat spawn / hill anchors; the clipmap
 ##      exposes waterfall_info() and the ribbon node name
 ##   H  shaders: waterfall.gdshader / terrain_splat / rock_detail /
-##      still_water load, WebGL2-safe (0 sampler uniforms on the new ones,
+##      still_water load, WebGL2-safe (still_water carries the generated weed
 ##      3 on terrain_splat), carry the new detail tokens
 ## Run: godot --headless --path . --script res://tests/test_terrain_shape_t149.gd
 extends SceneTree
@@ -311,7 +311,7 @@ func _run() -> void:
 	var sam_water: int = _shader_sampler_uniforms(sh_water) if sh_water != null else -1
 	var sam_rock: int = _shader_sampler_uniforms(sh_rock) if sh_rock != null else -1
 	var sam_fall: int = _shader_sampler_uniforms(sh_fall) if sh_fall != null else -1
-	_check("shaders stay WebGL2-safe (sampler uniforms: splat=%d water=%d rock=%d waterfall=%d)" % [sam_splat, sam_water, sam_rock, sam_fall], sam_splat == 3 and sam_water == 0 and sam_rock == 0 and sam_fall == 0)
+	_check("shaders stay WebGL2-safe (sampler uniforms: splat=%d water=%d [the weed bed] rock=%d waterfall=%d)" % [sam_splat, sam_water, sam_rock, sam_fall], sam_splat == 3 and sam_water == 1 and sam_rock == 0 and sam_fall == 0)
 	var txt_splat: String = _shader_text(SPLAT_PATH)
 	_check("terrain_splat carries the cliff strata + cracks, outcrop seam and beach strip",
 		txt_splat.contains("u_cliff_cracks") and txt_splat.contains("bed_seam") and txt_splat.contains("crack_n") and txt_splat.contains("u_beach_strip") and txt_splat.contains("u_beach_strip_m"))

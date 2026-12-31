@@ -856,6 +856,20 @@ next to a styled one. The audit and the migration ladder live in
   of the two is wrong -- and if the law is right, change the number, not the
   content it exists to protect.
 
+- **An A/B pixel receipt must FREEZE the clock, and a probe that measures must
+  state a verdict.** `probe_kelp_bed_frames` rendered two frames and printed
+  nothing, so the vacuous guard refused it (#513) -- and once it did measure, the
+  metric was still wrong: the water shader animates off `TIME`, so the ON and OFF
+  frames differed by **4.8%** of samples with every effect uniform PINNED to a
+  constant (it was measuring the ripple). `Engine.time_scale = 0.0` freezes the
+  shader clock, a same-state pair then reads **0.0% / 0.00**, and the real effect
+  measures **1.5% / 3.42**; a pinned switch reads zero and the leg reds. A
+  headless `DisplayServer` never emits `frame_post_draw`, so the pixel half is
+  skipped by `_has_renderer()` and the structural half (constants live, every
+  bound uniform DECLARED -- an undeclared one makes `set_shader_parameter` a
+  no-op -- and the texture loads) is the whole verdict there. The probe states
+  which half it ran instead of claiming a pass for pixels it never drew.
+
 - **A plate is stamped by the BODY, and restamped on the signal.**
   `FloatingName.player_text` existed with NO caller, so the world never drew a
   player nameplate at all -- a title and its colour could only live in a pane.
@@ -907,6 +921,26 @@ repo. If you only read one section of this file, read these:
    keeps creeping back from copied briefs. Never reintroduce it.
 
 ---
+
+## The task store has ONE honest door: `scripts/tasks_gate.sh`
+
+`npx @creadev.org/tasks@0.5.0 <verb>` executes NOTHING and exits 0. The package
+decides whether to run by matching `process.argv[1]` against `/cli\.(js|ts)$/`,
+and npm installs the bin as a symlink named `creadev-tasks`, so every `npx`
+spelling -- `check`, `index`, `fmt` -- is a silent no-op that reports success.
+`scripts/tasks_gate.sh` resolves the real `dist/cli.js`, refuses to report a
+pass unless `--version` answers `0.5.0`, then runs `check labs/tasks --strict`.
+
+The same trap ate two things in one round: a "strict gate PASS" that was the
+no-op, and an `index` that never rewrote `labs/tasks/README.md` (CI's `check`
+job then reds on `[stale-index]`). To write the index, resolve the CLI the way
+the gate does and pass the store:
+
+```bash
+CLI=$(npm exec --yes --package=@creadev.org/tasks@0.5.0 -- \
+  sh -c 'readlink -f "$(command -v creadev-tasks)"' | tail -n 1)
+node "$CLI" index labs/tasks && sh scripts/tasks_gate.sh
+```
 
 ## Task keys (new work)
 
