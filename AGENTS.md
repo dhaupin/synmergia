@@ -938,6 +938,13 @@ next to a styled one. The audit and the migration ladder live in
   is written twice. The glide camera seat is derived from the same span
   (`GlobePlayer.glide_camera_seat`), anchored so the widest wing reproduces
   the receipted `(0, 3.9, 9.5)` exactly.
+  Two consequences worth keeping: the stable's shop asks ONE question
+  (`RideService.owns_record`, ledger OR bag) -- asking only the ledger left a
+  bought wing's "Buy" row lit forever -- and a CRAFTED wing resolves as an
+  item first (`DataService.get_item` falls back to the glider catalog), so it
+  lands in the bag while a crafted beast still rides the ledger. The body
+  reads the equipped wing FRESH on every wear (`_worn_glider_id`), so an
+  unequip cannot leave the last wing in charge of the machine.
 
 ## READ FIRST
 
