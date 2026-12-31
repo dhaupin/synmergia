@@ -202,6 +202,18 @@ jobs:
           key: godot-import-${{ env.GODOT_VERSION }}-sidecars-v1-${{ hashFiles('game/**') }}
           restore-keys: |
             godot-import-${{ env.GODOT_VERSION }}-
+      - name: Restore the TRACKED import sidecars over the cache
+        # The cache carries `game/**/*.import` as a speed sidecar, but 25 of
+        # them are TRACKED and carry POLICY (compress/mode=2 + mipmaps for the
+        # 15 terrain skins and the 10 grain tiles, R4/T108). `restore-keys` is a
+        # PREFIX match, so a near-miss hands back a cache made BEFORE that
+        # policy landed: the checkout's files were silently replaced by
+        # lossless ones, the import pass then saw them as valid and left them
+        # alone, and `test_grain_texture_import` went red on CI while green
+        # locally (#490 -- same three FAILED lines reproduced by clobbering the
+        # files by hand). The CHECKOUT is authoritative; the cache may only
+        # fill in the UNTRACKED sidecars.
+        run: git checkout -- '*.import' '*.uid' 2>/dev/null || true
       - name: Warm the class cache
         # R7 (CI velocity): an EXACT cache-key hit already holds the import for
         # THIS tree (the key is hashFiles('game/**') + engine version), so the
@@ -316,6 +328,19 @@ jobs:
           key: godot-import-${{ env.GODOT_VERSION }}-sidecars-v1-${{ hashFiles('game/**') }}
           restore-keys: |
             godot-import-${{ env.GODOT_VERSION }}-
+      - name: Restore the TRACKED import sidecars over the cache
+        # The cache carries `game/**/*.import` as a speed sidecar, but 25 of
+        # them are TRACKED and carry POLICY (compress/mode=2 + mipmaps for the
+        # 15 terrain skins and the 10 grain tiles, R4/T108). `restore-keys` is a
+        # PREFIX match, so a near-miss hands back a cache made BEFORE that
+        # policy landed: the checkout's files were silently replaced by
+        # lossless ones, the import pass then saw them as valid and left them
+        # alone, and `test_grain_texture_import` went red on CI while green
+        # locally (#490 -- same three FAILED lines reproduced by clobbering the
+        # files by hand). The CHECKOUT is authoritative; the cache may only
+        # fill in the UNTRACKED sidecars.
+        if: steps.owed.outputs.run == 'true'
+        run: git checkout -- '*.import' '*.uid' 2>/dev/null || true
       - name: Warm the class cache
         if: steps.owed.outputs.run == 'true'
         run: |

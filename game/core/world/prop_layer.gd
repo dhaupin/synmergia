@@ -102,6 +102,7 @@ const TREE_CLEAR_M: float = PropStream.TREE_CLEAR_M
 const DETAIL_CLEAR_M: float = PropStream.DETAIL_CLEAR_M
 const STONE_CLEAR_M: float = PropStream.STONE_CLEAR_M
 const ROCK_DETAIL_SHADER_PATH: String = PropBuilders.ROCK_DETAIL_SHADER_PATH
+const REED_RIPPLE_SHADER_PATH: String = PropBuilders.REED_RIPPLE_SHADER_PATH
 
 const FAMILY_DEEP: int = PropLayout.FAMILY_DEEP
 ## Deep-bed tuning: respawn windows, the seat embed and the gather reach.
@@ -372,6 +373,12 @@ func _grass_free_children(key: int) -> void:
 func _grass_lattice_step(key: int, job: Dictionary, t0: int, budget_ms: float) -> bool:
 	return PropStream._grass_lattice_step(self, key, job, t0, budget_ms)
 
+func _grass_band_has_node(key: int, viewer_dir: Vector3, radius: float) -> bool:
+	return PropStream._grass_band_has_node(self, key, viewer_dir, radius)
+
+func _grass_lattice_ground(key: int, job: Dictionary, t0: int, budget_ms: float) -> bool:
+	return PropStream._grass_lattice_ground(self, key, job, t0, budget_ms)
+
 func _derive_chunk(key: int, allow_stage: bool = true) -> Dictionary:
 	return PropStream._derive_chunk(self, key, allow_stage)
 
@@ -588,6 +595,9 @@ static func lichen_crest_col(tone: float) -> Color:
 static func lichen_crest_height(rl: float, tone: float) -> float:
 	return PropBuilders.lichen_crest_height(rl, tone)
 
+static func _kelp_tone_color(tone: float) -> Color:
+	return PropBuilders._kelp_tone_color(tone)
+
 func _wildflower_palette() -> Array:
 	return PropBuilders._wildflower_palette(self)
 
@@ -740,6 +750,9 @@ func _meadow_kelp_material(flat: bool = false) -> ShaderMaterial:
 
 func _ripple_material() -> Material:
 	return PropBuilders._ripple_material(self)
+
+func _ripple_instances(node: Node3D, key: int, ripples: Array) -> MultiMeshInstance3D:
+	return PropBuilders._ripple_instances(self, node, key, ripples)
 
 func _seed_head_material() -> ShaderMaterial:
 	return PropBuilders._seed_head_material(self)

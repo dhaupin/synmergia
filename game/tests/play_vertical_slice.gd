@@ -364,11 +364,17 @@ func stages() -> void:
 		level_guard += 1
 	var passed: Dictionary = _ws.use_gateway(gw_id, _player)
 	var zone_after_door := str(_zm.get_entity_zone_id(_player))
+	# An instanced destination stands the hero in a ROOM of its own, so the body's
+	# zone id is the room's ('instance_0'); the zone it belongs to is the record's
+	# base. Compare the BASE, never the raw id.
+	var zone_after_base := zone_after_door
+	if _zm.is_room_id(zone_after_door):
+		zone_after_base = str(_zm.get_instance(zone_after_door).get("base_zone_id", zone_after_door))
 	_check("door -- the same door opens once the level is met and moves the hero",
 		str(passed.get("zone_id", "")) == str(gw_record.destination_zone_id)
-			and zone_after_door == str(gw_record.destination_zone_id),
-		"level=%d (needed %d) dest='%s' zone=%s" % [
-			int(_player.level), gw_level, str(passed.get("zone_id", "")), zone_after_door])
+			and zone_after_base == str(gw_record.destination_zone_id),
+		"level=%d (needed %d) dest='%s' zone=%s (base=%s)" % [
+			int(_player.level), gw_level, str(passed.get("zone_id", "")), zone_after_door, zone_after_base])
 
 	# --- 12. INSTANCE BOSS -------------------------------------------------
 	# The dungeon zone is instanced, so its boss arrives with the room. Kill it
