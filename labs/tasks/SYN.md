@@ -28,3 +28,4 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G0F6-SYN-AK5V0 | WORLD: the next thin biome hub, plus rendered frames of the last two | done | world-freebuff | 2026-12-31 | #515 |
 | T0G0F9-SYN-GKV0M | EXPERIENCES: the remaining unnamed DictStore sites -- name what owns a row, leave what does not | done | SYN-openhands | 2026-12-31 | #514 |
 | T0G0F9-SYN-ZE4F0 | SECURITY: the ws advisory -- #498's bump rode #503, record it | done | SYN-openhands | 2026-12-31 | #503 |
+| T0G0JJ-SYN-7633T | DATA: side content and the systems players touch daily -- chests, mail rewards, event tables | in progress | data-buffy | 2026-12-31 | - |
