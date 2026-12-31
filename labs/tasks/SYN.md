@@ -6,7 +6,7 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 
 | id | title | status | owner | updated | links |
 | --- | --- | --- | --- | --- | --- |
-| T0G06T-SYN-2MQPM | WORLD: housing, mail, quests and title IDs -- every system already has a row, a service and a test | in progress | world-freebuff | 2026-12-31 | - |
+| T0G06T-SYN-2MQPM | WORLD: housing, mail, quests and title IDs -- every system already has a row, a service and a test | done | world-freebuff | 2026-12-31 | #492 |
 | T0G06T-SYN-7JY32 | DATA: dead content and honest reachability -- every quest, item, recipe and gate reaches a door that reads its own fields | todo | - | 2026-12-31 | - |
 | T0G06T-SYN-B0SCT | SECURITY: gate the baseline sweep and close the untrusted-input boundary | todo | - | 2026-12-31 | - |
 | T0G06T-SYN-BGNAZ | TERRAIN: finish the rewild correction, then kelp caustics, refraction and a weed texture | todo | - | 2026-12-31 | - |
