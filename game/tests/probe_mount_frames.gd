@@ -51,6 +51,10 @@ const FOV_LINEUP: float = 50.0
 const INK_THRESHOLD: float = 0.06
 const STRIDE: int = 4
 const MIN_INK: float = 0.02
+## The legs are a small, partly mount-occluded part of a full frame, so a
+## stance change is a few tenths of a percent of the image -- measured 0.86%
+## for a 0.22 m knee shift. This is the bar for THAT comparison only.
+const WIDTH_INK_MIN: float = 0.004
 ## The pelvis meets the pad; a couple of centimetres of flesh is allowed.
 const SEAT_TOL_M: float = 0.06
 
@@ -207,19 +211,59 @@ func _shoot_seated(mount_id: String) -> void:
 	var lowest: float = host.position.y + body.position.y + PlayerBodyModel.lowest_y(body)
 	_assert(lowest > 0.05, "%s: the seated rider never reaches the ground (lowest %.3f m)" % [mount_id, lowest])
 
-	# -- side ---------------------------------------------------------
+	# -- the saddle WIDTH: the mount's own number drives the stance -----
+	# The seat pose bakes ONE stance; SeatSplay moves each thigh joint by
+	# half the authored width difference, so the knees straddle the flank
+	# the record was measured at. The pelvis must not move: a wider mount
+	# opens the legs, it never lifts the seat.
+	var mount_rec = _ds.get_model(mount_id)
+	var width: float = MountVisualScript.seat_width_of(mount_rec)
+	var base_width: float = RigStruct.get_instance().seat_base_width()
+	var skel := PlayerBodyModel.find_skeleton(body)
+	_assert(skel != null, "%s: the rider has a skeleton to splay" % mount_id)
+	var splay: SeatSplay = null
+	if skel != null:
+		splay = SeatSplay.new()
+		splay.name = "SeatSplay"
+		skel.add_child(splay)
+		splay.set_width(width, base_width)
+		await process_frame
+		await process_frame
+		var knee_span: float = _knee_span(body, skel)
+		_assert(absf(knee_span - width) <= 0.03,
+				"%s: the knees straddle the authored width (%.3f m of %.3f m)" % [mount_id, knee_span, width])
+		var pelvis_after: float = host.position.y + body.position.y \
+				+ PlayerBodyModel.bone_origin_y(body, str(seat_rec.get("anchor_bone", "hips"))) \
+				- float(seat_rec.get("clearance_m", 0.0))
+		_assert(absf(pelvis_after - pad_world) <= SEAT_TOL_M,
+				"%s: the splay leaves the pelvis on the pad (%.3f m vs %.3f m)" % [mount_id, pelvis_after, pad_world])
+
+	# -- side, BAKED first: the same camera, the shipped stance ---------
 	_cam.fov = FOV_SEAT
 	_cam.global_position = Vector3(5.0, 2.3, -0.6)
 	_cam.look_at(Vector3(0.0, 1.45, 0.0), Vector3.UP)
+	if splay != null:
+		splay.set_width(0.0, base_width)
+	await process_frame
+	await process_frame
+	var baked: Image = await _grab()
+	var baked_path: String = _out_dir.path_join("seated_%s_side_baked.png" % mount_id.trim_prefix("mount_"))
+	_assert(baked.save_png(baked_path) == OK, "%s: saved %s" % [mount_id, baked_path.get_file()])
+
+	# -- side, at the authored width ------------------------------------
+	if splay != null:
+		splay.set_width(width, base_width)
 	await process_frame
 	await process_frame
 	var side: Image = await _grab()
 	var side_path: String = _out_dir.path_join("seated_%s_side.png" % mount_id.trim_prefix("mount_"))
 	_assert(side.save_png(side_path) == OK, "%s: saved %s" % [mount_id, side_path.get_file()])
 
-	# -- behind -------------------------------------------------------
-	_cam.global_position = Vector3(0.35, 2.6, 4.6)
-	_cam.look_at(Vector3(0.0, 1.5, 0.0), Vector3.UP)
+	# -- behind, high and off the shoulder: a dead-level rear view puts the
+	#    whole barrel between the camera and the legs, so the stance cannot
+	#    read. A rear 3/4 from above shows the knees against both flanks.
+	_cam.global_position = Vector3(1.9, 3.7, 4.2)
+	_cam.look_at(Vector3(0.0, 1.35, 0.0), Vector3.UP)
 	await process_frame
 	await process_frame
 	var behind: Image = await _grab()
@@ -227,6 +271,18 @@ func _shoot_seated(mount_id: String) -> void:
 	_assert(behind.save_png(behind_path) == OK, "%s: saved %s" % [mount_id, behind_path.get_file()])
 	_assert(_ink_delta(side, behind) >= MIN_INK,
 			"%s: the two views really differ (%.2f%%)" % [mount_id, _ink_delta(side, behind) * 100.0])
+	# The width is a STANCE, so it has to move pixels: compare the shipped
+	# pose with the authored one on the same camera. Only mounts whose
+	# saddle differs from the pose's own width can show a delta (the pose is
+	# authored at %.2f m), so the pair is saved for every mount and the ink
+	# is only asserted where there is a real shift to see.
+	var shift_m: float = absf(width - base_width)
+	var width_ink: float = _ink_delta(baked, side)
+	if shift_m >= 0.10:
+		_assert(width_ink >= WIDTH_INK_MIN,
+				"%s: the authored width really moves the stance (%.2f m shift, %.2f%% ink)" % [mount_id, shift_m, width_ink * 100.0])
+	print("    %s: saddle %.2f m (pose %.2f m), knees %.3f m, baked-vs-authored ink %.2f%%" % [
+			mount_id, width, base_width, _knee_span(body, skel), width_ink * 100.0])
 
 	# -- dismount: release the pose, stand on the ground --------------
 	visual.clear()
@@ -318,6 +374,28 @@ func _seat_body(body: Node3D) -> void:
 	var y: float = PlayerBodyModel.seat_root_y(body, seat_rec, -SKIN)
 	if not is_nan(y):
 		body.position.y = y
+
+
+## The rider's knee span in metres, off the pose skinning uses. A
+## SkeletonModifier3D writes that pose, which is what
+## `get_bone_global_pose_no_override()` reads -- `get_bone_global_pose()`
+## answers the pose BEFORE the modifier, so measuring with it would report
+## every splay as no change at all.
+func _knee_span(body: Node3D, skel: Skeleton3D) -> float:
+	if skel == null:
+		return 0.0
+	var hips := _bone_x(body, skel, "hips")
+	var left := _bone_x(body, skel, "shin_l")
+	var right := _bone_x(body, skel, "shin_r")
+	return absf(left - hips) + absf(right - hips)
+
+
+func _bone_x(body: Node3D, skel: Skeleton3D, bone: String) -> float:
+	var idx := skel.find_bone(bone)
+	if idx < 0:
+		return 0.0
+	var world: Vector3 = skel.global_transform * skel.get_bone_global_pose_no_override(idx).origin
+	return (body.global_transform.affine_inverse() * world).x
 
 
 ## The standing law (GlobeWorldPlayer._seat_species_model): the model's lowest

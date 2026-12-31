@@ -258,7 +258,8 @@
       "mount_seat": {
         "anchor_bone": "hips",
         "clearance_m": 0.11,
-        "blend_s": 0.22
+        "blend_s": 0.22,
+        "base_width_m": 0.44
       },
       "why": "the mounted pose: astride, thighs forward and splayed, hands carried down-forward to the grip; held for as long as the body is mounted, so ends_on_move is false -- the MOUNT moves, the rider does not walk out of it"
     }

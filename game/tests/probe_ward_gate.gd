@@ -59,7 +59,7 @@ func _run() -> void:
 	_check("the key role is the reserved GM role (0, never via .tres)", \
 		gate != null and int(gate.key_role) == int(CCL.Role.GM) and int(CCL.Role.GM) == 0)
 	_check("the Skywarden is the token mount (the warden's key)", \
-		gate != null and Array(gate.key_mounts).has("mount_gm_skywarden"))
+		gate != null and Array(gate.key_mount_ids).has("mount_gm_skywarden"))
 	_check("the registry ships with an EMPTY embargo (a breach is an edit or a call)", \
 		gate != null and Array(gate.embargoed_items).is_empty())
 	_check("the registry names what it opens", \
@@ -91,7 +91,7 @@ func _run() -> void:
 	item_gate.id = "gate_probe_items"
 	item_gate.key_role = 0
 	var token_mounts: Array[String] = ["mount_gm_skywarden"]
-	item_gate.key_mounts = token_mounts
+	item_gate.key_mount_ids = token_mounts
 	var token_items: Array[String] = ["item_quest_sealed_writ"]
 	item_gate.key_items = token_items
 	_check("the item leg: a warden without the token item is still CLOSED", \

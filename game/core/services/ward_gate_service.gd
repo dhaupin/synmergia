@@ -90,7 +90,7 @@ func gate_open_for(player_id: String, gate) -> bool:
 		return false
 	if not _has_role(player_id, int(gate.key_role)):
 		return false
-	for mount_id in gate.key_mounts:
+	for mount_id in gate.key_mount_ids:
 		if RideService == null or not RideService.owns_mount(player_id, str(mount_id)):
 			return false
 	for item_id in gate.key_items:

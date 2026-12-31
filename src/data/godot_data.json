@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-30T23:11:22.997Z",
+  "lastSyncedAt": "2026-12-31T00:47:19.760Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -1636,9 +1636,9 @@
       },
       {
         "family": "gates",
-        "field": "key_mounts",
+        "field": "key_mount_ids",
         "target": "mounts",
-        "kind": "nested",
+        "kind": "refs",
         "required": true
       },
       {
@@ -22154,7 +22154,7 @@
       "display_name": "The Wardens' Keyring",
       "description": "The hard gate: every admin key in one ring, and the breach embargo in the same place. A gate opens only when every key signal matches -- the reserved role truth, the Skywarden in the ownership ledger, and any token items. The absence of any signal keeps it closed; an unknown rider is always a closed gate.",
       "key_role": 0,
-      "key_mounts": [
+      "key_mount_ids": [
         "mount_gm_skywarden"
       ],
       "key_items": [],
@@ -28135,6 +28135,7 @@
           ]
         }
       },
+      "seat_width_m": 0.56,
       "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
       "license": "MIT",
       "_sourceFile": "game/data/models/mounts/mount_gm_skywarden.tres",
@@ -28160,6 +28161,7 @@
           ]
         }
       },
+      "seat_width_m": 0.44,
       "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
       "license": "MIT",
       "_sourceFile": "game/data/models/mounts/mount_gullwing.tres",
@@ -28185,6 +28187,7 @@
           ]
         }
       },
+      "seat_width_m": 0.5,
       "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
       "license": "MIT",
       "_sourceFile": "game/data/models/mounts/mount_meadow_pacer.tres",
@@ -28210,6 +28213,7 @@
           ]
         }
       },
+      "seat_width_m": 0.44,
       "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
       "license": "MIT",
       "_sourceFile": "game/data/models/mounts/mount_moonwing_moth.tres",
@@ -28235,6 +28239,7 @@
           ]
         }
       },
+      "seat_width_m": 0.46,
       "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
       "license": "MIT",
       "_sourceFile": "game/data/models/mounts/mount_pearl_ray.tres",
@@ -28260,6 +28265,7 @@
           ]
         }
       },
+      "seat_width_m": 0.66,
       "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
       "license": "MIT",
       "_sourceFile": "game/data/models/mounts/mount_plains_runner.tres",
@@ -28285,6 +28291,7 @@
           ]
         }
       },
+      "seat_width_m": 0.46,
       "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
       "license": "MIT",
       "_sourceFile": "game/data/models/mounts/mount_reef_glider.tres",
@@ -28310,6 +28317,7 @@
           ]
         }
       },
+      "seat_width_m": 0.44,
       "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
       "license": "MIT",
       "_sourceFile": "game/data/models/mounts/mount_skyreef_soarer.tres",
@@ -28335,6 +28343,7 @@
           ]
         }
       },
+      "seat_width_m": 0.5,
       "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
       "license": "MIT",
       "_sourceFile": "game/data/models/mounts/mount_storm_lancer.tres",
@@ -28360,6 +28369,7 @@
           ]
         }
       },
+      "seat_width_m": 0.46,
       "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
       "license": "MIT",
       "_sourceFile": "game/data/models/mounts/mount_trench_wyrm.tres",
@@ -28385,6 +28395,7 @@
           ]
         }
       },
+      "seat_width_m": 0.46,
       "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
       "license": "MIT",
       "_sourceFile": "game/data/models/mounts/mount_vesper_whale.tres",
@@ -28767,7 +28778,11 @@
         "cast": "cast",
         "hurt": "hurt",
         "emote_wave": "emote_wave",
-        "emote_bow": "emote_bow"
+        "emote_bow": "emote_bow",
+        "emote_dance": "emote_dance",
+        "emote_sit": "emote_sit",
+        "emote_cheer": "emote_cheer",
+        "ride_sit": "ride_sit"
       },
       "generator": "scripts/gen_player_models.py",
       "license": "MIT",
@@ -28791,7 +28806,11 @@
         "cast": "cast",
         "hurt": "hurt",
         "emote_wave": "emote_wave",
-        "emote_bow": "emote_bow"
+        "emote_bow": "emote_bow",
+        "emote_dance": "emote_dance",
+        "emote_sit": "emote_sit",
+        "emote_cheer": "emote_cheer",
+        "ride_sit": "ride_sit"
       },
       "generator": "scripts/gen_player_models.py",
       "license": "MIT",
@@ -28815,7 +28834,11 @@
         "cast": "cast",
         "hurt": "hurt",
         "emote_wave": "emote_wave",
-        "emote_bow": "emote_bow"
+        "emote_bow": "emote_bow",
+        "emote_dance": "emote_dance",
+        "emote_sit": "emote_sit",
+        "emote_cheer": "emote_cheer",
+        "ride_sit": "ride_sit"
       },
       "generator": "scripts/gen_player_models.py",
       "license": "MIT",
@@ -28839,7 +28862,11 @@
         "cast": "cast",
         "hurt": "hurt",
         "emote_wave": "emote_wave",
-        "emote_bow": "emote_bow"
+        "emote_bow": "emote_bow",
+        "emote_dance": "emote_dance",
+        "emote_sit": "emote_sit",
+        "emote_cheer": "emote_cheer",
+        "ride_sit": "ride_sit"
       },
       "generator": "scripts/gen_player_models.py",
       "license": "MIT",
@@ -28863,7 +28890,11 @@
         "cast": "cast",
         "hurt": "hurt",
         "emote_wave": "emote_wave",
-        "emote_bow": "emote_bow"
+        "emote_bow": "emote_bow",
+        "emote_dance": "emote_dance",
+        "emote_sit": "emote_sit",
+        "emote_cheer": "emote_cheer",
+        "ride_sit": "ride_sit"
       },
       "generator": "scripts/gen_player_models.py",
       "license": "MIT",
@@ -28887,7 +28918,11 @@
         "cast": "cast",
         "hurt": "hurt",
         "emote_wave": "emote_wave",
-        "emote_bow": "emote_bow"
+        "emote_bow": "emote_bow",
+        "emote_dance": "emote_dance",
+        "emote_sit": "emote_sit",
+        "emote_cheer": "emote_cheer",
+        "ride_sit": "ride_sit"
       },
       "generator": "scripts/gen_player_models.py",
       "license": "MIT",

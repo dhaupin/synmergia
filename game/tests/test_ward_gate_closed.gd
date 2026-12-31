@@ -60,7 +60,7 @@ func _gate(role: int, mounts: Array, items: Array = []) -> Resource:
 	var g = _wg_data().new()
 	g.id = "gate_probe_closed"
 	g.key_role = role
-	g.key_mounts = _mounts(mounts)
+	g.key_mount_ids = _mounts(mounts)
 	g.key_items = _mounts(items)
 	return g
 
@@ -167,7 +167,7 @@ func _run() -> void:
 		var g = all[gate_id]
 		if g == null:
 			continue
-		if Array(g.key_mounts).is_empty() and Array(g.key_items).is_empty():
+		if Array(g.key_mount_ids).is_empty() and Array(g.key_items).is_empty():
 			role_only.append(str(gate_id))
 		if str(g.id) != str(gate_id):
 			bad_id.append("%s != %s" % [str(gate_id), str(g.id)])

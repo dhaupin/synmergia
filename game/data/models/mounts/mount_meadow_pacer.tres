@@ -12,5 +12,6 @@ asset_path = "res://data/models/mounts/mount_meadow_pacer.glb"
 scale = 1.0
 source_path = "game/data/art/src/mount_meadow_pacer/mount_meadow_pacer.sculta"
 attachment_points = {"seat_driver": Vector3(0, 1.35, 0)}
+seat_width_m = 0.50
 generator = "sculta 0.6.0 (npx sculta-3d eval --scene --critique)"
 license = "MIT"

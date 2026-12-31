@@ -141,6 +141,8 @@ func _check_shape() -> void:
 				errors.append("clip '%s' has a negative seat clearance" % cid)
 			if float(seat.get("blend_s", 0.0)) < 0.0:
 				errors.append("clip '%s' has a negative seat blend" % cid)
+			if seat.has("base_width_m") and float(seat.get("base_width_m", 0.0)) <= 0.0:
+				errors.append("clip '%s' authors a seat base_width_m that is not > 0" % cid)
 	_check_locomotion_bands()
 	for e in emotes.get("emotes", []):
 		var eid := str(e.get("id", ""))
@@ -369,6 +371,19 @@ func mount_seat(clip_id: String) -> Dictionary:
 		_refuse("clip '%s' seats on '%s', which is not a bone" % [clip_id, str(seat.get("anchor_bone", ""))])
 		return {}
 	return seat
+
+
+## The saddle width the seat pose was AUTHORED for, in metres: the knee span
+## the shipped clip bakes. A mount's own `ModelData.seat_width_m` is measured
+## against this, so the splay is a delta from the pose and not from a guess.
+## A seat record that authors none answers SeatSplay's default (one number).
+func seat_base_width() -> float:
+	var clip := seat_clip()
+	if clip.is_empty():
+		return SeatSplay.DEFAULT_BASE_WIDTH_M
+	var seat := mount_seat(clip)
+	var w := float(seat.get("base_width_m", 0.0))
+	return w if w > 0.0 else SeatSplay.DEFAULT_BASE_WIDTH_M
 
 
 ## The clip the catalog marks as a MOUNT SEAT (the pose a mounted body holds),
