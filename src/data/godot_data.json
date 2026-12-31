@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-31T07:44:12.994Z",
+  "lastSyncedAt": "2026-12-31T08:46:20.108Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -30,7 +30,7 @@
     "loot_tables": 23,
     "lore_sources": 12,
     "mail_posts": 12,
-    "models": 114,
+    "models": 120,
     "mounts": 11,
     "movement_profiles": 12,
     "mysteries": 5,
@@ -2648,6 +2648,30 @@
       {
         "record": "hitbox_profiles/hitbox_player.tres",
         "reason": "code-owned default: playable species resolve 'hitbox_player' through DataService.resolve_player_hitbox_profile (core/services/data_service.gd:1270); no data record names it"
+      },
+      {
+        "record": "models/gliders/glider_drift_kite.tres",
+        "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
+      },
+      {
+        "record": "models/gliders/glider_gullwing_shade.tres",
+        "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
+      },
+      {
+        "record": "models/gliders/glider_reclaimer_ribs.tres",
+        "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
+      },
+      {
+        "record": "models/gliders/glider_sewn_swallow.tres",
+        "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
+      },
+      {
+        "record": "models/gliders/glider_storm_spine.tres",
+        "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
+      },
+      {
+        "record": "models/gliders/glider_weaver_kite.tres",
+        "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
       },
       {
         "record": "models/markers/marker_ancient_door.tres",
@@ -23010,7 +23034,7 @@
       "display_name": "Drift Kite",
       "description": "A ridged linen wing on a willow frame. Snap it open over a drop and the valley slows down beneath you.",
       "icon_path": "res://icons/mounts/gullwing.png",
-      "model_path": "",
+      "model_path": "res://data/models/gliders/glider_drift_kite.glb",
       "kind": 4,
       "speed_multiplier": 1.25,
       "movement_profile_id": "movement_glider",
@@ -23038,7 +23062,7 @@
       "display_name": "Gullwing Shade",
       "description": "A gull-boned frame under dyed canvas, tuned by the harbor wind-readers. Holds a thermal like it owes it something.",
       "icon_path": "res://icons/mounts/gullwing.png",
-      "model_path": "",
+      "model_path": "res://data/models/gliders/glider_gullwing_shade.glb",
       "kind": 4,
       "speed_multiplier": 1.65,
       "movement_profile_id": "movement_glider",
@@ -23066,7 +23090,7 @@
       "display_name": "Reclaimer Ribs",
       "description": "A wing of salvaged alloy ribs and patched membrane, carried up the Spire rung by rung. The favor that bought it is sewn into every seam.",
       "icon_path": "res://icons/mounts/gullwing.png",
-      "model_path": "",
+      "model_path": "res://data/models/gliders/glider_reclaimer_ribs.glb",
       "kind": 4,
       "speed_multiplier": 1.8,
       "movement_profile_id": "movement_glider",
@@ -23094,7 +23118,7 @@
       "display_name": "Sewn Swallow",
       "description": "A swallow-cut wing stitched from retted flax. Answers a lean before you finish making it.",
       "icon_path": "res://icons/mounts/gullwing.png",
-      "model_path": "",
+      "model_path": "res://data/models/gliders/glider_sewn_swallow.glb",
       "kind": 4,
       "speed_multiplier": 1.45,
       "movement_profile_id": "movement_glider",
@@ -23122,7 +23146,7 @@
       "display_name": "Storm Spine",
       "description": "A spine of storm-forged struts carrying a wing of woven sky. It does not fall so much as choose where the ground happens.",
       "icon_path": "res://icons/mounts/gullwing.png",
-      "model_path": "",
+      "model_path": "res://data/models/gliders/glider_storm_spine.glb",
       "kind": 4,
       "speed_multiplier": 1.95,
       "movement_profile_id": "movement_glider",
@@ -23150,7 +23174,7 @@
       "display_name": "Weaver's Kite",
       "description": "A workbench kite: pine spars, flax web, and a stone-weighted tail. The cheapest wings in the reclaim that still answer a lean -- the training kite a carpenter sews for their own first jump.",
       "icon_path": "res://icons/mounts/gullwing.png",
-      "model_path": "",
+      "model_path": "res://data/models/gliders/glider_weaver_kite.glb",
       "kind": 4,
       "speed_multiplier": 1.25,
       "movement_profile_id": "movement_glider",
@@ -28789,6 +28813,156 @@
       "generator": "sculta 0.5.1 (npx -y sculta-3d eval --scene --critique)",
       "license": "MIT",
       "_sourceFile": "game/data/models/gear/gear_wand.tres",
+      "_scriptClass": "ModelData"
+    },
+    "glider_drift_kite": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "glider_drift_kite",
+      "display_name": "Drift Kite",
+      "description": "A ridged linen wing on a willow frame: linen sail panels over a willow keel, a teal seam along each leading edge, and a grip bar the hands hold. Base at the grip bar, wing skin 0.60 m above it.",
+      "kind": 1,
+      "asset_path": "res://data/models/gliders/glider_drift_kite.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/glider_drift_kite/glider_drift_kite.sculta",
+      "attachment_points": {
+        "grip": {
+          "v3": [
+            0,
+            0.02,
+            -0.16
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (sculta eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/gliders/glider_drift_kite.tres",
+      "_scriptClass": "ModelData"
+    },
+    "glider_gullwing_shade": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "glider_gullwing_shade",
+      "display_name": "Gullwing Shade",
+      "description": "Slate canvas panels that bend up at the tips the way a gull's wing does, over an iron frame with a rusted kingpost. Base at the grip bar, wing skin 0.60 m above it.",
+      "kind": 1,
+      "asset_path": "res://data/models/gliders/glider_gullwing_shade.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/glider_gullwing_shade/glider_gullwing_shade.sculta",
+      "attachment_points": {
+        "grip": {
+          "v3": [
+            0,
+            0.02,
+            -0.16
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (sculta eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/gliders/glider_gullwing_shade.tres",
+      "_scriptClass": "ModelData"
+    },
+    "glider_reclaimer_ribs": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "glider_reclaimer_ribs",
+      "display_name": "Reclaimer Ribs",
+      "description": "Salvaged alloy ribs over patched parchment, the rust showing through every seam. Base at the grip bar, wing skin 0.60 m above it.",
+      "kind": 1,
+      "asset_path": "res://data/models/gliders/glider_reclaimer_ribs.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/glider_reclaimer_ribs/glider_reclaimer_ribs.sculta",
+      "attachment_points": {
+        "grip": {
+          "v3": [
+            0,
+            0.02,
+            -0.16
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (sculta eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/gliders/glider_reclaimer_ribs.tres",
+      "_scriptClass": "ModelData"
+    },
+    "glider_sewn_swallow": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "glider_sewn_swallow",
+      "display_name": "Sewn Swallow",
+      "description": "A swallow-cut wing of indigo flax with three rows of cream stitching and a forked tail. Base at the grip bar, wing skin 0.60 m above it.",
+      "kind": 1,
+      "asset_path": "res://data/models/gliders/glider_sewn_swallow.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/glider_sewn_swallow/glider_sewn_swallow.sculta",
+      "attachment_points": {
+        "grip": {
+          "v3": [
+            0,
+            0.02,
+            -0.16
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (sculta eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/gliders/glider_sewn_swallow.tres",
+      "_scriptClass": "ModelData"
+    },
+    "glider_storm_spine": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "glider_storm_spine",
+      "display_name": "Storm Spine",
+      "description": "A steel sail over a ventral spine of four storm-forged struts, arced with teal lightning. Base at the grip bar, wing skin 0.60 m above it.",
+      "kind": 1,
+      "asset_path": "res://data/models/gliders/glider_storm_spine.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/glider_storm_spine/glider_storm_spine.sculta",
+      "attachment_points": {
+        "grip": {
+          "v3": [
+            0,
+            0.02,
+            -0.16
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (sculta eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/gliders/glider_storm_spine.tres",
+      "_scriptClass": "ModelData"
+    },
+    "glider_weaver_kite": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "glider_weaver_kite",
+      "display_name": "Weaver's Kite",
+      "description": "A workbench kite: reed spars, ochre web and three woven weft strips per side. Base at the grip bar, wing skin 0.60 m above it.",
+      "kind": 1,
+      "asset_path": "res://data/models/gliders/glider_weaver_kite.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/glider_weaver_kite/glider_weaver_kite.sculta",
+      "attachment_points": {
+        "grip": {
+          "v3": [
+            0,
+            0.02,
+            -0.16
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (sculta eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/gliders/glider_weaver_kite.tres",
       "_scriptClass": "ModelData"
     },
     "marker_ancient_door": {

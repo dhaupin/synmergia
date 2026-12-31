@@ -443,6 +443,60 @@
       "round": 6
     },
     {
+      "path": "game/data/models/gliders/glider_drift_kite.tres",
+      "reader": {
+        "file": "game/entities/glider_visual.gd",
+        "symbol": "model_for"
+      },
+      "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row",
+      "round": 16
+    },
+    {
+      "path": "game/data/models/gliders/glider_gullwing_shade.tres",
+      "reader": {
+        "file": "game/entities/glider_visual.gd",
+        "symbol": "model_for"
+      },
+      "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row",
+      "round": 16
+    },
+    {
+      "path": "game/data/models/gliders/glider_reclaimer_ribs.tres",
+      "reader": {
+        "file": "game/entities/glider_visual.gd",
+        "symbol": "model_for"
+      },
+      "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row",
+      "round": 16
+    },
+    {
+      "path": "game/data/models/gliders/glider_sewn_swallow.tres",
+      "reader": {
+        "file": "game/entities/glider_visual.gd",
+        "symbol": "model_for"
+      },
+      "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row",
+      "round": 16
+    },
+    {
+      "path": "game/data/models/gliders/glider_storm_spine.tres",
+      "reader": {
+        "file": "game/entities/glider_visual.gd",
+        "symbol": "model_for"
+      },
+      "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row",
+      "round": 16
+    },
+    {
+      "path": "game/data/models/gliders/glider_weaver_kite.tres",
+      "reader": {
+        "file": "game/entities/glider_visual.gd",
+        "symbol": "model_for"
+      },
+      "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row",
+      "round": 16
+    },
+    {
       "path": "game/data/models/markers/marker_ancient_door.tres",
       "reader": {
         "file": "game/entities/ancient_door.gd",

@@ -271,11 +271,11 @@ test('graph report totals and family counts match the generated declaration', ()
   const decl = loadDeclaration(DECLARATION);
   assert.deepEqual(report.totals, {
     families: 62,
-    records: 1625,
+    records: 1631,
     edges: 6034,
-    orphans: 103,
+    orphans: 109,
     checkFirst: 0,
-    leaves: 103,
+    leaves: 109,
     dangling: 0,
     baselined: 0,
     unbaselined: 0,
@@ -294,16 +294,16 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    'c3396c03b2a253a8445b21d32293b48719344ea88208d909bf0565ef1a2a8275',
+    '22acdb869b90694443e8d381999beef161a094b783333dd105ba27fae7600a8f',
   );
 });
 
 test('graph report orphan list is pinned and isolated in both directions', () => {
   const report = graphReport();
-  assert.equal(report.orphans.length, 103);
+  assert.equal(report.orphans.length, 109);
   assert.equal(report.orphans.filter((o) => o.checkFirst).length, 0);
-  assert.equal(report.orphans.filter((o) => o.leaf !== null).length, 103);
-  assert.equal(sha256(report.orphans.map((o) => o.entryId)), 'c1fc326b9df37282fbac90e795dd32e5afb3a59717f2e6095f019dbb5c1bd88e');
+  assert.equal(report.orphans.filter((o) => o.leaf !== null).length, 109);
+  assert.equal(sha256(report.orphans.map((o) => o.entryId)), '04685740007be35d5332fd12232cde5ed0159f0c6ea9071660e3814a09061996');
   assert.equal(
     sha256(report.orphans.filter((o) => o.checkFirst).map((o) => o.entryId)),
     '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945',
@@ -311,7 +311,7 @@ test('graph report orphan list is pinned and isolated in both directions', () =>
   assert.deepEqual(report.orphans.filter((o) => o.checkFirst).map((o) => o.entryId), []);
   assert.equal(
     sha256(report.orphans.filter((o) => o.leaf !== null).map((o) => [o.entryId, o.leaf])),
-    '00d87655f52dff00d855f34c102e06eb57a3e77329f097dbfd24cb02e06956d6',
+    '61caeabd5839a332c07544344fa2640dda41bf1b04864a7ccaae9c2efc4eaa93',
   );
   const entries = new Set(buildCodex().flatMap((c) => c.entries.map((e) => e.id)));
   const index = relatedIndex();
@@ -383,8 +383,8 @@ test('graph report orphan list is pinned and isolated in both directions', () =>
     assert.ok(!decl.leaves.some((l) => l.record === record), `${record} is not declared`);
   }
   const manifest = JSON.parse(readFileSync(new URL('../game/data/leaf_manifest.json', import.meta.url), 'utf-8'));
-  assert.equal(manifest.leaves.length, 103, 'leaf manifest carries all 103 leaves');
-  assert.equal(decl.leaves.length, 103);
+  assert.equal(manifest.leaves.length, 109, 'leaf manifest carries all 109 leaves');
+  assert.equal(decl.leaves.length, 109);
   for (const record of cutRecords) {
     assert.ok(!manifest.leaves.some((l) => l.path === `game/data/${record}`), `${record} is absent from the manifest`);
   }
@@ -402,7 +402,7 @@ test('graph report orphan list is pinned and isolated in both directions', () =>
   });
   assert.match(benchLeaf?.reason || '', /WorldRegistry\.load_worlds/);
   // Every declared leaf is an orphan, so no leaf is silently ignored.
-  assert.equal(decl.leaves.length, 103);
+  assert.equal(decl.leaves.length, 109);
   for (const leaf of decl.leaves) {
     const rel = (o) => String(o.source || '').replace(/^game\/data\//, '');
     assert.ok(report.orphans.some((o) => o.leaf === leaf.reason && rel(o) === leaf.record), `${leaf.record} is an orphan leaf`);

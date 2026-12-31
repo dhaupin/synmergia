@@ -68,23 +68,28 @@ the SpawnService offering sweep and `on_interact`, and the chain through
 - `test_world_quests.gd`: `drowned_causeway` chain added; 27 -> 30 quests.
 - `test_world_copy_receipt.gd`: landmark description pin for the new landmark.
 - `test_story_splash.gd`: zone key count 19 -> 20.
-- `scripts/test_codex_graph.mjs`: totals 1,625 / 6,034, new family-table hash
-  `c3396c03...`, place rows 28, new place beat link.
+- `scripts/test_codex_graph.mjs`: totals 1,631 / 6,034 / 109 orphans / 109
+  leaves, new family-table hash `22acdb86...`, orphan/leaf hashes, place rows
+  28, new place beat link.
 - Docs: `labs/prd-terrain-aaa.md`, `labs/prd-codex.md`,
   `labs/prd-data-graph.md`, `labs/prd-tres.md`, plus changelog fragment
   `changelog.d/T0G09F-SYN-P6RNN-world-swamp-causeway.md`.
 
 ## Graph regen (tresridge 1.2.0)
 
-Declaration unchanged: 62 families, 145 edges + 4 path + 1 deep = 150, 0
-baselines, 103 declared leaves. Codex graph after regen: 62 families, **1,625
-records** (was 1,615), **6,034 Codex edges** (merged base 5,902, was 5,894 before the lane merge), 103 orphans, 103
-leaves, 0 dangling. Family table hash `c3396c03b2a253a8445b21d32293b48719344ea88208d909bf0565ef1a2a8275`
-(was `cfe68171...` at merged base). `sync_godot_data.ts`: mirror current (zones 20, landmarks
-15, notice boards 12, lore sources 12, mail posts 12, npcs 36, quests 85,
-dialogues 36, world_content 5). Leaf manifest: 103 manifest / 103 declared / 103
-graph orphans, all readers boot-reachable. Tresridge lint: 62 families, 1,625
-records, 5,917 edges, 0 violations, 0 warnings.
+Declaration: 62 families, 145 edges + 4 path + 1 deep = 150, 0 baselines,
+109 declared leaves (103 + the six glider ModelData rows that arrived from the
+merged glider-art change, declared leaves with reader
+`GliderVisual.model_for`). Codex graph after regen: 62 families, **1,631
+records** (was 1,615; +10 swamp records and +6 merged glider rows), **6,034
+Codex edges** (merged base 5,902, was 5,894 before the lane merge), 109
+orphans, 109 leaves, 0 dangling. Family table hash
+`22acdb869b90694443e8d381999beef161a094b783333dd105ba27fae7600a8f`
+(was `cfe68171...` at merged base). `sync_godot_data.ts`: mirror current (zones
+20, landmarks 15, notice boards 12, lore sources 12, mail posts 12, npcs 36,
+quests 85, dialogues 36, world_content 5, models 120). Leaf manifest: 109
+manifest / 109 declared / 109 graph orphans, all readers boot-reachable.
+Tresridge lint: 62 families, 1,631 records, 5,917 edges, 0 violations, 0 warnings.
 
 ## Gates run
 
@@ -103,11 +108,11 @@ records, 5,917 edges, 0 violations, 0 warnings.
   `test_landmark_catalog`, `test_globe_concord_loop`, `test_first_hour`.
 - Node gates: `test:codex-graph` 17 passed / 0 failed; `verify_codex` 19/0;
   `sync_godot_data.ts --check` current; `check_leaf_manifest.mjs` ok
-  (103/103/103); `check_data_graph_docs.mjs` OK; `tsc --noEmit` 0;
-  `check_docs_links.py` OK (490 files); `task_ids.py check` ok.
+  (109/109/109); `check_data_graph_docs.mjs` OK; `tsc --noEmit` 0;
+  `check_docs_links.py` OK; `task_ids.py check` ok.
 - `scripts/godot_test_runner.sh --lint-sets`: OK (852 names, 911 runnable, 59
   pinned untriaged).
-- Tresridge lint: 62 families / 1,625 records / 5,917 edges, 0 violations,
+- Tresridge lint: 62 families / 1,631 records / 5,917 edges, 0 violations,
   0 warnings.
 - `sh scripts/tasks_gate.sh`: PASS.
 
@@ -115,11 +120,11 @@ Note: `test_story_splash` reports the pre-existing `ZONE_LINES` script error
 after its count and art checks (it did before this change too); the runner
 reports PASS and the new splash texture resolves.
 
-Merged `origin/cairn` (through `2239daf3`) into the branch before merge:
+Merged `origin/cairn` (through `113a9de1`) into the branch before merge:
 resolved task-store, mirror and `scripts/test_codex_graph.mjs` conflicts, re-ran
-graph regen (merged graph 62 families / 1,625 records / 6,034 edges; lint
-62 families / 1,625 records / 5,917 edges, 0 violations) and the new
-`test_content_reachability` gate passes with the added records.
+graph regen (merged graph 62 families / 1,631 records / 6,034 edges / 109
+leaves; lint 62 families / 1,631 records / 5,917 edges, 0 violations; the new
+`test_content_reachability` gate passes with the added records).
 
 ## What was not checked
 
