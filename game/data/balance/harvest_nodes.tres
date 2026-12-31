@@ -27,4 +27,15 @@ rows = Array[Dictionary]([{
 "respawn_sec": 240.0,
 "min_depth_m": 0.0,
 "max_depth_m": 0.0
+}, {
+"id": "node_emberreach_iron_seam",
+"display_name": "Emberreach Iron Seam",
+"zone_id": "zone_biome_badlands_arch",
+"item_id": "res_iron_ore",
+"loot_table_id": "loot_pan_dust",
+"offset_m": Vector3(26, 0, -18),
+"quantity": 2,
+"respawn_sec": 240.0,
+"min_depth_m": 0.0,
+"max_depth_m": 0.0
 }])

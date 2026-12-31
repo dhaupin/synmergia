@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-31T08:59:28.271Z",
+  "lastSyncedAt": "2026-12-31T09:49:08.490Z",
   "counts": {
     "accessories": 54,
     "achievements": 40,
@@ -13,7 +13,7 @@
     "content_packs": 2,
     "currencies": 5,
     "dialogue_variants": 170,
-    "dialogues": 37,
+    "dialogues": 38,
     "enemies": 32,
     "events": 1,
     "factions": 4,
@@ -28,19 +28,19 @@
     "items": 34,
     "landmarks": 15,
     "loot_tables": 23,
-    "lore_sources": 12,
-    "mail_posts": 12,
+    "lore_sources": 13,
+    "mail_posts": 13,
     "models": 120,
     "mounts": 11,
     "movement_profiles": 12,
     "mysteries": 5,
-    "notice_boards": 12,
+    "notice_boards": 13,
     "npc_offerings": 26,
-    "npcs": 37,
+    "npcs": 38,
     "oceans": 5,
     "physics_layers": 1,
     "quality": 3,
-    "quests": 88,
+    "quests": 91,
     "recipes": 44,
     "reputation_sources": 8,
     "resources": 33,
@@ -8316,7 +8316,7 @@
         "_extResource": "1"
       },
       "id": "harvest_nodes",
-      "rows": "Array[Dictionary]([{\n\"id\": \"node_copper_seam\",\n\"display_name\": \"Copper Seam\",\n\"zone_id\": \"zone_starter_plains\",\n\"item_id\": \"res_copper_ore\",\n\"loot_table_id\": \"loot_copper_seam\",\n\"offset_m\": Vector3(-34, 0, 26),\n\"quantity\": 2,\n\"respawn_sec\": 150.0,\n\"min_depth_m\": 0.0,\n\"max_depth_m\": 0.0\n}, {\n\"id\": \"node_salvage_yard\",\n\"display_name\": \"Salvage Yard\",\n\"zone_id\": \"zone_forest_meadow\",\n\"item_id\": \"res_salvage_plate\",\n\"loot_table_id\": \"loot_salvage_yard\",\n\"offset_m\": Vector3(28, 0, 34),\n\"quantity\": 2,\n\"respawn_sec\": 240.0,\n\"min_depth_m\": 0.0,\n\"max_depth_m\": 0.0\n}])",
+      "rows": "Array[Dictionary]([{\n\"id\": \"node_copper_seam\",\n\"display_name\": \"Copper Seam\",\n\"zone_id\": \"zone_starter_plains\",\n\"item_id\": \"res_copper_ore\",\n\"loot_table_id\": \"loot_copper_seam\",\n\"offset_m\": Vector3(-34, 0, 26),\n\"quantity\": 2,\n\"respawn_sec\": 150.0,\n\"min_depth_m\": 0.0,\n\"max_depth_m\": 0.0\n}, {\n\"id\": \"node_salvage_yard\",\n\"display_name\": \"Salvage Yard\",\n\"zone_id\": \"zone_forest_meadow\",\n\"item_id\": \"res_salvage_plate\",\n\"loot_table_id\": \"loot_salvage_yard\",\n\"offset_m\": Vector3(28, 0, 34),\n\"quantity\": 2,\n\"respawn_sec\": 240.0,\n\"min_depth_m\": 0.0,\n\"max_depth_m\": 0.0\n}, {\n\"id\": \"node_emberreach_iron_seam\",\n\"display_name\": \"Emberreach Iron Seam\",\n\"zone_id\": \"zone_biome_badlands_arch\",\n\"item_id\": \"res_iron_ore\",\n\"loot_table_id\": \"loot_pan_dust\",\n\"offset_m\": Vector3(26, 0, -18),\n\"quantity\": 2,\n\"respawn_sec\": 240.0,\n\"min_depth_m\": 0.0,\n\"max_depth_m\": 0.0\n}])",
       "_sourceFile": "game/data/balance/harvest_nodes.tres",
       "_scriptClass": "HarvestCatalogData"
     },
@@ -15712,6 +15712,185 @@
       "_sourceFile": "game/data/dialogues/deep_warden_greeting.tres",
       "_scriptClass": "DialogueData"
     },
+    "emberreach_archward_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "emberreach_archward_talk",
+      "npc_id": "npc_emberreach_archward",
+      "display_name": "Corren, the Archward",
+      "nodes": [
+        {
+          "speaker": "Archward",
+          "text": "The wind comes through the arch hot enough to bend the grass. Keep to the middle of the road and say what you need.",
+          "choices": [
+            {
+              "text": "What is the Emberreach Arch?",
+              "next_node": 1
+            },
+            {
+              "text": "Have you work on the red road?",
+              "next_node": 2
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Archward",
+          "text": "The Emberreach Arch is a wind-cut sandstone span that marks the boundary of the red country, where the road climbs out of the plains and runs on toward the Sun Pans. Scavengers camped beneath the span until the sand began to move, and the arch still marks the last sure shade before the salt. Keep to the middle of the road and watch how the wind turns the dust.",
+          "place_id": "zone_biome_badlands_arch",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Archward",
+          "text": "Mirage hounds have come up from the Sun Pans and are hunting the shade under the arch. Two of them must go before they scatter the road goats.",
+          "choices": [
+            {
+              "text": "I will clear the hounds.",
+              "next_node": 3,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_arch_hound_clearing"
+              }
+            },
+            {
+              "text": "The hounds are down.",
+              "next_node": 4,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_arch_hound_clearing"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Archward",
+          "text": "The Note at the Emberreach Arch already names this work under the board. They run the dry edge where the grass turns gold, just off the red road.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Archward",
+          "text": "The hounds are down and the road is quiet. The wind has opened a red iron seam at the foot of the arch, and two measures of ore would mend the board and the waymarker post.",
+          "choices": [
+            {
+              "text": "I will gather the ore.",
+              "next_node": 5,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_arch_red_seam"
+              }
+            },
+            {
+              "text": "I have the ore.",
+              "next_node": 6,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_arch_red_seam"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Archward",
+          "text": "Look for the rust-red vein on the low side of the arch, where the sandstone splits. Take only what the board needs.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Archward",
+          "text": "The board will stand another season and the arch is quiet. Halim the Saltwright camps at the edge of the Sun Pans, and he should hear the red road is kept. Carry my word to him.",
+          "choices": [
+            {
+              "text": "I will carry your word to Halim.",
+              "next_node": 7,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_arch_salt_word"
+              }
+            },
+            {
+              "text": "Halim has the word.",
+              "next_node": 8,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_arch_salt_word"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Archward",
+          "text": "Halim keeps his camp on the hard crust at the edge of the Sun Pans, past the red country. Tell him Corren sent the word.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Archward",
+          "text": "Halim has the word now. The Human Alliance will hear the Emberreach Arch was kept, and the road to the salt will stay open.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/emberreach_archward_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
     "gloamwood_woodcutter_talk": {
       "script": {
         "_extResource": "1"
@@ -17438,6 +17617,10 @@
               "next_node": 3
             },
             {
+              "text": "Any word from the Drowned Causeway?",
+              "next_node": 10
+            },
+            {
               "text": "Farewell.",
               "next_node": -1
             }
@@ -17595,6 +17778,20 @@
         {
           "speaker": "Meadowhaven Fieldward",
           "text": "Fresh petals and a quiet lane. The watch will walk easier tonight, and the Alliance will remember the hand.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Meadowhaven Fieldward",
+          "text": "Nell of the Drowned Causeway sends word when the old causeway is kept, and her last letter says the reeds and polies are cleared. The marsh road stands open for the dry weeks, and the watch will know the causeway still holds.",
           "choices": [
             {
               "text": "Back.",
@@ -27682,6 +27879,26 @@
     }
   },
   "lore_sources": {
+    "lore_badlands_arch_note": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_badlands_arch_note",
+      "display_name": "Note at the Emberreach Arch",
+      "kind": "note",
+      "zone_id": "zone_biome_badlands_arch",
+      "quest_id": "quest_arch_hound_clearing",
+      "npc_id": "npc_emberreach_archward",
+      "faction_id": "",
+      "body": "The Emberreach Arch keeps a note pinned beneath the wind-bitten board for anyone who climbs the red road. Corren, the Archward, asks for two mirage hounds to be driven back from the shade under the span before the goats are scattered. The hounds came up from the Sun Pans when the salt crust cracked, and they run the dry edge where the grass turns gold. Corren has also marked a red iron seam at the foot of the arch, where a measure of ore can be gathered for the road fund. Leave the loose stone where it lies, and do not camp beneath the span when the wind turns.",
+      "world_offset": {
+        "x": 7,
+        "y": 0,
+        "z": -13
+      },
+      "_sourceFile": "game/data/lore_sources/lore_badlands_arch_note.tres",
+      "_scriptClass": "LoreSourceData"
+    },
     "lore_dark_highlands_gate_plaque": {
       "script": {
         "_extResource": "1"
@@ -27952,6 +28169,21 @@
         "z": -14
       },
       "_sourceFile": "game/data/mail_posts/mail_post_drowned_causeway.tres",
+      "_scriptClass": "MailPostData"
+    },
+    "mail_post_emberreach_arch": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mail_post_emberreach_arch",
+      "display_name": "Emberreach Arch Letter Post",
+      "zone_id": "zone_biome_badlands_arch",
+      "world_offset": {
+        "x": 16,
+        "y": 0,
+        "z": -14
+      },
+      "_sourceFile": "game/data/mail_posts/mail_post_emberreach_arch.tres",
       "_scriptClass": "MailPostData"
     },
     "mail_post_frostpine_stela": {
@@ -31250,6 +31482,23 @@
     }
   },
   "notice_boards": {
+    "notice_board_badlands_arch": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "notice_board_badlands_arch",
+      "display_name": "Emberreach Arch Notice Board",
+      "zone_id": "zone_biome_badlands_arch",
+      "intro": "Work posted for the Emberreach Arch. Ask the giver named below; the board keeps only the list.",
+      "mount_kind": "board",
+      "world_offset": {
+        "x": 12,
+        "y": 0,
+        "z": -10
+      },
+      "_sourceFile": "game/data/notice_boards/notice_board_badlands_arch.tres",
+      "_scriptClass": "NoticeBoardData"
+    },
     "notice_board_dark_highlands": {
       "script": {
         "_extResource": "1"
@@ -32665,6 +32914,46 @@
         }
       ],
       "_sourceFile": "game/data/npc/npc_elder_capital.tres",
+      "_scriptClass": "NPCData"
+    },
+    "npc_emberreach_archward": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_emberreach_archward",
+      "model_id": "npc_merchant_general",
+      "icon_path": "res://icons/npcs/merchant_general.png",
+      "display_name": "Corren, the Archward",
+      "description": "He keeps the Emberreach Arch board and waymarker on the red road, and meets travellers where the sandstone span gives its last shade.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "The wind comes through the arch hot enough to bend the grass. Keep to the middle of the road and say what you need.",
+      "farewell": "Walk with the wind at your back and leave the arch as you found it.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": 4,
+        "y": 0,
+        "z": 2
+      },
+      "zone_id": "zone_biome_badlands_arch",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "emberreach_archward_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_arch_hound_clearing",
+            "quest_arch_red_seam",
+            "quest_arch_salt_word"
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_emberreach_archward.tres",
       "_scriptClass": "NPCData"
     },
     "npc_ferryman_sundered": {
@@ -34314,6 +34603,155 @@
       "icon_path": "res://icons/quests/wolf_hunt.png",
       "map_marker": "talk",
       "_sourceFile": "game/data/quests/quest_akkan_ash_oath_quartermaster.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_arch_hound_clearing": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_arch_hound_clearing",
+      "display_name": "Hounds at the Arch",
+      "description": "Mirage hounds have come up from the Sun Pans and are hunting the shade under the Emberreach Arch. Corren, the Archward, asks for two of them to be cleared before they scatter the road goats.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_emberreach_archward",
+      "turn_in_npc_id": "npc_emberreach_archward",
+      "next_quest_id": "quest_arch_red_seam",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 10,
+      "objectives": [
+        {
+          "id": "clear_hounds",
+          "type": 0,
+          "target": "mirage_hound",
+          "record_id": "mirage_hound",
+          "count": 2,
+          "description": "Clear 2 mirage hounds from the red road"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 60
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 150
+        }
+      ],
+      "gold_reward": 60,
+      "xp_reward": 150,
+      "completion_reaction": "The hounds are down and the red road is quiet.",
+      "icon_path": "res://icons/quests/wolf_hunt.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_arch_hound_clearing.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_arch_red_seam": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_arch_red_seam",
+      "display_name": "The Red Seam",
+      "description": "The wind has opened a red iron seam at the foot of the Emberreach Arch, and Corren wants two measures of ore to mend the waymarker post and the board.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_emberreach_archward",
+      "turn_in_npc_id": "npc_emberreach_archward",
+      "next_quest_id": "quest_arch_salt_word",
+      "previous_quest_id": "quest_arch_hound_clearing",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_arch_hound_clearing"
+      ],
+      "objectives": [
+        {
+          "id": "gather_iron",
+          "type": 1,
+          "target": "res_iron_ore",
+          "record_id": "res_iron_ore",
+          "count": 2,
+          "description": "Gather 2 iron ore from the red seam at the arch"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 70
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 170
+        }
+      ],
+      "gold_reward": 70,
+      "xp_reward": 170,
+      "completion_reaction": "The board will stand another season and the arch is quiet.",
+      "icon_path": "res://icons/quests/herb.png",
+      "map_marker": "collect",
+      "_sourceFile": "game/data/quests/quest_arch_red_seam.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_arch_salt_word": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_arch_salt_word",
+      "display_name": "Word for the Saltwright",
+      "description": "Corren keeps the Emberreach Arch for travellers bound for the Sun Pans. Carry word of the red road to Halim the Saltwright at the pans.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_emberreach_archward",
+      "turn_in_npc_id": "npc_emberreach_archward",
+      "next_quest_id": "",
+      "previous_quest_id": "quest_arch_red_seam",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_arch_red_seam"
+      ],
+      "objectives": [
+        {
+          "id": "tell_saltwright",
+          "type": 5,
+          "target": "npc_sun_pans_saltwright",
+          "record_id": "npc_sun_pans_saltwright",
+          "count": 1,
+          "description": "Carry Corren's word to Halim the Saltwright"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 100
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 250
+        },
+        {
+          "type": "item",
+          "id": "potion_health_small",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 100,
+      "xp_reward": 250,
+      "faction_reward": "faction_human",
+      "faction_amount": 25,
+      "completion_reaction": "The salt road will hear the Emberreach Arch is kept. The Human Alliance will remember the hand.",
+      "icon_path": "res://icons/quests/tide_salvage.png",
+      "map_marker": "talk",
+      "_sourceFile": "game/data/quests/quest_arch_salt_word.tres",
       "_scriptClass": "QuestData"
     },
     "quest_arena_trial": {
@@ -58532,7 +58970,9 @@
         "y": 0,
         "z": 8
       },
-      "npcs": [],
+      "npcs": [
+        "npc_emberreach_archward"
+      ],
       "loot_multiplier": 1,
       "xp_multiplier": 1,
       "is_instanced": false,

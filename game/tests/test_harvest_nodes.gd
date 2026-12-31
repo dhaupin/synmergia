@@ -78,6 +78,7 @@ func _run() -> void:
 	_check("the harvest catalog loads from data/balance (%d rows)" % rows.size(), rows.size() >= 2)
 	var copper_row: Dictionary = {}
 	var salvage_row: Dictionary = {}
+	var ember_row: Dictionary = {}
 	var missing_keys := []
 	var bad_items := []
 	var bad_tables := []
@@ -96,6 +97,8 @@ func _run() -> void:
 			copper_row = r
 		if str(r.get("id", "")) == "node_salvage_yard":
 			salvage_row = r
+		if str(r.get("id", "")) == "node_emberreach_iron_seam":
+			ember_row = r
 	_check("every row authors the required keys (%s)" % str(missing_keys), missing_keys.is_empty())
 	_check("every row's item is data truth (%s)" % str(bad_items), bad_items.is_empty())
 	_check("every row's loot table RESOLVES (%s)" % str(bad_tables), bad_tables.is_empty())
@@ -103,6 +106,10 @@ func _run() -> void:
 		str(copper_row.get("loot_table_id", "")) == "loot_copper_seam")
 	_check("the salvage yard names loot_salvage_yard",
 		str(salvage_row.get("loot_table_id", "")) == "loot_salvage_yard")
+	_check("the Emberreach seam is gated to the badlands biome zone",
+		str(ember_row.get("zone_id", "")) == "zone_biome_badlands_arch"
+			and str(ember_row.get("item_id", "")) == "res_iron_ore"
+			and str(ember_row.get("loot_table_id", "")) == "loot_pan_dust")
 	_check("the catalog authors no absolute world position, only planar metres",
 		copper_row.get("offset_m") is Vector3 and salvage_row.get("offset_m") is Vector3)
 
@@ -111,17 +118,18 @@ func _run() -> void:
 	if hs.has_method("install_catalog"):
 		report = hs.install_catalog(rows)
 	_check("the catalog installs through the one door (%s)" % str(report),
-		int(report.get("installed", 0)) >= 2 and (report.get("refused", []) as Array).is_empty())
+		int(report.get("installed", 0)) >= 3 and (report.get("refused", []) as Array).is_empty())
 	_check("the copper seam's node names its table",
 		_loot_for(hs, "node_copper_seam") == "loot_copper_seam")
 	_check("the salvage yard's node names its table",
 		_loot_for(hs, "node_salvage_yard") == "loot_salvage_yard")
 	var ids: Array = hs.node_ids() if hs.has_method("node_ids") else []
-	_check("both authored sites are live nodes",
-		ids.has("node_copper_seam") and ids.has("node_salvage_yard"))
+	_check("all three authored sites are live nodes",
+		ids.has("node_copper_seam") and ids.has("node_salvage_yard")
+			and ids.has("node_emberreach_iron_seam"))
 	var again: Dictionary = hs.install_catalog(rows) if hs.has_method("install_catalog") else {}
 	_check("installing twice installs nothing twice (%s)" % str(again),
-		int(again.get("installed", -1)) == 0 and int(again.get("already", 0)) == 2)
+		int(again.get("installed", -1)) == 0 and int(again.get("already", 0)) == 3)
 
 	var seam: Dictionary = _record(hs, "node_copper_seam")
 	var yard: Dictionary = _record(hs, "node_salvage_yard")

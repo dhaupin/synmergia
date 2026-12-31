@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_arch_red_seam"
+display_name = "The Red Seam"
+description = "The wind has opened a red iron seam at the foot of the Emberreach Arch, and Corren wants two measures of ore to mend the waymarker post and the board."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_emberreach_archward"
+turn_in_npc_id = "npc_emberreach_archward"
+next_quest_id = "quest_arch_salt_word"
+previous_quest_id = "quest_arch_hound_clearing"
+min_level = 1
+max_level = 10
+required_quests = ["quest_arch_hound_clearing"]
+objectives = [{"id": "gather_iron", "type": 1, "target": "res_iron_ore", "record_id": "res_iron_ore", "count": 2, "description": "Gather 2 iron ore from the red seam at the arch"}]
+rewards = [{"type": "gold", "id": "", "quantity": 70}, {"type": "experience", "id": "", "quantity": 170}]
+gold_reward = 70
+xp_reward = 170
+completion_reaction = "The board will stand another season and the arch is quiet."
+icon_path = "res://icons/quests/herb.png"
+map_marker = "collect"

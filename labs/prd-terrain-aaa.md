@@ -537,6 +537,16 @@ One branch, five parallel lanes, integrated on one tree (`feat/aaa-world-round15
   README; `DEPLOY-GPU.md` and `labs/prd-art-pipeline.md` are updated. The
   GPU calls themselves are unproven (no GPU in the sandbox).
 
+## Round 29 - Emberreach Arch hub, badlands heat and Maren loop close
+
+- **hub**: finished the existing BADLANDS site `zone_biome_badlands_arch` (The Emberreach Arch) to Causeway parity without adding a zone, landmark or lore row. Added `notice_board_badlands_arch.tres`, `mail_post_emberreach_arch.tres`, `lore_badlands_arch_note.tres` ("Note at the Emberreach Arch", ties to the first quest and Corren), `npc_emberreach_archward.tres` ("Corren, the Archward", placed in the zone), `emberreach_archward_talk.tres` (9 nodes, place beat at node 1) and a three-step chain: `quest_arch_hound_clearing` (KILL `mirage_hound` x2), `quest_arch_red_seam` (COLLECT `res_iron_ore` x2), `quest_arch_salt_word` (TALK `npc_sun_pans_saltwright`, potion + Human Alliance +25), which hooks into the existing Sun Pans salt chain.
+- **biome flourishes**: new `game/core/world/biome_hazard.gd` gives the BADLANDS biome fractional heat damage (1 dps through `WorldHazard` heat, warded by a heat tablet); `PlayerBase.tick_biome_hazard(delta, up)` is called from `GlobePlayer._physics_process`, and `test_biome_hazard.gd` covers the law. A badlands-gated harvest node `node_emberreach_iron_seam` in `harvest_nodes.tres` yields `res_iron_ore` with `loot_pan_dust` on `zone_biome_badlands_arch`.
+- **loop close**: `meadowhaven_fieldward_talk.tres` gains the root choice "Any word from the Drowned Causeway?" and node 10, where Maren acknowledges Nell and the Drowned Causeway.
+- **receipts**: boards/sources/posts 12 -> 13, offering NPCs 36 -> 37, NPC registry 37 -> 38, quest chains 10 -> 11 (30 -> 33 quests), place beats 27 -> 28 (badlands arch moves to two-voice places), harvest rows 2 -> 3, Codex graph totals 1,656 records / 6,355 edges / 109 orphans / 109 leaves, new family hash, and new place beat link.
+- **gates**: `test_biome_hazard`, `test_harvest_nodes`, `test_world_quests`, `test_world_boards_and_lore`, `test_world_place_stories`, `test_npc_anim_roots`, `test_world_copy_receipt`, `test_world_lore_receipt`, `test_world_lore_reader`, `test_world_quest_finding`, `test_biome_sites`, `test_data_naming_lint`, `test_content_reachability`, `test_content_ref_integrity`, `test_data_graph_receipt`, `test_data_graph_walker`, `test_quest_accept_law`, `test_world_lore_speakers`, `test_biome_bands`, `test_zone_geometry`, `test_world_map`, `test_map_landmark_wiring`, `test_landmark_catalog`.
+- **graph**: declaration 62 families, 150 edges, 109 leaves; Codex graph 1,656 records / 6,355 edges / 109 orphans / 109 leaves; tresridge lint 62 families / 1,656 records / 6,226 edges, 0 violations.
+- **not verified here**: live client walkthrough and rendered frames; the hub and hazard are verified headless only.
+
 ## Round 28 - swamp biome site (The Drowned Causeway)
 
 - **site**: added `landmark_biome_swamp_causeway` and `zone_biome_swamp_causeway`
