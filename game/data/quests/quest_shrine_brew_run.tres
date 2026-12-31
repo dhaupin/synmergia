@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_shrine_brew_run"
+display_name = "Parcel for the Shrine Keeper"
+description = "Tavi has a Verdant Shrine Parcel ready for Oren, the Shrine Keeper. Carry one parcel to Oren in the outer court and hand it over at his door."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_verdant_vineward"
+turn_in_npc_id = "npc_verdant_vineward"
+next_quest_id = "quest_shrine_bundle_home"
+previous_quest_id = "quest_shrine_vine_brew"
+min_level = 1
+max_level = 100
+required_quests = ["quest_shrine_vine_brew"]
+objectives = [{"id": "deliver_parcel_to_oren", "type": 6, "target": "npc_jungle_shrine_keeper", "item_id": "item_verdant_shrine_parcel", "count": 1, "description": "Deliver one Verdant Shrine Parcel to Oren, the Shrine Keeper"}]
+rewards = [{"type": "gold", "id": "", "quantity": 100}, {"type": "experience", "id": "", "quantity": 220}, {"type": "item", "id": "salve_verdant_resin", "quantity": 1, "chance": 1.0}]
+gold_reward = 100
+xp_reward = 220
+completion_reaction = "Oren took the parcel. The court will sleep easier tonight."
+icon_path = "res://icons/quests/tide_salvage.png"
+map_marker = "collect"
