@@ -18,7 +18,7 @@ wiring dead content where it makes sense and checking title ID mismatches.
 | Ward gates | 1 | `gate_warden_keys` mounts `mount_gm_skywarden`, opens `admin_shell`/`warden_tools`; key role/mount/item readers exist in `WardGateService`. |
 | Security gates | 13 | Every rule action is requested by a runtime consumer (`qos/<action>`, `security/<action>`, `admin/command`, `security/failed_attempt`). |
 | Gateways | 15 | Every source/destination zone resolves; rank/quest/key requirements and key items resolve. |
-| Titles | 27 | All ids are bare, every filename is `title_<id>`, and every title is referenced from achievements, mysteries, quest rewards, dialogue `UNLOCK_TITLE` actions, sigil sinks or code grants (`guild_founder`, `veteran`). No ID mismatch exists in current data. `relations.json` `titles.id_prefix = "title_"` is the filename prefix convention shared with enemy/achievement/horde/species families, not an id prefix; no relation change was needed. |
+| Titles | 27 (28 after #492 merge) | All ids are bare, every filename is `title_<id>`, and every title is referenced from achievements, mysteries, quest rewards, dialogue `UNLOCK_TITLE` actions, sigil sinks or code grants (`guild_founder`, `veteran`; the merged `relay_kin` title is granted by the Nexus quest chain). No ID mismatch exists in current data. `relations.json` `titles.id_prefix = "title_"` is the filename prefix convention shared with enemy/achievement/horde/species families, not an id prefix; no relation change was needed. |
 
 ## Changes
 
@@ -52,12 +52,15 @@ wiring dead content where it makes sense and checking title ID mismatches.
    existing Nexus door); `quest_main_awakening` added to the village elder's
    inline quest list (`game/data/npc/npc_village_elder.tres`).
 3. **Graph/data sync:** ran `bun run sync:data` (refreshes
-   `src/data/godot_data.json`). The new vendor entries add 7 item edges and the
-   elder quest adds 1 quest edge: 5772 -> 5780 edges. Updated
-   `scripts/test_codex_graph.mjs` pins: Village Elder 33 links (outgoing quests
-   14), total edges 5780, family hash
-   `a53b8c02830227841817ab2df0a63104055699fe624d5311eda60feb3eeca94d`.
-   Orphan/leaf counts remain 103.
+   `src/data/godot_data.json`). Against base `ef08f857`, the new vendor entries
+   add 7 item edges and the elder quest adds 1 quest edge (5772 -> 5780 edges).
+   PR #492 (world lane: mail, Nexus quests, `relay_kin` title) merged into
+   `cairn` while this PR was open, so the branch was merged onto `cairn` and
+   the pins were rebased: final graph 62 families, 1615 records, 5902 edges,
+   103 orphans/leaves, 0 dangling; updated `scripts/test_codex_graph.mjs` pins
+   are Village Elder 33 links (outgoing quests 14), edges 5902, family hash
+   `cfe68171ba348b008aa8c48909c5cda881cd30ad1767e3c27f6efa68e100e73b`.
+   The gate passes on the merged data (82 quests, 28 titles).
 
 ## Gates run
 
