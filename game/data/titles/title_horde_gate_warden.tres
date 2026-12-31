@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="TitleData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/title_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "horde_gate_warden"
+display_name = "Gate-Warden"
+description = "The Akkan Horde names you Gate-Warden, trusted at the old gates and the pale cairn."
+prefix_form = "Gate-Warden"
+suffix_form = "gate-warden"
+category = 1
+rarity = 1
+unlock_method = 9
+unlock_faction = "faction_akkan"
+unlock_rank = 2
+is_account_title = false
+icon_path = ""
+sort_order = 134

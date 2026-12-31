@@ -384,7 +384,7 @@ Every column below comes from the declaration the runtime, the loader, the
 data-graph walker and the web Codex read. A reference edge must resolve in the
 tree; a `literal` field is explicitly not a reference.
 
-### 4.1 Declared references (141)
+### 4.1 Declared references (142)
 
 | Family | Field | Kind | Target | Required |
 |---|---|---|---|---|
@@ -508,6 +508,7 @@ tree; a `literal` field is explicitly not a reference.
 | `territories` | `zone_ids` | refs | `zones` | yes |
 | `thermals` | `world_id` | ref | `worlds` | yes |
 | `thermals` | `zone_id` | ref | `zones` | yes |
+| `titles` | `unlock_faction` | ref | `factions` | no |
 | `titles` | `unlock_source` | ref | `achievements`, `mysteries`, `quests` | yes |
 | `vehicles` | `currency_id` | ref | `currencies` | yes |
 | `vehicles` | `route_gateways` | nested | `gateways` | yes |

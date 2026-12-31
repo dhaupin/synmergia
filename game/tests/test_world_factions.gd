@@ -61,6 +61,13 @@ const RIVAL_PAIRS := {
 	"faction_synthetic": {"rival": "faction_neutral", "faction_name": "Synthetic Collective", "rival_name": "Neutral"},
 	"faction_neutral": {"rival": "faction_synthetic", "faction_name": "Neutral", "rival_name": "Synthetic Collective"},
 }
+## Round 16: one title per earned rank (rank 1, 2, 3) per faction.
+const RANK_TITLES := {
+	"faction_human": ["alliance_trusted", "alliance_honoured", "alliance_allied"],
+	"faction_akkan": ["horde_cairn_sworn", "horde_gate_warden", "horde_hearth_bound"],
+	"faction_synthetic": ["nexus_acknowledged", "nexus_linked", "nexus_kin"],
+	"faction_neutral": ["road_wayfarer", "road_road_kept", "road_freewalker"],
+}
 const DOORS := [
 	{"faction": "faction_human", "id": "gate_human_archive", "rank_name": "Honoured", "below_name": "Trusted",
 		"source": "zone_village_center", "dest": "zone_nexus_central"},
@@ -106,6 +113,14 @@ func _reset_limit() -> void:
 	var gate = root.get_node_or_null("GateService")
 	if gate != null and gate.has_method("reset"):
 		gate.reset(PLAYER, "qos", "dialogue")
+
+func _reset_player_limits(pid: String) -> void:
+	var qos = root.get_node_or_null("QoSService")
+	if qos != null and "_rate_limit_buckets" in qos:
+		qos._rate_limit_buckets.erase(pid)
+	var gate = root.get_node_or_null("GateService")
+	if gate != null and gate.has_method("reset"):
+		gate.reset(pid)
 
 func _count_item(id: String) -> int:
 	return int(_comp.count_item(id)) if _comp != null else 0
@@ -782,6 +797,83 @@ func _run() -> void:
 		if zm.get_entity_zone_id(_body) != "":
 			zm.entity_exit_zone(_body)
 	_check(door_bad.is_empty(), "all four rank-2 doors refuse below rank with in-voice reason and open at rank 2", "; ".join(door_bad))
+
+	# --- J. FACTION RANK TITLES -----------------------------------------------
+	var title_svc = root.get_node_or_null("TitleService")
+	var title_bad: Array = []
+	if title_svc == null:
+		title_bad.append("TitleService missing")
+	else:
+		if title_svc._title_defs.is_empty():
+			title_svc._load_title_definitions()
+		var title_player := "r16_factions_titles_probe"
+		var title_store = load("res://adapters/persistence/dict_store.gd").new("player_titles")
+		var title_defs := {}
+		for td in ds.get_all_titles():
+			if td != null:
+				title_defs[str(td.id)] = td
+		for fid in faction_ids:
+			var want: Array = RANK_TITLES[fid]
+			var fres = ds.get_faction(fid)
+			var rs: Array = fres.sorted_ranks()
+			fsvc._player_reputations.erase(title_player)
+			title_svc._player_titles.erase(title_player)
+			for ti in range(want.size()):
+				var tid := str(want[ti])
+				if not title_defs.has(tid):
+					title_bad.append("%s missing title record %s" % [fid, tid])
+					continue
+				var td = title_defs[tid]
+				if int(td.unlock_method) != 9 or str(td.unlock_faction) != fid or int(td.unlock_rank) != ti + 1:
+					title_bad.append("%s title %s wrong gate (method=%d faction=%s rank=%d)" % [fid, tid, int(td.unlock_method), str(td.unlock_faction), int(td.unlock_rank)])
+			fsvc.set_reputation(title_player, fid, 0)
+			for ti in range(want.size()):
+				if title_svc._has_title(title_player, str(want[ti])):
+					title_bad.append("%s unlocked rank %d title at rank 0" % [fid, ti + 1])
+			for ri in range(1, rs.size()):
+				var th := int(rs[ri].get("threshold", 0))
+				var prev_th := int(rs[ri - 1].get("threshold", 0))
+				_reset_player_limits(title_player)
+				fsvc.modify_reputation(title_player, fid, th - prev_th)
+				if int(fres.rank_index_for(fsvc.get_reputation(title_player, fid))) != ri:
+					title_bad.append("%s did not reach rank %d at %d" % [fid, ri, th])
+				if ri - 1 < want.size() and not title_svc._has_title(title_player, str(want[ri - 1])):
+					title_bad.append("%s rank %d did not grant title %s" % [fid, ri, str(want[ri - 1])])
+				if ri < want.size() and title_svc._has_title(title_player, str(want[ri])):
+					title_bad.append("%s rank %d granted next rank title %s early" % [fid, ri, str(want[ri])])
+			var unlocked_n := 0
+			for tid in title_svc._player_titles.get(title_player, {}).get("unlocked_titles", []):
+				if want.has(str(tid)):
+					unlocked_n += 1
+			if unlocked_n != want.size():
+				title_bad.append("%s unlocked %d rank titles, want %d" % [fid, unlocked_n, want.size()])
+		# A loss never grants a title, and a repeated gain never duplicates one.
+		fsvc._player_reputations.erase(title_player)
+		title_svc._player_titles.erase(title_player)
+		_reset_player_limits(title_player)
+		fsvc.modify_reputation(title_player, "faction_human", -500)
+		for tid in RANK_TITLES["faction_human"]:
+			if title_svc._has_title(title_player, str(tid)):
+				title_bad.append("a Human loss granted %s" % str(tid))
+		_reset_player_limits(title_player)
+		fsvc.modify_reputation(title_player, "faction_human", 500)
+		_reset_player_limits(title_player)
+		fsvc.modify_reputation(title_player, "faction_human", 100)
+		var again: Array = title_svc._player_titles.get(title_player, {}).get("unlocked_titles", [])
+		var seen_again := {}
+		for tid in again:
+			if seen_again.has(str(tid)):
+				title_bad.append("duplicate unlocked title %s" % str(tid))
+			seen_again[str(tid)] = true
+		# Clean both the title probe and the earlier PLAYER probes.
+		for pid in [title_player, PLAYER]:
+			title_svc._player_titles.erase(pid)
+			title_store.erase("title:player:" + pid)
+			fsvc._player_reputations.erase(pid)
+			store.erase("faction:rep:" + pid)
+		fsvc._source_states.erase(title_player)
+		fsvc._persist_source_states(title_player)
+	_check(title_bad.is_empty(), "every faction grants its rank title at each rank 1-3 through the standing path, and a loss never grants one", "; ".join(title_bad))
 
 	# --- F. CLEANUP -----------------------------------------------------------
 	qs._player_quests.erase(PLAYER)

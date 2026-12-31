@@ -1407,6 +1407,13 @@
     },
     {
       "family": "titles",
+      "field": "unlock_faction",
+      "target": "factions",
+      "kind": "ref",
+      "required": false
+    },
+    {
+      "family": "titles",
       "field": "unlock_source",
       "target": [
         "achievements",

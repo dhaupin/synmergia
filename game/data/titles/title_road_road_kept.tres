@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="TitleData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/title_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "road_road_kept"
+display_name = "Road-Kept"
+description = "The unclaimed paths keep you as one of their own: Road-Kept, trusted on the Gloamwood road."
+prefix_form = "Road-Kept"
+suffix_form = "road-kept"
+category = 1
+rarity = 1
+unlock_method = 9
+unlock_faction = "faction_neutral"
+unlock_rank = 2
+is_account_title = false
+icon_path = ""
+sort_order = 140
