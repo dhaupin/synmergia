@@ -8,7 +8,8 @@
 ##   G4 the walk law is untouched (walk_surface_h still reads the law);
 ##   G5a the clipmap tick stays under 40 ms (flora detached);
 ##   G5b a flora chunk install stays under 120 ms;
-##   G5c the full-tick budget, PINED to #516 (the flora install is atomic).
+##   G5c the full-tick budget, PINED to #516 (kept pinned by the owner);
+##   G5d a tick installs at most ONE chunk (the #516 fix's own count).
 ##   G9 the authored cove detail patch draws the shelf (drawn-vs-law < 1 m).
 ##   G10 the near-field detail patch (auto anchor at the snap centre) draws
 ##       the EXACT law (< 0.1 m) while the quantized base sample differs
@@ -31,8 +32,11 @@ const QualityTierRef = preload("res://core/world/quality_tier.gd")
 ## G5's law (issue #516). The tick has TWO costs and one bound over both hid
 ## which one moved. G5a grades the clipmap's own budget; G5b grades the flora's
 ## atomic chunk install against a ceiling; G5c -- the full-tick budget -- is
-## PINED to #516, because the flora can pay several atomic installs in one tick
-## and the fix is to slice the install, not to raise the number.
+## stays PINED to #516 (the owner's call: the pin keeps printing the reading);
+## G5d grades the fix itself, and it is a COUNT: a tick installs at most ONE
+## chunk. #516's defect was that `_advance_build` checked its 4 ms slice BEFORE
+## an atomic install, so 1-3 installs landed in one tick. The build now STOPS
+## after an install (`_advance_build` returns), so the count is the law.
 const G5_BUDGET_MS: int = 40
 const G5_INSTALL_CEIL_MS: int = 120
 
@@ -593,13 +597,17 @@ func _initialize() -> void:
 	var worst_install: int = install_ms.max() if not install_ms.is_empty() else 0
 	_check("G5a clipmap tick < %d ms with the flora detached (trials %s ms)" % [G5_BUDGET_MS, str(clip_trials)], best_clip < G5_BUDGET_MS)
 	_check("G5b a flora install stays under %d ms (installing ticks %s ms)" % [G5_INSTALL_CEIL_MS, str(install_ms)], worst_install > 0 and worst_install < G5_INSTALL_CEIL_MS)
-	# G5c is PINED to #516. The reading is true and it is not the clipmap: the
-	# full tick's floor is the clipmap tick plus up to %d atomic chunk installs
-	# (measured %s installs/tick at %s ms), because PropStream._advance_build
-	# checks its %d ms slice BEFORE each install and a chunk install is atomic.
-	# Slicing the install is the fix; a bound raised to cover it would hide the
-	# next one, so the leg keeps printing the number it cannot yet meet.
+	# G5c stays PINED to #516 by the owner's call: a chunk install is still ONE
+	# atomic call (12-25 ms), so the floor is the clipmap tick plus one install.
+	# G5d grades the count #516 was about; the step-sliced install is the
+	# follow-up that would let this leg meet its bound.
 	_check_pined("G5c full tick floor <= %d ms (floor %d ms = clipmap %d ms + %d install(s) of %d ms)" % [G5_BUDGET_MS, best_full, best_clip, most_per_tick, worst_install], best_full <= G5_BUDGET_MS, "#516", "the flora pays up to %d atomic chunk installs per tick against a 4 ms slice; slicing the install is the fix" % most_per_tick)
+	# G5d is the fix's own receipt, and it is a COUNT, not a timing: one tick ran
+	# 1-3 atomic installs because the slice was checked before the install. The
+	# build now stops after ONE install, so the count is the law. A chunk that
+	# grows keeps its ceiling in G5b; a tick that installs two is the regression
+	# this leg exists to catch.
+	_check("G5d a tick installs at most one chunk (measured %d per tick)" % most_per_tick, most_per_tick <= 1)
 
 	# G6: the standing-water sheet law (the clipmap's surface 2) is owned
 	# by the clipmap now. Assert a KNOWN-wet tile produces a non-null water

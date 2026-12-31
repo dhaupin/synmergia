@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-31T13:10:44.716Z",
+  "lastSyncedAt": "2026-12-31T15:15:28.896Z",
   "counts": {
     "accessories": 54,
     "achievements": 40,
@@ -55,7 +55,7 @@
     "targets": 7,
     "territories": 3,
     "thermals": 12,
-    "titles": 28,
+    "titles": 40,
     "vehicles": 4,
     "weapons": 108,
     "weather_events": 5,
@@ -643,7 +643,8 @@
         "GM_GRANT",
         "PURCHASE",
         "ACCOUNT",
-        "LEVEL"
+        "LEVEL",
+        "FACTION_RANK"
       ],
       "VehicleKind": [
         "CARAVAN",
@@ -2280,6 +2281,13 @@
         "target": "zones",
         "kind": "ref",
         "required": true
+      },
+      {
+        "family": "titles",
+        "field": "unlock_faction",
+        "target": "factions",
+        "kind": "ref",
+        "required": false
       },
       {
         "family": "titles",
@@ -8348,7 +8356,7 @@
         "_extResource": "1"
       },
       "id": "harvest_nodes",
-      "rows": "Array[Dictionary]([{\n\"id\": \"node_copper_seam\",\n\"display_name\": \"Copper Seam\",\n\"zone_id\": \"zone_starter_plains\",\n\"item_id\": \"res_copper_ore\",\n\"loot_table_id\": \"loot_copper_seam\",\n\"offset_m\": Vector3(-34, 0, 26),\n\"quantity\": 2,\n\"respawn_sec\": 150.0,\n\"min_depth_m\": 0.0,\n\"max_depth_m\": 0.0\n}, {\n\"id\": \"node_salvage_yard\",\n\"display_name\": \"Salvage Yard\",\n\"zone_id\": \"zone_forest_meadow\",\n\"item_id\": \"res_salvage_plate\",\n\"loot_table_id\": \"loot_salvage_yard\",\n\"offset_m\": Vector3(28, 0, 34),\n\"quantity\": 2,\n\"respawn_sec\": 240.0,\n\"min_depth_m\": 0.0,\n\"max_depth_m\": 0.0\n}, {\n\"id\": \"node_emberreach_iron_seam\",\n\"display_name\": \"Emberreach Iron Seam\",\n\"zone_id\": \"zone_biome_badlands_arch\",\n\"item_id\": \"res_iron_ore\",\n\"loot_table_id\": \"loot_pan_dust\",\n\"offset_m\": Vector3(26, 0, -18),\n\"quantity\": 2,\n\"respawn_sec\": 240.0,\n\"min_depth_m\": 0.0,\n\"max_depth_m\": 0.0\n}, {\n\"id\": \"cache_emberreach_warden\",\n\"display_name\": \"Emberreach Ward-Cache\",\n\"zone_id\": \"zone_biome_badlands_arch\",\n\"item_id\": \"res_iron_grit\",\n\"loot_table_id\": \"loot_cache_emberreach\",\n\"offset_m\": Vector3(-26, 0, -34),\n\"quantity\": 1,\n\"respawn_sec\": 900.0,\n\"min_depth_m\": 0.0,\n\"max_depth_m\": 0.0,\n\"kind\": \"cache\",\n\"requires_hazard\": \"heat\"\n}, {\n\"id\": \"cache_pale_cairn_offering\",\n\"display_name\": \"Pale Cairn Offering Cache\",\n\"zone_id\": \"zone_biome_tundra_cairn\",\n\"item_id\": \"res_moon_dust\",\n\"loot_table_id\": \"loot_cache_pale_cairn\",\n\"offset_m\": Vector3(30, 0, 24),\n\"quantity\": 1,\n\"respawn_sec\": 900.0,\n\"min_depth_m\": 0.0,\n\"max_depth_m\": 0.0,\n\"kind\": \"cache\",\n\"requires_hazard\": \"cold\"\n}, {\n\"id\": \"cache_highlands_ash_oath\",\n\"display_name\": \"Ash Oath Stores\",\n\"zone_id\": \"zone_dark_highlands\",\n\"item_id\": \"res_slag\",\n\"loot_table_id\": \"loot_cache_highlands\",\n\"offset_m\": Vector3(-38, 0, 28),\n\"quantity\": 1,\n\"respawn_sec\": 900.0,\n\"min_depth_m\": 0.0,\n\"max_depth_m\": 0.0,\n\"kind\": \"cache\",\n\"requires_faction\": \"faction_akkan\",\n\"min_faction_rank\": 1\n}, {\n\"id\": \"cache_verdant_shrine\",\n\"display_name\": \"Shrine Keeper's Cache\",\n\"zone_id\": \"zone_biome_jungle_shrine\",\n\"item_id\": \"res_verdant_resin\",\n\"loot_table_id\": \"loot_cache_verdant_shrine\",\n\"offset_m\": Vector3(34, 0, 22),\n\"quantity\": 1,\n\"respawn_sec\": 900.0,\n\"min_depth_m\": 0.0,\n\"max_depth_m\": 0.0,\n\"kind\": \"cache\"\n}, {\n\"id\": \"cache_veldt_totem_trove\",\n\"display_name\": \"Veldt Totem Trove\",\n\"zone_id\": \"zone_biome_savanna_totem\",\n\"item_id\": \"res_veldt_ochre\",\n\"loot_table_id\": \"loot_cache_veldt_totem\",\n\"offset_m\": Vector3(-32, 0, -24),\n\"quantity\": 1,\n\"respawn_sec\": 900.0,\n\"min_depth_m\": 0.0,\n\"max_depth_m\": 0.0,\n\"kind\": \"cache\"\n}, {\n\"id\": \"cache_drowned_causeway_reliquary\",\n\"display_name\": \"Causeway Reliquary\",\n\"zone_id\": \"zone_biome_swamp_causeway\",\n\"item_id\": \"res_mooncap\",\n\"loot_table_id\": \"loot_cache_drowned_causeway\",\n\"offset_m\": Vector3(-30, 0, 20),\n\"quantity\": 1,\n\"respawn_sec\": 900.0,\n\"min_depth_m\": 0.0,\n\"max_depth_m\": 0.0,\n\"kind\": \"cache\"\n}, {\n\"id\": \"cache_frostpine_stela_pack\",\n\"display_name\": \"Frostpine Trapper's Cache\",\n\"zone_id\": \"zone_biome_taiga_stela\",\n\"item_id\": \"res_sinew_thread\",\n\"loot_table_id\": \"loot_cache_frostpine_stela\",\n\"offset_m\": Vector3(28, 0, -32),\n\"quantity\": 1,\n\"respawn_sec\": 900.0,\n\"min_depth_m\": 0.0,\n\"max_depth_m\": 0.0,\n\"kind\": \"cache\"\n}])",
+      "rows": "Array[Dictionary]([{\n\"id\": \"node_copper_seam\",\n\"display_name\": \"Copper Seam\",\n\"zone_id\": \"zone_starter_plains\",\n\"item_id\": \"res_copper_ore\",\n\"loot_table_id\": \"loot_copper_seam\",\n\"offset_m\": Vector3(-34, 0, 26),\n\"quantity\": 2,\n\"respawn_sec\": 150.0,\n\"min_depth_m\": 0.0,\n\"max_depth_m\": 0.0\n}, {\n\"id\": \"node_salvage_yard\",\n\"display_name\": \"Salvage Yard\",\n\"zone_id\": \"zone_forest_meadow\",\n\"item_id\": \"res_salvage_plate\",\n\"loot_table_id\": \"loot_salvage_yard\",\n\"offset_m\": Vector3(28, 0, 34),\n\"quantity\": 2,\n\"respawn_sec\": 240.0,\n\"min_depth_m\": 0.0,\n\"max_depth_m\": 0.0\n}, {\n\"id\": \"node_emberreach_iron_seam\",\n\"display_name\": \"Emberreach Iron Seam\",\n\"zone_id\": \"zone_biome_badlands_arch\",\n\"item_id\": \"res_iron_ore\",\n\"loot_table_id\": \"loot_pan_dust\",\n\"offset_m\": Vector3(26, 0, -18),\n\"quantity\": 2,\n\"respawn_sec\": 240.0,\n\"min_depth_m\": 0.0,\n\"max_depth_m\": 0.0\n}, {\n\"id\": \"cache_emberreach_warden\",\n\"display_name\": \"Emberreach Ward-Cache\",\n\"zone_id\": \"zone_biome_badlands_arch\",\n\"item_id\": \"res_iron_grit\",\n\"loot_table_id\": \"loot_cache_emberreach\",\n\"offset_m\": Vector3(-26, 0, -34),\n\"quantity\": 1,\n\"respawn_sec\": 900.0,\n\"min_depth_m\": 0.0,\n\"max_depth_m\": 0.0,\n\"kind\": \"cache\",\n\"requires_hazard\": \"heat\",\n\"min_hazard_ward\": 0.10\n}, {\n\"id\": \"cache_pale_cairn_offering\",\n\"display_name\": \"Pale Cairn Offering Cache\",\n\"zone_id\": \"zone_biome_tundra_cairn\",\n\"item_id\": \"res_moon_dust\",\n\"loot_table_id\": \"loot_cache_pale_cairn\",\n\"offset_m\": Vector3(30, 0, 24),\n\"quantity\": 1,\n\"respawn_sec\": 900.0,\n\"min_depth_m\": 0.0,\n\"max_depth_m\": 0.0,\n\"kind\": \"cache\",\n\"requires_hazard\": \"cold\",\n\"min_hazard_ward\": 0.10\n}, {\n\"id\": \"cache_highlands_ash_oath\",\n\"display_name\": \"Ash Oath Stores\",\n\"zone_id\": \"zone_dark_highlands\",\n\"item_id\": \"res_slag\",\n\"loot_table_id\": \"loot_cache_highlands\",\n\"offset_m\": Vector3(-38, 0, 28),\n\"quantity\": 1,\n\"respawn_sec\": 900.0,\n\"min_depth_m\": 0.0,\n\"max_depth_m\": 0.0,\n\"kind\": \"cache\",\n\"requires_faction\": \"faction_akkan\",\n\"min_faction_rank\": 1\n}, {\n\"id\": \"cache_verdant_shrine\",\n\"display_name\": \"Shrine Keeper's Cache\",\n\"zone_id\": \"zone_biome_jungle_shrine\",\n\"item_id\": \"res_verdant_resin\",\n\"loot_table_id\": \"loot_cache_verdant_shrine\",\n\"offset_m\": Vector3(34, 0, 22),\n\"quantity\": 1,\n\"respawn_sec\": 900.0,\n\"min_depth_m\": 0.0,\n\"max_depth_m\": 0.0,\n\"kind\": \"cache\"\n}, {\n\"id\": \"cache_veldt_totem_trove\",\n\"display_name\": \"Veldt Totem Trove\",\n\"zone_id\": \"zone_biome_savanna_totem\",\n\"item_id\": \"res_veldt_ochre\",\n\"loot_table_id\": \"loot_cache_veldt_totem\",\n\"offset_m\": Vector3(-32, 0, -24),\n\"quantity\": 1,\n\"respawn_sec\": 900.0,\n\"min_depth_m\": 0.0,\n\"max_depth_m\": 0.0,\n\"kind\": \"cache\"\n}, {\n\"id\": \"cache_drowned_causeway_reliquary\",\n\"display_name\": \"Causeway Reliquary\",\n\"zone_id\": \"zone_biome_swamp_causeway\",\n\"item_id\": \"res_mooncap\",\n\"loot_table_id\": \"loot_cache_drowned_causeway\",\n\"offset_m\": Vector3(-30, 0, 20),\n\"quantity\": 1,\n\"respawn_sec\": 900.0,\n\"min_depth_m\": 0.0,\n\"max_depth_m\": 0.0,\n\"kind\": \"cache\"\n}, {\n\"id\": \"cache_frostpine_stela_pack\",\n\"display_name\": \"Frostpine Trapper's Cache\",\n\"zone_id\": \"zone_biome_taiga_stela\",\n\"item_id\": \"res_sinew_thread\",\n\"loot_table_id\": \"loot_cache_frostpine_stela\",\n\"offset_m\": Vector3(28, 0, -32),\n\"quantity\": 1,\n\"respawn_sec\": 900.0,\n\"min_depth_m\": 0.0,\n\"max_depth_m\": 0.0,\n\"kind\": \"cache\"\n}])",
       "_sourceFile": "game/data/balance/harvest_nodes.tres",
       "_scriptClass": "HarvestCatalogData"
     },
@@ -56079,6 +56087,66 @@
     }
   },
   "titles": {
+    "alliance_allied": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "alliance_allied",
+      "display_name": "Allied of the Alliance",
+      "description": "The Human Alliance names you Allied, a friend of its halls and its top-rank quartermaster.",
+      "prefix_form": "Allied of the Alliance",
+      "suffix_form": "allied of the Alliance",
+      "category": 1,
+      "rarity": 2,
+      "unlock_method": 9,
+      "unlock_faction": "faction_human",
+      "unlock_rank": 3,
+      "is_account_title": false,
+      "icon_path": "",
+      "sort_order": 132,
+      "_sourceFile": "game/data/titles/title_alliance_allied.tres",
+      "_scriptClass": "TitleData"
+    },
+    "alliance_honoured": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "alliance_honoured",
+      "display_name": "Honoured of the Alliance",
+      "description": "The Human Alliance has raised your name in its hall: Honoured, and trusted at the archive gate.",
+      "prefix_form": "Honoured of the Alliance",
+      "suffix_form": "honoured of the Alliance",
+      "category": 1,
+      "rarity": 1,
+      "unlock_method": 9,
+      "unlock_faction": "faction_human",
+      "unlock_rank": 2,
+      "is_account_title": false,
+      "icon_path": "",
+      "sort_order": 131,
+      "_sourceFile": "game/data/titles/title_alliance_honoured.tres",
+      "_scriptClass": "TitleData"
+    },
+    "alliance_trusted": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "alliance_trusted",
+      "display_name": "Trusted of the Alliance",
+      "description": "The Human Alliance counts you among its trusted hands at the Haven quartermaster.",
+      "prefix_form": "Trusted of the Alliance",
+      "suffix_form": "trusted of the Alliance",
+      "category": 1,
+      "rarity": 0,
+      "unlock_method": 9,
+      "unlock_faction": "faction_human",
+      "unlock_rank": 1,
+      "is_account_title": false,
+      "icon_path": "",
+      "sort_order": 130,
+      "_sourceFile": "game/data/titles/title_alliance_trusted.tres",
+      "_scriptClass": "TitleData"
+    },
     "beastfriend": {
       "script": {
         "_extResource": "1"
@@ -56231,6 +56299,66 @@
       "_sourceFile": "game/data/titles/title_guild_founder.tres",
       "_scriptClass": "TitleData"
     },
+    "horde_cairn_sworn": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "horde_cairn_sworn",
+      "display_name": "Cairn-Sworn",
+      "description": "The Akkan Horde marks you Cairn-Sworn, bound to its old guard.",
+      "prefix_form": "Cairn-Sworn",
+      "suffix_form": "cairn-sworn",
+      "category": 1,
+      "rarity": 0,
+      "unlock_method": 9,
+      "unlock_faction": "faction_akkan",
+      "unlock_rank": 1,
+      "is_account_title": false,
+      "icon_path": "",
+      "sort_order": 133,
+      "_sourceFile": "game/data/titles/title_horde_cairn_sworn.tres",
+      "_scriptClass": "TitleData"
+    },
+    "horde_gate_warden": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "horde_gate_warden",
+      "display_name": "Gate-Warden",
+      "description": "The Akkan Horde names you Gate-Warden, trusted at the old gates and the pale cairn.",
+      "prefix_form": "Gate-Warden",
+      "suffix_form": "gate-warden",
+      "category": 1,
+      "rarity": 1,
+      "unlock_method": 9,
+      "unlock_faction": "faction_akkan",
+      "unlock_rank": 2,
+      "is_account_title": false,
+      "icon_path": "",
+      "sort_order": 134,
+      "_sourceFile": "game/data/titles/title_horde_gate_warden.tres",
+      "_scriptClass": "TitleData"
+    },
+    "horde_hearth_bound": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "horde_hearth_bound",
+      "display_name": "Hearth-Bound",
+      "description": "The Akkan Horde names you Hearth-Bound, of the horde's own hearth.",
+      "prefix_form": "Hearth-Bound",
+      "suffix_form": "hearth-bound",
+      "category": 1,
+      "rarity": 2,
+      "unlock_method": 9,
+      "unlock_faction": "faction_akkan",
+      "unlock_rank": 3,
+      "is_account_title": false,
+      "icon_path": "",
+      "sort_order": 135,
+      "_sourceFile": "game/data/titles/title_horde_hearth_bound.tres",
+      "_scriptClass": "TitleData"
+    },
     "hordebreaker": {
       "script": {
         "_extResource": "1"
@@ -56326,6 +56454,66 @@
       "_sourceFile": "game/data/titles/title_mvp.tres",
       "_scriptClass": "TitleData"
     },
+    "nexus_acknowledged": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "nexus_acknowledged",
+      "display_name": "Acknowledged",
+      "description": "The Synthetic Collective acknowledges you as one who tends the halls of Nexus Central.",
+      "prefix_form": "Acknowledged",
+      "suffix_form": "acknowledged",
+      "category": 1,
+      "rarity": 0,
+      "unlock_method": 9,
+      "unlock_faction": "faction_synthetic",
+      "unlock_rank": 1,
+      "is_account_title": false,
+      "icon_path": "",
+      "sort_order": 136,
+      "_sourceFile": "game/data/titles/title_nexus_acknowledged.tres",
+      "_scriptClass": "TitleData"
+    },
+    "nexus_kin": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "nexus_kin",
+      "display_name": "Kin of the Collective",
+      "description": "The Synthetic Collective names you Kin: every waking machine is a relative.",
+      "prefix_form": "Kin of the Collective",
+      "suffix_form": "kin of the Collective",
+      "category": 1,
+      "rarity": 2,
+      "unlock_method": 9,
+      "unlock_faction": "faction_synthetic",
+      "unlock_rank": 3,
+      "is_account_title": false,
+      "icon_path": "",
+      "sort_order": 138,
+      "_sourceFile": "game/data/titles/title_nexus_kin.tres",
+      "_scriptClass": "TitleData"
+    },
+    "nexus_linked": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "nexus_linked",
+      "display_name": "Linked",
+      "description": "The Synthetic Collective counts you Linked, tied to Nexus Central and its frostpine relay.",
+      "prefix_form": "Linked",
+      "suffix_form": "linked",
+      "category": 1,
+      "rarity": 1,
+      "unlock_method": 9,
+      "unlock_faction": "faction_synthetic",
+      "unlock_rank": 2,
+      "is_account_title": false,
+      "icon_path": "",
+      "sort_order": 137,
+      "_sourceFile": "game/data/titles/title_nexus_linked.tres",
+      "_scriptClass": "TitleData"
+    },
     "pillarsworn": {
       "script": {
         "_extResource": "1"
@@ -56362,6 +56550,66 @@
       "icon_path": "res://icons/titles/relay_kin.png",
       "sort_order": 70,
       "_sourceFile": "game/data/titles/title_relay_kin.tres",
+      "_scriptClass": "TitleData"
+    },
+    "road_freewalker": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "road_freewalker",
+      "display_name": "Freewalker",
+      "description": "The unclaimed paths name you Freewalker, owing no banner and welcome on every road.",
+      "prefix_form": "Freewalker",
+      "suffix_form": "freewalker",
+      "category": 1,
+      "rarity": 2,
+      "unlock_method": 9,
+      "unlock_faction": "faction_neutral",
+      "unlock_rank": 3,
+      "is_account_title": false,
+      "icon_path": "",
+      "sort_order": 141,
+      "_sourceFile": "game/data/titles/title_road_freewalker.tres",
+      "_scriptClass": "TitleData"
+    },
+    "road_road_kept": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "road_road_kept",
+      "display_name": "Road-Kept",
+      "description": "The unclaimed paths keep you as one of their own: Road-Kept, trusted on the Gloamwood road.",
+      "prefix_form": "Road-Kept",
+      "suffix_form": "road-kept",
+      "category": 1,
+      "rarity": 1,
+      "unlock_method": 9,
+      "unlock_faction": "faction_neutral",
+      "unlock_rank": 2,
+      "is_account_title": false,
+      "icon_path": "",
+      "sort_order": 140,
+      "_sourceFile": "game/data/titles/title_road_road_kept.tres",
+      "_scriptClass": "TitleData"
+    },
+    "road_wayfarer": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "road_wayfarer",
+      "display_name": "Wayfarer",
+      "description": "The unclaimed paths know you as a Wayfarer, one who walks their roads without a banner.",
+      "prefix_form": "Wayfarer",
+      "suffix_form": "wayfarer",
+      "category": 1,
+      "rarity": 0,
+      "unlock_method": 9,
+      "unlock_faction": "faction_neutral",
+      "unlock_rank": 1,
+      "is_account_title": false,
+      "icon_path": "",
+      "sort_order": 139,
+      "_sourceFile": "game/data/titles/title_road_wayfarer.tres",
       "_scriptClass": "TitleData"
     },
     "roadkeeper": {
