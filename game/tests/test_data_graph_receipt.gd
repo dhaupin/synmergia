@@ -18,13 +18,13 @@ extends SceneTree
 
 const Families = preload("res://core/data/relation_families.gd")
 const DECL_PATH := "res://data/relations.json"
-const FAMILY_COUNT := 61
-const EDGE_COUNT := 148
+const FAMILY_COUNT := 62
+const EDGE_COUNT := 150
 const LEAF_COUNT := 103
-const FAMILY_HASH := "78e578e6c7c51c165c8c548cd8ea2522ffb09edc6addc71292b6e8219f0f939c"
-## T161-SYN-EK3E2 re-pinned the edge table for the literal factions.rival_faction_id
-## line; with T160-SYN-DBX68 key_mount_ids rename the merged table is 148 edges.
-const EDGE_HASH := "521cde944f2dce08b73e2c4b0d136532ddbb100277abd8bdd70760f330fd0791"
+const FAMILY_HASH := "6c1c43c0880e716c07e69111171c216a4d34ef9bc8e0bb3d3a208218fa1abff7"
+## T0G06T-SYN-2MQPM added the mail_posts family, quests.title_reward and the
+## quests target for titles.unlock_source: the merged table is 150 edges.
+const EDGE_HASH := "02b611fd59decf115999f54dbb90cbc84bf0b2290fc4301b00434ee74b699c90"
 
 const KEPT_RESIDUE := {
 	"enemies.secondary_loot_table_id": ["ref", "loot_tables"],

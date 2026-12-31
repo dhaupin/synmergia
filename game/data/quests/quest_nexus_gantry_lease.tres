@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_nexus_gantry_lease"
+display_name = "The Gantry Lease"
+description = "The relay is mended and the Concord Herald will seal the gantry lease beside the pillar. Speak with the Concord Banker and carry the sealed word back to the Herald."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_concord_herald"
+turn_in_npc_id = "npc_concord_herald"
+next_quest_id = ""
+previous_quest_id = "quest_nexus_relay_wire"
+min_level = 1
+max_level = 10
+required_quests = ["quest_nexus_relay_wire"]
+objectives = [{"id": "seal_the_lease", "type": 5, "target": "npc_banker_capital", "record_id": "npc_banker_capital", "count": 1, "description": "Ask the Concord Banker to seal the gantry lease"}]
+rewards = [{"type": "gold", "id": "", "quantity": 80}, {"type": "experience", "id": "", "quantity": 170}, {"type": "item", "id": "potion_mana_small", "quantity": 1, "chance": 1.0}]
+gold_reward = 80
+xp_reward = 170
+faction_reward = "faction_synthetic"
+faction_amount = 15
+title_reward = "relay_kin"
+completion_reaction = "The lease is sealed and the relay stands. Wear the Relay-Kin name, and let the Collective know you carried the word."
+icon_path = "res://icons/quests/gloamwood_ledger.png"
+map_marker = "talk"

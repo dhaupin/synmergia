@@ -20,6 +20,7 @@ Autoload name is `MailService`; it has no `class_name`.
 | Expiry | `process_expiry()`, `set_test_now(unix)`, `advance_test_clock(seconds)` | Unclaimed mail older than `EXPIRY_DAYS` (7) returns to the sender with parcel and cash intact |
 | Receipts | `receipts_for(player_id)`, `latest_receipt_for(player_id)`, `get_receipt(id)`, `format_receipt(receipt)` | Every send, claim, expiry and refusal writes one durable record both parties can read |
 | Panel | `game/ui/components/mail_ui.gd` (`MailUI`, panel id `mail`) | Mailbox list with Claim, Send letter modal, Last receipt and Claim receipt modal; menu bar row "Mail" |
+| World post | `game/data/mail_posts/mail_post_*.tres` (`MailPostData`), `DataService.get_all_mail_posts()`, `GlobeWorld._build_hub_readables()`, `ReadableProp` | One authored postbox per hub zone (11 records); pressing E on it calls `MenuManager.open_mail(player_id)` to open the Mail pane without a send/claim door of its own |
 
 ## Storage
 

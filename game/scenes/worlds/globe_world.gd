@@ -1994,6 +1994,13 @@ func _build_hub_readables() -> void:
 			if _spawn_readable_prop(VP, ds, "lore", str(src.id), str(src.zone_id), \
 					str(src.display_name), str(src.kind), src.world_offset):
 				made += 1
+	if ds.has_method("get_all_mail_posts"):
+		for post in ds.get_all_mail_posts():
+			if post == null:
+				continue
+			if _spawn_readable_prop(VP, ds, "mail_post", str(post.id), str(post.zone_id), \
+					str(post.display_name), "mail_post", post.world_offset):
+				made += 1
 	_log_backend("info", "GlobeWorld: hub readables placed (%d)" % made)
 
 
