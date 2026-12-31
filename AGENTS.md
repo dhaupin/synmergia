@@ -2194,6 +2194,38 @@ the file existed ONLY in the sandbox when the disk filled, and
     `gh workflow list` until it is promoted, which is why it must ride a
     promote PR rather than sit on staging.
 
+### A CI cache may only hold UNTRACKED sidecars (learned 2026-12-30)
+
+- **`godot-ci.yml` caches `game/**/*.import` beside `game/.godot`, and a
+  near-miss restore SHADOWED tracked files.** 25 of those `.import` files are
+  tracked and carry policy (`compress/mode=2`, mipmaps, `normal_map=1`: the 15
+  terrain skins from R4, the 10 grain tiles from T108). The exact cache key is
+  `hashFiles('game/**')`, which any game change busts, so the common path is
+  `restore-keys` -- a PREFIX match that hands back a cache made BEFORE a policy
+  landed. The checkout's files were silently replaced by lossless ones and
+  `--import` then saw them as valid and left them alone, so
+  `test_grain_texture_import` was **green locally, green in a fresh worktree,
+  and red only in CI** (#490).
+- **The fix is a step after the cache restore, in every job that caches:**
+  `git checkout -- '*.import' '*.uid'`. The CHECKOUT is authoritative; the
+  cache may only fill in the untracked sidecars. A re-import follows by itself
+  -- flipping the policy rewrites `dest_files` from `*.s3tc.ctex`/`*.etc2.ctex`
+  to a plain `.ctex`, so the restored `.import` names a dest the stale cache
+  does not have.
+- **Reproduce a CI-only red by clobbering the file, not by re-running.** Copying
+  the pre-policy settings over the 10 grain `.import` produced the same three
+  FAILED lines and the same `bad` lists as CI in one command; `git checkout --`
+  restored them and the same test went 13/0. A gate is honest only if the tree
+  it reads is the tree in git.
+- **A push that touches only docs or workflows does NOT re-trigger
+  `Godot Tests`** (push runs are path-filtered to `game/**`, `scripts/**` and
+  the workflow file itself; `pull_request` is not filtered, but an agent-token
+  synchronize may create no run at all -- see the 2026-12-01 note). After a fix
+  that lives in `.github/workflows/`, dispatch it:
+  `POST /actions/workflows/godot-ci.yml/dispatches {"ref": "<branch>", "inputs": {"sets": "all"}}`
+  -- that run's green check is what makes the PR's required check green on the
+  real head.
+
 ### An agent-opened PR may show NO CI at all (learned 2026-12-01)
 
 - **A green tick on an agent PR can mean "nothing ran".** PRs #178/#179 showed

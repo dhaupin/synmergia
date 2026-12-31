@@ -53,6 +53,12 @@ actually move instead: `[smoke]` (27/0), the five promoted `[world]` members
 (3/0), `test_combat_feedback_bridge` (1/0) and the 29 prop/terrain tests that
 touch `PropLayer` or the clipmap (29/29 green).
 
+**And then the full sweep really ran, on CI.** `workflow_dispatch` of `sets: all`
+on the PR head ([run 52918905893](https://github.com/dhaupin/synmergia/actions/runs/52918905893))
+is **green: 850 passed, 0 failed** across eight groups (107/107/106x6) plus the
+mesh soak, in ~6 minutes. That is the row's "full 831-test run" -- the count is
+850 now, and every one of them ran on the tree this PR ships.
+
 ## 2. Item 2 -- the playthrough driver
 
 `play_vertical_slice` (917 lines), `play_world_loop` (288) and
@@ -146,7 +152,8 @@ the xvfb recipe in the comment).
 | `[world-slow]` playthrough slices | 3/0 (59 s + ~25 s + ~25 s) |
 | `test_combat_feedback_bridge` | 1/0 |
 | `node scripts/gen_fleet_packs.mjs` | regenerated, 685 unfiled |
-| `scripts/tasks_gate.sh` | PASS (10 tasks, 9 open, 0 errors) |
+| `scripts/tasks_gate.sh` | PASS (10 tasks, 8 open, 0 errors) |
+| full sweep, CI (`sets: all`) | **850/0** in 8 groups + mesh soak, 6 min |
 
 ## 7. What the full CI run found -- a CI bug, not a test bug
 
