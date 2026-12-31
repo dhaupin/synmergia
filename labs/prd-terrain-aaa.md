@@ -497,6 +497,9 @@ One branch, five parallel lanes, integrated on one tree (`feat/aaa-world-round15
   (Pale Cairn, TUNDRA, 555.4 m). Each has a matching `zone_biome_<slug>`
   record seated at the site dir (biome_ids left empty so the one-harvest-owner
   zone law stays intact); pairwise 3.3-13.0 km apart, 6.0-7.9 km from spawn.
+  Round 28 added the sixth site, `landmark_biome_swamp_causeway` (Drowned
+  Causeway, SWAMP, 8.0 m above sea, 2.9 km from the nearest site); the six
+  sites stand 2.9-13.0 km apart and 6.0-7.9 km from spawn.
   `src/data/godot_data.json` re-synced (landmarks 9 -> 14, zones 14 -> 19).
 - **biome landmark models** (`game/entities/biome_landmark.gd`, new
   `probe_biome_landmark.gd`, `globe_world.gd` slice): procedural Godot
@@ -533,6 +536,43 @@ One branch, five parallel lanes, integrated on one tree (`feat/aaa-world-round15
   (`scripts/gpu/synmergia_colab.ipynb`), a CPU selftest and a human-step
   README; `DEPLOY-GPU.md` and `labs/prd-art-pipeline.md` are updated. The
   GPU calls themselves are unproven (no GPU in the sandbox).
+
+## Round 28 - swamp biome site (The Drowned Causeway)
+
+- **site**: added `landmark_biome_swamp_causeway` and `zone_biome_swamp_causeway`
+  on a real SWAMP sample at dir `(0.927186, 0.363125, -0.092008)`, 8.0 m above
+  sea and 2.9 km from the nearest existing site. SWAMP was the last reachable
+  climate band with no authored place. The zone claims no biome (owner stays
+  `zone_starter_plains`), carries its own ambient colour, and is seeded with a
+  notice board, mail post, readable lore note, NPC and 3-step quest chain.
+- **landmark model and dress**: added the `swamp_causeway` kind to
+  `BiomeLandmark` (stone abutment, timber piles, split deck, reed clumps,
+  waymarker post and amber lantern; 5 palette materials, 6.9 m tall) and a
+  marsh flora mix in `GlobeWorld._dress_biome_landmarks` (broadleaf, fern,
+  mushroom, mycelium, tallgrass, log, lichen, bush).
+- **lore and arrival**: `lore_zone_biome_swamp_causeway` added to
+  `world_content_main` (28 lore rows across all records); generated the
+  `drowned_causeway` splash texture and registered the zone in `SplashBanner`
+  and `scripts/gen_story_art.py`.
+- **hub chain**: `npc_swamp_causeway_warden` (Nell, the Fen Warden) and
+  `swamp_causeway_warden_talk` offer `quest_mire_polyp_clearing` (KILL gloam
+  polyp x2), `quest_mire_caps_shade` (COLLECT mooncap x2) and
+  `quest_mire_word_fieldward` (TALK Maren at Meadowhaven); the note names the
+  chain and the notice board lists the offers through the existing laws.
+- **gates**: `test_biome_sites`, `probe_biome_landmark`, `test_swamp_biome`,
+  `test_world_lore_receipt`, `test_world_lore_reader`,
+  `test_world_boards_and_lore`, `test_world_place_stories`,
+  `test_world_quests`, `test_world_copy_receipt`, `test_story_splash`,
+  `test_data_naming_lint`, `test_quest_accept_law`, `test_world_quest_finding`,
+  `test_zone_geometry`, `test_world_lore_speakers`, `test_biome_bands`,
+  `test_world_biome_records`, `test_prop_biome_dress`, `test_prop_batch`,
+  `test_dress_merge`, `test_world_map`, `test_map_landmark_wiring`,
+  `test_landmark_catalog`, `test_globe_concord_loop`, `test_first_hour`.
+- **graph**: declaration unchanged (62 families, 150 edges); Codex graph 1,625
+  records / 6,026 edges / 103 orphans / 103 leaves; tresridge lint 62 families /
+  1,625 records / 5,909 edges, 0 violations.
+- **not verified here**: live client walkthrough and pixel captures; models and
+  art were checked headless and as a static splash image.
 
 ## 4. Lane ownership (no lane edits another lane's files)
 

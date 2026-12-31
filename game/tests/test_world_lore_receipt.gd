@@ -47,6 +47,7 @@ const LORE_PINS := {
 	"zone_biome_savanna_totem": ["lore_zone_biome_savanna_totem", "The Golden Veldt Totem"],
 	"zone_biome_taiga_stela": ["lore_zone_biome_taiga_stela", "The Frostpine Stela"],
 	"zone_biome_tundra_cairn": ["lore_zone_biome_tundra_cairn", "The Pale Cairn"],
+	"zone_biome_swamp_causeway": ["lore_zone_biome_swamp_causeway", "The Drowned Causeway"],
 	"zone_dungeon_forest_depths": ["lore_zone_dungeon_forest_depths", "Gloamwood Depths"],
 	"zone_dungeon_sunken_vault": ["lore_zone_dungeon_sunken_vault", "The Sunken Vault"],
 	"zone_arena_sandpit": ["lore_zone_arena_sandpit", "Haven Sandpit"],
@@ -69,13 +70,13 @@ const BAND_PINS := {
 
 ## Rows carried by each record in the world content family.
 const LORE_PER_RECORD := {
-	"main": 16,
+	"main": 17,
 	"moon": 3,
 	"underworld": 6,
 	"zone_arena_sandpit": 1,
 	"zone_arena_coliseum": 1,
 }
-const LORE_TOTAL := 27
+const LORE_TOTAL := 28
 const LORE_FIELDS := ["title", "overview", "people", "first_sight", "history", "hook"]
 const VOICE_FORBIDDEN := ["tech", "magic", "god", "ai ", " sentience", "pvp"]
 const TREE_NODES := {

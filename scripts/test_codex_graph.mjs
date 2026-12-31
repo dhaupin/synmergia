@@ -255,6 +255,7 @@ test('place story beats: dialogue trees link to their real place records', () =>
     ['dialogues:sundered_ferry_talk', 'zones:zone_sun_pans', 'The Sun Pans'],
     ['dialogues:savanna_veldt_herder_talk', 'zones:zone_biome_badlands_arch', 'The Emberreach Arch'],
     ['dialogues:haven_hull_keeper_talk', 'zones:zone_arena_sandpit', 'Haven Sandpit'],
+    ['dialogues:swamp_causeway_warden_talk', 'zones:zone_biome_swamp_causeway', 'The Drowned Causeway'],
   ];
   for (const [dialogueId, placeId, placeName] of beats) {
     const related = relatedForEntry(dialogueId);
@@ -271,8 +272,8 @@ test('graph report totals and family counts match the generated declaration', ()
   const decl = loadDeclaration(DECLARATION);
   assert.deepEqual(report.totals, {
     families: 62,
-    records: 1615,
-    edges: 5894,
+    records: 1625,
+    edges: 6026,
     orphans: 103,
     checkFirst: 0,
     leaves: 103,
@@ -294,7 +295,7 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    'c0e52fdd4a9ac4eafcb8786a61d2dd3a7390af35161184514babb21d94cab42b',
+    '1d358e8d1e9568c04a70788beef40f2d3eaf215db2a63ff3ab0487bdf105a712',
   );
 });
 
@@ -550,8 +551,8 @@ test('baseline sections 2 and 4 agree with the graph and the check fails on drif
 
 test('Codex place rows mark seen once and only for walked places', () => {
   const places = lorePlaces();
-  assert.equal(places.length, 27);
-  assert.equal(new Set(places.map((p) => p.placeId)).size, 27);
+  assert.equal(places.length, 28);
+  assert.equal(new Set(places.map((p) => p.placeId)).size, 28);
   assert.ok(places.some((p) => p.placeId === 'zone_starter_plains' && p.title === 'Meadowhaven'));
   assert.ok(places.some((p) => p.placeId === 'biome_moon_rim' && p.title === 'The Rim'));
   const store = (raw) => ({ getItem: (key) => (key === VISITED_PLACES_KEY ? raw : null) });
@@ -606,7 +607,7 @@ test('Codex and Chronicle next unwalked hint read one ledger and name the same p
   const store = (raw) => ({ getItem: (key) => (key === VISITED_PLACES_KEY ? raw : null) });
   const rowsFor = (ids) => placeRows(readVisitedPlaces(store(JSON.stringify(ids))));
   const all = placeRows(readVisitedPlaces(store(null)));
-  assert.equal(all.length, 27);
+  assert.equal(all.length, 28);
   // Same ledger, same global place order the Chronicle reads from the game.
   assert.equal(nextUnwalkedHint(all), 'Next unwalked: Meadowhaven');
   const mainIds = all.filter((p) => p.world === 'main').map((p) => p.placeId);
