@@ -267,7 +267,7 @@ Six `MountData` records of kind `GLIDER` (`game/data/gliders/`) now name a
 model in the `models/gliders` family. A glider is a WEARABLE, not a saddle: the
 model pivots at its GRIP BAR (`attachment_points.grip`, 0.02 m above the base),
 and `GliderVisual` lifts it to the body's shoulder line
-(`GRIP_ABOVE_FEET_M` = 1.55 m) so the skin rides over the head. There is no
+(`GRIP_ABOVE_FEET_M` = 1.70 m) so the skin rides over the head. There is no
 seat, no `seat_width_m`, and the saddle probe skips the family by name.
 Review sheets: `labs/reports/T0G06V-SYN-0XPWG-glider_<name>.png` (four views each).
 

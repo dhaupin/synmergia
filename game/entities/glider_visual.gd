@@ -20,9 +20,9 @@ extends Node3D
 class_name GliderVisual
 
 ## Where the grip bar rides, in metres above the body's feet. A hang-glider
-## bar sits at chest height on a standing body, and the body glides with its
-## arms up, so the bar is authored at the shoulder line.
-const GRIP_ABOVE_FEET_M: float = 1.55
+## bar is held with the arms UP, so the bar rides at the crown of a 1.70 m
+## body and the rails climb from it; the skin then clears the skull.
+const GRIP_ABOVE_FEET_M: float = 1.70
 
 ## The attachment point a glider authors its grip at (labs/prd-models.md sec 6:
 ## a model pivots its wearer at a named socket).
