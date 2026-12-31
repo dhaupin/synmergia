@@ -64,7 +64,8 @@ existed to show that standing on the player.
 
 - Focused Godot: `test_world_factions`, `test_content_reachability`,
   `test_data_naming_lint`, `test_data_graph_receipt`,
-  `test_title_grant_parity`, `test_dead_content_wiring` PASS (6/6).
+  `test_title_grant_parity`, `test_dead_content_wiring`, `test_data_graph_walker`
+  PASS (7/7).
 - Node: `node --import tsx --test scripts/test_codex_graph.mjs` 17/17 PASS,
   `npm run check:docs-graph` OK, `npm run verify:codex` 19/19 PASS,
   `npm run check:data` OK, `npm run build` PASS.
