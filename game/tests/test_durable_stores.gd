@@ -14,6 +14,10 @@
 ##      "default" and "housing" are different books once the store is named.
 ##   E. THE PHANTOM MANIFEST RATCHET. Manifest entries no code names are counted;
 ##      the count may fall (wire one, delete its line) but may not grow.
+##   F. THE UNNAMED-STORE RATCHET (T0G06V-SYN-2MJ1T). Every file under game/
+##      that still builds a `DictStore.new()` with NO NAME is counted. The count
+##      may fall (name a store) but may not grow: an unnamed store is plain
+##      memory on a memory backend, so whatever it holds dies with the process.
 ##
 ## Run: godot --headless --path . --script res://tests/test_durable_stores.gd
 
@@ -21,15 +25,28 @@ extends SceneTree
 
 const FACTORY := "res://adapters/backend_factory.gd"
 
-## Durable names with no consumer in game/ today. Four legacy entries declared
-## for a web reload the services never asked for; the ratchet only shrinks.
-const UNCONSUMED_DURABLE_PIN := ["inventories", "equipment", "vaults", "sessions"]
+## Durable names with no consumer in game/ today. "inventories" and "vaults"
+## were wired in T0G06V-SYN-2MJ1T and "equipment" was retired (it is a field of
+## the inventory row, not a store); only the legacy "sessions" door is left.
+const UNCONSUMED_DURABLE_PIN := ["sessions"]
 ## Manifest keys no code names today (a comment map, per the factory's own note).
-const PHANTOM_MANIFEST_MAX := 62
-## The services this round gave a durable home.
+const PHANTOM_MANIFEST_MAX := 59
+## Files under game/ that still build an unnamed DictStore. Counted when the
+## round-5 law landed; the ratchet only shrinks.
+const UNNAMED_STORE_FILES_MAX := 46
+## The services with a named, durable home.
 const NAMED_SERVICES := {
 	"mail": "res://core/services/mail_service.gd",
 	"housing": "res://core/services/housing_service.gd",
+	"inventories": "res://core/services/inventory_service.gd",
+	"vaults": "res://core/services/vault_service.gd",
+}
+## The key prefix each named store owns, for leg D.
+const STORE_PREFIX := {
+	"mail": "mail:",
+	"housing": "housing:",
+	"inventories": "inventory:",
+	"vaults": "vault:",
 }
 
 var _passed: int = 0
@@ -97,7 +114,7 @@ func _legs() -> bool:
 	var pinned := UNCONSUMED_DURABLE_PIN.duplicate()
 	pinned.sort()
 	_check(unconsumed == pinned,
-		"the only durable stores without a consumer are the four pinned legacy names",
+		"the only durable store without a consumer is the pinned legacy name",
 		"unconsumed=%s pinned=%s" % [str(unconsumed), str(pinned)])
 
 	# --- C. the round's two services -----------------------------------------
@@ -120,7 +137,7 @@ func _legs() -> bool:
 			if not line.contains("DictStore.new()"):
 				continue
 			for name in NAMED_SERVICES:
-				if line.contains("\"%s:" % name):
+				if line.contains("\"%s" % STORE_PREFIX[name]):
 					offenders.append("%s:%d %s" % [path.get_file(), i + 1, line.strip_edges()])
 	_check(offenders.is_empty(),
 		"no file writes a named service's keys through the unnamed \"default\" store",
@@ -136,6 +153,21 @@ func _legs() -> bool:
 	_check(phantoms.size() <= PHANTOM_MANIFEST_MAX,
 		"the phantom manifest count did not grow (%d <= %d)" % [phantoms.size(), PHANTOM_MANIFEST_MAX],
 		"phantom manifest grew to %d (max %d): %s" % [phantoms.size(), PHANTOM_MANIFEST_MAX, str(phantoms)])
+
+	# --- F. the unnamed-store ratchet ----------------------------------------
+	var unnamed_files: Array = []
+	for path in _gd_files("res://"):
+		if path.begins_with("res://tests/"):
+			continue
+		for line in _read(path).split("\n"):
+			if line.split("#")[0].contains("DictStore.new()"):
+				unnamed_files.append(path.get_file())
+				break
+	unnamed_files.sort()
+	print("  [info] %d file(s) still build an unnamed DictStore" % unnamed_files.size())
+	_check(unnamed_files.size() <= UNNAMED_STORE_FILES_MAX,
+		"the unnamed-store count did not grow (%d <= %d)" % [unnamed_files.size(), UNNAMED_STORE_FILES_MAX],
+		"unnamed-store files grew to %d (max %d): %s" % [unnamed_files.size(), UNNAMED_STORE_FILES_MAX, str(unnamed_files)])
 	return true
 
 
