@@ -90,8 +90,8 @@ rewards, reusing the existing XP/gold/drop multipliers:
 - Focused Godot gates: `test_data_naming_lint`, `test_data_graph_receipt`,
   `test_loot_floors`, `test_world_copy_receipt`, `test_dead_content_wiring`,
   `test_world_boards_and_lore`, `test_harvest_nodes`, `test_event_service`,
-  `test_content_reachability`, `test_biome_hazard`, `test_kill_rewards` all
-  PASS.
+  `test_content_reachability`, `test_biome_hazard`, `test_kill_rewards`,
+  `test_data_graph_walker` all PASS.
 - Web build: `npm run build` PASS (`verify:codex` 19/19 after its leaf pin moved 109 -> 108).
 - `scripts/tasks_gate.sh`: PASS.
 - Interactive live client was skipped; receipts are headless tests only.
