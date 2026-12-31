@@ -18996,3 +18996,30 @@ Gates: `test_ride_seat` 0 failed (S1-S7), `probe_mount_frames` 65/65,
 applied wherever else a body is seated (the arena/instance doors use the same
 `ride_sit` hold). A mount with a real saddle MESH should author `seat_width_m`
 from the saddle, not from the barrel.
+
+### Round 131 -- T161 landed, T160 on the door
+
+**Task keys:** T161-SYN-AYE0K (merged), T160-SYN-DBX68 (PR #484).
+
+- **T161 is in `cairn`** (merge `ed1d5bc8`, PR #480). The seat law, the
+  `ride_sit` hold, the twelfth clip and the astride pose are live.
+- **The first CI pass taught the scope lesson.** The seat commit carried a
+  catalog-wide GLB repack (11 mounts, 18 props, 12 gear, 2 markers, 6 player
+  records). World geometry was identical -- checked in world space, node
+  transforms applied, not just the accessor bounds -- but the repack merged
+  primitives and left unnamed joints, so `test_model_bone_hygiene`,
+  `probe_waystone_model` (7 parts -> 3) and `probe_housing_models` (6 parts ->
+  6 meshes) went red. Only the PLAYER meshes were real art: their animation
+  list gains `ride_sit`. Everything else is cairn's bytes again.
+- **A pinned catalog is a gate, not a nuisance.** `test_rigstruct` pinned
+  eleven clips; the twelfth is now read and the hold's law (`ends_on_move`
+  false) is pinned beside it.
+- **T160 (width law) is PR #484**, green locally: `probe_mount_seat_width`
+  33/0 (authored width == measured belly on all eleven), `probe_mount_frames`
+  145/0 with the baked-vs-authored pairs, `--set smoke --set data` 85/0.
+  `test_data_graph_receipt`'s edge pin is re-computed for the
+  `key_mount_ids` rename (142 edges, same count).
+- **An agent-opened PR still shows no Actions runs.** PR #484 has Cloudflare
+  and Task Keys only; the local receipts above are the evidence, per the
+  2026-12-01 note.
+
