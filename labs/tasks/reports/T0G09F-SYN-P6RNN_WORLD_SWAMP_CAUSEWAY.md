@@ -90,7 +90,8 @@ records, 5,917 edges, 0 violations, 0 warnings.
 
 - Godot import: pass.
 - Focused Godot tests (all pass): `test_content_reachability`,
-  `probe_biome_landmark`, `test_biome_sites`,
+  `test_npc_anim_roots` (NPC registry pin 35 -> 36), `probe_biome_landmark`,
+  `test_biome_sites`,
   `test_world_lore_receipt`, `test_world_lore_reader`,
   `test_world_boards_and_lore`, `test_world_quests`,
   `test_world_place_stories`, `test_world_copy_receipt`, `test_story_splash`,
@@ -114,7 +115,7 @@ Note: `test_story_splash` reports the pre-existing `ZONE_LINES` script error
 after its count and art checks (it did before this change too); the runner
 reports PASS and the new splash texture resolves.
 
-Merged `origin/cairn` (through `ea974991`) into the branch before merge:
+Merged `origin/cairn` (through `2239daf3`) into the branch before merge:
 resolved task-store, mirror and `scripts/test_codex_graph.mjs` conflicts, re-ran
 graph regen (merged graph 62 families / 1,625 records / 6,034 edges; lint
 62 families / 1,625 records / 5,917 edges, 0 violations) and the new
