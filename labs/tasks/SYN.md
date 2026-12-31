@@ -23,5 +23,5 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G0CT-SYN-3JZ8F | DATA: the next hub and biome content pass -- NPCs, chains and resource spread | done | data-buffy | 2026-12-31 | #509 |
 | T0G0D7-SYN-6QRK9 | ART: a glide camera -- wider, higher, further seat while gliding | done | art-openhands | 2026-12-31 | #511 |
 | T0G0DB-SYN-XN3YJ | WORLD: the next biome hub and the lore hooks around it | done | world-freebuff | 2026-12-31 | #510 |
-| T0G0F9-SYN-GKV0M | EXPERIENCES: the remaining unnamed DictStore sites -- name what owns a row, leave what does not | in progress | SYN-openhands | 2026-12-31 | - |
+| T0G0F9-SYN-GKV0M | EXPERIENCES: the remaining unnamed DictStore sites -- name what owns a row, leave what does not | done | SYN-openhands | 2026-12-31 | #514 |
 | T0G0F9-SYN-ZE4F0 | SECURITY: the ws advisory -- #498's bump rode #503, record it | done | SYN-openhands | 2026-12-31 | #503 |
