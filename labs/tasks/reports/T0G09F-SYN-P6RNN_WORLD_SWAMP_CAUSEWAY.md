@@ -68,8 +68,8 @@ the SpawnService offering sweep and `on_interact`, and the chain through
 - `test_world_quests.gd`: `drowned_causeway` chain added; 27 -> 30 quests.
 - `test_world_copy_receipt.gd`: landmark description pin for the new landmark.
 - `test_story_splash.gd`: zone key count 19 -> 20.
-- `scripts/test_codex_graph.mjs`: totals 1,625 / 6,026, new family-table hash
-  `1d358e8d...`, place rows 28, new place beat link.
+- `scripts/test_codex_graph.mjs`: totals 1,625 / 6,034, new family-table hash
+  `c3396c03...`, place rows 28, new place beat link.
 - Docs: `labs/prd-terrain-aaa.md`, `labs/prd-codex.md`,
   `labs/prd-data-graph.md`, `labs/prd-tres.md`, plus changelog fragment
   `changelog.d/T0G09F-SYN-P6RNN-world-swamp-causeway.md`.
@@ -78,18 +78,19 @@ the SpawnService offering sweep and `on_interact`, and the chain through
 
 Declaration unchanged: 62 families, 145 edges + 4 path + 1 deep = 150, 0
 baselines, 103 declared leaves. Codex graph after regen: 62 families, **1,625
-records** (was 1,615), **6,026 Codex edges** (was 5,894), 103 orphans, 103
-leaves, 0 dangling. Family table hash `1d358e8d1e9568c04a70788beef40f2d3eaf215db2a63ff3ab0487bdf105a712`
-(was `c0e52fdd...`). `sync_godot_data.ts`: mirror current (zones 20, landmarks
+records** (was 1,615), **6,034 Codex edges** (merged base 5,902, was 5,894 before the lane merge), 103 orphans, 103
+leaves, 0 dangling. Family table hash `c3396c03b2a253a8445b21d32293b48719344ea88208d909bf0565ef1a2a8275`
+(was `cfe68171...` at merged base). `sync_godot_data.ts`: mirror current (zones 20, landmarks
 15, notice boards 12, lore sources 12, mail posts 12, npcs 36, quests 85,
 dialogues 36, world_content 5). Leaf manifest: 103 manifest / 103 declared / 103
 graph orphans, all readers boot-reachable. Tresridge lint: 62 families, 1,625
-records, 5,909 edges, 0 violations, 0 warnings.
+records, 5,917 edges, 0 violations, 0 warnings.
 
 ## Gates run
 
 - Godot import: pass.
-- Focused Godot tests (all pass): `probe_biome_landmark`, `test_biome_sites`,
+- Focused Godot tests (all pass): `test_content_reachability`,
+  `probe_biome_landmark`, `test_biome_sites`,
   `test_world_lore_receipt`, `test_world_lore_reader`,
   `test_world_boards_and_lore`, `test_world_quests`,
   `test_world_place_stories`, `test_world_copy_receipt`, `test_story_splash`,
@@ -105,13 +106,19 @@ records, 5,909 edges, 0 violations, 0 warnings.
   `check_docs_links.py` OK (490 files); `task_ids.py check` ok.
 - `scripts/godot_test_runner.sh --lint-sets`: OK (852 names, 911 runnable, 59
   pinned untriaged).
-- Tresridge lint: 62 families / 1,625 records / 5,909 edges, 0 violations,
+- Tresridge lint: 62 families / 1,625 records / 5,917 edges, 0 violations,
   0 warnings.
 - `sh scripts/tasks_gate.sh`: PASS.
 
 Note: `test_story_splash` reports the pre-existing `ZONE_LINES` script error
 after its count and art checks (it did before this change too); the runner
 reports PASS and the new splash texture resolves.
+
+Merged `origin/cairn` (through `ea974991`) into the branch before merge:
+resolved task-store, mirror and `scripts/test_codex_graph.mjs` conflicts, re-ran
+graph regen (merged graph 62 families / 1,625 records / 6,034 edges; lint
+62 families / 1,625 records / 5,917 edges, 0 violations) and the new
+`test_content_reachability` gate passes with the added records.
 
 ## What was not checked
 

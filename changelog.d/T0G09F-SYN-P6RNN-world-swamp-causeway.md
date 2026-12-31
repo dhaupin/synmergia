@@ -32,8 +32,8 @@
   `test_story_splash` (20 zones), `scripts/test_codex_graph.mjs` (totals,
   family hash, 28 places, new beat).
 - **graph:** declaration unchanged (62 families, 145 edges + 4 path + 1 deep =
-  150); Codex graph 62 families / 1,625 records / 6,026 edges / 103 orphans /
+  150); Codex graph 62 families / 1,625 records / 6,034 edges / 103 orphans /
   103 leaves / 0 dangling / 0 baselines; leaf manifest 103/103/103; tresridge
-  lint 62 families / 1,625 records / 5,909 edges, 0 violations, 0 warnings.
+  lint 62 families / 1,625 records / 5,917 edges, 0 violations, 0 warnings.
 - **not verified:** live client walkthrough / rendered frames (headless gates
   and static art check only).

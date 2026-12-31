@@ -569,7 +569,7 @@ One branch, five parallel lanes, integrated on one tree (`feat/aaa-world-round15
   `test_dress_merge`, `test_world_map`, `test_map_landmark_wiring`,
   `test_landmark_catalog`, `test_globe_concord_loop`, `test_first_hour`.
 - **graph**: declaration unchanged (62 families, 150 edges); Codex graph 1,625
-  records / 6,026 edges / 103 orphans / 103 leaves; tresridge lint 62 families /
+  records / 6,034 edges / 103 orphans / 103 leaves; tresridge lint 62 families /
   1,625 records / 5,909 edges, 0 violations.
 - **not verified here**: live client walkthrough and pixel captures; models and
   art were checked headless and as a static splash image.

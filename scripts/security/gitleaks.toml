@@ -1,0 +1,35 @@
+# gitleaks config for synmergia -- the narrow allowlist is the point.
+#
+# The default ruleset is kept whole (`useDefault = true`). Everything added here
+# is an allowlist entry, and every entry is narrow enough that a real secret
+# still fails: the task-key convention is a 5/3/5 Crockford shape, the RFC 6455
+# sample key is a published constant, and build output is not source.
+#
+# The discipline (round 1 of the security lane, labs/reports): history prose in
+# labs/*.md is NOT a secret. 147 of the 163 findings a bare run reports are the
+# `Task key:` line every report and changelog fragment carries. Allowlisting
+# that SHAPE -- never a directory -- is what keeps a real key visible in the
+# noise. Do not replace a regex here with a path allowlist.
+
+title = "synmergia"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "The task-key convention, the RFC 6455 sample key, and build output."
+# Build output, not source: a fresh checkout has none of it, but a local run
+# must not report a .pyc or a vendored module as a leak.
+paths = [
+  '''node_modules/''',
+  '''__pycache__/''',
+  '''\.pyc$''',
+  '''\.pck$''',
+]
+regexes = [
+  # T###-SYN-XXXXX (serial) and T0G06T-SYN-XXXXX (slot): the portable task key.
+  '''T[0-9A-Z]{3,5}-[A-Z]{3}-[0-9A-Z]{5}''',
+  # RFC 6455 section 1.3's published sample Sec-WebSocket-Key, used by the
+  # nginx config test to prove a header is forwarded.
+  '''dGhlIHNhbXBsZSBub25jZQ==''',
+]

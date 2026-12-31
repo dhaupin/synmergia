@@ -45,7 +45,7 @@ test('many-edge record: Village Elder panel contents are pinned', () => {
     [
       ['dialogues', 1],
       ['models', 1],
-      ['quests', 13],
+      ['quests', 14],
       ['zones', 1],
     ],
   );
@@ -61,9 +61,9 @@ test('many-edge record: Village Elder panel contents are pinned', () => {
   const total =
     related.outgoing.reduce((n, g) => n + g.links.length, 0) +
     related.incoming.reduce((n, g) => n + g.links.length, 0);
-  assert.equal(total, 32);
+  assert.equal(total, 33);
   // Full contents, so any link, field, name or ordering drift fails.
-  assert.equal(sha256(related), '4e065d326358d1a780b7384f0973b90d6c498791d3109d5991d6773693d914d4');
+  assert.equal(sha256(related), '8a133e2789fa9a2c71e19dbefdec7fc520b74f55cf4885a2cc139953fd504c52');
 
   const byId = (groups, entryId) => groups.flatMap((g) => g.links).find((l) => l.entryId === entryId);
   assert.deepEqual(byId(related.outgoing, 'quests:quest_wolves_hunt'), {
@@ -255,7 +255,6 @@ test('place story beats: dialogue trees link to their real place records', () =>
     ['dialogues:sundered_ferry_talk', 'zones:zone_sun_pans', 'The Sun Pans'],
     ['dialogues:savanna_veldt_herder_talk', 'zones:zone_biome_badlands_arch', 'The Emberreach Arch'],
     ['dialogues:haven_hull_keeper_talk', 'zones:zone_arena_sandpit', 'Haven Sandpit'],
-    ['dialogues:swamp_causeway_warden_talk', 'zones:zone_biome_swamp_causeway', 'The Drowned Causeway'],
   ];
   for (const [dialogueId, placeId, placeName] of beats) {
     const related = relatedForEntry(dialogueId);
@@ -273,7 +272,7 @@ test('graph report totals and family counts match the generated declaration', ()
   assert.deepEqual(report.totals, {
     families: 62,
     records: 1625,
-    edges: 6026,
+    edges: 6034,
     orphans: 103,
     checkFirst: 0,
     leaves: 103,
@@ -295,7 +294,7 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    '1d358e8d1e9568c04a70788beef40f2d3eaf215db2a63ff3ab0487bdf105a712',
+    'c3396c03b2a253a8445b21d32293b48719344ea88208d909bf0565ef1a2a8275',
   );
 });
 

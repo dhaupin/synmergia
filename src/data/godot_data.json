@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-31T07:25:36.288Z",
+  "lastSyncedAt": "2026-12-31T07:44:12.994Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -31434,6 +31434,34 @@
         {
           "item_id": "res_abyss_pearl",
           "qty": 8
+        },
+        {
+          "item_id": "acc_tablet_clay",
+          "qty": 5
+        },
+        {
+          "item_id": "acc_tablet_ember",
+          "qty": 2
+        },
+        {
+          "item_id": "acc_tablet_rime",
+          "qty": 2
+        },
+        {
+          "item_id": "acc_tablet_tide",
+          "qty": 2
+        },
+        {
+          "item_id": "acc_tablet_storm",
+          "qty": 1
+        },
+        {
+          "item_id": "acc_tablet_mycel",
+          "qty": 1
+        },
+        {
+          "item_id": "acc_tablet_void",
+          "qty": 1
         }
       ],
       "price_multiplier": 1,
@@ -33215,6 +33243,7 @@
             "quest_meadow_moth_swarm",
             "quest_forest_edge_watch",
             "quest_herb_gathering",
+            "quest_main_awakening",
             "quest_main_teachings",
             "quest_arena_trial",
             "quest_boar_tusks",
