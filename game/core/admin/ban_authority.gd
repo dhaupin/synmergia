@@ -124,12 +124,17 @@ static func refusal(caller_id: String, action: String, target_id: String, durati
 	if caller_id == "":
 		return "no caller"
 
+	# The rung comes from PermissionManager -- the SAME source the command
+	# dispatcher gates on -- not from the live roster row. A roster read
+	# answers 0 for an administrator whose body is not spawned (a console
+	# session, a headless server, an admin acting from the account book),
+	# so a real GM could not ban from anywhere but a spawned body. The
+	# role -> level map this reads is GameConfig.Security: ADMIN 100,
+	# GM 50, GUIDE (VIP) 10, PLAYER 0.
 	var level := 0
-	var pm = root.get_node_or_null(NodePath("PlayerManager"))
-	if pm != null and pm.has_method("get_player_info"):
-		var info: Variant = pm.call("get_player_info", caller_id)
-		if info is Dictionary:
-			level = int((info as Dictionary).get("permission_level", 0))
+	var perms = root.get_node_or_null(NodePath("PermissionManager"))
+	if perms != null and perms.has_method("get_player_level"):
+		level = int(perms.call("get_player_level", caller_id))
 
 	var acct = root.get_node_or_null(NodePath("AccountService"))
 	var caller_account := ""
