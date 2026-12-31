@@ -312,7 +312,7 @@ func _test_ground_mix() -> void:
 	_check("G1 terrain_splat.gdshader still has 3 samplers and exposes u_ground_mix", samplers == 3 and src.contains("uniform float u_ground_mix"))
 	_check("G2 biome palette: dry savanna gold/olive lean, lush green near water, cold grey-green high ground (u_sea_radius altitude), warm gravel strip",
 		src.contains("vec3 col_dry = albedo.rgb * vec3(1.12, 1.02, 0.74)") and src.contains("vec3 col_lush = albedo.rgb * vec3(0.84, 1.07, 0.82);")
-		and src.contains("vec3 col_high = mix(vec3(dot(albedo.rgb") and src.contains("bm_high = smoothstep(60.0, 190.0, length(ppos) - u_sea_radius);")
+		and src.contains("vec3 col_high = mix(vec3(dot(albedo.rgb") and src.contains("bm_high = smoothstep(75.0, 230.0, length(ppos) - u_sea_radius);")
 		and src.contains("vec3 col_gravel = mix(vec3(dot(albedo.rgb") and src.contains("smoothstep(0.28, 0.70, bm_gr_dom)"))
 	_check("G3 far blend covers non-grass layers (gravel + stone + earth weighted) and breaks its hand-over along the field (no band edge)",
 		src.contains("float far_break = (_macro_tone(field_p / (u_tile_meters * 3.3) + vec2(13.7, 4.9)) - 0.5)")

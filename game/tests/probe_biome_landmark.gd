@@ -120,8 +120,11 @@ func _leg_kind(BL: GDScript, host: Node3D, kind: String) -> void:
 
 	var box: AABB = _mesh_aabb(node)
 	_check("B2 %s radial height in 6..14 m (got %.2f m)" % [kind, box.size.y], box.size.y >= 6.0 and box.size.y <= 14.0)
-	_check("B2 %s base stands within 0.5 m of the seat (local base y %.2f)" % [kind, box.position.y],
-		absf(box.position.y) <= 0.5)
+	# ROUND 31: bases now root INTO the ground (skirt / pilings below the
+	# seat plane), so the local base may sit up to 2 m below the seat while
+	# the structure top still rises from it.
+	_check("B2 %s base stands at or rooted below the seat (local base y %.2f)" % [kind, box.position.y],
+		box.position.y <= 0.5 and box.position.y >= -2.0)
 	_check("B3 %s node sits at dir * (R + lift + ground_h) (err %.3f m)" % [kind, node.global_position.distance_to(seat)],
 		node.global_position.distance_to(seat) < 0.05)
 	var tilt: float = rad_to_deg(node.global_transform.basis.y.normalized().angle_to(dir))

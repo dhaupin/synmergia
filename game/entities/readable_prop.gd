@@ -171,14 +171,36 @@ func _add_box(node_name: String, size: Vector3, pos: Vector3, mat: Material) -> 
 	return mesh
 
 
-func _add_label(pos: Vector3, text: String, color: Color) -> void:
+## The world-space marker text is SHORT: the full display_name stays on the
+## prompt and the read panel. Long proper names ("Drowned Causeway Notice
+## Board") overlapped their neighbours and clipped at frame edges at hub
+## reading distance (round-30 frames).
+func _world_label() -> String:
+	if source_kind == "notice_board":
+		return "Notice Board"
+	if source_kind == "mail_post":
+		return "Letter Post"
+	match prop_kind:
+		"plaque":
+			return "Plaque"
+		"book":
+			return "Book"
+		"log":
+			return "Log"
+	return "Note"
+
+
+func _add_label(pos: Vector3, _text: String, color: Color) -> void:
 	var label := Label3D.new()
 	label.name = "TitleLabel"
-	label.text = text
+	label.text = _world_label()
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.font_size = 28
-	label.outline_size = 8
-	label.pixel_size = 0.008
+	label.font_size = 26
+	label.outline_size = 6
+	label.pixel_size = 0.0065
 	label.position = pos
 	label.modulate = color
+	label.visibility_range_end = 90.0
+	label.visibility_range_end_margin = 4.0
+	label.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	add_child(label)
