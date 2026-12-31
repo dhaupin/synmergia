@@ -18,20 +18,20 @@ recipe spread and reachable vendor stock.
 | Jungle chain (3 steps) | `quest_shrine_vine_brew` (CRAFT) -> `quest_shrine_brew_run` (DELIVER to `npc_jungle_shrine_keeper`) -> `quest_shrine_bundle_home` (CRAFT turn-in) | Gated behind `quest_shrine_pilgrim_word`; symmetric links updated on the existing chain end. Rewards carry the new brew, parcel and salve. The gated chain stays off a fresh board. |
 | Savanna chain (3 steps) | `quest_veldt_ochre_pot` (CRAFT) -> `quest_veldt_gold_delivery` (DELIVER to `npc_savanna_veldt_herder`) -> `quest_veldt_ochre_bundle` (CRAFT turn-in) | Gated behind `quest_veldt_totem_watch`; symmetric links updated on the existing chain end. Rewards carry the new paint, parcel and tea. The gated chain stays off a fresh board. |
 | Biome resources (4) | `res_verdant_resin`, `res_shrine_petal`, `res_veldt_ochre`, `res_golden_grass` | Explicit stock on `vendor_craft_shelf`; recipe inputs. |
-| Consumables (4) | `tea_verdant_clear`, `salve_verdant_resin`, `tea_veldt_gold`, `paint_veldt_ochre` | Recipe outputs at hosted stations; explicit stock on `vendor_craft_shelf`; also reach category-3 vendors. |
-| Parcel items (2) | `item_verdant_shrine_parcel`, `item_veldt_ochre_parcel` | Quest rewards and explicit stock on `vendor_craft_shelf`; delivery items for the DELIVER objectives. |
+| Consumables (4) | `tea_verdant_clear`, `salve_verdant_resin`, `tea_veldt_gold`, `paint_veldt_ochre` | Recipe outputs at hosted stations; stocked through the reachable category-3 vendors (`general_store` and `potions`). |
+| Parcel items (2) | `item_verdant_shrine_parcel`, `item_veldt_ochre_parcel` | Quest rewards and delivery items for the DELIVER objectives. |
 | Recipes (4) | `recipe_verdant_resin_brew` (station 3), `recipe_verdant_resin_salve` (station 2), `recipe_veldt_gold_tea` (station 3), `recipe_veldt_ochre_paint` (station 2) | Workbench and cauldron hosts exist; inputs, outputs and byproducts resolve. |
-| Vendor stock | `vendor_craft_shelf` | Catalog rows for all eight new resources/consumables and two parcels; the shelf is hosted by the Haven and Nexus merchants. |
+| Vendor stock | `vendor_craft_shelf` | Catalog rows for the four new biome resources (the shelf stocks craft-loop inputs only); hosted by the Haven and Nexus merchants. |
 
 ## Graph and pins
 
 - Regenerated `src/data/godot_data.json` with `bun run sync:data`.
 - Merged `cairn` `a5b71a22` (swamp causeway and glider leaf pins) into the branch.
-- Codex graph: 62 families, 1672 records, 6546 edges, 109 orphans/leaves,
+- Codex graph: 62 families, 1672 records, 6540 edges, 109 orphans/leaves,
   0 dangling.
-- `scripts/test_codex_graph.mjs`: totals updated to 1672 records / 6546 edges,
+- `scripts/test_codex_graph.mjs`: totals updated to 1672 records / 6540 edges,
   family hash updated to
-  `acb3f276574dc1baf52a69e766361f1fb0b9072731781a6f9fe0197cc04dbda5`.
+  `5a9b92e071b3af5d78d76f94e562454a9c9e4297b25b9a10ce295d24cac8544f`.
 - `game/tests/test_world_place_stories.gd`: placed main-world offering NPC pin
   updated to 38 (36 after the merged swamp NPC plus the two new local NPCs).
 - `game/tests/test_npc_anim_roots.gd`: NPC registry count pin updated to 39.
@@ -58,5 +58,10 @@ recipe spread and reachable vendor stock.
 ## Notes for the board
 
 - No new gates; only the content records, their doors, and the required count
-  and graph pins changed.
+  and graph pins changed. The new quests use the ride-forever `max_level = 100`
+  sentinel.
+- CI pin fix: the craft shelf stocks recipe inputs only, so consumables and
+  parcels were removed from it (consumables remain on category-3 vendors,
+  parcels are quest rewards); the new quests moved from `max_level = 20` to the
+  ride-forever sentinel. `test_level_curve` and `probe_crafting_ui` re-run green.
 - Live client/browser was skipped.

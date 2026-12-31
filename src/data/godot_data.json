@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-31T09:28:10.624Z",
+  "lastSyncedAt": "2026-12-31T09:53:21.297Z",
   "counts": {
     "accessories": 54,
     "achievements": 40,
@@ -32491,36 +32491,12 @@
           "qty": 12
         },
         {
-          "item_id": "tea_verdant_clear",
-          "qty": 6
-        },
-        {
-          "item_id": "salve_verdant_resin",
-          "qty": 6
-        },
-        {
           "item_id": "res_veldt_ochre",
           "qty": 12
         },
         {
           "item_id": "res_golden_grass",
           "qty": 12
-        },
-        {
-          "item_id": "tea_veldt_gold",
-          "qty": 6
-        },
-        {
-          "item_id": "paint_veldt_ochre",
-          "qty": 6
-        },
-        {
-          "item_id": "item_verdant_shrine_parcel",
-          "qty": 6
-        },
-        {
-          "item_id": "item_veldt_ochre_parcel",
-          "qty": 6
         }
       ],
       "price_multiplier": 1.25,
@@ -38269,7 +38245,7 @@
       "next_quest_id": "quest_shrine_bundle_home",
       "previous_quest_id": "quest_shrine_vine_brew",
       "min_level": 1,
-      "max_level": 20,
+      "max_level": 100,
       "required_quests": [
         "quest_shrine_vine_brew"
       ],
@@ -38323,7 +38299,7 @@
       "next_quest_id": "",
       "previous_quest_id": "quest_shrine_brew_run",
       "min_level": 1,
-      "max_level": 20,
+      "max_level": 100,
       "required_quests": [
         "quest_shrine_brew_run"
       ],
@@ -38526,7 +38502,7 @@
       "next_quest_id": "quest_shrine_brew_run",
       "previous_quest_id": "quest_shrine_pilgrim_word",
       "min_level": 1,
-      "max_level": 20,
+      "max_level": 100,
       "required_quests": [
         "quest_shrine_pilgrim_word"
       ],
@@ -39101,7 +39077,7 @@
       "next_quest_id": "quest_veldt_ochre_bundle",
       "previous_quest_id": "quest_veldt_ochre_pot",
       "min_level": 1,
-      "max_level": 20,
+      "max_level": 100,
       "required_quests": [
         "quest_veldt_ochre_pot"
       ],
@@ -39200,7 +39176,7 @@
       "next_quest_id": "",
       "previous_quest_id": "quest_veldt_gold_delivery",
       "min_level": 1,
-      "max_level": 20,
+      "max_level": 100,
       "required_quests": [
         "quest_veldt_gold_delivery"
       ],
@@ -39254,7 +39230,7 @@
       "next_quest_id": "quest_veldt_gold_delivery",
       "previous_quest_id": "quest_veldt_totem_watch",
       "min_level": 1,
-      "max_level": 20,
+      "max_level": 100,
       "required_quests": [
         "quest_veldt_totem_watch"
       ],
