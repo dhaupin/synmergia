@@ -1,8 +1,8 @@
 # T0G0G9-SYN-GZ8M8 -- DATA content depth: Pale Cairn and Frostpine Stela local vendors, biome goods and EXPLORE/USE_ITEM chains
 
 Task key: `T0G0G9-SYN-GZ8M8`. Branch `freebuff/data-r13` off `cairn`
-`28a9cf7e` (after PR #509), rebased onto `cairn` `6200e5cf` (PR #512 and the
-glide-camera commit). PR #519 into `cairn`.
+`28a9cf7e` (after PR #509), rebased onto `cairn` `67f8330b` (after PR #507,
+#512, #514 and #517). PR #519 into `cairn`.
 
 The round asked for the remaining thin hubs and biomes that still lacked a
 local vendor, a chain or a resource. The newly filled Verdant Shrine and
