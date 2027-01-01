@@ -93,6 +93,18 @@ MESH SCALE HARNESS: PASS          wall 35 s, peak RSS 453 MiB
 MESH SCALE HARNESS: PASS
 ```
 
+**Re-run on the shipped build** (after the autoload-closure trim, which
+rewrote the refusal ladder): the same two rungs were run again, not assumed --
+rung 1 `handoff_ok=30 refused=0 PASS` (35 s, 452 MiB), rung 2 `handoff_ok=300
+refused=0 mismatch_ticks=0 PASS`, 119,990 routed / 0 dropped, coordinator tick
+p99 800 us (max 2,052 us, 0/12,054 over budget), shard p99 3.6 ms (0/24,089
+over), memory 447,320 KB total / 4,473 KB per client. The numbers barely moved,
+which is the point of quoting both.
+
+**The rung that does NOT hand off still enforces the strict law**: 6 shards x
+100 clients, `HANDOFF_EVERY_MS=0`, `foreign=17920 received=17920` across
+`2985,2985,2985,2990,2990,2985` -- PASS in 36 s (920 MiB).
+
 **Drift over the ten minutes** (sampled `COORDINATOR MEM` / `SHARD MEM` lines,
 first sample at t=0, last at t=315155 ms and again at the end):
 
@@ -141,8 +153,8 @@ trim somewhere -- the ceiling is real, not decorative.
   target-online checks reds six legs, including the stale-replay leg.
 - `test_autoload_audit` -- 13/0, closure 128,998 <= 129,000.
 - `--set smoke` at `JOBS=2` -- 27/27 PASS, 156 s.
-- `--set net` at `JOBS=2` -- 55/55 PASS, 180 s (the runner printed
-  `55 tests, 2 jobs`, so the knob is live).
+- `--set net` at `JOBS=2` -- 55/55 PASS, 173 s on the shipped build (180 s
+  before the trim); the runner printed `55 tests, 2 jobs`, so the knob is live.
 - `--lint-sets` -- 875 names declared, 924 runnable, 49 pinned, OK.
 - `SHARDS=2 CLIENTS_PER_SHARD=50 HANDOFF_EVERY_MS=1000 SECONDS=30` -- PASS.
 - `SHARDS=2 CLIENTS_PER_SHARD=50 HANDOFF_EVERY_MS=2000 SECONDS=600` -- PASS.
