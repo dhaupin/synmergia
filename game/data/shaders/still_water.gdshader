@@ -48,17 +48,18 @@ uniform float u_far_roughness : hint_range(0.1, 1.0) = 1.0;
 uniform float u_far_specular : hint_range(0.0, 1.0) = 0.0;
 uniform float u_specular : hint_range(0.0, 1.0) = 0.45;
 uniform float u_shallow_darken : hint_range(0.2, 1.0) = 0.38;
-uniform float u_clean_shallow_darken : hint_range(0.3, 1.0) = 0.90;
+uniform float u_clean_shallow_darken : hint_range(0.3, 1.0) = 1.00;
 uniform vec3 u_mud_tint : source_color = vec3(0.10, 0.09, 0.055);
 uniform float u_mud_mix : hint_range(0.0, 1.0) = 0.68;
 uniform float u_clean_mud_mix : hint_range(0.0, 1.0) = 0.04;
 // ROUND 34: clear/frozen lakes hold a richer, clearer blue-green at eye
 // height. The bog values above stay untouched through the murk blend.
-uniform vec3 u_clean_teal_tint : source_color = vec3(0.03, 0.36, 0.40);
-uniform vec3 u_clean_deep_tint : source_color = vec3(0.015, 0.14, 0.26);
+uniform vec3 u_clean_teal_tint : source_color = vec3(0.20, 0.66, 0.74);
+uniform vec3 u_clean_deep_tint : source_color = vec3(0.07, 0.32, 0.56);
 uniform float u_clean_teal_mix : hint_range(0.0, 1.0) = 0.88;
 uniform float u_clean_deep_mix : hint_range(0.0, 1.0) = 0.80;
-uniform float u_clean_saturation : hint_range(1.0, 2.0) = 1.45;
+uniform float u_clean_saturation : hint_range(1.0, 2.0) = 1.30;
+uniform float u_clean_alpha_lift : hint_range(0.0, 0.4) = 0.16;
 // T149 DEEP LIGHT SHAFTS: bright drifting wedges in the underwater branch,
 // strongest in the deep kelp band, so a deep frame reads as sunlit water
 // with a blue-green falloff instead of one flat teal sheet.
@@ -138,6 +139,10 @@ void fragment() {
 	// Opacity: clear shallow water (bed, stones, weed), thick deep water.
 	float k = clamp((depth - u_min_depth) / max(u_deep_depth - u_min_depth, 0.01), 0.0, 1.0);
 	float a = mix(u_clear_alpha, u_deep_alpha, pow(k, u_alpha_power));
+	// ROUND 34: clear lakes carry a little more of their body colour than the
+	// bog law so the foreground reads blue-green, not just wet lakebed. The
+	// 0.10 m wade line stays transparent.
+	a = mix(a, clamp(a + u_clean_alpha_lift * smoothstep(0.02, 0.25, depth), 0.0, 0.92), clean);
 	if (depth <= u_min_depth) {
 		a = 0.0;
 	}

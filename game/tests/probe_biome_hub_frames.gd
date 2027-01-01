@@ -335,9 +335,14 @@ func _pick_water_bearing(prov, anchor: Vector3, anchor_ws: float, basis: Basis, 
 				score += 1
 		var elev: float = -99.0
 		if avoid_wall:
-			for m2 in [60.0, 120.0, 240.0, 480.0, 900.0, 1600.0]:
-				var dh: Vector3 = (anchor + tan_c * (m2 / radius)).normalized()
-				elev = maxf(elev, (float(prov.ground_height(dh)) - anchor_ws) / m2)
+			# Sample a cone across the camera FOV, not just the centre ray: a
+			# steep rim can sit in the right or left third of the frame.
+			for off in [-0.95, -0.75, -0.55, -0.35, -0.15, 0.0, 0.15, 0.35, 0.55, 0.75, 0.95]:
+				var tc: Vector3 = tan_c * cos(off) + basis.x * sin(off)
+				tc = (tc - anchor * tc.dot(anchor)).normalized()
+				for m2 in [60.0, 120.0, 240.0, 480.0, 900.0, 1600.0]:
+					var dh: Vector3 = (anchor + tc * (m2 / radius)).normalized()
+					elev = maxf(elev, (float(prov.ground_height(dh)) - anchor_ws) / m2)
 		if score > best_score or (avoid_wall and score == best_score and elev < best_elev):
 			best_score = score
 			best_tan = tan_c
