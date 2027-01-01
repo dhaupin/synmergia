@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_gull_island_survey_cairn"
+display_name = "Survey Cairn Plaque on Gull Island"
+kind = "plaque"
+zone_id = "zone_gull_island"
+landmark_id = "landmark_gull_island"
+quest_id = ""
+npc_id = "npc_gull_cairn_watcher"
+faction_id = ""
+body = "The survey cairn on Gull Island was raised by the Skyward Concord when the strait was first charted, and its mast marker still answers the highest rise on the plateau. Nessa, the Cairn Watcher, climbs to the stack each season to read the shoals and mend the frayed survey rope with kelp fiber from the gulls' own leavings. The cliff gulls steal the bright markers from the stones, and a nestmaw has claimed the top of the stack for its hoard. Corin, the Moor Keeper, keeps the moor pin below and warns every crew where the black sand gives way to old lava. Read the plaque, leave the cairn stones where they stand, and mind the gulls on the cliff face."
+world_offset = Vector3(4.4, 0, 2.4)
