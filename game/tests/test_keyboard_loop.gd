@@ -109,8 +109,10 @@ func _run() -> void:
 
 	# --- C/D. a key press swings, and the control does not -----------------
 	print("--- the press really swings ---")
-	_globe = await GlobeBoot.boot(self, 100.0, "bench")
-	_ok("the bench world boots", _globe != null)
+	# The stage is a 100 m globe with NO world record: the documented natural
+	# shell. The keyboard law needs a body and a dummy, not a paved world.
+	_globe = await GlobeBoot.boot(self, 100.0)
+	_ok("the 100 m stage boots (the natural shell, no world record)", _globe != null)
 	if _globe == null:
 		_finish()
 		return
@@ -151,7 +153,7 @@ func _run() -> void:
 		_dummy.global_position, _dummy, int(_dummy.entity_type))
 	await process_frame
 
-	# A bench boot can leave the hero's health component DEAD-LATCHED (`_is_dead`
+	# A small-globe boot can leave the hero's health component DEAD-LATCHED (`_is_dead`
 	# is a latch, and the cast door refuses a dead body with `You cannot cast
 	# right now.`). That is the product behaving correctly; it is not a keyboard
 	# fact. Revive through the component's own door so the swing below measures
@@ -161,7 +163,7 @@ func _run() -> void:
 		if hc.has_method("revive_in_place"):
 			hc.revive_in_place()
 		await process_frame
-		print("  [stage] the bench hero arrived dead-latched; revived through HealthComponent so the swing can be judged")
+		print("  [stage] the stage hero arrived dead-latched; revived through HealthComponent so the swing can be judged")
 	var basic = _player.get("basic_attack")
 	var refusal := ""
 	if basic != null and basic.has_method("cast_refusal"):

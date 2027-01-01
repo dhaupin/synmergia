@@ -837,6 +837,20 @@ next to a styled one. The audit and the migration ladder live in
   bodies: the town roster is authored in metres on the 20 km sphere, so on a
   100 m globe it lands ~600 m out and measures 82-140 deg off a radial it does
   not stand on. Stage a body where the world really seats it.
+  Round 125 RETIRED THE BENCH: `data/worlds/world_bench.tres` (a DEV_ONLY 100 m
+  record) was a probe stage, not a world, and it is deleted. A 100 m stage is a
+  FIXTURE a test authors for itself (`test_village_frames` installs its own
+  paving; `test_keyboard_loop` boots the unnamed natural shell), and content
+  probes boot the SHIPPED record (`probe_starter_village` -> `world_main` at
+  20 km, 82 checks, the capitol quarters really build). Two laws came with it:
+  **a global position is not a radius at planet scale** -- the floating origin
+  translates `world_root`, so measure from `planet_center`
+  (`house.global_position - pc`), which the bench probe only got away with
+  because the 100 m shift was zero; and **a leaf's declaration moves with its
+  record** -- the bench left `gen-relations.mjs`, `relations.json`,
+  `leaf_manifest.json` and the `godot_data.json` mirror, and the codex counts
+  (records 1731, edges 7165, orphans/leaves 107) with their shas were re-pinned
+  in the same change.
   Round 120 also settled WHERE a planet frame comes from: presence, never value.
   The old laws treated `planet_center == Vector3.ZERO` as "no planet frame", so
   on a globe whose centre IS the origin (the 1200 m moon, the 100 m bench) every
