@@ -270,7 +270,8 @@ func _test_water_law() -> void:
 		and wsrc.contains("uniform float u_min_depth : hint_range(0.02, 1.0) = 0.10;")
 		and wsrc.contains("UV.x") and wsrc.contains("FRONT_FACING") and wsrc.contains("u_sparkle") and wsrc.contains("foam")
 		and str(wsh.code).contains("v_depth = UV.x") and wnames.has("u_weed_uv") and wnames.has("u_weed_mix") and wnames.has("u_refract") and wnames.has("u_caustics") and wnames.has("u_caustic_tint") and wsrc.contains("weed_tex") and wsrc.contains("u_caustic_tint")
-		and wnames.has("u_shallow_darken") and wnames.has("u_mud_tint") and wnames.has("u_mud_mix") and wnames.has("u_far_roughness") and wnames.has("u_far_specular") and wsrc.contains("v_cam_dist"))
+		and wnames.has("u_shallow_darken") and wnames.has("u_mud_tint") and wnames.has("u_mud_mix") and wnames.has("u_far_roughness") and wnames.has("u_far_specular") and wsrc.contains("v_cam_dist")
+		and wnames.has("u_clean_shallow_darken") and wnames.has("u_clean_mud_mix") and wsrc.contains("v_murk = UV.y") and wsrc.contains("mud_mix = mix(u_clean_mud_mix, u_mud_mix, murk)"))
 	var rsh: Shader = load(RIPPLE_PATH) as Shader
 	_check("W5 reed_ripple.gdshader parses (unshaded ring quad, zero samplers)", rsh != null and rsh.code.contains("shader_type spatial") and rsh.code.contains("unshaded") and rsh.code.contains("blend_mix"))
 	# Clipmap: the sheet material is the shader and the 0.10 line = the reed line.
@@ -294,6 +295,10 @@ func _test_water_law() -> void:
 
 	# T0G06T-SYN-BGNAZ: the generated weed texture ships at 256 px and the
 	# clipmap binds it into the water material.
+	var murk_bog: float = prov.water_murk(TerrainGen.SWAMP_SITE_DIR)
+	var murk_lake: float = prov.water_murk(Vector3(0.838169, 0.265135, 0.476630).normalized())
+	_check("W6b water murk separates bog from clear lakes (bog %.2f, lake %.2f)" % [murk_bog, murk_lake],
+		murk_bog >= 0.95 and murk_lake < 0.60 and murk_lake > 0.05)
 	var weed: Texture2D = load("res://data/textures/kelp/weed.png") as Texture2D
 	var weed_sz: Vector2 = weed.get_size() if weed != null else Vector2.ZERO
 	var bound: bool = is_sh and (wmat as ShaderMaterial).get_shader_parameter("weed_tex") != null

@@ -190,6 +190,24 @@ func water_tint(dir: Vector3, depth: float) -> Color:
 	return wcol
 
 
+## How murky/organic a standing water body is: 0 = clear or frozen alpine water,
+## 1 = dark bog. The shader uses this to scale shallow darkening and mud/weed
+## tint, so clear lakes stay blue-green while marsh water stays dark bog.
+func water_murk(dir: Vector3) -> float:
+	if TerrainGen.climate_temperature(dir, _seed) < TerrainGen.SNOWLINE_T + 0.06:
+		return 0.0
+	if TerrainGen.swamp_site_arc_m(dir) <= TerrainGen.SWAMP_SITE_RADIUS_M:
+		return 1.0
+	var bid: int = TerrainGen.climate_biome_id(dir, _seed)
+	if bid == TerrainGen.BiomeId.SWAMP:
+		return 0.85
+	if bid == TerrainGen.BiomeId.LAKE or bid == TerrainGen.BiomeId.RIVER:
+		var moist: float = TerrainGen.climate_moisture(dir, _seed)
+		var warm: float = smoothstep(0.35, 0.78, TerrainGen.climate_temperature(dir, _seed))
+		return clampf(0.16 + 0.28 * moist + 0.12 * warm, 0.08, 0.52)
+	return 0.22
+
+
 ## The main world's authored cartway (the retired streamer's road spec, now a provider
 ## read so the renderer draws the deck). Cached in TerrainGen.
 func road_spec():
