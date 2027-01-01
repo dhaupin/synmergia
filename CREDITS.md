@@ -60,6 +60,16 @@ license unless noted otherwise:
 - **Story art** (`game/data/art/src/generated/`, 31 WebP + `manifest.json`) holds 28 generated zone / world-boss / interior stills (made in-repo with AI image generation from the canon descriptions, style references cut from the concept sheets) and 3 interior crops from sheets 45-47. `scripts/gen_story_art.py` cuts the zone splashes, boss intro splashes and service interiors in `game/ui/textures/{zones,bosses,interiors}/`.
 - **Model screenshots** (`game/data/art/screenshots/`) are rendered from the in-repo Blender models; gameplay screenshots land in `game/captures/screenshots/`.
 
+### Tools whose output ships in this repo
+
+| Tool | License | What it authored here |
+|------|---------|-----------------------|
+| [sculta-3d](https://github.com/wrong-nebula/sculta) 0.6.0 | MIT | The headless polyhedral modeling engine behind the authored props, houses and the six sewn wings: `.sculta` sources in `game/data/art/src/<id>/`, GLBs in `game/data/models/`. The shipped GLBs and the wing icons cut from their plan silhouettes (`scripts/gen_glider_icons.py`) are covered by the project's MIT license. |
+| [Blender](https://www.blender.org) 4.3.2 | GPL-2.0-or-later (the tool; no code or asset is relicensed by it) | The older in-repo model generators (`scripts/gen_*_model.py`) and the model screenshots in `game/data/art/screenshots/`. |
+
+Both are build-time tools: neither ships as a runtime dependency, and a
+`.sculta`/`.blend` source regenerates the shipped asset byte-for-byte.
+
 ### Scanned ground textures (CC0)
 
 The seven terrain skin slots in `game/data/textures/terrain/` are built from

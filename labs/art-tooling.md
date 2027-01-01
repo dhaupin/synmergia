@@ -89,7 +89,7 @@ No API key for any third-party image service is set in the workspace env.
 ## 2. Sculta (3D modeling)
 
 - **What it is:** [wrong-nebula/sculta](https://github.com/wrong-nebula/sculta),
-  a pure-Rust headless 3D polyhedral modeling engine for agents (GPL-3.0,
+  a pure-Rust headless 3D polyhedral modeling engine for agents (MIT,
   ~1.7 MB native / ~0.8 MB WASM): the Sculta-Pipe declarative language
   (`box | bevel | shell | cut`) with semantic selectors (`top_rim`,
   `vertical`, ...), strict-by-default manifold CSG booleans, transactional
@@ -104,6 +104,26 @@ No API key for any third-party image service is set in the workspace env.
     -o waystone.glb --render waystone.png --size 512 waystone.sculta
   ```
   The package is cached under `~/.npm/_npx/25a423798c737677/`.
+- **The 0.6.0 spelling (used 2027-01-01, T0G2JK-SYN-XANEQ).** Pin the
+  version, name the view, and write the render to a path outside the
+  checkout:
+  ```sh
+  npx --yes sculta-3d@0.6.0 eval --scene --view iso --size 512 \
+    --render /tmp/wing.png --json game/data/art/src/<id>/<id>.sculta
+  ```
+  `--view` takes `quad|front|back|left|right|top|iso`; without `--json` the
+  command prints the human text report. Eval of one glider answers
+  `ok: true`, 28 parts, `boolean_approximate: false`, every part
+  `watertight`, `non_manifold_edges: 0`, in ~100 ms, so a full six-wing
+  re-render is a couple of seconds of CPU and no GPU.
+- **The studio render is a PICTURE, not a cutout (limits worth knowing).**
+  Its ground is an opaque near-white gradient (245/247/251 -> 234/237/244)
+  with a soft cast shadow, and there is no `--background`/`--alpha` switch:
+  keying it out is unsafe because a wing's own light-grey surface sits within
+  a few levels of the shadow. When an icon needs transparency, take the
+  SILHOUETTE from the shipped GLB instead (`scripts/gen_glider_icons.py`
+  projects the model onto Godot X/Z), and keep the render for looking at the
+  shape. A `--view top` render of a wing is its plan, filled flat.
 - **Both lanes are installed (2026-12-30).** The native static release
   (v0.6.0, `sculta-linux-x86_64-musl.tar.gz`, sha256 verified) puts
   `sculta` and `sculta-mcp` in `~/.local/bin` -- `sculta --version` answers
