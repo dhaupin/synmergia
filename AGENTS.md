@@ -157,6 +157,25 @@ Facts from that log that still shape every round:
   is the gate (idle row refused AND deleted, cap drops the oldest, heartbeat
   moves `last_seen`); `test_durable_stores`'s `UNCONSUMED_DURABLE_PIN` is now
   EMPTY, and `sessions` joined `NAMED_SERVICES` + `STORE_PREFIX`.
+- **A handoff moves OWNERSHIP; the SOCKET is what a routed event must reach.**
+  The handoff law (#544) moved roster ownership and left delivery resolving to
+  the new owner, so a handed-off player's events landed on a shard with no
+  socket for that client: the order probe's handoff case measured **20 of 160
+  events** leaving the client's shard at the seams, while the coordinator's own
+  `dropped=0` stayed true and useless (it delivered to the wrong shard). The
+  fix is a field split, not a new mechanism: the session row's `shard` is the
+  SOCKET shard and does NOT move (the first cut moved it and re-measured the
+  same 140/160), the row gains `owner`/`handed_from` via
+  `LoginService.note_handoff`, and `CoordinatorService.delivery_shard_for` is
+  ONE ladder for one question -- session row -> socket shard learned from the
+  shard's own `roster_add` -> roster owner -- which routing uses. After it:
+  160/160 and 159/159, 0 dups, 0 gaps, 0 reorder across 8 live handoffs.
+  `test_session_follows_handoff` + the probe's `--require-handoff` (a case that
+  cannot pass when no handoff landed) are the gates. Two seams left open and
+  named: the CONNECTION still does not migrate, and with churn on a shard's
+  `player_count` is a socket count while a handoff adjusts the roster count, so
+  the handoff case runs `CHURN=0` until a connection handover reconciles them.
+
 - **A durable store is `user://`, so ask WHO MAY WRITE the row, not how
   valuable it is.** `DURABLE_STORES` means "snapshot to a file the player owns"
   (IndexedDB on web, a JSON file on desktop). That is right for a row the
