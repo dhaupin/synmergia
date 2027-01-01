@@ -84,6 +84,20 @@ var _recovery_min_ticks: int = -1
 var _recovery_p99_max_us: int = -1
 var _recovery_max_us: int = 0
 var _recovery_over_total: int = 0
+## T0G08A-SYN-P142B: cross-shard HANDOFF at load. When > 0, every interval the
+## coordinator hands one live roster player to another online shard through the
+## handoff law, and the gate asserts the moves landed, none were refused, and
+## the roster still counts every player exactly once.
+var _handoff_every_ms: int = 0
+var _next_handoff_ms: int = 0
+var _handoff_ok: int = 0
+var _handoff_refused: int = 0
+var _handoff_last_id: int = 0
+var _handoff_roster_sum: int = -1
+## Per-tick roster invariant: the shards' player_count must sum to the
+## roster's own size, or a move double-counted (or lost) a player.
+var _roster_sum_peak: int = 0
+var _roster_mismatch_ticks: int = -1
 
 
 func _initialize() -> void:
@@ -99,6 +113,7 @@ func _run() -> void:
 		_tick_ms = 50
 	_mem_every_ms = int(args.get("mem_every_ms", "5000"))
 	_stall_gap_us = max(0, int(args.get("stall_gap_us", "0")))
+	_handoff_every_ms = max(0, int(args.get("handoff_every_ms", "0")))
 	_stall_expected = max(1, int(args.get("stall_expected", "1")))
 	## T151-SYN-16B6T round 12: the harness writes STOP_FILE once every shard
 	## has drained (no live peers). Without this the coordinator can hold for
@@ -210,6 +225,14 @@ func _run() -> void:
 			var rp: int = int(st.get("roster_players", 0))
 			if rp > _roster_peak:
 				_roster_peak = rp
+			if rp > 0:
+				if _roster_mismatch_ticks < 0:
+					_roster_mismatch_ticks = 0
+				var sum_now: int = _roster_sum()
+				if sum_now > _roster_sum_peak:
+					_roster_sum_peak = sum_now
+				if sum_now != rp:
+					_roster_mismatch_ticks += 1
 			if _shards_expected > 0 and _shards_seen >= _shards_expected and reg == 0:
 				if _all_gone_since_ms < 0:
 					_all_gone_since_ms = now_ms
@@ -220,6 +243,9 @@ func _run() -> void:
 		if now_ms >= _next_mem_ms:
 			_next_mem_ms = now_ms + _mem_every_ms
 			_sample_mem(now_ms - started_ms)
+		if _handoff_every_ms > 0 and now_ms >= _next_handoff_ms:
+			_next_handoff_ms = now_ms + _handoff_every_ms
+			_handoff_once()
 		OS.delay_msec(1)
 
 	# Exit-only lossless drain: report any queued work before the flush, then
@@ -235,6 +261,7 @@ func _run() -> void:
 	var wall_ms: int = Time.get_ticks_msec() - started_ms
 	_snapshot_proc()
 	var st_end: Dictionary = _coord.get_coordinator_stats()
+	_handoff_roster_sum = _roster_sum()
 	_finalize_recovery_window()
 	var ticks: int = _tick_hist.count
 	var p50: int = _tick_hist.percentile(0.50)
@@ -261,7 +288,7 @@ func _run() -> void:
 	var shard_ids: String = ",".join(ids_parts)
 	if shard_ids == "":
 		shard_ids = "none"
-	print("COORDINATOR RESULT pid=%d bus=%s ticks=%d tick_us=%d tick_p50_us=%d tick_p99_us=%d tick_max_us=%d tick_over_budget=%d route_ticks=%d route_tick_p50_us=%d route_tick_p99_us=%d route_tick_max_us=%d route_tick_over_budget=%d budget_ms=%.1f tick_gap_max_us=%d phase_ingest_max_us=%d phase_poll_max_us=%d phase_route_max_us=%d phase_publish_max_us=%d routed_total=%d dropped_total=%d by_player_total=%d by_shard_total=%d roster_messages=%d batch_max=%d shards_seen=%d roster_peak=%d registered_shards=%d roster_players=%d shard_ids=%s rss_kb=%d rss_peak_kb=%d wall_ms=%d stall_seen=%d stall_gap_max_us=%d stall_threshold_us=%d post_stall_ticks=%d post_stall_tick_p50_us=%d post_stall_tick_p99_us=%d post_stall_tick_max_us=%d post_stall_tick_over_budget=%d recovery_ticks=%d recovery_tick_p50_us=%d recovery_tick_p99_us=%d recovery_tick_max_us=%d recovery_tick_over_budget=%d stall_expected=%d stall_count=%d recovery_windows_started=%d recovery_windows_complete=%d recovery_min_ticks=%d recovery_p99_max_us=%d recovery_max_us=%d recovery_over_total=%d tick_budget_us=%d tick_budget_deferred_ticks=%d tick_pending_mesh_max=%d tick_pending_mesh_end=%d tick_pending_route_max=%d tick_pending_route_end=%d tick_pending_publish_max=%d tick_pending_publish_end=%d pending_mesh_end_preflush=%d pending_route_end_preflush=%d pending_publish_end_preflush=%d flushed_mesh=%d flushed_routed=%d flushed_dropped=%d flushed_roster=%d" % [
+	print("COORDINATOR RESULT pid=%d bus=%s ticks=%d tick_us=%d tick_p50_us=%d tick_p99_us=%d tick_max_us=%d tick_over_budget=%d route_ticks=%d route_tick_p50_us=%d route_tick_p99_us=%d route_tick_max_us=%d route_tick_over_budget=%d budget_ms=%.1f tick_gap_max_us=%d phase_ingest_max_us=%d phase_poll_max_us=%d phase_route_max_us=%d phase_publish_max_us=%d routed_total=%d dropped_total=%d by_player_total=%d by_shard_total=%d roster_messages=%d batch_max=%d shards_seen=%d roster_peak=%d registered_shards=%d roster_players=%d roster_sum=%d roster_sum_peak=%d roster_mismatch_ticks=%d handoff_ok=%d handoff_refused=%d handoff_last_id=%d shard_ids=%s rss_kb=%d rss_peak_kb=%d wall_ms=%d stall_seen=%d stall_gap_max_us=%d stall_threshold_us=%d post_stall_ticks=%d post_stall_tick_p50_us=%d post_stall_tick_p99_us=%d post_stall_tick_max_us=%d post_stall_tick_over_budget=%d recovery_ticks=%d recovery_tick_p50_us=%d recovery_tick_p99_us=%d recovery_tick_max_us=%d recovery_tick_over_budget=%d stall_expected=%d stall_count=%d recovery_windows_started=%d recovery_windows_complete=%d recovery_min_ticks=%d recovery_p99_max_us=%d recovery_max_us=%d recovery_over_total=%d tick_budget_us=%d tick_budget_deferred_ticks=%d tick_pending_mesh_max=%d tick_pending_mesh_end=%d tick_pending_route_max=%d tick_pending_route_end=%d tick_pending_publish_max=%d tick_pending_publish_end=%d pending_mesh_end_preflush=%d pending_route_end_preflush=%d pending_publish_end_preflush=%d flushed_mesh=%d flushed_routed=%d flushed_dropped=%d flushed_roster=%d" % [
 		OS.get_process_id(), bus_id, ticks, ticks, p50, p99, worst,
 		_over_budget, route_ticks, route_p50, route_p99, route_worst,
 		_route_over_budget, budget_final, _tick_gap_max_us,
@@ -271,7 +298,8 @@ func _run() -> void:
 		int(st_end.get("by_player_total", 0)), int(st_end.get("by_shard_total", 0)),
 		int(st_end.get("roster_messages", 0)), int(st_end.get("batch_max", 0)),
 		_shards_seen, _roster_peak, int(st_end.get("registered_shards", 0)),
-		int(st_end.get("roster_players", 0)), shard_ids, _rss_kb,
+		int(st_end.get("roster_players", 0)), _handoff_roster_sum, _roster_sum_peak, _roster_mismatch_ticks, _handoff_ok,
+		_handoff_refused, _handoff_last_id, shard_ids, _rss_kb,
 		_rss_peak_kb, wall_ms, int(_stall_seen), _stall_gap_max_us, _stall_gap_us,
 		post_ticks, post_p50, post_p99, post_worst, _post_stall_over_budget,
 		rec_ticks, rec_p50, rec_p99, rec_worst, _recovery_over_budget,
@@ -290,6 +318,48 @@ func _run() -> void:
 		int(flush_res.get("mesh", 0)), int(flush_res.get("routed", 0)),
 		int(flush_res.get("dropped", 0)), int(flush_res.get("roster", 0))])
 	quit(0)
+
+
+## Hand ONE live roster player to another online shard through the real law.
+## The roster is the coordinator's own player->shard map (never a harness
+## invention), and the target is a shard that is actually online, so a landed
+## handoff is a move the mesh could perform. A refusal is counted, not hidden.
+func _handoff_once() -> void:
+	if _coord == null or not _coord.has_method("handoff_player"):
+		return
+	var snap: Dictionary = _coord.to_dict()
+	var map_v: Variant = snap.get("player_shard_map", {})
+	if not (map_v is Dictionary):
+		return
+	var map: Dictionary = map_v
+	var ids: Array = map.keys()
+	ids.sort()
+	var shards: Array = _coord.get_all_shard_ids()
+	shards.sort()
+	if ids.is_empty() or shards.size() < 2:
+		return
+	for pid in ids:
+		var from_shard: String = str(map.get(pid, ""))
+		if from_shard.is_empty():
+			continue
+		for to_shard in shards:
+			if str(to_shard) == from_shard or not _coord.is_shard_online(str(to_shard)):
+				continue
+			var res: Dictionary = _coord.handoff_player(str(pid), from_shard, str(to_shard), "soak")
+			if bool(res.get("ok", false)):
+				_handoff_ok += 1
+				_handoff_last_id = int(res.get("handoff_id", 0))
+				return
+			_handoff_refused += 1
+
+
+## Every player counted exactly once across the shards: the invariant a handoff
+## must preserve (a double count is what a broken move looks like).
+func _roster_sum() -> int:
+	var total: int = 0
+	for sid in _coord.get_all_shard_ids():
+		total += int(_coord.get_shard_info(str(sid)).get("player_count", 0))
+	return total
 
 
 func _sample_mem(rel_ms: int) -> void:
