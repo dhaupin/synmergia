@@ -41,6 +41,8 @@ REAL_AUTOLOADS = (
     "GameLog",
     "CoordinatorService",
     "GameConfig",
+    "AdapterRegistry",
+    "BackendFactory",
     "AppFirewall",
     "NetworkManager",
 )
