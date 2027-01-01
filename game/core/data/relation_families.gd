@@ -30,7 +30,7 @@ const FAMILIES: Array = [
 	{"key": "furnishings", "schema": "Item", "id_prefix": "", "category": "furnishings"},
 	{"key": "gates", "schema": "WardGateData", "id_prefix": "", "category": "gates"},
 	{"key": "gateways", "schema": "GatewayData", "id_prefix": "", "category": "gateways"},
-	{"key": "gliders", "schema": "MountData", "id_prefix": "", "category": "mounts"},
+	{"key": "gliders", "schema": "GliderData", "id_prefix": "", "category": "mounts"},
 	{"key": "guards", "schema": "GuardData", "id_prefix": "", "category": ""},
 	{"key": "hitbox_profiles", "schema": "HitboxProfile", "id_prefix": "", "category": "hitbox_profiles"},
 	{"key": "hordes", "schema": "HordeData", "id_prefix": "horde_", "category": "hordes"},

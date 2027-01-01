@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_emberreach_arch_boundary"
+display_name = "Boundary Stone at the Emberreach Arch"
+kind = "plaque"
+zone_id = "zone_biome_badlands_arch"
+landmark_id = "landmark_biome_badlands_arch"
+quest_id = ""
+npc_id = "npc_emberreach_archward"
+faction_id = ""
+body = "Stand where the shadow crosses the trail and you stand at the edge of the far country. The old road survey set this stone when the first cart track to the Sun Pans was marked, and every survey since has kept the Emberreach Arch as the boundary it named. The stone does not record a builder, because none raised the arch. Wind and grit cut the way through the softer beds long before any surveyor came, and the harder crown above and the hoodoo spines beside it are only the stone the wind has not yet taken. The fallen slabs at the foot of the arch are the pieces the wind has taken, and the road keeps to the middle for that reason. Rest in the arch's shade, then leave the boundary stone where it stands."
+world_offset = Vector3(0, 0, 5.8)
