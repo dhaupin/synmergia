@@ -2286,6 +2286,15 @@ static func _stochastic_count(layer, x: float, rng: RandomNumberGenerator) -> in
 
 
 
+## Pin the day-granular decorative salt. A receipt that grades a SALTED family
+## (grass, tufts, trees, stones) calls this after configure(): the live salt is
+## the UTC day number, so an unpinned count flips red at midnight on a date
+## nobody touched. Anchored culture (the detail kinds) derives from the world
+## seed alone and needs no pin.
+static func pin_decor_salt(layer, salt: int = 0) -> void:
+	layer._decor_salt = salt
+
+
 ## A deterministic RNG for one chunk's family stream (SeedChain-derived).
 static func _chunk_rng(layer, key: int, family: String, salted: bool = true) -> RandomNumberGenerator:
 	var seed_bytes: PackedByteArray = SeedChain.derive_seed([layer.world_seed], "props/%s/%d/%d" % [family, layer.chunk_depth, key])

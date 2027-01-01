@@ -431,6 +431,18 @@ Two more laws learned with it:
   assertions unchanged and the negative control re-proven. A generic
   literal is not an anchor; the marker you wrote for the gate is.
 
+**A day-granular salt is pinned by any receipt that grades it.** `PropStream`
+salts its decorative families (grass, tufts, trees, stones) with the UTC day
+number (`_decor_salt`), so an unpinned count flips red at midnight on a date
+nobody touched: on 2027-01-01 `test_meadow_rocks_t146` (the spawn-lake kelp
+rolled 0) and `probe_scatter_ground_law` went red with no code change at all.
+A receipt that grades a salted family calls `layer.pin_decor_salt()` after
+`configure()` -- the ONE owner of the pin (`PropStream.pin_decor_salt`); the
+anchored detail kinds derive from the world seed and need no pin. Swept the
+other 49 layer-building and world-look files under `SYN_DECOR_SALT=0` and `=1`
+(a temporary seam in `PropStream.configure`, since removed): every verdict was
+identical, so those two were the only offenders.
+
 ## The game OS: services + schemas, canonicalized (READ THIS BEFORE A SYSTEM)
 
 Synmergia is not a pile of single-purpose static systems. It is a **game OS**:
@@ -1012,8 +1024,17 @@ pass unless `--version` answers `0.5.0`, then runs `check labs/tasks --strict`.
 
 The same trap ate two things in one round: a "strict gate PASS" that was the
 no-op, and an `index` that never rewrote `labs/tasks/README.md` (CI's `check`
-job then reds on `[stale-index]`). To write the index, resolve the CLI the way
-the gate does and pass the store:
+job then reds on `[stale-index]`). `fmt` is the same no-op through `npx` and
+works through the resolved CLI -- but neither is the door the gate uses now.
+
+**The gate regenerates the index itself.** `labs/tasks/README.md` is DERIVED
+from the rows, so `scripts/tasks_gate.sh` runs `node "$CLI" index labs/tasks`
+before `check --strict`: a lane that adds a row and forgets the index can no
+longer turn `cairn` red for the next lane (three consecutive merges did exactly
+that). When the regeneration changed something the gate says so -- commit the
+file with your row -- and when the ROWS are the problem (a bad status, a
+duplicate key) it prints the CLI's own error and exits 2 rather than blaming
+the index. To write it yourself:
 
 ```bash
 CLI=$(npm exec --yes --package=@creadev.org/tasks@0.5.0 -- \
@@ -1029,10 +1050,14 @@ Work lives in the task store at `labs/tasks/` -- one lane file
 retired (2026-12-31) and is a pointer now; its prose moved into the log
 verbatim.
 
-Mint the key with the CLI, never by hand and never with a number:
+Mint the key with the CLI, never by hand and never with a number. The `npx`
+spelling below is the SILENT NO-OP described above -- resolve the CLI first and
+call it directly, or the mint reports success and writes nothing:
 
 ```bash
-npx @creadev.org/tasks@0.5.0 add --lane SYN --title "one clear goal" --link '#1234'
+CLI=$(npm exec --yes --package=@creadev.org/tasks@0.5.0 -- \
+  sh -c 'readlink -f "$(command -v creadev-tasks)"' | tail -n 1)
+node "$CLI" add --lane SYN --title "one clear goal" --link '#1234'
 ```
 
 Keys are the **slot** family (`T0G06Q-SYN-VX2AK`): the token after `T` is a
@@ -2515,11 +2540,62 @@ never be allowed to pile up:
   a runaway logger dies with SIGXFSZ (the test fails visibly, the
   disk survives) instead of eating the workspace.
 - The runner sweeps `syn_*` logs older than a day at startup.
+- **The aggregate is bounded too (`LOG_BUDGET_MB`, default 512).** A
+  per-file cap is not a budget: a sweep writes one file per test, so 858
+  names could hold 858 x 256 MB. At startup the runner now drops the
+  oldest `syn_*` logs until the whole set is under the budget.
 - Probes log per-CHECK, never per-tick/per-frame. A frame-loop
   print inside a headless probe is a disk bomb.
 - Before any multi-hundred-KB file REPLACEMENT, check `df -h`. A
   failed str_replace mid-write once truncated the source file the
   check-out later had to restore.
+### Lane budgets: the numbers a heavy round runs under (measured 2027-01-01)
+
+A round that crashed its sandbox three times has one question to answer
+before it runs anything heavy: what does the box actually have, and what
+does the work actually cost? Measured on the default cloud sandbox
+(4 cores, 15.99 GiB, **no swap**):
+
+| thing | measured |
+|---|---|
+| light full-game boot (`test_ui_theme`) | **267 MiB** peak RSS, ~6 s |
+| heavy playthrough (`play_vertical_slice`) | **1901 MiB** peak RSS, ~61 s |
+| mesh scale rung 6 shards x 100 real clients, 30 s | **927 MiB** total (coordinator 114 + 6 shards 691 + guests 122), tick p99 4.2 ms, 0 dropped |
+| one full `--all` sweep at the runner's old default width | 8 concurrent boots x 1901 MiB = **14.9 GiB** |
+
+So the scale harness is NOT what kills a box; **concurrent full-game boots
+are.** Two defects let that happen and both are fixed in
+`scripts/godot_test_runner.sh`:
+
+- **`JOBS=N` in the environment was IGNORED** (only `-j N` was read), so the
+  lane rule "`JOBS=2 sh scripts/godot_test_runner.sh --set <area>`" silently
+  ran the 4-wide default. `JOBS` is now the knob it always claimed to be.
+- **The per-worker memory figure was 1536 MiB, under the measured 1901 MiB
+  peak**, and the width cap was `2 x cores` = 8. The budget is now
+  `MEM_PER_JOB_MB` (2048) with `MEM_RESERVE_MB` (3072) left for the agent
+  server and page cache, so this box derives **5**, not 8, and says so:
+  `[runner] JOBS 8 > RAM budget (5 x 2048 MiB + 3072 MiB reserve of 13615 MiB), capped`.
+
+For anything that is NOT the runner -- a scale harness, a wasm export, a
+Blender pass, a soak -- run it through `scripts/lane_guard.sh`, which sets the
+limits this repo learned the hard way and kills a run that breaks them:
+
+```bash
+sh scripts/lane_guard.sh check                       # cores, RAM, disk, leaks, log volume
+sh scripts/lane_guard.sh run --label soak --rss-mb 8192 -- sh scripts/mesh_scale_harness.sh
+sh scripts/lane_guard.sh prune --max-mb 256          # regenerable logs, captures, lane logs
+sh scripts/lane_guard.sh reap                        # kill leaked harness trees
+```
+
+What the guard enforces, and why each bound exists: `ulimit -f 262144` (a
+256 MB log dies visibly instead of filling the disk), `ulimit -c 0` (core
+dumps would be GBs -- note a SIGSEGV writes NO core here anyway, `/` is not
+writable by the agent, so the disk-fill theory for a lost sandbox is dead),
+a hard RSS wall (`--rss-mb`, default 8192) and a disk floor (2 GiB) that kill
+the tree by name, `setsid` + `pkill -g` so a kill takes the children, and a
+refusal to start when the box is already over budget. It prints the numbers it
+used so a receipt can quote them.
+
 - **The CONVERSATION is the biggest log, and nothing here bounds it.**
   Every load writes a `full_state` snapshot of the whole agent config
   (~11.6 MB once this repo's skills are in it), so one 33-day thread

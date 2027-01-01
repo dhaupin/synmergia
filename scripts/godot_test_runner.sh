@@ -56,7 +56,10 @@ fi
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 GAME_DIR="${ROOT_DIR}/game"
-JOBS=4
+# JOBS is BOTH the documented env knob and the -j value. It used to be the
+# -j value only, so the lane rule in AGENTS.md ("JOBS=2 sh ... --set <area>")
+# ran the 4-wide default and the box got twice the boots the lane asked for.
+JOBS="${JOBS:-4}"
 # Wall-clock origin for the final `[runner] wall: Ns` line (R7 timing gate).
 RUNNER_T0=$(date +%s)
 
@@ -205,15 +208,22 @@ if [ "${JOBS}" -gt "${JOBS_MAX}" ]; then
 echo "[runner] JOBS ${JOBS} > 2x cores (${JOBS_MAX}), capped"
 JOBS="${JOBS_MAX}"
 fi
-# MEMORY CAP: a worker is a full godot boot (measured ~1-1.5 GiB peak);
-# beyond what MemAvailable holds the box swaps and every worker crawls.
-MEM_PER_JOB_MB=1536
+# MEMORY CAP: a worker is a full godot boot. The light boots measure ~267 MiB
+# but the playthroughs (play_vertical_slice, the world/room slices) measure
+# 1901 MiB peak, so 1536 was UNDER the real cost: on a 4-core/16 GiB box the
+# width cap (2x cores = 8) let a bare `--set all` ask for 8 x 1901 MiB = 14.9
+# GiB on a box with no swap, and the orchestrator reports the OOM as a dead
+# sandbox with nothing in its own log. The per-worker figure is now the
+# measured peak plus headroom, and the width leaves MEM_RESERVE_MB for the
+# agent server and the page cache.
+MEM_PER_JOB_MB="${MEM_PER_JOB_MB:-2048}"
+MEM_RESERVE_MB="${MEM_RESERVE_MB:-3072}"
 MEM_AVAIL_MB=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo 2>/dev/null || echo 0)
 if [ "${MEM_AVAIL_MB}" -gt 0 ]; then
-MEM_MAX=$((MEM_AVAIL_MB / MEM_PER_JOB_MB))
+MEM_MAX=$(( (MEM_AVAIL_MB - MEM_RESERVE_MB) / MEM_PER_JOB_MB ))
 [ "${MEM_MAX}" -lt 1 ] && MEM_MAX=1
 if [ "${JOBS}" -gt "${MEM_MAX}" ]; then
-echo "[runner] JOBS ${JOBS} > RAM budget (${MEM_MAX} x ${MEM_PER_JOB_MB} MiB of ${MEM_AVAIL_MB} MiB), capped"
+echo "[runner] JOBS ${JOBS} > RAM budget (${MEM_MAX} x ${MEM_PER_JOB_MB} MiB + ${MEM_RESERVE_MB} MiB reserve of ${MEM_AVAIL_MB} MiB), capped"
 JOBS="${MEM_MAX}"
 fi
 fi
@@ -357,6 +367,21 @@ export GODOT_BIN
 # hard limit (a re-set can fail when a parent already lowered it).
 ulimit -f 262144 2>/dev/null || true
 find /tmp -maxdepth 1 -name 'syn_*.log' -mtime +1 -delete 2>/dev/null
+# (3) the cap above is PER FILE, and a sweep leaves one file per test, so the
+# aggregate is what fills a disk: 858 names x up to 256 MiB is unbounded.
+# Keep the whole syn_* set under LOG_BUDGET_MB by dropping the oldest first.
+LOG_BUDGET_MB="${LOG_BUDGET_MB:-512}"
+LOG_BUDGET_B=$((LOG_BUDGET_MB * 1048576))
+LOG_TOTAL_B=$(du -cb /tmp/syn_*.log 2>/dev/null | tail -1 | awk '{print $1 + 0}')
+if [ "${LOG_TOTAL_B:-0}" -gt "${LOG_BUDGET_B}" ]; then
+echo "[runner] /tmp/syn_* logs hold $((LOG_TOTAL_B / 1048576)) MiB (budget ${LOG_BUDGET_MB} MiB); dropping the oldest"
+for f in $(ls -1tr /tmp/syn_*.log 2>/dev/null); do
+[ "${LOG_TOTAL_B}" -le "${LOG_BUDGET_B}" ] && break
+sz=$(stat -c %s "$f" 2>/dev/null || echo 0)
+rm -f "$f"
+LOG_TOTAL_B=$((LOG_TOTAL_B - sz))
+done
+fi
 
 # ------------------------------------------------- resume ledger skip
 if [ -n "${resume_file}" ]; then
