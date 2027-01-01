@@ -24,7 +24,7 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G06V-SYN-26635 | TASKS: adopt the slot store -- migrate the board, gate it in CI | done | openhands | 2026-12-31 | #487 |
 | T0G06V-SYN-2MJ1T | EXPERIENCES: the finished experiences the systems add up to | done | SYN-openhands | 2026-12-31 | #491 |
 | T0G06V-SYN-VPQ1A | ENGINEERING: keep the gates honest -- the full 831-test run, the playthrough driver, the terrain probes and the heal on write | done | engineering-openhands | 2026-12-31 | #490 |
-| T0G08A-SYN-P142B | SCALE: cross-shard handoff and a real long 100-client soak | todo | - | 2026-12-31 | - |
+| T0G08A-SYN-P142B | SCALE: cross-shard handoff and a real long 100-client soak | done | SYN-openhands | 2027-01-01 | - |
 | T0G08Q-SYN-6515B | SCALE: the 6x100 soak asserts a fixed 100 while the derived cap varies under load | done | SYN-openhands | 2026-12-31 | #488 #497 |
 | T0G09F-SYN-P6RNN | WORLD: swamp biome site -- The Drowned Causeway (landmark, lore and hub chain) | done | world-freebuff | 2026-12-31 | #504 |
 | T0G09G-SYN-4ZZY9 | DATA: content depth -- quests, items and recipes the hubs and biomes do not have yet | done | data-buffy | 2026-12-31 | #503 |

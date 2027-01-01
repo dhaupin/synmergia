@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2027-01-01T22:27:05.851Z",
+  "lastSyncedAt": "2027-01-01T23:13:10.340Z",
   "counts": {
     "accessories": 54,
     "achievements": 40,
@@ -28,7 +28,7 @@
     "items": 36,
     "landmarks": 15,
     "loot_tables": 30,
-    "lore_sources": 16,
+    "lore_sources": 20,
     "mail_posts": 14,
     "models": 120,
     "mounts": 11,
@@ -2047,7 +2047,8 @@
           "zones",
           "biomes",
           "npc",
-          "recipes"
+          "recipes",
+          "oceans"
         ],
         "kind": "nested",
         "required": false
@@ -2469,6 +2470,14 @@
         "required": true
       },
       {
+        "family": "gliders",
+        "field": "model_path",
+        "target": "models",
+        "kind": "virtual",
+        "pattern": "res://data/models/gliders/<model>.glb",
+        "required": true
+      },
+      {
         "family": "houses",
         "field": "interior_model_path",
         "target": "models",
@@ -2697,30 +2706,6 @@
         "reason": "code-owned default: playable species resolve 'hitbox_player' through DataService.resolve_player_hitbox_profile (core/services/data_service.gd:1270); no data record names it"
       },
       {
-        "record": "models/gliders/glider_drift_kite.tres",
-        "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
-      },
-      {
-        "record": "models/gliders/glider_gullwing_shade.tres",
-        "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
-      },
-      {
-        "record": "models/gliders/glider_reclaimer_ribs.tres",
-        "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
-      },
-      {
-        "record": "models/gliders/glider_sewn_swallow.tres",
-        "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
-      },
-      {
-        "record": "models/gliders/glider_storm_spine.tres",
-        "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
-      },
-      {
-        "record": "models/gliders/glider_weaver_kite.tres",
-        "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
-      },
-      {
         "record": "models/markers/marker_ancient_door.tres",
         "reason": "code-only: entities/ancient_door.gd mounts it through its exported model_id; no data record names it"
       },
@@ -2762,10 +2747,6 @@
       },
       {
         "record": "oceans/lava_underglow_lake.tres",
-        "reason": "code-owned: OceanService scans data/oceans and resolves volumes by id; no data record names it"
-      },
-      {
-        "record": "oceans/ocean_deep_root_pool.tres",
         "reason": "code-owned: OceanService scans data/oceans and resolves volumes by id; no data record names it"
       },
       {
@@ -29958,6 +29939,27 @@
       "_sourceFile": "game/data/lore_sources/lore_haven_hull_notice.tres",
       "_scriptClass": "LoreSourceData"
     },
+    "lore_jungle_shrine_foundation": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_jungle_shrine_foundation",
+      "display_name": "Foundation Plaque at the Verdant Shrine",
+      "kind": "plaque",
+      "zone_id": "zone_biome_jungle_shrine",
+      "landmark_id": "landmark_biome_jungle_shrine",
+      "quest_id": "",
+      "npc_id": "npc_jungle_shrine_keeper",
+      "faction_id": "",
+      "body": "The first stones of the Verdant Shrine were cut and set when the rainforest belt was still young, and no single hand is credited with the raising of it. Each generation of keepers has added its own cut stones to the outer court and let the older ones weather where they stand. Oren, the Shrine Keeper, clears the steps and the vine that crosses them but leaves the oldest blocks untouched, because they were here before the shrine had a roof. The canopy closes over the roof again each season, and the warm wet air stains the carvings green until the walls look half-swallowed by the leaves. A small brazier burns at the head of the steps for pilgrims and herb gatherers who come up from the trail. Read the plaque, choose your step with care, and leave the growth where it is.",
+      "world_offset": {
+        "x": 5.4,
+        "y": 0,
+        "z": 2.6
+      },
+      "_sourceFile": "game/data/lore_sources/lore_jungle_shrine_foundation.tres",
+      "_scriptClass": "LoreSourceData"
+    },
     "lore_jungle_shrine_note": {
       "script": {
         "_extResource": "1"
@@ -30058,6 +30060,27 @@
       "_sourceFile": "game/data/lore_sources/lore_savanna_totem_carving.tres",
       "_scriptClass": "LoreSourceData"
     },
+    "lore_savanna_totem_paint": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_savanna_totem_paint",
+      "display_name": "Painted Plaque at the Golden Veldt Totem",
+      "kind": "plaque",
+      "zone_id": "zone_biome_savanna_totem",
+      "landmark_id": "landmark_biome_savanna_totem",
+      "quest_id": "",
+      "npc_id": "npc_savanna_veldt_herder",
+      "faction_id": "",
+      "body": "The Golden Veldt Totem was carved from a single trunk before the Concord drew its first rate book, and the rings cut into it mark every year the grass has not failed. Its stacked faces were painted with ochre, red and teal from the veldt clay, and the paints are renewed whenever a herder has the time and the pigment. Sefa, the Veldt Herder, brings her animals to the high grass in the dry months and tends the base of the totem as she passes. The totem answers to no flag and stands on ground the herders hold in common. The sun disc at its crown catches the last light over the savanna and throws the long shadows of the faces across the trail. Read the plaque, pass around the shaded side, and leave the old path clear.",
+      "world_offset": {
+        "x": 4.8,
+        "y": 0,
+        "z": -4.4
+      },
+      "_sourceFile": "game/data/lore_sources/lore_savanna_totem_paint.tres",
+      "_scriptClass": "LoreSourceData"
+    },
     "lore_sundered_sea_wreck_log": {
       "script": {
         "_extResource": "1"
@@ -30118,6 +30141,27 @@
       "_sourceFile": "game/data/lore_sources/lore_taiga_stela_book.tres",
       "_scriptClass": "LoreSourceData"
     },
+    "lore_taiga_stela_rune": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_taiga_stela_rune",
+      "display_name": "Rune Plaque at the Frostpine Stela",
+      "kind": "plaque",
+      "zone_id": "zone_biome_taiga_stela",
+      "landmark_id": "landmark_biome_taiga_stela",
+      "quest_id": "",
+      "npc_id": "npc_taiga_stela_trapper",
+      "faction_id": "",
+      "body": "The Frostpine Stela was raised when the snowline sat lower on the Home Ring, and its carved face has marked the old boundary between taiga and tundra ever since. The runes were cut by hands whose names no keeper now remembers, and the frost has deepened their grooves until the pale lines read clearly in the low light. Torv, the Stela Trapper, clears the pebbles from the footing after the first snow so the stone stands square against the cold blue-green shoulder. A ring of leaning stones lies at its base, set there by travellers who climbed this way before the pines grew thin. Moss takes the shaded side each summer, and the wind scours the rest clean again. Read the plaque, leave the pebbles where they keep the footing true, and follow the stone's shadow back down to the lower stands.",
+      "world_offset": {
+        "x": -5.6,
+        "y": 0,
+        "z": 3
+      },
+      "_sourceFile": "game/data/lore_sources/lore_taiga_stela_rune.tres",
+      "_scriptClass": "LoreSourceData"
+    },
     "lore_tundra_cairn_note": {
       "script": {
         "_extResource": "1"
@@ -30136,6 +30180,27 @@
         "z": -13
       },
       "_sourceFile": "game/data/lore_sources/lore_tundra_cairn_note.tres",
+      "_scriptClass": "LoreSourceData"
+    },
+    "lore_tundra_cairn_traveller": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_tundra_cairn_traveller",
+      "display_name": "Traveller's Plaque at the Pale Cairn",
+      "kind": "plaque",
+      "zone_id": "zone_biome_tundra_cairn",
+      "landmark_id": "landmark_biome_tundra_cairn",
+      "quest_id": "",
+      "npc_id": "npc_tundra_cairn_keeper",
+      "faction_id": "",
+      "body": "The Pale Cairn was raised as a waymark on the old road over the Home Ring, where the route crosses the high plateau above the treeline. Every traveller who reaches the stones adds one of their own to keep the road alive, and the dark ribbon tied at the top marks the way down toward the Akkan holds. Sela, the Cairn Keeper, tends the board, the windbreak and the waymark through the long snows, and meets climbers at the edge of the snows. The stacked stones carry pale lichen on the side away from the wind, and the wind carries chalk dust across everything else. A small ember lamp burns in the windbreak for those who arrive as the weather turns. Read the plaque, add a stone, and do not sleep on the open plateau.",
+      "world_offset": {
+        "x": -4.6,
+        "y": 0,
+        "z": -4
+      },
+      "_sourceFile": "game/data/lore_sources/lore_tundra_cairn_traveller.tres",
       "_scriptClass": "LoreSourceData"
     }
   },
@@ -37858,6 +37923,7 @@
           "id": "swim_the_pool",
           "type": 12,
           "target": "ocean_deep_root_pool",
+          "record_id": "ocean_deep_root_pool",
           "count": 1
         },
         {

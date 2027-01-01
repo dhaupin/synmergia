@@ -137,10 +137,11 @@ real and are fixed here; the third was a flake.
   unchanged.
 - **`test_autoload_audit` was already red on `cairn`** (129,044 > 129,000). Not
   this change: the cross-shard handoff round (T0G08A-SYN-P142B, 4af8355c) added
-  129 lines to `coordinator_service.gd`, an autoload. The ceiling is a growth
-  ratchet, so it is raised to 129,100 in the same commit with that round named
-  in the constant's comment; a round that shrinks the closure should bring it
-  back down.
+  129 lines to `coordinator_service.gd`, an autoload. That round's owner landed
+  the same ratchet bump while this branch was in review (`a17ef2be`, "reconcile
+  the closure note with #548", ceiling 129,100), so the merge takes THEIR note
+  and this branch contributes nothing to that file -- which is the right
+  outcome: a ratchet is bumped once, by the round that spends it.
 - **`test_room_party_clear` failed in CI and passes locally** (a real combat
   sim) -- load-dependent, and it touches nothing this change moves. Reported,
   not "fixed" blind.
