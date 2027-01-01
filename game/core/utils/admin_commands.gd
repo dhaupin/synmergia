@@ -241,13 +241,8 @@ func execute_command(cmd_name: String, args: Array, caller_id: String) -> Dictio
 	var cmd = _commands[cmd_name]
 	var caller_level = _get_caller_permission_level(caller_id)
 
-	if caller_level < cmd["permission"]:
-		SecurityService.log_permission_denied(caller_id, "admin_command:" + cmd_name, cmd["permission"])
-		_audit_log(caller_id, cmd_name, "", {"result": "permission_denied"})
-		return {"success": false, "message": "Permission denied"}
-
-	# The second key: the level above is a claim about an ACCOUNT, so the body
-	# rung is read from the session book and checked by the same `admit` law.
+	# Both keys, in one place: the level above is a claim about an ACCOUNT, so
+	# the body rung is read from the session book and judged by `admit`.
 	var rank: int = AdminRank.of_player(caller_id, caller_level)
 	var verdict: Dictionary = admit(cmd_name, caller_level, rank)
 	if not bool(verdict.get("ok", false)):
