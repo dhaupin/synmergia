@@ -1,7 +1,7 @@
 # T0G2FQ-SYN-ZBSQH -- DATA round 17: graph drift closes and the re-dressed places get lore
 
 Task key: `T0G2FQ-SYN-ZBSQH`. Branch `freebuff/data-r17` off `cairn`.
-PR into `cairn`: **#534** (filled in after opening; see row link).
+PR into `cairn`: **#537**.
 
 ## Graph drift
 
