@@ -107,6 +107,11 @@ const DURABLE_STORES := [
 	# "default"; the other two are new names for rows that had none.
 	"premium_orders",
 	"territories",
+	# T162-SYN-8KHHK: a ban is the one row that MUST outlive the process.
+	# Bans rode the unnamed "default" store (plain memory on a memory
+	# backend) while AnticheatService kept a second, KV-shaped book; a
+	# restart forgot both. One ledger, named, durable.
+	"bans",
 ]
 
 # Store name -> which service consumes it. Just a comment map for now;
