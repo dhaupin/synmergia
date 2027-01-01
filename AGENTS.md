@@ -2549,6 +2549,42 @@ never be allowed to pile up:
 - Before any multi-hundred-KB file REPLACEMENT, check `df -h`. A
   failed str_replace mid-write once truncated the source file the
   check-out later had to restore.
+### A cross-shard move is ONE law, and the memory bus skips the publisher (2027-01-01)
+
+- **`CoordinatorService.handoff_player(player, from, to, reason)` owns every
+  cross-shard move.** The caller NAMES the source it expects, so a stale
+  caller cannot move a player another shard now owns; the target must be
+  online, because a handoff into a dead shard strands the player. Refusals are
+  named and counted (`empty_ids`, `no_player`, `source_mismatch`, `same_shard`,
+  `target_offline`) and read back through `get_handoff_stats()`. The move is
+  ONE roster row, one count each way, and `player_shard_changed` +
+  `player_handoff` + the HLC-stamped `player_migration` event.
+  `assign_player_to_shard` routes its MOVE case through the same law -- two
+  doors that each do their own counting is how a player ends up owned twice.
+- **A handoff moves ROSTER ownership, not a socket.** The routed stream follows
+  the new owner; the client's connection still belongs to the shard they
+  joined. So a shard can legitimately RECEIVE traffic for a player it no longer
+  owns, and the mesh harness's "no same-source delivery" law only holds on a
+  rung that never hands off. Seat migration is a transport problem, not a
+  roster one.
+- **`MemoryShardBus.publish` skips the PUBLISHER**, so a single-identity test
+  that publishes and polls the same topic reads nothing (`routed=0 dropped=1`
+  -- it looks like a routing bug and is not). Give the test two peer identities
+  (`set_self_id("shard_a")` / `("shard_b")`, both `subscribe(shard_topic(id))`
+  over the shared process store): that is the memory bus's documented shape,
+  and it makes "the route landed on shard_b" a real delivery.
+- **The autoload compile closure is at its ceiling (128,998 / 129,000).** The
+  handoff law pushed it to 129,044 and `test_autoload_audit` reded; the law was
+  rewritten tight to fit rather than the ceiling raised. A new line in an
+  autoload's closure needs a trim elsewhere (T097's answer is `load()` at first
+  use for a rare-path script).
+- **A gate that reads an end-of-run sum can pass vacuously.** The roster
+  "counted exactly once" leg summed shard `player_count`s after the shards had
+  unregistered -- 0 == 0. It samples per TICK now (`roster_mismatch_ticks`,
+  `roster_sum_peak` in `mesh_coordinator.gd`), and the load rung proves it on
+  100 clients: `sum_peak=100 == roster_peak=100`, 0 mismatched ticks, 300 live
+  handoffs, 0 refused, 119,990 routed, 0 dropped, memory flat over ten minutes.
+
 ### Lane budgets: the numbers a heavy round runs under (measured 2027-01-01)
 
 A round that crashed its sandbox three times has one question to answer

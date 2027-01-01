@@ -125,10 +125,22 @@ fixed, the log set has an aggregate budget (`LOG_BUDGET_MB`, 512 MiB), and
 `scripts/lane_guard.sh` runs everything that is not the runner under an RSS
 wall, a disk floor, a 256 MB file cap, no core dumps and a group kill.
 
+## The autoload compile-closure ceiling (a budget this law had to fit)
+
+`test_autoload_audit` pins the autoload preload closure at 129,000 lines. The
+handoff law first pushed it to **129,044** and the smoke set went red -- the
+gate was right, and the fix was to fit, not to raise the number: the law is
+written tight (one-line returns, compact ledger dicts, the "why" in this report
+and in AGENTS.md rather than in the source), landing at **128,998**. That is 2
+lines of margin, so the next lane that adds to an autoload's closure has to
+trim somewhere -- the ceiling is real, not decorative.
+
 ## Gates run
 
 - `test_shard_handoff` -- 28/0. Fails-first proven: disabling the source and
   target-online checks reds six legs, including the stale-replay leg.
+- `test_autoload_audit` -- 13/0, closure 128,998 <= 129,000.
+- `--set smoke` at `JOBS=2` -- 27/27 PASS, 156 s.
 - `--set net` at `JOBS=2` -- 55/55 PASS, 180 s (the runner printed
   `55 tests, 2 jobs`, so the knob is live).
 - `--lint-sets` -- 875 names declared, 924 runnable, 49 pinned, OK.
