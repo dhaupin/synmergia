@@ -25,9 +25,28 @@ from __future__ import annotations
 import functools
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Any, Sequence
+
+_IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _relation_name(name: Any) -> str:
+    """The one gate a relation name passes before it can become a FILE name.
+
+    ``_engine_for`` turns a table into ``<root>/<table>.myc``, so a name that
+    arrives off the wire is a path as well as a SQL identifier: a table spelled
+    ``../../tmp/pwn`` would open (and create) a store outside MYCELIUM_DATA.
+    Every legal relation on this wire is a plain identifier, so anything else is
+    refused by name rather than sanitised -- a rewrite would let a caller believe
+    it addressed a table it did not.
+    """
+    if not isinstance(name, str) or not _IDENTIFIER.match(name):
+        raise MyceliumBridgeError("relation name is not an identifier: %r" % (name,))
+    return name
+
 
 _MYCELIUM_SRC = os.environ.get("MYCELIUM_SRC", "").strip()
 if _MYCELIUM_SRC and _MYCELIUM_SRC not in sys.path:
@@ -122,6 +141,7 @@ class MyceliumBackend:
         if not rows or not columns:
             return 0
         engine = self._engine_for(table)
+        columns = [_relation_name(column) for column in columns]
         width = len(columns)
         groups = []
         params: list[Any] = []
@@ -223,6 +243,7 @@ class MyceliumBackend:
         return ok
 
     def _engine_for(self, table: str, primary_key: str | None = None) -> Engine:
+        table = _relation_name(table)
         key = table.lower()
         engine = self._engines.get(key)
         if engine is not None:

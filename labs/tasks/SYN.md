@@ -6,6 +6,7 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 
 | id | title | status | owner | updated | links |
 | --- | --- | --- | --- | --- | --- |
+| T162-SYN-8KHHK | SECURITY: one ban ledger, named and durable, and every door that reads it -- an issued ban reaches the world, a blind shard refuses to start | done | SYN-openhands | 2027-01-01 | #482 |
 | T163-SYN-24F3Q | PERF: raise the H2 mesh ceiling for the content that landed since T107, naming the movers | done | SYN-openhands | 2026-12-31 | #507 |
 | T164-SYN-Q9KZD | TERRAIN: the teleport tick's fall search rides the pool, so a re-centre no longer stalls the frame | done | SYN-openhands | 2026-12-31 | #512 |
 | T165-SYN-657XV | SCALE: probe_clipmap G5 split into the two costs it had -- the clipmap budget and the flora install are graded, the full-tick budget is pinned to #516 | done | SYN-openhands | 2026-12-31 | #516 |
@@ -14,9 +15,10 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T168-SYN-12TKW | EXPERIENCES: the processor owns the premium amount -- a complete states it, a mismatch is refused | done | SYN-openhands | 2026-12-31 | #528 |
 | T169-SYN-12TKW | ART: probe_placeable_stations went red in #525 -- the placed bench's Craft press and the mount law | done | - | 2026-12-31 | #528 #523 |
 | T170-SYN-12TKW | EXPERIENCES: give sessions a consumer -- the reconnect registry | done | SYN-openhands | 2026-12-31 | #529 |
+| T172-SYN-G1C90 | SECURITY: the moderation brain is off -- AutoResponse is disabled by default, so a cheat detection counts nothing, alerts no moderator and bans nobody | todo | - | 2027-01-01 | #482 |
 | T0G06T-SYN-2MQPM | WORLD: housing, mail, quests and title IDs -- every system already has a row, a service and a test | done | world-freebuff | 2026-12-31 | #492 |
 | T0G06T-SYN-7JY32 | DATA: dead content and honest reachability -- every quest, item, recipe and gate reaches a door that reads its own fields | done | data-buffy | 2026-12-31 | #496 |
-| T0G06T-SYN-B0SCT | SECURITY: gate the baseline sweep and close the untrusted-input boundary | done | - | 2026-12-31 | #501 |
+| T0G06T-SYN-B0SCT | SECURITY: gate the baseline sweep and close the untrusted-input boundary | done | - | 2026-12-31 | #501 #499 #500 |
 | T0G06T-SYN-BGNAZ | TERRAIN: finish the rewild correction, then kelp caustics, refraction and a weed texture | done | SYN-openhands | 2026-12-31 | #495 |
 | T0G06T-SYN-MMS5J | TERRAIN: attribute the -18.6% hill capture and refresh the stale dry-grass control | done | SYN-openhands | 2026-12-31 | #505 |
 | T0G06T-SYN-MXTAX | SCALE: tick budget, client cap, soak and cross-shard handoff -- measured, not asserted | done | SYN-openhands | 2026-12-31 | #488 |
@@ -45,3 +47,8 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G0RM-SYN-K6P65 | WORLD: arch stone that reads as stone, and water that reads as water | done | world-freebuff | 2026-12-31 | #533 |
 | T0G2FK-SYN-2K6CQ | WORLD: still water checked on every lake, and an Arch with a real silhouette | done | world-freebuff | 2027-01-01 | #538 |
 | T0G2FQ-SYN-ZBSQH | DATA: the graph drift closes, and the re-dressed places get lore | done | data-buffy | 2027-01-01 | #537 |
+| T0G2JH-SYN-TWCFR | WORLD: rugged Arch shafts, clearer lakes, and the lake backdrop check | done | world-freebuff | 2027-01-01 | #552 |
+| T0G2JK-SYN-AKY2C | ART: glider_storm_spine reaches a door, priced as the fastest wing | done | art-openhands | 2027-01-01 | #547 |
+| T0G2JK-SYN-CFV2G | ART: the wing silhouette brief -- span and lift carry identity | done | art-openhands | 2027-01-01 | #547 |
+| T0G2JK-SYN-XANEQ | ART: six wing icons, one per glider record, in the mount icon surface | done | art-openhands | 2027-01-01 | #547 |
+| T0G2M0-SYN-NV43D | EXPERIENCES: the web admin dashboard rebuilt on the real ladder -- Guide/GM/Admin from #549, the GM-class body, the Skywarden and the owner key, and the real server commands | todo | - | 2027-01-01 | #549 #551 |

@@ -4,6 +4,10 @@ extends Node
 const NotifKind = preload("res://core/notifications/notification_kind.gd").NotifKind
 ## Named collision bits (round 10): data/physics_layers/ LayerProfile.
 const Layers = preload("res://core/schemas/layer_profile.gd")
+## T162-SYN-8KHHK: a ban is a privileged action, so it wears the layered
+## gate (GM-class character + role rung + not-banned caller + not-own-account)
+## rather than the level check alone that `execute_command` performs.
+const BanAuthority = preload("res://core/admin/ban_authority.gd")
 
 ## ============================================================================
 ## ADMIN COMMANDS REGISTRY
@@ -23,6 +27,12 @@ func _register_commands() -> void:
 			"description": "Permanently ban a player",
 			"usage": "/ban <player_id> <reason>",
 			"handler": _cmd_ban
+		},
+		"tempban": {
+			"permission": GameConfig.Security.MOD_LEVEL,
+			"description": "Temporarily ban a player (30m, 2h, 7d)",
+			"usage": "/tempban <player_id> <duration> <reason>",
+			"handler": _cmd_tempban
 		},
 		"unban": {
 			"permission": GameConfig.Security.MOD_LEVEL,
@@ -221,7 +231,13 @@ func execute_command(cmd_name: String, args: Array, caller_id: String) -> Dictio
 
 	return result
 
+## The caller's rung, from the SAME source BanAuthority reads
+## (PermissionManager, which floors a GM-class character at ADMIN). The live
+## roster row answers PLAYER_LEVEL for an administrator with no spawned body,
+## so a console session was refused here before the deep gate ever ran.
 func _get_caller_permission_level(caller_id: String) -> int:
+	if PermissionManager != null and PermissionManager.has_method("get_player_level"):
+		return int(PermissionManager.get_player_level(caller_id))
 	var player_info = PlayerManager.get_player_info(caller_id)
 	if player_info.is_empty():
 		return GameConfig.Security.PLAYER_LEVEL
@@ -233,7 +249,12 @@ func _cmd_ban(args: Array) -> Dictionary:
 		return {"success": false, "message": "Usage: /ban <player_id> <reason>"}
 	var player_id = args[0]
 	var reason = " ".join(args.slice(1, args.size()))
-	NetworkManager.ban_player(player_id, reason, "admin")
+	var why := BanAuthority.refusal(_caller, BanAuthority.ACTION_PERMANENT_BAN, player_id)
+	if why != "":
+		SecurityService.log_permission_denied(_caller, "admin_command:ban", GameConfig.Security.ADMIN_LEVEL)
+		_audit_log(_caller, "ban", player_id, {"result": "refused", "why": why})
+		return {"success": false, "message": "Refused: " + why}
+	NetworkManager.ban_player(player_id, reason, _caller)
 	# Admin audit toast: distinct from the player's SECURITY_BLOCKED so
 	# the audit log shows "admin X did this" not just "player got banned".
 	# Dedupe on (admin, action, target) inside a 5s window so a /ban
@@ -251,9 +272,73 @@ func _cmd_ban(args: Array) -> Dictionary:
 	_audit_log(_caller, "ban", player_id, {"reason": reason})
 	return {"success": true, "message": "Banned: " + player_id}
 
+## Parse "30m" / "2h" / "7d" / "45s" (or a bare number = minutes) into
+## seconds. 0 means "not a duration", which the command refuses by name.
+static func parse_duration(text: String) -> int:
+	var t := text.strip_edges().to_lower()
+	if t == "":
+		return 0
+	var unit := t.substr(t.length() - 1)
+	var number := t
+	var mult := 60
+	if unit == "s":
+		mult = 1
+		number = t.substr(0, t.length() - 1)
+	elif unit == "m":
+		mult = 60
+		number = t.substr(0, t.length() - 1)
+	elif unit == "h":
+		mult = 3600
+		number = t.substr(0, t.length() - 1)
+	elif unit == "d":
+		mult = 86400
+		number = t.substr(0, t.length() - 1)
+	if number == "" or not number.is_valid_int():
+		return 0
+	var n := int(number)
+	if n <= 0:
+		return 0
+	return n * mult
+
+
+## /tempban -- the SAME authority path as /ban, with a duration. The role
+## ladder is BanAuthority's: admin any duration, gm any duration, guide up to
+## one hour (GUIDE_MAX_TEMP_SECONDS). One row, account-keyed, sessions dropped.
+func _cmd_tempban(args: Array) -> Dictionary:
+	if args.size() < 3:
+		return {"success": false, "message": "Usage: /tempban <player_id> <duration> <reason>"}
+	var player_id: String = str(args[0])
+	var seconds := parse_duration(str(args[1]))
+	if seconds <= 0:
+		return {"success": false, "message": "Not a duration: '%s' (try 30m, 2h, 7d)" % str(args[1])}
+	var reason := " ".join(args.slice(2, args.size()))
+	var why := BanAuthority.refusal(_caller, BanAuthority.ACTION_TEMP_BAN, player_id, seconds)
+	if why != "":
+		SecurityService.log_permission_denied(_caller, "admin_command:tempban", GameConfig.Security.MOD_LEVEL)
+		_audit_log(_caller, "tempban", player_id, {"result": "refused", "why": why, "duration": seconds})
+		return {"success": false, "message": "Refused: " + why}
+	var dropped: int = NetworkManager.temp_ban_player(player_id, seconds, reason, _caller)
+	if is_instance_valid(NotificationService):
+		NotificationService.notify(
+			NotifKind.ADMIN_ALERT,
+			"Admin %s temp-banned %s for %ds: %s" % [_caller, player_id, seconds, reason],
+			"AdminCommands",
+			"admin_cmd:tempban:%s:%s" % [_caller, player_id],
+			{"target": player_id, "reason": reason, "duration": seconds, "command": "tempban"},
+			"admins"
+		)
+	_audit_log(_caller, "tempban", player_id, {"reason": reason, "duration": seconds, "dropped": dropped})
+	return {"success": true, "message": "Temp-banned %s for %ds" % [player_id, seconds]}
+
+
 func _cmd_unban(args: Array) -> Dictionary:
 	if args.size() < 1:
 		return {"success": false, "message": "Usage: /unban <player_id>"}
+	var why := BanAuthority.refusal(_caller, BanAuthority.ACTION_UNBAN, args[0])
+	if why != "":
+		SecurityService.log_permission_denied(_caller, "admin_command:unban", GameConfig.Security.ADMIN_LEVEL)
+		_audit_log(_caller, "unban", args[0], {"result": "refused", "why": why})
+		return {"success": false, "message": "Refused: " + why}
 	var firewall = NetworkManager.get_firewall()
 	if firewall:
 		firewall.lift_ban(args[0])

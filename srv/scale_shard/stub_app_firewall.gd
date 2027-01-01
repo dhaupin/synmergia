@@ -29,6 +29,17 @@ func is_banned(_player_id: String) -> bool:
 	return false
 
 
+## NetworkManager refuses to start a server whose firewall has no
+## readiness door (T162-SYN-8KHHK). This profile runs the transport path
+## only -- no ban ledger, no bans, every peer loopback -- so it answers the
+## door with "no refusal" and says so here rather than leaving the method
+## absent. The production shard profile keeps the REAL AppFirewall, where
+## this door reads the named ledger (scripts/check_mesh_prod_profile.py
+## pins that split).
+func ledger_refusal() -> String:
+	return ""
+
+
 func bind_player_ip(_player_id: String, _ip: String) -> void:
 	pass
 

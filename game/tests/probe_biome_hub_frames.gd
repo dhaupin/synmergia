@@ -8,7 +8,7 @@
 ##   <tag>_drowned_causeway_{wide,eye,rear}.png
 ##   <tag>_emberreach_arch_{wide,eye,rear}.png
 ##   <tag>_<lake>_{wide,eye}.png for the standing-water sites in WATER_SITES
-## (`SYN_BIOME_FRAMES_TAG`, default "round33"; the hub seats match round 31).
+## (`SYN_BIOME_FRAMES_TAG`, default "round34"; the hub seats match round 31).
 ##
 ## It is a visual receipt, not a build gate: `--headless` runs the data leg and
 ## exits 0 without drawing. Run under Xvfb + Vulkan lavapipe:
@@ -90,6 +90,7 @@ const WATER_SITES := [
 	{
 		"slug": "lake_south",
 		"dir": Vector3(0.893741190, -0.396408021, -0.209969968),
+		"avoid_wall": true,
 		"views": [
 			{"slug": "wide", "angle_deg": 18.0, "eye": 4.0, "back": 8.0, "inward": 40.0},
 			{"slug": "eye", "angle_deg": 0.0, "eye": 1.8, "back": 4.0, "inward": 16.0},
@@ -98,7 +99,7 @@ const WATER_SITES := [
 ]
 
 var _out_dir := ""
-var _tag := "round33"
+var _tag := "round34"
 var _only: Dictionary = {}
 var _pass: int = 0
 var _fail: int = 0
@@ -312,11 +313,12 @@ func _surface_basis(dir: Vector3) -> Basis:
 ## and near the anchor's own level. The standing-water table can vary sharply
 ## near a basin rim; an open-water seat avoids looking up at a neighbouring
 ## sloped sheet from a dry pocket.
-func _pick_water_bearing(prov, anchor: Vector3, anchor_ws: float, basis: Basis, radius: float) -> Vector3:
+func _pick_water_bearing(prov, anchor: Vector3, anchor_ws: float, basis: Basis, radius: float, avoid_wall: bool = false) -> Vector3:
 	var base_tan: Vector3 = basis.z
 	base_tan = (base_tan - anchor * base_tan.dot(anchor)).normalized()
 	var best_tan: Vector3 = base_tan
 	var best_score: int = -1
+	var best_elev: float = 99.0
 	for step in range(24):
 		var ang: float = TAU * float(step) / 24.0
 		var tan_c: Vector3 = base_tan * cos(ang) + basis.x * sin(ang)
@@ -331,9 +333,20 @@ func _pick_water_bearing(prov, anchor: Vector3, anchor_ws: float, basis: Basis, 
 				continue
 			if ws - float(prov.ground_height(d)) > 0.12:
 				score += 1
-		if score > best_score:
+		var elev: float = -99.0
+		if avoid_wall:
+			# Sample a cone across the camera FOV, not just the centre ray: a
+			# steep rim can sit in the right or left third of the frame.
+			for off in [-0.95, -0.75, -0.55, -0.35, -0.15, 0.0, 0.15, 0.35, 0.55, 0.75, 0.95]:
+				var tc: Vector3 = tan_c * cos(off) + basis.x * sin(off)
+				tc = (tc - anchor * tc.dot(anchor)).normalized()
+				for m2 in [60.0, 120.0, 240.0, 480.0, 900.0, 1600.0]:
+					var dh: Vector3 = (anchor + tc * (m2 / radius)).normalized()
+					elev = maxf(elev, (float(prov.ground_height(dh)) - anchor_ws) / m2)
+		if score > best_score or (avoid_wall and score == best_score and elev < best_elev):
 			best_score = score
 			best_tan = tan_c
+			best_elev = elev
 	return best_tan
 
 
@@ -371,7 +384,7 @@ func _render_water_sites(globe: Node3D, clip, player, cam: Camera3D, radius: flo
 		for i in range(8):
 			await physics_frame
 		center = globe.get("planet_center")
-		var bearing: Vector3 = _pick_water_bearing(prov, anchor, anchor_ws, seat_basis, radius)
+		var bearing: Vector3 = _pick_water_bearing(prov, anchor, anchor_ws, seat_basis, radius, bool(site.get("avoid_wall", false)))
 		var cam_dir: Vector3 = (anchor + bearing * (4.0 / radius)).normalized()
 		print("WATER_SITE %s anchor_ws=%.2f depth=%.2f" % [
 			str(site["slug"]), anchor_ws, anchor_ws - float(prov.ground_height(anchor))])

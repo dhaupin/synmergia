@@ -140,9 +140,13 @@ func _leg_kind(BL: GDScript, host: Node3D, kind: String) -> void:
 				chip_n += 1
 		var sh: Shader = load("res://data/shaders/badlands_stone.gdshader") as Shader
 		var ssrc: String = FileAccess.get_file_as_string("res://data/shaders/badlands_stone.gdshader")
-		_check("B1 badlands stone uses one procedural sand shader (stone nodes %d, shader %s, continuous strata/grain/base, no colour-band materials)" % [stone_n, str(sh != null)],
+		var bsrc: String = FileAccess.get_file_as_string("res://entities/biome_landmark.gd")
+		_check("B1 badlands stone uses one procedural sand shader (stone nodes %d, shader %s, continuous strata/grain/base, bump relief, no colour-band materials)" % [stone_n, str(sh != null)],
 			stone_n >= 1 and sh != null and ssrc.contains("v_pos") and ssrc.contains("_s_fbm") and ssrc.contains("base_w")
+			and ssrc.contains("u_relief") and ssrc.contains("bump_n")
 			and BL.palette(kind).has(BL._BAD_STONE) and chip_n >= 1)
+		_check("B1 badlands rock lofts carry rugged strata, cap ledges and vertical fractures",
+			bsrc.contains("layer_scale") and bsrc.contains("cap") and bsrc.contains("crack_a0") and bsrc.contains("fracture"))
 		var chips: int = 0
 		for c in node.get_children():
 			if c is MeshInstance3D and str(c.name).begins_with("MergedDress"):
