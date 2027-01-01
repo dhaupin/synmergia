@@ -6,4 +6,4 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 
 | id | title | status | owner | updated | links |
 | --- | --- | --- | --- | --- | --- |
-| T0G2JS-DATA-RNRM1 | DATA: cut the codex orphans honestly, and give the remaining biome landmarks readables | in progress | data-buffy | 2027-01-01 | - |
+| T0G2JS-DATA-RNRM1 | DATA: cut the codex orphans honestly, and give the remaining biome landmarks readables | done | data-buffy | 2027-01-01 | #546 |
