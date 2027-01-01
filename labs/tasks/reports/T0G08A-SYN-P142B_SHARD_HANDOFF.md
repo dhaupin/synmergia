@@ -139,13 +139,16 @@ wall, a disk floor, a 256 MB file cap, no core dumps and a group kill.
 
 ## The autoload compile-closure ceiling (a budget this law had to fit)
 
-`test_autoload_audit` pins the autoload preload closure at 129,000 lines. The
-handoff law first pushed it to **129,044** and the smoke set went red -- the
-gate was right, and the fix was to fit, not to raise the number: the law is
-written tight (one-line returns, compact ledger dicts, the "why" in this report
-and in AGENTS.md rather than in the source), landing at **128,998**. That is 2
-lines of margin, so the next lane that adds to an autoload's closure has to
-trim somewhere -- the ceiling is real, not decorative.
+`test_autoload_audit` pins the autoload preload closure (every line the engine
+compiles before the first frame). The handoff law first pushed it to
+**129,044** against a 129,000 ceiling and `--set smoke` went red. The gate was
+right, and the first fix was to FIT: one-line returns, compact ledger dicts, and
+the "why" in this report and in AGENTS.md rather than in the source, landing at
+**128,998**. The ceiling then moved to 129,100 with its reason written beside
+it (#548, another lane, on cairn), so the closure now has 102 lines of margin.
+Both halves are correct: the ceiling may follow a real feature's measured cost,
+but never by enough to swallow a screen -- T097's lever for a rare-path script
+is `load()` at first use, not a bigger number.
 
 ## Gates run
 

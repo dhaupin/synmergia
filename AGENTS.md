@@ -2573,11 +2573,16 @@ never be allowed to pile up:
   (`set_self_id("shard_a")` / `("shard_b")`, both `subscribe(shard_topic(id))`
   over the shared process store): that is the memory bus's documented shape,
   and it makes "the route landed on shard_b" a real delivery.
-- **The autoload compile closure is at its ceiling (128,998 / 129,000).** The
-  handoff law pushed it to 129,044 and `test_autoload_audit` reded; the law was
-  rewritten tight to fit rather than the ceiling raised. A new line in an
-  autoload's closure needs a trim elsewhere (T097's answer is `load()` at first
-  use for a rare-path script).
+- **The autoload compile closure ceiling moves with the MEASURED size, and the
+  margin is the point.** The handoff law pushed the closure to 129,044 against
+  a 129,000 ceiling and `test_autoload_audit` reded on cairn itself. Two things
+  happened, in this order: the law was rewritten tight (129,044 -> 128,998 --
+  one-line returns, compact ledger dicts, the "why" in this file and the report
+  rather than the source), and then the ceiling was set to 129,100 with the
+  reason written beside it (#548). The gate exists to catch a UI tree slipping
+  back into boot, not to absorb one, so it may follow a real feature -- but
+  never by enough to swallow a screen: T097's lever for a rare-path script is
+  `load()` at first use, not a bigger number.
 - **A gate that reads an end-of-run sum can pass vacuously.** The roster
   "counted exactly once" leg summed shard `player_count`s after the shards had
   unregistered -- 0 == 0. It samples per TICK now (`roster_mismatch_ticks`,
