@@ -108,6 +108,7 @@ GPL-3.0; the repository is MIT).
 | `JOBS=2 sh scripts/godot_test_runner.sh --set data` | PASS -- 68 passed, 0 failed (196 s; carries `test_glider_equip`) |
 | `JOBS=2 sh scripts/godot_test_runner.sh --set economy` | PASS -- 55 passed, 0 failed (186 s; the price/listing lane) |
 | `sh scripts/tasks_gate.sh` | PASS |
+| `npx tsx scripts/sync_godot_data.ts` + `--check` | regenerated `src/data/godot_data.json` (6 icon paths, the storm spine's source/cost), then `the web mirror is current` |
 
 The sets were picked from the diff: the change is data records, six new icons,
 one generator and one test file, so `smoke` (icon existence + ink, naming lint,
