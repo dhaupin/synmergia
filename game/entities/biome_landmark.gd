@@ -265,97 +265,285 @@ static func _row_dir(row: Variant) -> Variant:
 # apart -- on the 200-300 m horizon it read as a low bench. The stance is now
 # 7.2 m wide (±3.6 m pillars) and the left hoodoo tops out at ~13.4 m, with the
 # broken span stretched to bridge the taller gap.
+static func _rock_hash(p: Vector3) -> float:
+	return fposmod(sin(p.dot(Vector3(127.1, 311.7, 74.7))) * 43758.5453, 1.0)
+
+
+## A tapered, lumpy rock loft: irregular ring outline, bulging strata, a slight
+## lean and a rough cap. Used for the Arch pillars and hoodoo spires so the
+## silhouette reads as eroded sandstone, not stacked boxes.
+static func _rock_loft_mesh(seed_i: int, sides: int, rings: int, height: float,
+		r_bottom: float, r_top: float, depth_scale: float,
+		lean_x: float, lean_z: float, bulge: float, lump: float) -> ArrayMesh:
+	var phase: float = float(seed_i) * 0.37
+	var ring_pts: Array = []
+	for iy in range(rings + 1):
+		var t: float = float(iy) / float(rings)
+		var base_r: float = lerpf(r_bottom, r_top, pow(t, 0.85))
+		base_r += bulge * (0.50 * sin(t * PI * 3.0 + phase) + 0.32 * sin(t * PI * 5.0 + phase * 1.7))
+		base_r = maxf(base_r, 0.12)
+		var cx: float = lean_x * t + 0.10 * sin(t * 4.0 + phase)
+		var cz: float = lean_z * t + 0.08 * cos(t * 3.2 + phase)
+		var row: Array = []
+		for ix in range(sides):
+			var ang: float = TAU * float(ix) / float(sides)
+			var irregular: float = 1.0 + lump * (0.55 * sin(ang * 3.0 + t * 2.4 + phase)
+				+ 0.30 * sin(ang * 5.0 - t * 3.1 + phase * 1.7)
+				+ 0.15 * sin(ang * 7.0 + t * 4.8 + phase * 0.6))
+			var rr: float = base_r * irregular
+			var yy: float = height * t + 0.06 * height * lump * sin(ang * 2.0 + t * 4.0 + phase)
+			var p := Vector3(cx + cos(ang) * rr, yy, cz + sin(ang) * rr * depth_scale)
+			var n := Vector3(cos(ang), 0.12 * sin(t * 6.0 + phase), sin(ang) / maxf(depth_scale, 0.25)).normalized()
+			row.append([p, n])
+		ring_pts.append(row)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for iy in range(rings):
+		for ix in range(sides):
+			var ix2: int = (ix + 1) % sides
+			var a = ring_pts[iy][ix]
+			var b = ring_pts[iy][ix2]
+			var c = ring_pts[iy + 1][ix]
+			var d = ring_pts[iy + 1][ix2]
+			for v in [a, b, c, b, d, c]:
+				var vv: Array = v
+				st.set_normal(vv[1] as Vector3)
+				st.add_vertex(vv[0] as Vector3)
+	# Top and bottom caps, slightly domed, so the loft is a closed rock body.
+	var top_row: Array = ring_pts[rings]
+	var top_c: Vector3 = Vector3.ZERO
+	for v in top_row:
+		var vv: Array = v
+		top_c += vv[0] as Vector3
+	top_c = top_c / float(sides) + Vector3(0.0, 0.12, 0.0)
+	for ix in range(sides):
+		var ix2: int = (ix + 1) % sides
+		var a2: Vector3 = (top_row[ix] as Array)[0]
+		var b2: Vector3 = (top_row[ix2] as Array)[0]
+		for p in [a2, top_c, b2]:
+			st.set_normal(Vector3.UP)
+			st.add_vertex(p)
+	var bot_row: Array = ring_pts[0]
+	var bot_c: Vector3 = Vector3.ZERO
+	for v in bot_row:
+		bot_c += (v as Array)[0] as Vector3
+	bot_c = bot_c / float(sides)
+	for ix in range(sides):
+		var ix2b: int = (ix + 1) % sides
+		var a3: Vector3 = (bot_row[ix] as Array)[0]
+		var b3: Vector3 = (bot_row[ix2b] as Array)[0]
+		for p in [a3, b3, bot_c]:
+			st.set_normal(Vector3.DOWN)
+			st.add_vertex(p)
+	return st.commit()
+
+
+## A lumpy rounded boulder: unit-radius blob mesh, scaled by the caller.
+static func _rock_blob_mesh(seed_i: int, sides: int = 10, rings: int = 6, lump: float = 0.22) -> ArrayMesh:
+	var phase: float = float(seed_i) * 0.41
+	var ring_pts: Array = []
+	for iy in range(rings):
+		var lat: float = -PI * 0.5 + PI * (float(iy) + 0.5) / float(rings)
+		var row: Array = []
+		for ix in range(sides):
+			var lon: float = TAU * float(ix) / float(sides)
+			var dir := Vector3(cos(lat) * cos(lon), sin(lat), cos(lat) * sin(lon))
+			var n: float = 1.0 + lump * (0.55 * sin(dir.x * 4.7 + phase) * sin(dir.y * 3.3 + 1.1 + phase)
+				+ 0.45 * sin(dir.z * 5.1 + lon * 2.0 + phase * 1.3)
+				+ 0.16 * sin(lon * 3.0 + lat * 4.0 + phase))
+			var p: Vector3 = dir * n
+			row.append([p, p.normalized()])
+		ring_pts.append(row)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for iy in range(rings - 1):
+		for ix in range(sides):
+			var ix2: int = (ix + 1) % sides
+			var a = ring_pts[iy][ix]
+			var b = ring_pts[iy][ix2]
+			var c = ring_pts[iy + 1][ix]
+			var d = ring_pts[iy + 1][ix2]
+			for v in [a, b, c, b, d, c]:
+				var vv: Array = v
+				st.set_normal(vv[1] as Vector3)
+				st.add_vertex(vv[0] as Vector3)
+	var top := Vector3(0.0, 1.0 + lump * 0.25, 0.0)
+	var bot := Vector3(0.0, -1.0 - lump * 0.25, 0.0)
+	var top_row: Array = ring_pts[rings - 1]
+	var bot_row: Array = ring_pts[0]
+	for ix in range(sides):
+		var ix2t: int = (ix + 1) % sides
+		for p in [(top_row[ix] as Array)[0], top, (top_row[ix2t] as Array)[0]]:
+			st.set_normal(Vector3.UP)
+			st.add_vertex(p)
+		for p in [(bot_row[ix] as Array)[0], (bot_row[ix2t] as Array)[0], bot]:
+			st.set_normal(Vector3.DOWN)
+			st.add_vertex(p)
+	return st.commit()
+
+
+## A curved, lumpy arch bridge: a thick swept rock beam from (x0,y0) to
+## (x1,y1) with a raised crown, irregular cross-section and jagged ends buried
+## into the pillar tops.
+static func _arch_bridge_mesh(seed_i: int, x0: float, y0: float, x1: float, y1: float,
+		rise: float, radius: float, depth_half: float, sides: int = 10, rings: int = 18, lump: float = 0.16) -> ArrayMesh:
+	var phase: float = float(seed_i) * 0.33
+	var p0 := Vector2(x0, y0)
+	var p2 := Vector2(x1, y1)
+	var p1 := Vector2((x0 + x1) * 0.5, maxf(y0, y1) + rise)
+	var ring_pts: Array = []
+	for iy in range(rings + 1):
+		var t: float = float(iy) / float(rings)
+		var omt: float = 1.0 - t
+		var p: Vector2 = p0 * (omt * omt) + p1 * (2.0 * omt * t) + p2 * (t * t)
+		var tan: Vector2 = ((p1 - p0) * (2.0 * omt) + (p2 - p1) * (2.0 * t)).normalized()
+		var n2: Vector2 = Vector2(-tan.y, tan.x)
+		var row: Array = []
+		for ix in range(sides):
+			var ang: float = TAU * float(ix) / float(sides)
+			var irregular: float = 1.0 + lump * (0.55 * sin(ang * 3.0 + t * 4.2 + phase)
+				+ 0.32 * sin(ang * 5.0 - t * 5.1 + phase * 1.4)
+				+ 0.16 * sin(ang * 7.0 + t * 6.3 + phase * 0.5))
+			var rx: float = radius * irregular * (0.88 + 0.20 * sin(t * PI))
+			var rz: float = depth_half * irregular
+			var pos := Vector3(p.x + n2.x * cos(ang) * rx,
+				p.y + n2.y * cos(ang) * rx,
+				sin(ang) * rz + 0.09 * sin(t * 5.0 + ang * 2.0 + phase))
+			var nrm := Vector3(n2.x * cos(ang), n2.y * cos(ang), sin(ang)).normalized()
+			row.append([pos, nrm])
+		ring_pts.append(row)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for iy in range(rings):
+		for ix in range(sides):
+			var ix2: int = (ix + 1) % sides
+			var a = ring_pts[iy][ix]
+			var b = ring_pts[iy][ix2]
+			var c = ring_pts[iy + 1][ix]
+			var d = ring_pts[iy + 1][ix2]
+			for v in [a, b, c, b, d, c]:
+				var vv: Array = v
+				st.set_normal(vv[1] as Vector3)
+				st.add_vertex(vv[0] as Vector3)
+	for end in [0, rings]:
+		var row: Array = ring_pts[end]
+		var ctr := Vector3.ZERO
+		for v in row:
+			ctr += (v as Array)[0] as Vector3
+		ctr = ctr / float(sides)
+		var nrm_e: Vector3 = Vector3(1.0, 0.0, 0.0) if end == 0 else Vector3(-1.0, 0.0, 0.0)
+		for ix in range(sides):
+			var ix2e: int = (ix + 1) % sides
+			var a4: Vector3 = (row[ix] as Array)[0]
+			var b4: Vector3 = (row[ix2e] as Array)[0]
+			var tri: Array = [a4, b4, ctr] if end == 0 else [a4, ctr, b4]
+			for p4 in tri:
+				st.set_normal(nrm_e)
+				st.add_vertex(p4)
+	return st.commit()
+
+
+static func _arch_rock(root: Node3D, pos: Vector3, size: Vector3, rot: Vector3, seed_i: int, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = _rock_blob_mesh(seed_i)
+	mi.material_override = mat
+	mi.position = pos
+	mi.rotation = rot
+	mi.scale = size * 0.5
+	root.add_child(mi)
+	return mi
+
+
+static func _arch_rock_on_ground(root: Node3D, g: Callable, x: float, z: float, size: Vector3,
+		yaw: float = 0.0, embed: float = 0.15, seed_i: int = 0, mat: Material = null) -> MeshInstance3D:
+	var gy: float = float(g.call(x, z))
+	return _arch_rock(root, Vector3(x, gy + size.y * 0.5 - embed, z), size,
+		Vector3(0.0, yaw, 0.0), seed_i, mat if mat != null else _BAD_STONE)
+
+
 static func _build_badlands_arch(root: Node3D, rng: RandomNumberGenerator, g: Callable) -> void:
-	# ROUND 31: the arch sits IN its ground. ROUND 32: every stone part uses
-	# one procedural sandstone shader (`_BAD_STONE`) so colour/roughness vary
-	# continuously up each column with no hard box-to-box bands, and chipped
-	# weathered fragments break the silhouette at each base and capital.
+	# ROUND 33: real rock silhouette. Two single tapered, lumpy sandstone columns
+	# (not stacked boxes) lean toward a curved, broken rock bridge with an open
+	# arch beneath it. Hoodoo spires crown both pillars, with chipped capitals,
+	# half-buried foot blocks and fallen slabs, all in one stone material.
 	_conform_shell(root, g, -5.4, 5.4, -3.4, 3.4, 6, 4, 0.16, 0.85, _BAD_BASE, _BAD_EDGE, rng)
-	var l_base: float = float(g.call(-3.6, 0.0)) + 0.14
-	var r_base: float = float(g.call(3.6, 0.0)) + 0.14
-	# Left pillar: taller, six heavier strata (all one stone material).
-	var lw: Array = [3.1, 2.9, 2.7, 2.4, 2.05, 1.75]
-	var ld: Array = [2.9, 2.7, 2.5, 2.2, 1.9, 1.6]
-	var lh: Array = [2.0, 1.9, 1.8, 1.65, 1.5, 1.35]
-	var cy: float = l_base
-	for i in range(lw.size()):
-		var h: float = float(lh[i])
-		var jx: float = rng.randf_range(-0.12, 0.12)
-		var jz: float = rng.randf_range(-0.10, 0.10)
-		_box(root, "ArchStrataL%d" % i, Vector3(-3.6 + jx, cy + h * 0.5, jz),
-			Vector3(float(lw[i]), h, float(ld[i])), _BAD_STONE,
-			Vector3(rng.randf_range(-0.018, 0.018), rng.randf_range(-0.07, 0.07), rng.randf_range(-0.022, 0.022)))
-		cy += h
-	var ltop: float = cy
-	# Right pillar: shorter, five strata.
-	var rw: Array = [2.8, 2.6, 2.35, 2.05, 1.75]
-	var rd: Array = [2.7, 2.45, 2.2, 1.9, 1.6]
-	var rh: Array = [1.9, 1.8, 1.6, 1.4, 1.2]
-	var ry: float = r_base
-	for i in range(rw.size()):
-		var h2: float = float(rh[i])
-		var jx2: float = rng.randf_range(-0.12, 0.12)
-		var jz2: float = rng.randf_range(-0.10, 0.10)
-		_box(root, "ArchStrataR%d" % i, Vector3(3.6 + jx2, ry + h2 * 0.5, jz2),
-			Vector3(float(rw[i]), h2, float(rd[i])), _BAD_STONE,
-			Vector3(rng.randf_range(-0.018, 0.018), rng.randf_range(-0.07, 0.07), rng.randf_range(-0.022, 0.022)))
-		ry += h2
-	var rtop: float = ry
-	# Broken, weathered capitals and chipped base skirts on both pillars.
-	_arch_capital(root, rng, -3.6, ltop, 2.06, 1.92)
-	_arch_capital(root, rng, 3.6, rtop, 1.84, 1.70)
-	_arch_base_chips(root, rng, g, -3.6, 0.0)
-	_arch_base_chips(root, rng, g, 3.6, 0.0)
-	# The broken span: three weathered slabs bridging the taller gap,
-	# shifted with the pillar feet so both ends stay seated.
-	var span_shift: float = (l_base + r_base) * 0.5 - 0.86
-	_box(root, "ArchSpanL", Vector3(-1.9, 10.55 + span_shift, 0), Vector3(2.8, 0.95, 2.2), _BAD_STONE, Vector3(0.03, 0, -0.28))
-	_box(root, "ArchKeystone", Vector3(0.1, 9.75 + span_shift, 0), Vector3(2.4, 1.0, 2.0), _BAD_STONE, Vector3(-0.04, 0.05, -0.16))
-	_box(root, "ArchSpanR", Vector3(1.9, 8.95 + span_shift, 0), Vector3(2.5, 0.9, 1.95), _BAD_STONE, Vector3(0.03, -0.04, 0.2))
-	# Hoodoo spires crowning each pillar (the left one is the skyline cap).
-	_cyl(root, "HoodooLNeck", Vector3(-3.6, ltop + 0.86, 0), 0.55, 1.05, 1.5, _BAD_STONE)
-	_sphere(root, "HoodooLCap", Vector3(-3.6, ltop + 1.80, 0), 0.62, _BAD_STONE, Vector3(1.0, 0.86, 1.0))
-	_cyl(root, "HoodooRNeck", Vector3(3.6, rtop + 0.72, 0), 0.42, 0.9, 1.25, _BAD_STONE)
-	_sphere(root, "HoodooRCap", Vector3(3.6, rtop + 1.48, 0), 0.5, _BAD_STONE, Vector3(1.0, 0.86, 1.0))
-	# Fallen slabs and rubble around the base, each seated on the local slope.
-	_box_on_ground(root, g, 1.6, 4.2, Vector3(4.2, 0.55, 1.8), _BAD_STONE, 0.35, 0.16)
-	_box_on_ground(root, g, -2.9, 3.8, Vector3(2.0, 0.45, 1.3), _BAD_STONE, -0.4, 0.14)
+	var l_base: float = float(g.call(-3.6, 0.0)) + 0.10
+	var r_base: float = float(g.call(3.6, 0.0)) + 0.10
+	var lh: float = 10.30
+	var rh: float = 7.85
+	var ltop: float = l_base + lh
+	var rtop: float = r_base + rh
+	var lp := MeshInstance3D.new()
+	lp.mesh = _rock_loft_mesh(101, 14, 18, lh, 2.05, 0.90, 0.90, 0.32, -0.10, 0.16, 0.18)
+	lp.material_override = _BAD_STONE
+	lp.position = Vector3(-3.6, l_base, 0.05)
+	root.add_child(lp)
+	var rp := MeshInstance3D.new()
+	rp.mesh = _rock_loft_mesh(102, 14, 16, rh, 1.82, 0.82, 0.88, -0.24, 0.10, 0.14, 0.17)
+	rp.material_override = _BAD_STONE
+	rp.position = Vector3(3.6, r_base, -0.08)
+	root.add_child(rp)
+	# The curved arch bridge: open under the crown, ends buried in the pillars.
+	var bridge := MeshInstance3D.new()
+	bridge.mesh = _arch_bridge_mesh(103, -3.42, ltop - 0.58, 3.42, rtop - 0.50, 2.95, 0.98, 1.02, 11, 20, 0.17)
+	bridge.material_override = _BAD_STONE
+	root.add_child(bridge)
+	# Chipped capitals, hoodoo spires and half-buried base blocks.
+	_arch_capital(root, rng, -3.6, ltop, 2.35, 2.05, 201)
+	_arch_capital(root, rng, 3.6, rtop, 2.10, 1.85, 202)
+	_arch_base_chips(root, rng, g, -3.6, 0.0, 301)
+	_arch_base_chips(root, rng, g, 3.6, 0.0, 302)
+	var ln := MeshInstance3D.new()
+	ln.mesh = _rock_loft_mesh(111, 10, 10, 2.10, 0.72, 0.42, 0.92, 0.16, 0.06, 0.18, 0.20)
+	ln.material_override = _BAD_STONE
+	ln.position = Vector3(-3.62, ltop + 0.08, 0.02)
+	root.add_child(ln)
+	_arch_rock(root, Vector3(-3.62, ltop + 2.30, 0.02), Vector3(1.15, 0.72, 1.05), Vector3(0.10, 0.30, -0.12), 112, _BAD_STONE)
+	var rn := MeshInstance3D.new()
+	rn.mesh = _rock_loft_mesh(113, 10, 9, 1.50, 0.60, 0.36, 0.92, -0.10, 0.04, 0.14, 0.19)
+	rn.material_override = _BAD_STONE
+	rn.position = Vector3(3.62, rtop + 0.06, -0.04)
+	root.add_child(rn)
+	_arch_rock(root, Vector3(3.62, rtop + 1.68, -0.04), Vector3(0.95, 0.60, 0.90), Vector3(-0.08, 0.50, 0.10), 114, _BAD_STONE)
+	# Fallen slabs and rubble around the base, seated on the local slope.
+	_arch_rock_on_ground(root, g, 1.7, 4.3, Vector3(4.1, 0.95, 1.9), 0.35, 0.22, 401)
+	_arch_rock_on_ground(root, g, -2.9, 3.9, Vector3(2.0, 0.80, 1.35), -0.40, 0.20, 402)
 	for i in range(4):
 		var ang: float = TAU * float(i) / 4.0 + 0.6 + rng.randf_range(-0.2, 0.2)
 		var rad: float = 5.0 + rng.randf_range(-0.4, 0.6)
-		_box_on_ground(root, g, cos(ang) * rad, sin(ang) * rad, Vector3(0.95, 0.55, 0.8),
-			_BAD_STONE, ang, 0.14)
+		_arch_rock_on_ground(root, g, cos(ang) * rad, sin(ang) * rad, Vector3(1.05, 0.62, 0.88), ang, 0.18, 410 + i)
 	_contact_shadow(root, g, 0.0, 0.2, 6.6, 4.4, _SHADOW, 0.62, -100.0, 16, 10)
 
 
-## A broken overhanging capital plus loose chipped rim stones, all the same
-## weathered stone material so only the silhouette reads as fractured rock.
-static func _arch_capital(root: Node3D, rng: RandomNumberGenerator, cx: float, top_y: float, w: float, d: float) -> void:
-	_box(root, "ArchCapital", Vector3(cx + rng.randf_range(-0.08, 0.08), top_y + 0.16, rng.randf_range(-0.07, 0.07)),
-		Vector3(w, 0.46, d), _BAD_STONE,
-		Vector3(rng.randf_range(-0.03, 0.03), rng.randf_range(-0.11, 0.11), rng.randf_range(-0.04, 0.04)))
+## A broken overhanging capital plus loose chipped rim stones, rock-mesh blobs
+## in the same weathered stone material so only the silhouette reads as rock.
+static func _arch_capital(root: Node3D, rng: RandomNumberGenerator, cx: float, top_y: float, w: float, d: float, seed_i: int = 0) -> void:
+	_arch_rock(root, Vector3(cx + rng.randf_range(-0.10, 0.10), top_y + 0.08, rng.randf_range(-0.08, 0.08)),
+		Vector3(w, 0.78, d), Vector3(rng.randf_range(-0.06, 0.06), rng.randf_range(-0.2, 0.2), rng.randf_range(-0.08, 0.08)),
+		seed_i, _BAD_STONE)
 	for i in range(7):
 		var ang: float = TAU * float(i) / 7.0 + rng.randf_range(-0.22, 0.22)
 		var rad: float = rng.randf_range(0.62, 1.08)
 		var px: float = cx + cos(ang) * rad * (w / 2.0)
 		var pz: float = sin(ang) * rad * (d / 2.0)
-		var sz := Vector3(rng.randf_range(0.34, 0.66), rng.randf_range(0.24, 0.52), rng.randf_range(0.32, 0.62))
-		_box(root, "ArchCapitalChip%d" % i, Vector3(px, top_y + rng.randf_range(0.02, 0.40), pz), sz, _BAD_STONE,
-			Vector3(rng.randf_range(-0.48, 0.48), rng.randf_range(-0.7, 0.7), rng.randf_range(-0.42, 0.42)))
+		var sz := Vector3(rng.randf_range(0.46, 0.78), rng.randf_range(0.34, 0.62), rng.randf_range(0.42, 0.72))
+		_arch_rock(root, Vector3(px, top_y + rng.randf_range(0.0, 0.34), pz), sz,
+			Vector3(rng.randf_range(-0.5, 0.5), rng.randf_range(-0.8, 0.8), rng.randf_range(-0.45, 0.45)),
+			seed_i + 10 + i, _BAD_STONE)
 
 
 ## Chipped stones and broken blocks seated around a pillar foot on the apron,
 ## half buried so the base reads weathered into the ground.
-static func _arch_base_chips(root: Node3D, rng: RandomNumberGenerator, g: Callable, cx: float, cz: float) -> void:
+static func _arch_base_chips(root: Node3D, rng: RandomNumberGenerator, g: Callable, cx: float, cz: float, seed_i: int = 0) -> void:
 	for i in range(8):
 		var ang: float = TAU * float(i) / 8.0 + rng.randf_range(-0.28, 0.28)
 		var rad: float = rng.randf_range(1.48, 2.30)
 		var sx: float = cx + cos(ang) * rad
 		var sz: float = cz + sin(ang) * rad * 0.86
-		var size := Vector3(rng.randf_range(0.38, 0.82), rng.randf_range(0.26, 0.56), rng.randf_range(0.36, 0.72))
-		_box_on_ground(root, g, sx, sz, size, _BAD_STONE, rng.randf_range(-0.9, 0.9), size.y * 0.38)
-	_box_on_ground(root, g, cx + 1.35, cz + 0.85, Vector3(1.05, 0.62, 0.88), _BAD_STONE, 0.42, 0.22)
-	_box_on_ground(root, g, cx - 1.42, cz - 0.78, Vector3(0.92, 0.52, 0.74), _BAD_STONE, -0.55, 0.20)
+		var size := Vector3(rng.randf_range(0.48, 0.92), rng.randf_range(0.34, 0.64), rng.randf_range(0.44, 0.80))
+		_arch_rock_on_ground(root, g, sx, sz, size, rng.randf_range(-0.9, 0.9), size.y * 0.40, seed_i + i)
+	_arch_rock_on_ground(root, g, cx + 1.35, cz + 0.85, Vector3(1.12, 0.72, 0.95), 0.42, 0.24, seed_i + 20)
+	_arch_rock_on_ground(root, g, cx - 1.42, cz - 0.78, Vector3(0.98, 0.62, 0.80), -0.55, 0.22, seed_i + 21)
 
 
 # -- jungle_shrine -------------------------------------------------------------

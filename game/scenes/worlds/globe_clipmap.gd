@@ -2609,14 +2609,16 @@ func _add_water(st_w: SurfaceTool, a: Dictionary, b: Dictionary, c: Dictionary) 
 	var d_mid: Vector3 = ((a["d"] + b["d"] + c["d"]) / 3.0).normalized()
 	var g_mid: float = (float(a["gh"]) + float(b["gh"]) + float(c["gh"])) / 3.0
 	var tint: Color = provider.water_tint(d_mid, t_h - g_mid)
+	var murk: float = _water_murk_at(d_mid)
 	var wpos: Array = [_water_vertex(a["d"], float(a["ws"])), _water_vertex(b["d"], float(b["ws"])), _water_vertex(c["d"], float(c["ws"]))]
 	# T146: UV.x carries the water DEPTH above the ground at that corner (m),
 	# read by still_water.gdshader for the clarity falloff, foam line and glow.
+	# ROUND 33: UV.y carries the water body murk (0 clear .. 1 bog).
 	var wdep: Array = [maxf(float(a["ws"]) - float(a["gh"]), 0.0), maxf(float(b["ws"]) - float(b["gh"]), 0.0), maxf(float(c["ws"]) - float(c["gh"]), 0.0)]
 	for i in IcosahedralFaces.front_order(wpos[0], wpos[1], wpos[2], d_mid):
 		st_w.set_normal(d_mid)
 		st_w.set_color(tint)
-		st_w.set_uv(Vector2(wdep[i], 0.0))
+		st_w.set_uv(Vector2(wdep[i], murk))
 		st_w.add_vertex(wpos[i])
 	return true
 
@@ -2696,6 +2698,12 @@ func _water_surface_at(dir: Vector3) -> float:
 	return provider.water_surface(dir)
 
 
+func _water_murk_at(dir: Vector3) -> float:
+	if provider != null and provider.has_method("water_murk"):
+		return clampf(float(provider.water_murk(dir)), 0.0, 1.0)
+	return 0.0
+
+
 ## The world-space vertex for a tile corner at radius (radius + draw_lift +
 ## surface height). `h` is the surface lift above the base shell (NOT above
 ## the ground) -- the sheet rides the water table, the ground rides its own.
@@ -2725,16 +2733,18 @@ func _water_arrays_for(tri_dirs: Array, tri_ground: Array) -> Array:
 	var d_mid: Vector3 = ((tri_dirs[0] + tri_dirs[1] + tri_dirs[2]) / 3.0).normalized()
 	var g_mid: float = (float(tri_ground[0]) + float(tri_ground[1]) + float(tri_ground[2])) / 3.0
 	var tint: Color = provider.water_tint(d_mid, t_h - g_mid)
+	var murk: float = _water_murk_at(d_mid)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var n: Vector3 = d_mid
 	var wpos: Array = [_water_vertex(tri_dirs[0], t_h), _water_vertex(tri_dirs[1], t_h), _water_vertex(tri_dirs[2], t_h)]
 	# T146: UV.x = water depth above the ground at each corner (m).
+	# ROUND 33: UV.y = water body murk (0 clear .. 1 bog).
 	var wdep: Array = [maxf(float(surf[0]) - float(tri_ground[0]), 0.0), maxf(float(surf[1]) - float(tri_ground[1]), 0.0), maxf(float(surf[2]) - float(tri_ground[2]), 0.0)]
 	for i in IcosahedralFaces.front_order(wpos[0], wpos[1], wpos[2], d_mid):
 		st.set_normal(n)
 		st.set_color(tint)
-		st.set_uv(Vector2(wdep[i], 0.0))
+		st.set_uv(Vector2(wdep[i], murk))
 		st.add_vertex(wpos[i])
 	return [st.commit_to_arrays(), 1]
 
