@@ -20,18 +20,31 @@ const QoSService = preload("res://core/autoload/qos_service.gd")
 # const preload here resolves to the class and the static methods still
 # dispatch to the singleton at runtime -- no shadow.
 const CacheStore = preload("res://adapters/cache/cache_store.gd")
+const DictStore = preload("res://adapters/persistence/dict_store.gd")
 const PersistenceStore = preload("res://adapters/persistence/persistence_store.gd")
 const SeedReceiptScript = preload("res://core/schemas/seed_receipt.gd")
 const SeedChainScript = preload("res://core/frame/kv/seed_chain.gd")
 
-const SESSION_TTL_SEC := 86400  # 24 hours
-const _session_cache_name := "session_cache"
+## The reconnect registry: one row per live session, keyed `session:<token>`.
+## A row is {token, account, character, shard, zone, minted_at, last_seen,
+## epoch} -- WHO holds the session, WHERE (shard, zone), WHEN it was minted and
+## last seen, and the token a client presents to resume. Named durable so a
+## browser reload comes back to a resumable session instead of a stranger.
+const STORE_NAME: String = "sessions"
 const _session_key_prefix := "session:"
-## The session EPOCH. Every token row carries the epoch it was minted in,
-## and invalidate-all simply bumps this counter: every older token fails
-## the epoch check at once, across every process sharing the cache. (The
-## cache interface has no key scan, so a per-account index would still
-## miss a token minted by another shard; the epoch cannot miss one.)
+## The IDLE window, and the one expiry rule: a row is live while
+## `now - last_seen <= SESSION_TTL_SEC`. `validate_session` is the heartbeat
+## (it refreshes `last_seen`), and `sweep_expired()` deletes what it refuses.
+const SESSION_TTL_SEC := 86400  # 24 hours
+## A hard ceiling on live rows. A mint past it drops the oldest rows first, so
+## the registry is bounded by construction even if sessions are never logged out.
+const MAX_SESSION_ROWS := 512
+const _session_cache_name := "session_cache"
+## The session EPOCH. Every row carries the epoch it was minted in, and
+## invalidate-all simply bumps this counter: every older token fails the epoch
+## check at once, across every process sharing the cache. (The counter lives in
+## the cache because it is a cross-shard counter, not a row; the ROWS live in
+## the named "sessions" store, which can be scanned, so a bump also sweeps them.)
 const _session_epoch_key := "session_epoch"
 
 ## Helper functions to safely resolve autoloads (avoids parse-time "Identifier not declared")
@@ -87,13 +100,43 @@ var _failed_attempts: Dictionary = {}   # account_id -> [timestamps]
 var _offline: bool = false              # the current session is a local profile
 
 # Disk-backed state (id -> {salt, hash, display_name, created_at})
-var _store: Dictionary = {}
+var _accounts: Dictionary = {}
 
 func _ready() -> void:
 	instance = self
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_load_accounts()
-	GameLog.info("LoginService: Ready (%d stored accounts)" % _store.size())
+	# A row that outlived its idle window is a leak, so boot sweeps before
+	# anyone can read the registry.
+	var swept := sweep_expired()
+	_connect_zone_heartbeat.call_deferred()
+	GameLog.info("LoginService: Ready (%d stored accounts, %d expired session row(s) swept)" % [_accounts.size(), swept])
+
+
+## The named store this service owns. Every session row goes through here, so
+## the name in DURABLE_STORES is the name the rows are actually written under.
+func _store() -> DictStore:
+	return DictStore.new(STORE_NAME)
+
+
+## The world tells the session where the body is: ZoneManager announces a
+## player's zone, and that is the one place a live session's `zone` moves.
+func _connect_zone_heartbeat() -> void:
+	var ml = Engine.get_main_loop()
+	if not ml is SceneTree:
+		return
+	var zones = (ml as SceneTree).root.get_node_or_null("ZoneManager")
+	if zones == null or not zones.has_signal("player_entered_zone"):
+		return
+	if not zones.player_entered_zone.is_connected(_on_player_entered_zone):
+		zones.player_entered_zone.connect(_on_player_entered_zone)
+
+
+func _on_player_entered_zone(entity, zone) -> void:
+	if entity == null or not ("entity_id" in entity):
+		return
+	var zone_id: String = str(zone.id) if zone != null and "id" in zone else ""
+	mark_presence(str(entity.entity_id), zone_id)
 
 
 # == Public API =========================================================
@@ -114,7 +157,7 @@ func login(account_id: String, password: String) -> bool:
 		_fail("This account is managed by a human account; agents connect through the parent's presence.")
 		return false
 
-	if not _store.has(account_id):
+	if not _accounts.has(account_id):
 		_fail("Account not found")
 		return false
 
@@ -126,12 +169,7 @@ func login(account_id: String, password: String) -> bool:
 	_current_session_token = _mint_session_token()
 	_failed_attempts.erase(account_id)
 
-	# Store session in cache with 24-hour TTL
-	var ar = _adapter_registry()
-	var session_cache: CacheStore = ar.get_cache(_session_cache_name) if ar else null
-	if session_cache:
-		session_cache.store(_session_key_prefix + _current_session_token,
-			{"account": account_id, "epoch": _session_epoch(session_cache)}, SESSION_TTL_SEC)
+	_mint_session_row(account_id)
 
 	if AccountService:
 		AccountService.update_last_login(account_id)
@@ -163,7 +201,7 @@ func register(account_id: String, password: String, display_name: String = "", e
 	if password.length() > MAX_PASSWORD_LENGTH:
 		_fail("Password is too long")
 		return false
-	if _store.has(account_id):
+	if _accounts.has(account_id):
 		_fail("Account already exists")
 		return false
 
@@ -182,7 +220,7 @@ func register(account_id: String, password: String, display_name: String = "", e
 
 	var salt := _random_bytes(SALT_BYTES)
 	var hash := _derive_hash(password, salt)
-	_store[account_id] = {
+	_accounts[account_id] = {
 		"salt": salt.hex_encode(),
 		"hash": hash.hex_encode(),
 		"display_name": display_name if display_name != "" else account_id,
@@ -209,12 +247,9 @@ func logout() -> void:
 	_current_account_id = ""
 	_current_session_token = ""
 	_offline = false
-	# Remove session from cache
+	# Remove the session ROW (the token is dead the moment its row is gone)
 	if prev_token != "":
-		var ar = _adapter_registry()
-		var session_cache: CacheStore = ar.get_cache(_session_cache_name) if ar else null
-		if session_cache:
-			session_cache.delete(_session_key_prefix + prev_token)
+		_store().erase(_session_key_prefix + prev_token)
 
 	GameLog.info("LoginService: %s logged out" % prev)
 	logged_out.emit()
@@ -229,10 +264,18 @@ func invalidate_all_tokens() -> void:
 
 	var ar = _adapter_registry()
 	var session_cache: CacheStore = ar.get_cache(_session_cache_name) if ar else null
+	var epoch := 0
 	if session_cache:
-		session_cache.store(_session_epoch_key, _session_epoch(session_cache) + 1, 0)
-		if _current_session_token != "":
-			session_cache.delete(_session_key_prefix + _current_session_token)
+		epoch = _session_epoch(session_cache) + 1
+		session_cache.store(_session_epoch_key, epoch, 0)
+
+	# Every row minted in an older epoch is retired NOW, not at its idle window:
+	# the store can be scanned, so a bump is a sweep and no dead row lingers.
+	var retired: Array = _store().load_prefix(_session_key_prefix).keys()
+	if _current_session_token != "" and not retired.has(_session_key_prefix + _current_session_token):
+		retired.append(_session_key_prefix + _current_session_token)
+	if not retired.is_empty():
+		_store().erase_batch(retired)
 
 	# Clear current session
 	_current_account_id = ""
@@ -253,28 +296,154 @@ func get_current_account_id() -> String:
 
 ## The door a peer binding will ask: which account does this token belong
 ## to? "" means unknown, expired, logged out, or minted before the last
-## invalidate-all. A stored row is {"account", "epoch"} (a bare account
-## string is a pre-epoch row, i.e. epoch 0).
+## invalidate-all. This is also the HEARTBEAT: a live row's `last_seen` is
+## refreshed here, so a client that keeps resuming keeps its session, and a
+## client that stops is swept by the idle window.
 func validate_session(token: String) -> String:
 	if token.strip_edges() == "":
 		return ""
+	var key := _session_key_prefix + token
+	var row = _store().get_value(key)
+	if not row is Dictionary:
+		return ""
+	var now := _now()
+	if _row_expired(row, now):
+		_store().erase(key)
+		return ""
 	var ar = _adapter_registry()
 	var session_cache: CacheStore = ar.get_cache(_session_cache_name) if ar else null
-	if session_cache == null:
+	var epoch := int((row as Dictionary).get("epoch", 0))
+	var current_epoch := _session_epoch(session_cache) if session_cache != null else 0
+	if epoch != current_epoch:
 		return ""
-	var row = session_cache.fetch(_session_key_prefix + token)
-	if row == null:
+	var account := str((row as Dictionary).get("account", ""))
+	if account == "":
 		return ""
-	var epoch := 0
-	var account := ""
-	if row is Dictionary:
-		epoch = int((row as Dictionary).get("epoch", 0))
-		account = str((row as Dictionary).get("account", ""))
-	else:
-		account = str(row)
-	if epoch != _session_epoch(session_cache):
-		return ""
+	(row as Dictionary)["last_seen"] = now
+	_store().set_value(key, row)
 	return account
+
+
+# == The reconnect registry ==============================================
+
+## One row per live session: WHO (account, character), WHERE (shard, zone),
+## WHEN (minted_at, last_seen), and the token a client presents to resume.
+func session_rows(now: int = -1) -> Dictionary:
+	var at := _now() if now < 0 else now
+	var rows := _store().load_prefix(_session_key_prefix)
+	var live: Dictionary = {}
+	for key in rows:
+		var row = rows[key]
+		if not row is Dictionary:
+			continue
+		if _row_expired(row, at):
+			_store().erase(str(key))
+			continue
+		live[str(key).trim_prefix(_session_key_prefix)] = row
+	return live
+
+
+## The row for one token, or {} (an expired row is deleted on the way out).
+func session_row(token: String, now: int = -1) -> Dictionary:
+	if token.strip_edges() == "":
+		return {}
+	var at := _now() if now < 0 else now
+	var key := _session_key_prefix + token
+	var row = _store().get_value(key)
+	if not row is Dictionary:
+		return {}
+	if _row_expired(row, at):
+		_store().erase(key)
+		return {}
+	return row
+
+
+## Delete every row past its idle window, then drop the oldest rows beyond
+## MAX_SESSION_ROWS. Returns how many rows went. Called at boot, by the tests
+## and by any operator door that wants the registry trimmed now.
+func sweep_expired(now: int = -1) -> int:
+	var at := _now() if now < 0 else now
+	var rows := _store().load_prefix(_session_key_prefix)
+	var dead: Array = []
+	for key in rows:
+		var row = rows[key]
+		if not row is Dictionary or _row_expired(row, at):
+			dead.append(str(key))
+	# The cap is a hard bound: oldest `last_seen` goes first, so a mint storm
+	# can never grow the registry past MAX_SESSION_ROWS.
+	var live: Array = []
+	for key in rows:
+		if not dead.has(str(key)):
+			live.append({"key": str(key), "seen": int((rows[key] as Dictionary).get("last_seen", 0))})
+	if live.size() > MAX_SESSION_ROWS:
+		live.sort_custom(func(a, b): return a["seen"] < b["seen"])
+		for i in range(live.size() - MAX_SESSION_ROWS):
+			dead.append(live[i]["key"])
+	if dead.is_empty():
+		return 0
+	_store().erase_batch(dead)
+	return dead.size()
+
+
+## The live session's whereabouts. The one caller is ZoneManager's player-zone
+## announce, so a row's `zone` is the place the body really stands in.
+func mark_presence(character_id: String, zone_id: String) -> void:
+	if _current_session_token == "":
+		return
+	var key := _session_key_prefix + _current_session_token
+	var row = _store().get_value(key)
+	if not row is Dictionary:
+		return
+	if character_id != "":
+		(row as Dictionary)["character"] = character_id
+	if zone_id != "":
+		(row as Dictionary)["zone"] = zone_id
+	(row as Dictionary)["last_seen"] = _now()
+	_store().set_value(key, row)
+
+
+func _mint_session_row(account_id: String) -> void:
+	var now := _now()
+	var ar = _adapter_registry()
+	var session_cache: CacheStore = ar.get_cache(_session_cache_name) if ar else null
+	var epoch := _session_epoch(session_cache) if session_cache != null else 0
+	var row := {
+		"token": _current_session_token,
+		"account": account_id,
+		"character": "",
+		"shard": _shard_id(),
+		"zone": "",
+		"minted_at": now,
+		"last_seen": now,
+		"epoch": epoch,
+	}
+	_store().set_value(_session_key_prefix + _current_session_token, row)
+	sweep_expired(now)
+
+
+## The shard this session lives on ("" when no shard service is up, e.g. an
+## offline profile). Read, never guessed: ShardManager owns the name.
+func _shard_id() -> String:
+	var ml = Engine.get_main_loop()
+	if not ml is SceneTree:
+		return ""
+	var shards = (ml as SceneTree).root.get_node_or_null("ShardManager")
+	if shards != null and ("shard_id" in shards):
+		return str(shards.shard_id)
+	return ""
+
+
+func _row_expired(row, now: int) -> bool:
+	if not row is Dictionary:
+		return true
+	var seen := int((row as Dictionary).get("last_seen", 0))
+	if seen <= 0:
+		return true
+	return now - seen > SESSION_TTL_SEC
+
+
+func _now() -> int:
+	return int(Time.get_unix_time_from_system())
 
 
 ## The cache's current session epoch (0 before the first invalidate-all).
@@ -347,7 +516,7 @@ func _valid_email(email: String) -> bool:
 
 
 func has_account(account_id: String) -> bool:
-	return _store.has(_sanitize_id(account_id))
+	return _accounts.has(_sanitize_id(account_id))
 
 ## Builds a SeedReceipt for the given character.
 ## Derives the 4 seeds (world, shard, instance, player) from the
@@ -574,7 +743,7 @@ func _record_failed_attempt(account_id: String) -> void:
 	_failed_attempts[account_id] = arr
 
 func _verify_password(account_id: String, password: String) -> bool:
-	var entry: Dictionary = _store.get(account_id, {})
+	var entry: Dictionary = _accounts.get(account_id, {})
 	if entry.is_empty():
 		return false
 	var salt := (entry.get("salt", "") as String).hex_decode()
@@ -621,10 +790,10 @@ func _load_accounts() -> void:
 	var ar = _adapter_registry()
 	var store: PersistenceStore = ar.get_persistence("accounts") if ar else null
 	if not store:
-		_store = {}
+		_accounts = {}
 		return
 	if not store.has_key(_kv_prefix + "_init"):
-		_store = {}
+		_accounts = {}
 		return
 	var keys: Array = store.all_keys()
 	var account_keys: Array = []
@@ -638,14 +807,14 @@ func _load_accounts() -> void:
 		var account_id = key.substr(_kv_prefix.length())
 		var entry: Dictionary = results.get(key, {})
 		if not entry.is_empty():
-			_store[account_id] = entry
+			_accounts[account_id] = entry
 
 func _persist_account(account_id: String) -> void:
 	var ar = _adapter_registry()
 	var store: PersistenceStore = ar.get_persistence("accounts") if ar else null
 	if not store:
 		return
-	var entry: Dictionary = _store.get(account_id, {})
+	var entry: Dictionary = _accounts.get(account_id, {})
 	if entry.is_empty():
 		store.erase(_kv_prefix + account_id)
 	else:

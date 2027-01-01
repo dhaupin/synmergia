@@ -107,6 +107,14 @@ Facts from that log that still shape every round:
   whole row set in ONE `_commit()` (`save_batch`) and read it in ONE
   `_load_all()` (`get_many`), so a crash cannot split a deed from its receipt.
   `test_durable_stores` is the gate: a durable name must have a CONSUMER, and no
+  file may write a named service's key prefix through the unnamed store --
+  `DialogService`'s deed reader did exactly that, and the Concord Herald went
+  blind to a held deed the moment housing named its store (on a memory backend
+  the two names only alias by accident). A durability receipt is
+  `game/tests/durable_restart.gd`: the engine runs AGAIN (`--quiet`, its answer
+  written to a file, `SYN_DURABLE=1`, a per-run `SYN_SNAPSHOT_ROOT`) and the
+  second process reads the row back; the same two processes on `"default"` must
+  LOSE it, which is what makes the receipt non-vacuous.
 
 - **The ratchet is a LIST, not a number: 34 files still build an unnamed store,
   and each one is filed with a reason.** Round T0G06V-SYN-2MJ1T counted every
@@ -129,14 +137,26 @@ Facts from that log that still shape every round:
   both halves: a same-day reboot keeps an insight across two real processes, and
   a row stamped yesterday is rolled. When you name a store, read the loader's
   first-boot branch before believing the write.
-  file may write a named service's key prefix through the unnamed store --
-  `DialogService`'s deed reader did exactly that, and the Concord Herald went
-  blind to a held deed the moment housing named its store (on a memory backend
-  the two names only alias by accident). A durability receipt is
-  `game/tests/durable_restart.gd`: the engine runs AGAIN (`--quiet`, its answer
-  written to a file, `SYN_DURABLE=1`, a per-run `SYN_SNAPSHOT_ROOT`) and the
-  second process reads the row back; the same two processes on `"default"` must
-  LOSE it, which is what makes the receipt non-vacuous.
+- **A session row is a ROW, and a row needs an expiry rule.** `sessions` was the
+  last declared durable name with no consumer: the session lived in the CACHE as
+  `{account, epoch}`, so a reconnect knew WHO but not WHERE or WHEN, and the
+  declared name was a promise nobody kept. `LoginService` now owns it
+  (`STORE_NAME = "sessions"`, one `_store()`), one row per live session keyed
+  `session:<token>` carrying `{token, account, character, shard, zone,
+  minted_at, last_seen, epoch}`. `shard` is read from `ShardManager.shard_id`;
+  `character`/`zone` are stamped by `mark_presence()`, whose one caller is
+  `ZoneManager.player_entered_zone` (the world tells the session, never the
+  reverse). **The expiry rule is one rule with two bounds:** a row is live while
+  `now - last_seen <= SESSION_TTL_SEC` (24 h), `validate_session` is the
+  HEARTBEAT that refreshes it, and `sweep_expired()` deletes what the rule
+  refuses -- at boot, and on every mint, where it also enforces
+  `MAX_SESSION_ROWS` (512) by dropping the OLDEST rows first. A registry with no
+  expiry is a leak; a cap with no sweep is a table that fills with dead rows.
+  Because the store can be scanned, `invalidate_all_tokens` now ERASES every row
+  instead of leaving a retired one to linger until its TTL. `test_session_registry`
+  is the gate (idle row refused AND deleted, cap drops the oldest, heartbeat
+  moves `last_seen`); `test_durable_stores`'s `UNCONSUMED_DURABLE_PIN` is now
+  EMPTY, and `sessions` joined `NAMED_SERVICES` + `STORE_PREFIX`.
 - **A durable store is `user://`, so ask WHO MAY WRITE the row, not how
   valuable it is.** `DURABLE_STORES` means "snapshot to a file the player owns"
   (IndexedDB on web, a JSON file on desktop). That is right for a row the
