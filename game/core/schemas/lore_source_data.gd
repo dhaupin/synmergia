@@ -16,6 +16,9 @@ class_name LoreSourceData
 @export var kind: String = "note"
 ## Hub zone this source stands in.
 @export var zone_id: String = ""
+## Optional landmark this readable stands at (empty = a hub readable at the
+## zone's bind point; set = a landmark readable on the structure's own dir).
+@export var landmark_id: String = ""
 ## Real records this prose names (optional except zone; at least one of
 ## quest_id / npc_id / faction_id is authored on every source).
 @export var quest_id: String = ""
@@ -23,5 +26,7 @@ class_name LoreSourceData
 @export var faction_id: String = ""
 ## The readable prose, three to eight sentences in the world's voice.
 @export_multiline var body: String = ""
-## Authored planar seat offset from the zone bind point (metres, x/z ground).
+## Seat offset in metres (x/z ground). For a hub source it stands from the
+## zone bind point; for a landmark source it stands in the landmark's own
+## tangent frame (x east, z forward on the horizon).
 @export var world_offset: Vector3 = Vector3(14, 0, 8)

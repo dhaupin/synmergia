@@ -72,11 +72,27 @@ func schema_fields_of(schema: String) -> Dictionary:
 	if schema_fields.has(key):
 		return schema_fields[key]
 	var out := {}
-	var txt := FileAccess.get_file_as_string(str(schema_files[key]))
-	var re := RegEx.new()
-	re.compile("(?m)^(?:@export\\w*(?:\\([^)]*\\))?\\s+var|var)\\s+([A-Za-z_][A-Za-z0-9_]*)")
-	for m in re.search_all(txt):
-		out[m.get_string(1)] = true
+	# Walk the `extends` chain: a schema that extends another (GliderData
+	# extends MountData) inherits every field its parent declares. Read only
+	# the direct exports would call an inherited field a phantom.
+	var seen := {}
+	var cur := schema
+	var hops := 0
+	while cur != "" and hops < 8:
+		var ck := _schema_key(cur)
+		if ck == "" or seen.has(ck):
+			break
+		seen[ck] = true
+		var txt := FileAccess.get_file_as_string(str(schema_files[ck]))
+		var re := RegEx.new()
+		re.compile("(?m)^(?:@export\\w*(?:\\([^)]*\\))?\\s+var|var)\\s+([A-Za-z_][A-Za-z0-9_]*)")
+		for m in re.search_all(txt):
+			out[m.get_string(1)] = true
+		var pre := RegEx.new()
+		pre.compile("(?m)^extends\\s+([A-Za-z_][A-Za-z0-9_]*)")
+		var ph := pre.search(txt)
+		cur = ph.get_string(1) if ph != null else ""
+		hops += 1
 	schema_fields[key] = out
 	return out
 

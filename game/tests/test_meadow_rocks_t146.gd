@@ -58,6 +58,9 @@ func _make_layer(provider) -> ProbeLayer:
 	var parent := Node3D.new()
 	get_root().add_child(parent)
 	layer.configure(provider, RADIUS, parent, 6)
+	# Pin the daily decorative salt (T0G2FQ-SYN-ZBSQH): the spawn-lake kelp
+	# roll must not flip green/red at the UTC day boundary.
+	layer._decor_salt = 0
 	return layer
 
 

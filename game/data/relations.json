@@ -136,7 +136,7 @@
     },
     {
       "key": "gliders",
-      "schema": "MountData",
+      "schema": "GliderData",
       "idPrefix": "",
       "category": "mounts",
       "codexCategory": "gliders"
@@ -929,6 +929,13 @@
       "family": "lore_sources",
       "field": "faction_id",
       "target": "factions",
+      "kind": "ref",
+      "required": false
+    },
+    {
+      "family": "lore_sources",
+      "field": "landmark_id",
+      "target": "landmarks",
       "kind": "ref",
       "required": false
     },

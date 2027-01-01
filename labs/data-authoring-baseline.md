@@ -134,7 +134,7 @@ always, for every prefixed family.
 | `furnishings` | (none) | `Item` |
 | `gates` | (none) | `WardGateData` |
 | `gateways` | (none) | `GatewayData` |
-| `gliders` | (none) | `MountData` |
+| `gliders` | (none) | `GliderData` |
 | `guards` | (none) | `GuardData` |
 | `hitbox_profiles` | (none) | `HitboxProfile` |
 | `hordes` | `horde_` | `HordeData` |
@@ -384,7 +384,7 @@ Every column below comes from the declaration the runtime, the loader, the
 data-graph walker and the web Codex read. A reference edge must resolve in the
 tree; a `literal` field is explicitly not a reference.
 
-### 4.1 Declared references (142)
+### 4.1 Declared references (143)
 
 | Family | Field | Kind | Target | Required |
 |---|---|---|---|---|
@@ -453,6 +453,7 @@ tree; a `literal` field is explicitly not a reference.
 | `loot_tables` | `currency_id` | ref | `currencies` | yes |
 | `loot_tables` | `entries.item_id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders` | yes |
 | `lore_sources` | `faction_id` | ref | `factions` | no |
+| `lore_sources` | `landmark_id` | ref | `landmarks` | no |
 | `lore_sources` | `npc_id` | ref | `npc` | no |
 | `lore_sources` | `quest_id` | ref | `quests` | no |
 | `lore_sources` | `zone_id` | ref | `zones` | yes |

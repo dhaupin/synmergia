@@ -656,7 +656,13 @@ func stages() -> void:
 		# service's registry entry while the body still held the old
 		# component, and the engine aborted in cleanup with heap
 		# corruption; the read is what the beat actually claims.)
-		var store := DictStore.new()
+		# THE BAG LIVES IN A NAMED STORE. InventoryService.STORE_NAME is
+		# 'inventories' (a DURABLE_STORES entry, T159 phase 2), and a hand-built
+		# DictStore.new() is the UNNAMED 'default' store: plain RAM on a memory
+		# backend, and a different name from the one the row was written
+		# through. The read answered nothing (reloaded=-1) while the row was
+		# really persisted. Read through the service's own store door instead.
+		var store = _ivs._store()
 		var raw_record: Dictionary = store.get_many([_ivs._kv_prefix + pid])
 		var saved: Variant = raw_record.get(_ivs._kv_prefix + pid, {})
 		var reloaded_bag = InventoryComponent.from_dict(saved) if saved is Dictionary else null

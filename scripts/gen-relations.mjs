@@ -111,6 +111,9 @@ const CURATED = {
   // T0G06T: a quest may grant a title by id (optional; most quests leave it empty).
   'quests.title_reward': { target: 'titles', kind: 'ref', required: false },
   'lore_sources.zone_id': { target: 'zones', kind: 'ref' },
+  // Round 17: a landmark readable names the landmark it stands at (optional;
+  // hub readables leave it empty and stand at the zone bind point).
+  'lore_sources.landmark_id': { target: 'landmarks', kind: 'ref', required: false },
   'lore_sources.quest_id': { target: 'quests', kind: 'ref', required: false },
   'lore_sources.npc_id': { target: 'npc', kind: 'ref', required: false },
   'lore_sources.faction_id': { target: 'factions', kind: 'ref', required: false },
@@ -985,7 +988,12 @@ for (const [key, rule] of Object.entries(CURATED)) {
       delete existing.target;
       if (rule.required !== undefined) existing.required = rule.required;
     } else {
-      declaration.edges.push({ family, field, kind: 'literal' });
+      const row = { family, field, kind: 'literal' };
+      // A literal the rule stopped reporting still keeps its curated
+      // optionality: `required: false` is the declaration, not a residue
+      // accident of whether an inferred edge happened to exist this run.
+      if (rule.required !== undefined) row.required = rule.required;
+      declaration.edges.push(row);
     }
     continue;
   }
