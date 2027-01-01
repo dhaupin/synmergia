@@ -14,6 +14,7 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T168-SYN-12TKW | EXPERIENCES: the processor owns the premium amount -- a complete states it, a mismatch is refused | done | SYN-openhands | 2026-12-31 | #528 |
 | T169-SYN-12TKW | ART: probe_placeable_stations went red in #525 -- the placed bench's Craft press and the mount law | done | - | 2026-12-31 | #528 #523 |
 | T170-SYN-12TKW | EXPERIENCES: give sessions a consumer -- the reconnect registry | done | SYN-openhands | 2026-12-31 | #529 |
+| T172-SYN-G1C90 | SECURITY: the moderation brain is off -- AutoResponse is disabled by default, so a cheat detection counts nothing, alerts no moderator and bans nobody | todo | - | 2027-01-01 | #482 |
 | T0G06T-SYN-2MQPM | WORLD: housing, mail, quests and title IDs -- every system already has a row, a service and a test | done | world-freebuff | 2026-12-31 | #492 |
 | T0G06T-SYN-7JY32 | DATA: dead content and honest reachability -- every quest, item, recipe and gate reaches a door that reads its own fields | done | data-buffy | 2026-12-31 | #496 |
 | T0G06T-SYN-B0SCT | SECURITY: gate the baseline sweep and close the untrusted-input boundary | done | - | 2026-12-31 | #501 |
