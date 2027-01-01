@@ -31,6 +31,26 @@
 ##      one without a decision reds this leg instead of quietly shipping a
 ##      player-writable authority.
 ##
+##      THE ONE NAMED AUTHORITY ROW (T162-SYN-8KHHK): the ban ledger
+##      (`core/utils/app_firewall.gd`, store "bans"). Its pin is deleted on
+##      purpose, and this is the receipt the message above asks for:
+##        * WHAT may be written: one row per banned account -- reason, issuer
+##          and expiry. Nothing that grants a privilege; a ban only refuses one.
+##        * WHO may write it: the OPERATOR's storage. The authoritative server
+##          reads the row before a join and at the identity door, and it is the
+##          server's store that decides. The client carries the same autoload,
+##          so a client-side copy is advisory: corrupting it can lock a player
+##          OUT of their own client, never IN to a server. That asymmetry is
+##          why this one authority row may be named while the eight above may
+##          not -- an RBAC bucket, a trust score or an order book has no
+##          server-side re-derivation, a ban does.
+##        * WHY named: a ban that dies with the process is not a ban. It rode
+##          the unnamed store, which is plain memory on a memory backend, so a
+##          restart forgot every ban (measured across a real process boundary
+##          in `test_ban_source` leg 0).
+##        * Receipt: labs/reports/T162-SYN-8KHHK_SECURITY_BAN_SOURCE.md
+##          ("who may write the row", and the fail-closed rule).
+##
 ## Run: godot --headless --path . --script res://tests/test_durable_stores.gd
 
 extends SceneTree
@@ -124,8 +144,6 @@ const AUTHORITY_UNNAMED := {
 		"bans, mutes and restrictions ARE the decision; a banned player who can delete the row is not banned. Needs STORAGE_BACKEND=postgres, not a user:// snapshot.",
 	"core/services/anticheat_service.gd":
 		"suspicion scores and ban records are the decision input; a client-editable score is a cheat. Needs a server-side backend.",
-	"core/utils/app_firewall.gd":
-		"firewall bans. Same law as the ban list: the client cannot own the row that refuses it.",
 	"core/services/auto_response_service.gd":
 		"exploit counters that TRIGGER moderation; a counter the client can reset never fires. Needs a server-side backend.",
 	"core/services/fairness_service.gd":

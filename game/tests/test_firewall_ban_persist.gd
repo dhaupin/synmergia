@@ -2,10 +2,14 @@
 ##
 ## Red-team issue #406, restart half. AppFirewall kept permanent and temporary
 ## bans in memory only, so a server restart cleared every ban. Bans now ride
-## the KV store (DictStore): issuing a ban writes a row under
+## the NAMED durable store "bans": issuing a ban writes a row under
 ## firewall_ban:<player_id> or firewall_temp_ban:<player_id>, lifting or
 ## expiring removes it, and a fresh AppFirewall reloads the live rows in
 ## _ready().
+##
+## T162-SYN-8KHHK moved the rows off the UNNAMED "default" store, which is
+## plain memory on the memory backend, so a row there dies with the process.
+## A4 is the negative control: the row must stay OFF it.
 ##
 ## Legs:
 ##   A  a permanent ban writes its stored row and a fresh AppFirewall over the
@@ -42,13 +46,14 @@ func _run() -> void:
 	var temp_id: String = "fw_temp_" + stamp
 	var expiry_id: String = "fw_expiry_" + stamp
 	var stale_id: String = "fw_stale_" + stamp
-	var store := DictStore.new()
+	var store := DictStore.new("bans")
 
 	# --- A. permanent ban survives a fresh instance ------------------------
 	var fw1 = await _new_firewall()
 	fw1.ban_player(perm_id, "persist probe", "probe_admin")
 	_check(fw1.is_banned(perm_id), "A1 the permanent ban is live on the first instance")
 	_check(store.has_key(PERM_PREFIX + perm_id), "A2 the permanent ban row is stored")
+	_check(not DictStore.new().has_key(PERM_PREFIX + perm_id), "A4 the row is NOT in the unnamed default store")
 	var perm_row = store.get_value(PERM_PREFIX + perm_id)
 	_check(perm_row is Dictionary and str((perm_row as Dictionary).get("reason", "")) == "persist probe",
 		"A3 the stored permanent row keeps the reason (%s)" % str(perm_row))

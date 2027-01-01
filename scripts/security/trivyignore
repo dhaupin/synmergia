@@ -6,17 +6,20 @@
 # condition is a decision, and a decision belongs to the owner (dhaupin), so
 # say so in the line.
 #
-# The Julia bridge (srv/julia-bridge) is the whole list today. HTTP 0.9.17 is
-# pinned by Project.toml's `[compat] HTTP = "0.9"`, and every HTTP.jl advisory
-# is fixed only in 1.x -- a MAJOR bump, which is a behaviour change and rides
-# its own PR for the owner's approval. MbedTLS_jll is an indirect dep of that
-# same HTTP pin. Removing these lines is the receipt that the bump landed.
+# The Julia bridge (srv/julia-bridge) is the whole list today.
 #
-# Removal condition: dhaupin/synmergia PR "julia-bridge: leave the advisory
-# floor" (the Julia manifest bump) merged, and the sidecars gate grown to cover
-# srv/julia-bridge so the bump is provable.
-CVE-2025-52479  # HTTP 0.9.17 -> 1.10.17; major bump pending owner approval
-CVE-2025-61689  # HTTP 0.9.17 -> 1.10.19; major bump pending owner approval
+# HTTP 1.11.1 landed (Project.toml `[compat] HTTP = "1.10"`), so the two HTTP
+# pins that stood here -- CVE-2025-52479 (fixed 1.10.17) and CVE-2025-61689
+# (fixed 1.10.19) -- are REMOVED. That deletion is the receipt the bump
+# landed: the gate fails if either advisory is still reported.
+#
+# MbedTLS_jll 2.28.2+1 remains an indirect dep of HTTP, and CVE-2026-85091 is
+# the one finding the bump ADDED: Zlib_jll 1.2.13+1 -> 1.4.0+0. The fix is a
+# resolver move, not a manifest edit -- Zlib_jll is an indirect dep (HTTP ->
+# CodecZlib), the bridge never calls it, and forcing 1.4.0+0 means adding a
+# direct dependency the bridge does not use or moving the bridge to a Julia
+# release whose resolver offers it. OWNER DECISION: dhaupin picks which, and
+# this line goes when that PR lands.
 CVE-2023-43615  # MbedTLS_jll 2.28.2+1 -> 2.28.6+0; moves with the HTTP bump
 CVE-2024-23775  # MbedTLS_jll 2.28.2+1 -> 2.28.10+0; moves with the HTTP bump
 CVE-2024-28960  # MbedTLS_jll 2.28.2+1 -> 2.28.10+0; moves with the HTTP bump
@@ -26,3 +29,4 @@ CVE-2025-52496  # MbedTLS_jll 2.28.2+1 -> 2.28.1010+0; moves with the HTTP bump
 CVE-2026-25835  # MbedTLS_jll 2.28.2+1 -> no fix published; owner decision
 CVE-2026-34872  # MbedTLS_jll 2.28.2+1 -> no fix published; owner decision
 CVE-2026-34877  # MbedTLS_jll 2.28.2+1 -> no fix published; owner decision
+CVE-2026-85091  # Zlib_jll 1.2.13+1 -> 1.4.0+0; indirect dep, resolver move (owner decision)

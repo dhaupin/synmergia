@@ -601,6 +601,16 @@ func on_character_selected(character_id: String, peer_id: int) -> Resource:
 		GameLog.warn("LoginService.on_character_selected: Not running as server")
 		return null
 
+	# The ban door, again and on purpose: THIS is the identity door that
+	# admits a character, so a caller that reaches it directly cannot skip the
+	# ledger by not going through NetworkManager._handle_character_select.
+	if nm.has_method("ban_refusal_for"):
+		var ban_why := str(nm.call("ban_refusal_for", character_id))
+		if ban_why != "":
+			seed_receipt_refusal = "banned: " + ban_why
+			GameLog.warn("LoginService.on_character_selected: refusing banned character %s (%s)" % [character_id, ban_why])
+			return null
+
 	# Associate peer with character (so _find_peer_for_character works)
 	nm.associate_peer_with_character(peer_id, character_id)
 

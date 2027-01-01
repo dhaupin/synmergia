@@ -1013,6 +1013,77 @@ repo. If you only read one section of this file, read these:
 
 ---
 
+## Three gate laws the ban-source round settled
+
+Learned while taking #482, #499 and #500 from red to green (2027-01-01). Each
+one cost a round to see; each is cheap to obey.
+
+### A budget ceiling is trimmed first, and never raised to swallow a screen
+
+`test_autoload_audit` pins the autoload preload closure to a line count. When a
+round grows it, the order is: **trim** (move a UI screen, a server-only store or
+a rare-path script to first-use `load()` -- the T097 move), and only then move
+the ceiling to the MEASURED cost, with the number and the round written above
+the constant. A ceiling raised "to leave room" is the defect the ceiling exists
+to catch, because the next round then fits inside the slack instead of being
+noticed. Two rounds in a row moved it this way: 129,000 -> 129,100 for the
+cross-shard handoff law (#548, a base red that blocked every open PR), then
+129,700 inside the ban-source branch for the ban authority. The margin stays
+small on purpose; a screen tree slipping into boot costs thousands of lines,
+not tens.
+
+Corollary, and the reason #548 was needed at all: **a merged round that leaves
+a gate red leaves it red for every PR behind it.** `cairn` was failing
+`test_autoload_audit` and `[stale-index]` at the same time, and each looked like
+the next lane's regression. Measure the gate on a clean `cairn` checkout BEFORE
+believing a PR broke it.
+
+### One authority row may be NAMED, and the name costs a receipt
+
+`test_durable_stores` law G keeps authority rows (roles, bans, trust scores,
+embargoes, an order book) in the UNNAMED store on purpose: a durable store is a
+`user://` snapshot, and a file the player owns must not hold the row that
+decides what the player may do. Naming one is a security decision, and the gate
+says exactly how to take it: **delete the `AUTHORITY_UNNAMED` pin AND write the
+receipt (who may write the row) first.**
+
+The ban ledger (`core/utils/app_firewall.gd`, store `"bans"`) is the one row
+that has taken it, on this asymmetry: a ban only REFUSES a privilege, never
+grants one; the authoritative server reads the row before a join and at the
+identity door, so the server's store is what decides; and a client carries the
+same autoload, so a corrupted client copy can lock a player OUT of their own
+client but never IN to a server. An RBAC bucket, a trust score or a provider's
+order book has no such server-side re-derivation, which is why they stay
+pinned. The receipt lives in the law's own doc block and in
+`labs/reports/T162-SYN-8KHHK_SECURITY_BAN_SOURCE.md`.
+
+Two rules follow. A gate that refuses authored data is asking WHICH of the two
+is wrong -- never rename the store or move the number just to silence it. And a
+pin is only deleted together with its receipt; a bare deletion is the thing the
+pin was guarding against.
+
+### A profile's stub must answer the door the real service refuses on
+
+`NetworkManager.start_server` refuses to start a server whose firewall cannot
+prove its ban ledger is readable (`AppFirewall.ledger_refusal()`), because a
+server that cannot read a ban admits banned players. The scale harness keeps an
+inert `srv/scale_shard/stub_app_firewall.gd` on the transport path, and that
+stub did not implement the door, so **every mesh shard refused to start**:
+
+```
+Refusing to start the server: the ban ledger has no readiness door (AppFirewall.ledger_refusal)
+SHARD REFUSED: NetworkManager.start_server(42692) returned false
+```
+
+The fix is not to weaken the refusal. A stub answers the door and says what its
+profile IS ("this profile runs the transport path only, no ledger, loopback
+peers"), and the profile that must be real is pinned by
+`scripts/check_mesh_prod_profile.py` (`REAL_AUTOLOADS` keeps `AdapterRegistry`,
+`BackendFactory` and `AppFirewall` real: `autoloads=115 real=7 hooks=6`). The
+same law applies to every stub: when a real service grows a gate, the stub that
+replaces it needs the gate's answer, or the profile using the stub dies at the
+door rather than at the feature.
+
 ## The task store has ONE honest door: `scripts/tasks_gate.sh`
 
 `npx @creadev.org/tasks@0.5.0 <verb>` executes NOTHING and exits 0. The package
