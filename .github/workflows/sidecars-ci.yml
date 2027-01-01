@@ -47,7 +47,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python3 -m pip install --quiet pytest numpy scipy
+      # mycelium's staging gistory.py imports the published gistory-sync
+      # client, so the collection pass needs it or every test errors.
+      - run: python3 -m pip install --quiet pytest numpy scipy gistory-sync
       - name: Contract tests (the same wire legs as pg-bridge)
         env:
           MYCELIUM_SRC: ${{ github.workspace }}/mycelium
