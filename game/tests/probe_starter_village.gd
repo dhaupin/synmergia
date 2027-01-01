@@ -150,17 +150,23 @@ func _run() -> void:
 		sea_r > (c_planks[0] as Vector3).angle_to(spawn) and sea_r < c_head.angle_to(spawn))
 
 	# SCENE layer: the globe boots the village with colliders.
-	# THE BENCH IS ITS OWN WORLD, and the boot is ONE RECIPE
-	# (tests/support/globe_boot.gd): radius 100 m plus the record whose paving is
-	# wide enough for the authored ring (world_bench.tres, DEV_ONLY). The helper
-	# sets the world identity BEFORE the scene enters the tree, because the
-	# globe installs that record's paving in _ready -- a project-setting radius
-	# alone is not a world, and hand-setting the meta here was a second boot
-	# recipe that every other 100 m probe could forget (the round-32 gap).
+	# THE PROBE BOOTS THE SHIPPED WORLD (the boot is ONE RECIPE,
+	# tests/support/globe_boot.gd): the record `data/worlds/world_main.tres` at
+	# its own radius, so what the scene legs measure is the world a player walks.
+	# (A DEV_ONLY 100 m "bench" record used to stand here; it was a probe stage,
+	# not a world, and it is retired.)
+	var WR = load("res://core/frame/srv/world_registry.gd")
+	var reg = WR.new()
+	reg.load_worlds()
+	var main_wd = reg.get_world("main")
+	if not _check("the shipped world record resolves (the probe has a world to boot)", main_wd != null):
+		quit(1)
+		return
+	var world_radius: float = float(main_wd.radius_m)
 	var boot = load("res://tests/support/globe_boot.gd")
-	var globe = await boot.boot(self, 100.0, "bench")
+	var globe = await boot.boot(self, world_radius, "main")
 	if globe == null:
-		_check("the bench world record resolves (the probe has a world to boot)", false)
+		_check("world_main boots through the shared recipe", false)
 		quit(1)
 		return
 	# THE BOOT-WAVE LAW (the loading-speed round): the helper waits for the
@@ -169,8 +175,12 @@ func _run() -> void:
 	# exits with a derive in flight makes the engine tear down around a live
 	# worker thread.
 	_check("the boot waves finish (the world dresses)", globe.has_meta("boot_waves_done_ms"))
-	_check("the bench's own record installs its paving (%.2f m fully flat)" % boot.paving_flat_m(globe),
-		absf(boot.paving_flat_m(globe) - 66.0) < 0.5)
+	# world_main authors no paving of its own, so the plaza is the NATURAL spawn
+	# flat -- and at the shipped radius it is wide enough for the authored ring.
+	_check("the boot reports the world it booted (%s)" % boot.world_id(globe), boot.world_id(globe) == "main")
+	_check("the shipped world's paving carries the authored ring (%.2f m fully flat at %.0f m)" % [
+		boot.paving_flat_m(globe), world_radius],
+		boot.paving_flat_m(globe) >= 60.0)
 
 	var world_root: Node = globe.get("world_root")
 	var village: Node3D = world_root.get_node_or_null("StarterVillage")
@@ -182,12 +192,10 @@ func _run() -> void:
 	# moon gate, bout stones) PLUS the NPC roster entities (the town
 	# rosters spawn under the village root on the globe -- the
 	# underworld's own-frame law). Names must carry the authored set.
-	# ROUND 32, the bench's own paving: a 60 m ring is 0.6 rad on a 100 m globe,
-	# so the bench world (data/worlds/world_bench.tres, DEV_ONLY) declares a
-	# 110 m plaza flat. The frame now stands WHOLE on it -- hall, forge, sign,
+	# THE FRAME STANDS WHOLE on the shipped world's paving -- hall, forge, sign,
 	# store -- plus the harbor (its own anchor law) and the three game-function
-	# prop clusters. The same ring on the NATURAL paving still refuses whole;
-	# that control lives in test_village_frames.
+	# prop clusters. The same ring on the NATURAL paving of a 100 m globe still
+	# refuses whole; that control lives in test_village_frames.
 	var expected: Array = ["VillageHall", "ForgeStall", "WaySignpost", "GeneralStore", "HarborDock",
 		"VillageAnkh", "VillageMoonGate", "VillageBoutStones"]
 	var names_ok := true
@@ -206,17 +214,17 @@ func _run() -> void:
 			# up (0,1,0) and call nine standing NPCs sideways.
 			npc_entities += 1
 	_check("structure names match the authored layout", names_ok)
-	_check("the bench carries the whole authored layout (8 nodes: 4 structures + harbor + 3 prop clusters)",
+	_check("the world carries the whole authored layout (8 nodes: 4 structures + harbor + 3 prop clusters)",
 		prop_names == 8)
-	var bench_frames: Dictionary = village.get_meta("village_frames", {})
-	var bench_refused: Array = bench_frames.get("refused", [])
-	var bench_built: Array = bench_frames.get("built", [])
-	_check("the bench builds the WHOLE plaza frame on its authored paving (%d of 4 built, refused %s)" % [
-		bench_built.size(), str(bench_refused)],
-		bench_built.size() == 4 and bench_refused.is_empty())
-	var bench_flat_m: float = TGen.plaza_flat_full_ang() * 100.0
-	_check("the bench's paving is the authored 66.0 m fully flat (%.2f m)" % bench_flat_m,
-		absf(bench_flat_m - 66.0) <= 0.02)
+	var village_frames: Dictionary = village.get_meta("village_frames", {})
+	var village_refused: Array = village_frames.get("refused", [])
+	var village_built: Array = village_frames.get("built", [])
+	_check("the world builds the WHOLE plaza frame on its paving (%d of 4 built, refused %s)" % [
+		village_built.size(), str(village_refused)],
+		village_built.size() == 4 and village_refused.is_empty())
+	var plaza_flat_m: float = TGen.plaza_flat_full_ang() * world_radius
+	_check("the plaza flat at %.0f m is the natural spawn flat (%.2f m)" % [world_radius, plaza_flat_m],
+		plaza_flat_m >= 60.0)
 	_check("the village roster spawns the NPC entities (>= 5 of 6)", npc_entities >= 5)
 	# ORIENTATION LAW (the sideways/backwards bug): every village NPC body
 	# must stand on the surface -- its local +Y within a small epsilon of the
@@ -305,15 +313,14 @@ func _run() -> void:
 		# 28): the record DataService installed names bearing + metres from the
 		# plaza, the builder seats each house at that LOCAL offset under the
 		# monolith root, and the world position rides the walk lift. A row this
-		# globe cannot stand (the 100 m bench does not carry a 58 m city ring on
-		# its flat) is REFUSED BY NAME -- the shipped 20 km planet builds all
-		# four, and `test_capitol_reach` gates that arithmetic.
+		# globe cannot stand is REFUSED BY NAME -- the shipped 20 km planet
+		# builds all four, and `test_capitol_reach` gates that arithmetic.
 		var qmeta: Variant = capitol.get_meta("capitol_quarters", {})
 		var q_built: Array = (qmeta.get("built", []) as Array) if qmeta is Dictionary else []
 		var q_refused: Array = (qmeta.get("refused", []) as Array) if qmeta is Dictionary else []
 		var DS_q = root.get_node_or_null("DataService")
 		var qrec = DS_q.get_capitol_quarters() if DS_q != null else null
-		var cap_root_dir: Vector3 = capitol.position.normalized()
+		var cap_root_dir: Vector3 = (capitol.global_position - pc).normalized()
 		var CMq = load("res://entities/capitol_monolith.gd")
 		_check("the capitol quarters read the authored record (%d built, %d refused by name)" % [
 			q_built.size(), q_refused.size()],
@@ -334,14 +341,17 @@ func _run() -> void:
 					continue
 				_check("quarter %s seats INSIDE the root (local %.1f m, never a world anchor)" % [qname, house.position.length()],
 					house.position.length() < 1.5 * pl2)
-				var q_arc: float = house.global_position.normalized().angle_to(cap_root_dir) * pl2
+				# THE PLANET FRAME, not the world origin: at planet scale the floating
+				# origin translates world_root, so a global position is not a radius.
+				var q_rel: Vector3 = house.global_position - pc
+				var q_arc: float = q_rel.normalized().angle_to(cap_root_dir) * pl2
 				_check("quarter %s stands on an authored arc (%.1f m, frame 40-90 m)" % [qname, q_arc],
 					q_arc >= 40.0 and q_arc <= 90.0)
-				var wdir: Vector3 = house.global_position.normalized()
+				var wdir: Vector3 = q_rel.normalized()
 				var w_h: float = float(walker2.call(wdir))
 				_check("quarter %s rides the walk lift (r %.2f ~ %.2f)" % [
-					qname, house.global_position.length(), pl2 + 0.52 + w_h],
-					absf(house.global_position.length() - (pl2 + 0.52 + w_h)) < 1.0)
+					qname, q_rel.length(), pl2 + 0.52 + w_h],
+					absf(q_rel.length() - (pl2 + 0.52 + w_h)) < 1.0)
 			else:
 				var named := false
 				for refusal_text in q_refused:
@@ -361,16 +371,17 @@ func _run() -> void:
 		var pier_root_r: float = pl2 + 0.52 + float(walker2.call(cap_dir))
 		var pier_worst: float = 0.0
 		for plank in pier_planks:
-			pier_worst = maxf(pier_worst, (plank as Node3D).global_position.length())
+			pier_worst = maxf(pier_worst, ((plank as Node3D).global_position - pc).length())
 		_check("every pier plank seats at the plaza radius, never twice it (worst r %.1f m vs plaza r %.1f m)" % [
 			pier_worst, pier_root_r], pier_worst < pier_root_r + 8.0)
 		var pier_head: Node3D = capitol.get_node_or_null("CapitolPierHead")
 		_check("the pier head boots under the capitol", pier_head != null)
 		if pier_head != null:
 			_check("the pier head seats at the plaza radius, never twice it (r %.1f m vs plaza r %.1f m)" % [
-				pier_head.global_position.length(), pier_root_r],
-				pier_head.global_position.length() < pier_root_r + 8.0)
-		_check("the probe and the builder read one radius (%.3f m)" % pl2, absf(pl2 - 100.0) < 0.01)
+				(pier_head.global_position - pc).length(), pier_root_r],
+				(pier_head.global_position - pc).length() < pier_root_r + 8.0)
+		_check("the probe and the builder read one radius (%.3f m, record %.3f m)" % [pl2, world_radius],
+				absf(pl2 - world_radius) < 0.01)
 		_check("the capitol roster spawns the 8 NPCs (incl. the Concord herald)", cap_npcs >= 8)
 		# THE FERRY GATEWAY PIN: the route's city end names the cove
 		# pier gateway -- the boat sails the bay (the owner's turn-17

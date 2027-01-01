@@ -56,7 +56,8 @@ Both are named in `test_content_reachability` and `probe_biome_landmark`, and
 - `probe_biome_landmark`: builds all 6 biome kinds + 7 named kinds (13), keeps
   the weight/fold/palette/height/determinism checks, and proves placement skips
   the dropped Home Ring band and Deep Root world row.
-- Codex graph: records 1743, edges 7206, orphans still 101 (all listed leaves);
+- Codex graph after merging current `cairn` (which retired The Bench world and
+  its leaf): records 1742, edges 7205, orphans/leaves 100 (all listed leaves);
   codex totals/family hash updated in `scripts/test_codex_graph.mjs`, web mirror
   `src/data/godot_data.json` synced.
 

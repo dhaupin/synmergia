@@ -439,12 +439,6 @@ const LEAVES = [
     round: 6,
   },
   {
-    record: "worlds/world_bench.tres",
-    reason: "DEV_ONLY 100 m test bench: WorldService._bind_registry_seed calls WorldRegistry.load_worlds, which scans data/worlds at boot; GlobeWorld._world_data reads it when a test boots world id 'bench' (content_world points at main and no data record targets it)",
-    reader: { file: "game/core/frame/srv/world_registry.gd", symbol: "load_worlds" },
-    round: 6,
-  },
-  {
     record: "titles/title_guild_founder.tres",
     reason: "code-owned: GuildService.create_guild grants it to the leader through TitleService._do_unlock ('guild_founder', core/services/guild_service.gd); no data record points at it",
     reader: { file: "game/core/services/guild_service.gd", symbol: "create_guild" },
