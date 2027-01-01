@@ -37,13 +37,14 @@ extends SceneTree
 
 const FACTORY := "res://adapters/backend_factory.gd"
 
-## Durable names with no consumer in game/ today. "inventories" and "vaults"
-## were wired in T0G06V-SYN-2MJ1T and "equipment" was retired (it is a field of
-## the inventory row, not a store); only the legacy "sessions" door is left.
-const UNCONSUMED_DURABLE_PIN := ["sessions"]
+## Durable names with no consumer in game/ today. Empty: "inventories" and
+## "vaults" were wired in T0G06V-SYN-2MJ1T, "equipment" was retired (it is a
+## field of the inventory row, not a store) and "sessions" was the last one --
+## T170-SYN-12TKW gave it its consumer, the reconnect registry in LoginService.
+const UNCONSUMED_DURABLE_PIN := []
 ## Manifest keys no code names today (a comment map, per the factory's own note).
-## Measured 51 after T0G0F9-SYN-GKV0M wired nine names (59 before).
-const PHANTOM_MANIFEST_MAX := 51
+## Measured 50 after T170-SYN-12TKW consumed "sessions" (51 before it).
+const PHANTOM_MANIFEST_MAX := 50
 ## Files under game/ that still build an unnamed DictStore. Counted when the
 ## round-5 law landed (46 files / 129 sites); T0G0F9-SYN-GKV0M named the five
 ## progress-ledger services and five more player-owned ledgers (death, vendor,
@@ -55,6 +56,7 @@ const UNNAMED_STORE_FILES_MAX := 31
 ## book can carry two services: "trade_history" holds the vendor's once-claimed
 ## rows AND TradeService's history, which the manifest has said all along.
 const NAMED_SERVICES := {
+	"sessions": ["res://core/services/login_service.gd"],
 	"mail": ["res://core/services/mail_service.gd"],
 	"housing": ["res://core/services/housing_service.gd"],
 	"inventories": ["res://core/services/inventory_service.gd"],
@@ -88,6 +90,7 @@ const NAMED_SERVICES := {
 ## once-claimed rows (`vendor:`) and TradeService's own history
 ## (`trade:history:`), which is what the manifest has said all along.
 const STORE_PREFIX := {
+	"sessions": ["session:"],
 	"mail": ["mail:"],
 	"housing": ["housing:"],
 	"inventories": ["inventory:"],

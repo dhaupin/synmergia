@@ -13,6 +13,7 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T167-SYN-12TKW | EXPERIENCES: name the admin and money stores, with the audit trail they need | done | SYN-openhands | 2026-12-31 | #524 |
 | T168-SYN-12TKW | EXPERIENCES: the processor owns the premium amount -- a complete states it, a mismatch is refused | done | SYN-openhands | 2026-12-31 | #528 |
 | T169-SYN-12TKW | ART: probe_placeable_stations went red in #525 -- the placed bench's Craft press and the mount law | done | - | 2026-12-31 | #528 #523 |
+| T170-SYN-12TKW | EXPERIENCES: give sessions a consumer -- the reconnect registry | done | SYN-openhands | 2026-12-31 | #529 |
 | T0G06T-SYN-2MQPM | WORLD: housing, mail, quests and title IDs -- every system already has a row, a service and a test | done | world-freebuff | 2026-12-31 | #492 |
 | T0G06T-SYN-7JY32 | DATA: dead content and honest reachability -- every quest, item, recipe and gate reaches a door that reads its own fields | done | data-buffy | 2026-12-31 | #496 |
 | T0G06T-SYN-B0SCT | SECURITY: gate the baseline sweep and close the untrusted-input boundary | done | - | 2026-12-31 | #501 |
@@ -27,6 +28,7 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G08Q-SYN-6515B | SCALE: the 6x100 soak asserts a fixed 100 while the derived cap varies under load | done | SYN-openhands | 2026-12-31 | #488 #497 |
 | T0G09F-SYN-P6RNN | WORLD: swamp biome site -- The Drowned Causeway (landmark, lore and hub chain) | done | world-freebuff | 2026-12-31 | #504 |
 | T0G09G-SYN-4ZZY9 | DATA: content depth -- quests, items and recipes the hubs and biomes do not have yet | done | data-buffy | 2026-12-31 | #503 |
+| T0G0BJ-SYN-19GCV | CI: the two red checks every PR carried -- dependabot cooldown keys and the ws advisory | done | art-openhands | 2026-12-31 | #506 |
 | T0G0BK-SYN-F3VQH | ART: glider span and silhouette pass, then an in-world gliding receipt | done | art-openhands | 2026-12-31 | #508 |
 | T0G0CT-SYN-3JZ8F | DATA: the next hub and biome content pass -- NPCs, chains and resource spread | done | data-buffy | 2026-12-31 | #509 |
 | T0G0D7-SYN-6QRK9 | ART: a glide camera -- wider, higher, further seat while gliding | done | art-openhands | 2026-12-31 | #511 |
@@ -41,4 +43,5 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G0PM-SYN-QFHZ0 | DATA: make the hazard cache seals require a focused ward | done | data-buffy | 2026-12-31 | #530 |
 | T0G0R7-SYN-TA1TH | DATA: the other factions get standing and a face | done | data-buffy | 2026-12-31 | #532 |
 | T0G0RM-SYN-K6P65 | WORLD: arch stone that reads as stone, and water that reads as water | done | world-freebuff | 2026-12-31 | #533 |
+| T0G2FK-SYN-2K6CQ | WORLD: still water checked on every lake, and an Arch with a real silhouette | done | world-freebuff | 2027-01-01 | #538 |
 | T0G2FQ-SYN-ZBSQH | DATA: the graph drift closes, and the re-dressed places get lore | done | data-buffy | 2027-01-01 | #537 |

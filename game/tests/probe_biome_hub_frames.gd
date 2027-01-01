@@ -7,7 +7,8 @@
 ## camera on the walk surface and saves PNGs of:
 ##   <tag>_drowned_causeway_{wide,eye,rear}.png
 ##   <tag>_emberreach_arch_{wide,eye,rear}.png
-## (`SYN_BIOME_FRAMES_TAG`, default "round32"; the same seats as round 31).
+##   <tag>_<lake>_{wide,eye}.png for the standing-water sites in WATER_SITES
+## (`SYN_BIOME_FRAMES_TAG`, default "round33"; the hub seats match round 31).
 ##
 ## It is a visual receipt, not a build gate: `--headless` runs the data leg and
 ## exits 0 without drawing. Run under Xvfb + Vulkan lavapipe:
@@ -18,6 +19,7 @@ extends SceneTree
 
 const WORLD := "res://scenes/worlds/globe_world.tscn"
 const SeatLawScript = preload("res://core/world/seat_law.gd")
+const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
 const WIDTH := 1280
 const HEIGHT := 720
 const TILE_LIFT := 0.52
@@ -47,8 +49,57 @@ const SITES := [
 	},
 ]
 
+## Round 33: standing-water seats across the main world. Each dir is a deep
+## point of one lake/pond body (found by scanning the world water law); the
+## probe walks outward along the view tangent to the first dry shore and stands
+## the receipt camera there, looking back across the water. The Drowned
+## Causeway stays in SITES above.
+const WATER_SITES := [
+	{
+		"slug": "lake_heart",
+		"dir": Vector3(0.858112693, 0.253382087, 0.446587294),
+		"views": [
+			{"slug": "wide", "angle_deg": 18.0, "eye": 4.0, "back": 8.0, "inward": 44.0},
+			{"slug": "eye", "angle_deg": 0.0, "eye": 1.8, "back": 4.0, "inward": 18.0},
+		],
+	},
+	{
+		"slug": "lake_north",
+		"dir": Vector3(0.846969128, 0.415428340, -0.331757039),
+		"views": [
+			{"slug": "wide", "angle_deg": 18.0, "eye": 4.0, "back": 8.0, "inward": 44.0},
+			{"slug": "eye", "angle_deg": 0.0, "eye": 1.8, "back": 4.0, "inward": 18.0},
+		],
+	},
+	{
+		"slug": "pond_tarn",
+		"dir": Vector3(0.766676068, -0.274575680, 0.580358565),
+		"views": [
+			{"slug": "wide", "angle_deg": 18.0, "eye": 4.0, "back": 8.0, "inward": 24.0},
+			{"slug": "eye", "angle_deg": 0.0, "eye": 1.8, "back": 4.0, "inward": 12.0},
+		],
+	},
+	{
+		"slug": "lake_ridge",
+		"dir": Vector3(0.867826283, -0.496853262, 0.003795511),
+		"views": [
+			{"slug": "wide", "angle_deg": 18.0, "eye": 4.0, "back": 8.0, "inward": 44.0},
+			{"slug": "eye", "angle_deg": 0.0, "eye": 1.8, "back": 4.0, "inward": 18.0},
+		],
+	},
+	{
+		"slug": "lake_south",
+		"dir": Vector3(0.893741190, -0.396408021, -0.209969968),
+		"views": [
+			{"slug": "wide", "angle_deg": 18.0, "eye": 4.0, "back": 8.0, "inward": 40.0},
+			{"slug": "eye", "angle_deg": 0.0, "eye": 1.8, "back": 4.0, "inward": 16.0},
+		],
+	},
+]
+
 var _out_dir := ""
-var _tag := "round32"
+var _tag := "round33"
+var _only: Dictionary = {}
 var _pass: int = 0
 var _fail: int = 0
 
@@ -77,6 +128,10 @@ func _run() -> void:
 	var env_tag: String = OS.get_environment("SYN_BIOME_FRAMES_TAG")
 	if not env_tag.is_empty():
 		_tag = env_tag
+	var only_raw: String = OS.get_environment("SYN_BIOME_FRAMES_ONLY")
+	if not only_raw.is_empty():
+		for slug in only_raw.split(","):
+			_only[slug.strip_edges()] = true
 	_out_dir = OS.get_environment("SYN_BIOME_FRAMES_DIR")
 	if _out_dir.is_empty():
 		_out_dir = "res://captures/agent/biome_hub_frames"
@@ -100,6 +155,13 @@ func _data_leg() -> void:
 		var lm = ds.get_landmark(str(site["landmark"]))
 		_assert(lm != null and lm.has_position() and lm.dir_normalized() != Vector3.ZERO,
 			"%s landmark resolves with a world direction" % str(site["landmark"]))
+	var seed_bytes: PackedByteArray = TerrainGen.world_seed_bytes()
+	for ws_site in WATER_SITES:
+		var wdir: Vector3 = (ws_site["dir"] as Vector3).normalized()
+		var surf: float = TerrainGen.hydro_water_surface(wdir, seed_bytes)
+		var ground: float = TerrainGen.terrain_height(wdir, seed_bytes)
+		_assert(surf > -1.0e8 and surf - ground >= 0.3,
+			"%s standing water resolves (depth %.2f m)" % [str(ws_site["slug"]), surf - ground])
 
 
 func _wait_frames(n: int) -> void:
@@ -140,6 +202,8 @@ func _render_leg() -> void:
 	root.add_child(cam)
 
 	for site in SITES:
+		if not _only.is_empty() and not _only.has(str(site["slug"])):
+			continue
 		var lm_id := str(site["landmark"])
 		var lm_node: Node3D = landmarks.get(lm_id)
 		if lm_node == null or not is_instance_valid(lm_node):
@@ -227,10 +291,122 @@ func _render_leg() -> void:
 			if img != null:
 				var spread: float = _luma_spread(img)
 				_assert(spread > 3.0, "%s is a drawn frame (luma spread %.1f)" % [fname, spread])
+	await _render_water_sites(globe, clip, player, cam, radius)
 	# Leave the world cleanly.
 	cam.queue_free()
 	globe.queue_free()
 	await process_frame
+
+
+func _surface_basis(dir: Vector3) -> Basis:
+	var up: Vector3 = dir.normalized()
+	var ref: Vector3 = Vector3(0, 1, 0)
+	if absf(ref.dot(up)) > 0.98:
+		ref = Vector3(1, 0, 0)
+	var east: Vector3 = ref.cross(up).normalized()
+	var zref: Vector3 = east.cross(up).normalized()
+	return Basis(east, up, zref)
+
+
+## Pick a bearing across each lake where the standing-water sheet is continuous
+## and near the anchor's own level. The standing-water table can vary sharply
+## near a basin rim; an open-water seat avoids looking up at a neighbouring
+## sloped sheet from a dry pocket.
+func _pick_water_bearing(prov, anchor: Vector3, anchor_ws: float, basis: Basis, radius: float) -> Vector3:
+	var base_tan: Vector3 = basis.z
+	base_tan = (base_tan - anchor * base_tan.dot(anchor)).normalized()
+	var best_tan: Vector3 = base_tan
+	var best_score: int = -1
+	for step in range(24):
+		var ang: float = TAU * float(step) / 24.0
+		var tan_c: Vector3 = base_tan * cos(ang) + basis.x * sin(ang)
+		tan_c = (tan_c - anchor * tan_c.dot(anchor)).normalized()
+		var score: int = 0
+		for m in [8.0, 24.0, 48.0, 80.0, 120.0]:
+			var d: Vector3 = (anchor + tan_c * (m / radius)).normalized()
+			var ws: float = float(prov.water_surface(d))
+			if ws <= -1.0e8:
+				continue
+			if absf(ws - anchor_ws) > 2.5:
+				continue
+			if ws - float(prov.ground_height(d)) > 0.12:
+				score += 1
+		if score > best_score:
+			best_score = score
+			best_tan = tan_c
+	return best_tan
+
+
+func _render_water_sites(globe: Node3D, clip, player, cam: Camera3D, radius: float) -> void:
+	var prov = clip.provider
+	for site in WATER_SITES:
+		if not _only.is_empty() and not _only.has(str(site["slug"])):
+			continue
+		var anchor: Vector3 = (site["dir"] as Vector3).normalized()
+		var anchor_ws: float = float(prov.water_surface(anchor))
+		var seat_basis: Basis = _surface_basis(anchor)
+		var center: Vector3 = globe.get("planet_center")
+		# Put the local body over the water anchor so the clipmap cold-builds
+		# around the lake, then stand the receipt camera just above the surface.
+		var seat_gh: float = maxf(float(prov.ground_height(anchor)), anchor_ws)
+		player.global_position = center + anchor * (radius + TILE_LIFT + seat_gh + PLAYER_SKIN)
+		player.velocity = Vector3.ZERO
+		var shift0: int = int(globe.get("scene_shift_count"))
+		var guard := 0
+		while int(globe.get("scene_shift_count")) == shift0 and guard < 12:
+			await physics_frame
+			guard += 1
+		await _wait_frames(2)
+		var t0: int = Time.get_ticks_msec()
+		while bool(clip.get("_cold_pending")) and Time.get_ticks_msec() - t0 < 180000:
+			await physics_frame
+		for i in range(36):
+			await physics_frame
+		var t_settle: int = Time.get_ticks_msec()
+		while Time.get_ticks_msec() - t_settle < 60000:
+			await physics_frame
+			var pl = clip.prop_layer() if clip.has_method("prop_layer") else null
+			if pl == null or int(pl.pending_build()) <= 0:
+				break
+		for i in range(8):
+			await physics_frame
+		center = globe.get("planet_center")
+		var bearing: Vector3 = _pick_water_bearing(prov, anchor, anchor_ws, seat_basis, radius)
+		var cam_dir: Vector3 = (anchor + bearing * (4.0 / radius)).normalized()
+		print("WATER_SITE %s anchor_ws=%.2f depth=%.2f" % [
+			str(site["slug"]), anchor_ws, anchor_ws - float(prov.ground_height(anchor))])
+		_assert(anchor_ws > -1.0e8 and anchor_ws - float(prov.ground_height(anchor)) >= 0.3,
+			"%s anchor is standing water" % str(site["slug"]))
+		for view in site["views"]:
+			var up: Vector3 = cam_dir
+			var cam_ws: float = float(prov.water_surface(cam_dir))
+			if cam_ws <= -1.0e8:
+				cam_ws = anchor_ws
+			var eye_pos: Vector3 = center + cam_dir * (radius + TILE_LIFT + cam_ws) + up * float(view["eye"])
+			var dist: float = float(view["inward"])
+			var look_dir: Vector3 = (anchor + bearing * ((dist + 4.0) / radius)).normalized()
+			var target_ws: float = float(prov.water_surface(look_dir))
+			if target_ws <= -1.0e8 or absf(target_ws - anchor_ws) > 4.0:
+				target_ws = anchor_ws
+			var target: Vector3 = center + look_dir * (radius + TILE_LIFT + target_ws) + up * 0.10
+			cam.position = eye_pos
+			_assert(bool(SeatLawScript.aim(cam, target, up)),
+				"%s/%s camera aimed on the radial up" % [str(site["slug"]), str(view["slug"])])
+			cam.current = true
+			await process_frame
+			cam.current = true
+			await RenderingServer.frame_post_draw
+			var img: Image = root.get_texture().get_image()
+			var fname: String = "%s_%s_%s.png" % [_tag, str(site["slug"]), str(view["slug"])]
+			var path: String = _out_dir.path_join(fname)
+			if img != null:
+				img.save_png(path)
+			_assert(img != null and img.get_width() == WIDTH and img.get_height() == HEIGHT,
+				"saved %s (%s)" % [fname, ("%dx%d" % [img.get_width(), img.get_height()]) if img != null else "null"])
+			if img != null:
+				var spread: float = _luma_spread(img)
+				_assert(spread > 3.0, "%s is a drawn frame (luma spread %.1f)" % [fname, spread])
+			print("  water view %s cam_ws=%.2f target_ws=%.2f" % [str(view["slug"]), cam_ws, target_ws])
 
 
 func _count_meshes(n: Node) -> int:
