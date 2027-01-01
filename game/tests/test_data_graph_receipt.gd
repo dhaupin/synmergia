@@ -27,7 +27,7 @@ const FAMILY_HASH := "f413a70347c61b4e56236d847bd3e1546c8c0e1ce8be15009d6bb41d62
 ## and the gliders family schema is GliderData (GliderData extends MountData).
 ## Round 18 adds gliders.model_path -> models (cuts the 6 glider model leaves)
 ## and quests.objectives.record_id -> oceans (one swim quest names its pool).
-## tea_kelp_broth is linked by the Causeway Reliquary loot table (101 leaves).
+## tea_kelp_broth is linked by the Causeway Reliquary loot table (100 leaves).
 const EDGE_HASH := "dade93ed163d13975e220cf98fc707ac2d14b3fdf5b85224a6e75f7c535c4b4f"
 
 const KEPT_RESIDUE := {
