@@ -28,4 +28,28 @@ if [ "$ANSWERED" != "$VERSION" ]; then
     exit 2
 fi
 
+# The index (README.md's lane table) is DERIVED from the rows, so the gate
+# regenerates it with the CLI's own writer instead of trusting a hand-updated
+# line. Three consecutive merges left it one row behind and turned `cairn` red
+# for every lane, because a stale index is a bookkeeping miss, not a defect in
+# the PR that trips over it. `fmt` is NOT the door here: through npx it is a
+# silent no-op (the argv guard below), so this uses the resolved CLI and
+# `index`, which is the writer the file itself names.
+#
+# A lane that adds a row should still commit the regenerated index with it --
+# the note says so -- but forgetting it can no longer block someone else.
+index_sum() {
+    [ -f "$STORE/README.md" ] && cksum "$STORE/README.md" | cut -d' ' -f1-2 || echo missing
+}
+BEFORE=$(index_sum)
+if ! OUT=$(node "$CLI" index "$STORE" 2>&1); then
+    echo "tasks gate: the index could not be regenerated -- the ROWS are the problem, not the index:" >&2
+    echo "$OUT" >&2
+    exit 2
+fi
+AFTER=$(index_sum)
+if [ "$BEFORE" != "$AFTER" ]; then
+    echo "tasks gate: index regenerated from the rows -- commit $STORE/README.md with your row" >&2
+fi
+
 exec node "$CLI" check "$STORE" --strict --reports "$STORE/reports"

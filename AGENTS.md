@@ -1012,8 +1012,17 @@ pass unless `--version` answers `0.5.0`, then runs `check labs/tasks --strict`.
 
 The same trap ate two things in one round: a "strict gate PASS" that was the
 no-op, and an `index` that never rewrote `labs/tasks/README.md` (CI's `check`
-job then reds on `[stale-index]`). To write the index, resolve the CLI the way
-the gate does and pass the store:
+job then reds on `[stale-index]`). `fmt` is the same no-op through `npx` and
+works through the resolved CLI -- but neither is the door the gate uses now.
+
+**The gate regenerates the index itself.** `labs/tasks/README.md` is DERIVED
+from the rows, so `scripts/tasks_gate.sh` runs `node "$CLI" index labs/tasks`
+before `check --strict`: a lane that adds a row and forgets the index can no
+longer turn `cairn` red for the next lane (three consecutive merges did exactly
+that). When the regeneration changed something the gate says so -- commit the
+file with your row -- and when the ROWS are the problem (a bad status, a
+duplicate key) it prints the CLI's own error and exits 2 rather than blaming
+the index. To write it yourself:
 
 ```bash
 CLI=$(npm exec --yes --package=@creadev.org/tasks@0.5.0 -- \
@@ -1029,10 +1038,14 @@ Work lives in the task store at `labs/tasks/` -- one lane file
 retired (2026-12-31) and is a pointer now; its prose moved into the log
 verbatim.
 
-Mint the key with the CLI, never by hand and never with a number:
+Mint the key with the CLI, never by hand and never with a number. The `npx`
+spelling below is the SILENT NO-OP described above -- resolve the CLI first and
+call it directly, or the mint reports success and writes nothing:
 
 ```bash
-npx @creadev.org/tasks@0.5.0 add --lane SYN --title "one clear goal" --link '#1234'
+CLI=$(npm exec --yes --package=@creadev.org/tasks@0.5.0 -- \
+  sh -c 'readlink -f "$(command -v creadev-tasks)"' | tail -n 1)
+node "$CLI" add --lane SYN --title "one clear goal" --link '#1234'
 ```
 
 Keys are the **slot** family (`T0G06Q-SYN-VX2AK`): the token after `T` is a
