@@ -38,9 +38,11 @@ const ALLOWLIST := {
 # trailing newline as one more line per file). The ceiling leaves room for
 # growth but catches a UI tree slipping back in.
 # T162-SYN-8KHHK added core/admin/ban_authority.gd and the ban-ledger doors
-# to AppFirewall/NetworkManager, which the autoloads reach at boot: measured
-# 129,323 lines, so the ceiling moves with it (129,000 before).
-const AUTOLOAD_CLOSURE_LINE_CEILING := 129400
+# to AppFirewall/NetworkManager, which the autoloads reach at boot. Measured
+# on this branch over the newest cairn: 129,492 lines (129,000 before the
+# round). The margin stays small on purpose -- the ceiling exists to catch a
+# UI tree slipping back into boot, not to absorb it.
+const AUTOLOAD_CLOSURE_LINE_CEILING := 129700
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [
