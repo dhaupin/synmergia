@@ -58,6 +58,21 @@ the zone bind point.
   `test_data_graph_walker.gd` and `scripts/test_codex_graph.mjs` (62 families,
   1732 records, 7166 codex edges, 156 declared edges, 108 leaves/orphans).
 
+## Day-rollover gate fix
+
+CI on 2027-01-01 went red in `test_meadow_rocks_t146` (g3: spawn-lake kelp
+count 0) and `probe_scatter_ground_law` (g4). Both tests were green on the
+2026-12-31 base and fail on the base clean checkout after the UTC day
+boundary: `PropLayer` salts its grass RNG with the UTC day number
+(`_decor_salt = int(Time.get_unix_time_from_system()) / 86400`), and the two
+tests did not pin it (unlike `test_grass_receipt_t160.gd`). Both now set
+`_decor_salt = 0` after `configure`, so the rolls are day-independent.
+
+- Verified on a clean base worktree (no `.godot`, fresh import): before the
+  pin both tests fail with the CI message; with the pin
+  `test_meadow_rocks_t146` PASS (24 s) and `probe_scatter_ground_law` PASS
+  (92 s).
+
 ## Gates
 
 - Focused Godot (JOBS=2): `test_content_reachability`,
