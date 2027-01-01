@@ -274,7 +274,8 @@ func _test_water_law() -> void:
 		and wsrc.contains("UV.x") and wsrc.contains("FRONT_FACING") and wsrc.contains("u_sparkle") and wsrc.contains("foam")
 		and str(wsh.code).contains("v_depth = UV.x") and wnames.has("u_weed_uv") and wnames.has("u_weed_mix") and wnames.has("u_refract") and wnames.has("u_caustics") and wnames.has("u_caustic_tint") and wsrc.contains("weed_tex") and wsrc.contains("u_caustic_tint")
 		and wnames.has("u_shallow_darken") and wnames.has("u_mud_tint") and wnames.has("u_mud_mix") and wnames.has("u_far_roughness") and wnames.has("u_far_specular") and wsrc.contains("v_cam_dist")
-		and wnames.has("u_clean_shallow_darken") and wnames.has("u_clean_mud_mix") and wsrc.contains("v_murk = UV.y") and wsrc.contains("mud_mix = mix(u_clean_mud_mix, u_mud_mix, murk)"))
+		and wnames.has("u_clean_shallow_darken") and wnames.has("u_clean_mud_mix") and wsrc.contains("v_murk = UV.y") and wsrc.contains("mud_mix = mix(u_clean_mud_mix, u_mud_mix, murk)")
+		and wnames.has("u_clean_teal_tint") and wnames.has("u_clean_deep_tint") and wnames.has("u_clean_teal_mix") and wnames.has("u_clean_deep_mix") and wnames.has("u_clean_saturation") and wnames.has("u_clean_alpha_lift") and wsrc.contains("float bog = smoothstep(0.35, 0.95, murk)") and wsrc.contains("teal_lo = mix(0.06, u_clear_depth * 0.35, bog)") and wsrc.contains("u_clean_alpha_lift"))
 	var rsh: Shader = load(RIPPLE_PATH) as Shader
 	_check("W5 reed_ripple.gdshader parses (unshaded ring quad, zero samplers)", rsh != null and rsh.code.contains("shader_type spatial") and rsh.code.contains("unshaded") and rsh.code.contains("blend_mix"))
 	# Clipmap: the sheet material is the shader and the 0.10 line = the reed line.
