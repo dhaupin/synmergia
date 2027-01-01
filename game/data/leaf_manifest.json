@@ -900,15 +900,6 @@
       },
       "reason": "code-owned: PlayerManager.level_up -> TitleService._grant_level_titles grants LEVEL-method titles at unlock_level 50 (core/services/title_service.gd); no data record points at it",
       "round": 6
-    },
-    {
-      "path": "game/data/worlds/world_bench.tres",
-      "reader": {
-        "file": "game/core/frame/srv/world_registry.gd",
-        "symbol": "load_worlds"
-      },
-      "reason": "DEV_ONLY 100 m test bench: WorldService._bind_registry_seed calls WorldRegistry.load_worlds, which scans data/worlds at boot; GlobeWorld._world_data reads it when a test boots world id 'bench' (content_world points at main and no data record targets it)",
-      "round": 6
     }
   ]
 }

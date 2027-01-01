@@ -20,7 +20,7 @@ const Families = preload("res://core/data/relation_families.gd")
 const DECL_PATH := "res://data/relations.json"
 const FAMILY_COUNT := 62
 const EDGE_COUNT := 157
-const LEAF_COUNT := 101
+const LEAF_COUNT := 100
 const FAMILY_HASH := "f413a70347c61b4e56236d847bd3e1546c8c0e1ce8be15009d6bb41d62f1fc53"
 ## Round 14 added mail_posts delivery/parcel/quest edges and events.affected_zones;
 ## round 16 added titles.unlock_faction; round 17 adds lore_sources.landmark_id

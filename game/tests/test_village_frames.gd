@@ -35,20 +35,18 @@
 ##   5 HARBOR    the dock rides the apron's outer ring (its own anchor law) and
 ##               no row authored it.
 ##   6 SCALE     with a FLAT ground the same rows are still their authored
-##               metres at a 100 m bench (the old floor is gone because metres
+##               metres on a 100 m stage (the old floor is gone because metres
 ##               need none); a 30 m planet refuses every row by name with its
-##               angle; a 0.8 rad row is refused by name at the bench.
+##               angle; a 0.8 rad row is refused by name at that stage.
 ##   7 MALFORMED a record with one bad distance (or no footprint) is refused
 ##               WHOLE, and the shipped record reinstalls after the refusal.
 ##   8 SEAT LAW  on the REAL terrain provider: at 20 km every row stands on the
 ##               plaza flat (off-flat 0.00 m) and every seat is at the walk
-##               law's own radius. At the 100 m bench the world record authors
-##               its own paving (1.10 / 0.66 rad, read from
-##               `data/worlds/world_bench.tres` -- never copied here), the frame
-##               stands WHOLE on it, and the NATURAL paving at the same radius
-##               is the negative control that still refuses the whole frame.
-##               (Before round 32 the bench refused: the store's seat fell to
-##               walk h -1.37 m under the natural law.)
+##               law's own radius. On a 100 m stage the fixture authors the
+##               paving (1.10 / 0.66 rad) and the frame stands WHOLE on it; the
+##               NATURAL paving at the same radius is the negative control that
+##               still refuses the whole frame. (The DEV_ONLY `world_bench.tres`
+##               record that used to own those numbers is retired.)
 ##   9 FOOTPRINT every accepted pair has positive footprint clearance at 20 km
 ##               and the closest pair is reported; a synthetic record that puts
 ##               the store on the hall is refused by name naming both props.
@@ -72,17 +70,20 @@ const FRAME_BUDGET_M := 90.0
 const SEAT_BUDGET_M := 20.0
 ## Great-circle tolerance on the authored metres at the world radius.
 const ARC_TOL_M := 2.0
-## The bench conversion is exact, so the tolerance is tight.
-const BENCH_ARC_TOL_M := 0.5
-const BENCH_WORLD_PATH := "res://data/worlds/world_bench.tres"
+## The small-stage conversion is exact, so the tolerance is tight.
+const STAGE_ARC_TOL_M := 0.5
+## THE SMALL STAGE IS A FIXTURE, not a world record. A 60 m ring is 0.6 rad on a
+## 100 m globe, so a paved 100 m stage is the only ground that can carry the
+## frame at that scale; the fixture authors its own paving here. (The DEV_ONLY
+## `world_bench.tres` record that used to own these numbers is retired -- it was
+## a probe stage, not a world.)
+const STAGE_RADIUS_M := 100.0
+const STAGE_PAVING_ANG := 1.10
+const STAGE_PAVING_FULL_ANG := 0.66
+const STAGE_PAVING_M := 66.0
 ## A globe this small cannot carry a 29-60 m ring; the builder must refuse.
 const TINY_RADIUS_M := 30.0
 const TILE_LIFT_M := 0.52
-## THE BENCH IS A WORLD RECORD, not a pair of numbers here. Its paving and
-## radius are read from `data/worlds/world_bench.tres` (one source); a copy of
-## 1.10 / 0.66 in this file could drift from the ground a bench probe walks on.
-var _bench_wd = null
-var _bench_radius := 0.0
 const SEAT_NUMBER_TOL := 0.02
 
 const TerrainGenRef := preload("res://scenes/worlds/terrain_gen.gd")
@@ -106,8 +107,6 @@ func _initialize() -> void:
 	_frame = load(BUILDER_PATH)
 	_schema = load(SCHEMA_PATH)
 	_record = load(RECORD_PATH)
-	_bench_wd = load(BENCH_WORLD_PATH)
-	_bench_radius = float(_bench_wd.radius_m) if _bench_wd != null else 0.0
 	_provider = load(PROVIDER_PATH).new()
 	_radius = ZoneSpawnerRef.world_radius()
 	_spawn = (TerrainGenRef.SPAWN_CENTER as Vector3).normalized()
@@ -344,17 +343,17 @@ func _run() -> void:
 			"the harbor pier head stands over open water (ground %.2f m, sea %.2f m)" % [h_head, sea_f])
 
 	# --- 6. SCALE ----------------------------------------------------------
-	var bench := _build(_bench_radius)
+	var stage := _build(STAGE_RADIUS_M)
 	for prop in _schema.PROPS:
-		var bench_node: Node3D = bench.get_node_or_null(prop)
+		var stage_node: Node3D = stage.get_node_or_null(prop)
 		var row: Dictionary = _record.row_for(prop)
 		var authored_m := float(row.get("distance_m", 0.0))
-		if bench_node == null:
-			_assert(false, "bench %.0f m: %s was refused (a flat bench must carry the ring)" % [_bench_radius, prop])
+		if stage_node == null:
+			_assert(false, "stage %.0f m: %s was refused (a flat stage must carry the ring)" % [STAGE_RADIUS_M, prop])
 			continue
-		var bedge := _arc_m(bench_node.position, _spawn, _bench_radius)
-		_assert(absf(bedge - authored_m) <= BENCH_ARC_TOL_M,
-			"bench %.0f m: %s is still %.1f m away (%.2f m)" % [_bench_radius, prop, authored_m, bedge])
+		var bedge := _arc_m(stage_node.position, _spawn, STAGE_RADIUS_M)
+		_assert(absf(bedge - authored_m) <= STAGE_ARC_TOL_M,
+			"stage %.0f m: %s is still %.1f m away (%.2f m)" % [STAGE_RADIUS_M, prop, authored_m, bedge])
 	var tiny := _build(TINY_RADIUS_M)
 	var tiny_report: Dictionary = tiny.get_meta("village_frames", {})
 	var tiny_built: Array = tiny_report.get("built", [])
@@ -434,70 +433,60 @@ func _run() -> void:
 			"%s: off-flat %.3f m is walk h minus the plaza's %.3f m" % [prop, off_flat, plaza_h])
 	_assert(off_flat_worst <= 0.01,
 		"at %.0f m every row stands on the plaza flat (worst off-flat %.3f m)" % [_radius, off_flat_worst])
-	# THE BENCH'S OWN PAVING: a 60 m ring is 0.6 rad on a 100 m globe, so the
-	# bench world declares a wide plaza flat and the frame must then stand
+	# THE SMALL STAGE'S OWN PAVING: a 60 m ring is 0.6 rad on a 100 m globe, so
+	# the stage fixture authors a wide plaza flat and the frame must then stand
 	# WHOLE on it -- every seat at or above the base shell, every row on the
 	# paving. The natural paving at the same radius is the negative control.
-	_assert(_bench_wd != null,
-		"the bench world record loads (%s) -- its paving is not copied here" % BENCH_WORLD_PATH)
-	if _bench_wd == null:
-		return
-	_assert(absf(float(_bench_wd.radius_m) - 100.0) <= SEAT_NUMBER_TOL,
-		"the bench authors its own radius (%.2f m)" % float(_bench_wd.radius_m))
-	_assert(absf(float(_bench_wd.plaza_flat_ang) - 1.10) <= 0.0001
-			and absf(float(_bench_wd.plaza_flat_full_ang) - 0.66) <= 0.0001,
-		"the bench authors its paving once (%.2f rad blend / %.2f rad fully flat)" % [
-			float(_bench_wd.plaza_flat_ang), float(_bench_wd.plaza_flat_full_ang)])
-	TerrainGenRef.install_plaza_flat(float(_bench_wd.plaza_flat_ang), float(_bench_wd.plaza_flat_full_ang))
-	var bench_flat_m := TerrainGenRef.plaza_flat_full_ang() * _bench_radius
-	_assert(absf(bench_flat_m - 66.0) <= SEAT_NUMBER_TOL,
-		"the bench's authored paving is %.1f m fully flat at %.0f m (%.2f rad)" % [
-			bench_flat_m, _bench_radius, TerrainGenRef.plaza_flat_full_ang()])
-	var bench_real := _build_real(_bench_radius)
+	TerrainGenRef.install_plaza_flat(STAGE_PAVING_ANG, STAGE_PAVING_FULL_ANG)
+	var stage_flat_m := TerrainGenRef.plaza_flat_full_ang() * STAGE_RADIUS_M
+	_assert(absf(stage_flat_m - STAGE_PAVING_M) <= SEAT_NUMBER_TOL,
+		"the stage's authored paving is %.1f m fully flat at %.0f m (%.2f rad)" % [
+			stage_flat_m, STAGE_RADIUS_M, TerrainGenRef.plaza_flat_full_ang()])
+	var stage_real := _build_real(STAGE_RADIUS_M)
 	TerrainGenRef.install_plaza_flat(0.0, 0.0)
-	var bench_report: Dictionary = bench_real.get_meta("village_frames", {})
-	var bench_built: Array = bench_report.get("built", [])
-	var bench_refused: Array = bench_report.get("refused", [])
-	var bench_seats := _seats_by_prop(bench_report)
-	_assert(bench_built.size() == _schema.PROPS.size(),
-		"bench %.0f m with its authored paving: every row builds (built %s, refused %s)" % [
-			_bench_radius, str(bench_built), str(bench_refused)])
-	var bench_worst_off := 0.0
-	var bench_worst_prop := ""
-	var bench_below := ""
-	var bench_missing := ""
+	var stage_report: Dictionary = stage_real.get_meta("village_frames", {})
+	var stage_built: Array = stage_report.get("built", [])
+	var stage_refused: Array = stage_report.get("refused", [])
+	var stage_seats := _seats_by_prop(stage_report)
+	_assert(stage_built.size() == _schema.PROPS.size(),
+		"stage %.0f m with its authored paving: every row builds (built %s, refused %s)" % [
+			STAGE_RADIUS_M, str(stage_built), str(stage_refused)])
+	var stage_worst_off := 0.0
+	var stage_worst_prop := ""
+	var stage_below := ""
+	var stage_missing := ""
 	for prop in _schema.PROPS:
-		var seat: Dictionary = bench_seats.get(str(prop), {})
-		var node: Node3D = bench_real.get_node_or_null(str(prop))
+		var seat: Dictionary = stage_seats.get(str(prop), {})
+		var node: Node3D = stage_real.get_node_or_null(str(prop))
 		if seat.is_empty() or node == null:
-			bench_missing = str(prop)
+			stage_missing = str(prop)
 			continue
 		var walk_h := float(seat.get("walk_h", 0.0))
 		var seat_off := absf(float(seat.get("off_flat_m", 0.0)))
-		if seat_off > bench_worst_off:
-			bench_worst_off = seat_off
-			bench_worst_prop = "%s off %.3f (walk %.3f, plaza %.3f, dist %.2f m, rad %.3f)" % [
+		if seat_off > stage_worst_off:
+			stage_worst_off = seat_off
+			stage_worst_prop = "%s off %.3f (walk %.3f, plaza %.3f, dist %.2f m, rad %.3f)" % [
 				prop, float(seat.get("off_flat_m", 0.0)), walk_h, plaza_h,
-				float(seat.get("distance_m", 0.0)), float(seat.get("distance_m", 0.0)) / _bench_radius]
+				float(seat.get("distance_m", 0.0)), float(seat.get("distance_m", 0.0)) / STAGE_RADIUS_M]
 		if walk_h < 0.0:
-			bench_below = "%s walk h %.2f m" % [prop, walk_h]
-	_assert(bench_missing == "",
-		"bench %.0f m: every row has a measured seat and a built node (missing %s)" % [
-			_bench_radius, bench_missing])
-	_assert(bench_below == "",
-		"bench %.0f m: every seat is at or above the base shell (%s)" % [_bench_radius, bench_below])
-	_assert(bench_worst_off <= 0.01,
-		"bench %.0f m: every row stands on the authored paving (worst off-flat %.3f m: %s)" % [
-			_bench_radius, bench_worst_off, bench_worst_prop])
-	var bench_natural := _build_real(_bench_radius)
-	var natural_report: Dictionary = bench_natural.get_meta("village_frames", {})
+			stage_below = "%s walk h %.2f m" % [prop, walk_h]
+	_assert(stage_missing == "",
+		"stage %.0f m: every row has a measured seat and a built node (missing %s)" % [
+			STAGE_RADIUS_M, stage_missing])
+	_assert(stage_below == "",
+		"stage %.0f m: every seat is at or above the base shell (%s)" % [STAGE_RADIUS_M, stage_below])
+	_assert(stage_worst_off <= 0.01,
+		"stage %.0f m: every row stands on the authored paving (worst off-flat %.3f m: %s)" % [
+			STAGE_RADIUS_M, stage_worst_off, stage_worst_prop])
+	var stage_natural := _build_real(STAGE_RADIUS_M)
+	var natural_report: Dictionary = stage_natural.get_meta("village_frames", {})
 	var natural_refused: Array = natural_report.get("refused", [])
 	var natural_whole := "" if natural_refused.is_empty() else str(natural_refused[0])
 	_assert((natural_report.get("built", []) as Array).is_empty()
 			and natural_whole.begins_with("plaza frame refused WHOLE")
 			and natural_whole.contains("all-or-nothing"),
 		"the natural paving at %.0f m refuses the WHOLE frame, not a half-built plaza (built %s, refused %s)" % [
-			_bench_radius, str(natural_report.get("built", [])), str(natural_refused)])
+			STAGE_RADIUS_M, str(natural_report.get("built", [])), str(natural_refused)])
 	_assert(natural_whole.contains("plaza flat is 1.60 m wide")
 			and natural_whole.contains("widest authored row is 60.0 m"),
 		"the refusal carries BOTH numbers (flat 1.60 m / ring 60.0 m): %s" % natural_whole)
@@ -513,7 +502,7 @@ func _run() -> void:
 			row["distance_m"] = 80.0
 	budget.rows = budget_rows
 	_assert(_schema.install(budget), "a record with one long row still installs (validation is shape, not budget)")
-	var over := _build(_bench_radius)
+	var over := _build(STAGE_RADIUS_M)
 	var over_report: Dictionary = over.get_meta("village_frames", {})
 	var over_refused: Array = over_report.get("refused", [])
 	_assert((over_report.get("built", []) as Array).is_empty()
