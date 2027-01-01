@@ -37,12 +37,10 @@ const ALLOWLIST := {
 # this scanner then read 303 files / 118,604 lines (split("\n") counts the
 # trailing newline as one more line per file). The ceiling leaves room for
 # growth but catches a UI tree slipping back in.
-# T0G08A-SYN-P142B (the cross-shard handoff law) grew the boot closure to
-# 129,044 lines, past the 129,000 ceiling, so the gate went red on cairn
-# itself. The ceiling moves with the measured size, with the same small
-# margin: it exists to catch a UI tree slipping back into boot, not to
-# absorb one.
-const AUTOLOAD_CLOSURE_LINE_CEILING := 129100
+# T162-SYN-8KHHK added core/admin/ban_authority.gd and the ban-ledger doors
+# to AppFirewall/NetworkManager, which the autoloads reach at boot: measured
+# 129,323 lines, so the ceiling moves with it (129,000 before).
+const AUTOLOAD_CLOSURE_LINE_CEILING := 129400
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [
