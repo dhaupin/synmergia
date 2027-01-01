@@ -32,6 +32,7 @@ const SeedChainScript = preload("res://core/frame/kv/seed_chain.gd")
 ## browser reload comes back to a resumable session instead of a stranger.
 const STORE_NAME: String = "sessions"
 const _session_key_prefix := "session:"
+var _handoff_notes: int = 0
 ## The IDLE window, and the one expiry rule: a row is live while
 ## `now - last_seen <= SESSION_TTL_SEC`. `validate_session` is the heartbeat
 ## (it refreshes `last_seen`), and `sweep_expired()` deletes what it refuses.
@@ -384,6 +385,52 @@ func sweep_expired(now: int = -1) -> int:
 	_store().erase_batch(dead)
 	return dead.size()
 
+
+## A handoff moves ROSTER ownership, and the session row records the new
+## owner WITHOUT moving `shard`: `shard` is where the client's SOCKET is, and
+## moving it strands the client's stream (measured on the order probe: 20 of
+## 160 events left the client's shard at the seams). Delivery follows `shard`,
+## game logic follows `owner`. Returns how many rows were stamped.
+func note_handoff(character_id: String, from_shard: String, to_shard: String) -> int:
+	if character_id.strip_edges() == "" or to_shard.strip_edges() == "":
+		return 0
+	var stamped: int = 0
+	for token in session_rows().keys():
+		var key := _session_key_prefix + str(token)
+		var row = _store().get_value(key)
+		if not row is Dictionary:
+			continue
+		if str((row as Dictionary).get("character", "")) != character_id:
+			continue
+		if str((row as Dictionary).get("owner", "")) == to_shard:
+			continue
+		(row as Dictionary)["owner"] = to_shard
+		(row as Dictionary)["handed_from"] = from_shard
+		(row as Dictionary)["last_seen"] = _now()
+		_store().set_value(key, row)
+		stamped += 1
+	_handoff_notes += stamped
+	return stamped
+
+
+## The shard holding this character's SOCKET (the delivery target), or ""
+## when no live session names it. The roster owns the player; this is where
+## the client actually is, which is what a routed event must reach.
+func delivery_shard(character_id: String) -> String:
+	if character_id.strip_edges() == "":
+		return ""
+	for token in session_rows().keys():
+		var row = _store().get_value(_session_key_prefix + str(token))
+		if not row is Dictionary:
+			continue
+		if str((row as Dictionary).get("character", "")) == character_id:
+			return str((row as Dictionary).get("shard", ""))
+	return ""
+
+
+## How many session rows have recorded a handoff (the receipt a test reads).
+func handoff_note_count() -> int:
+	return _handoff_notes
 
 ## The live session's whereabouts. The one caller is ZoneManager's player-zone
 ## announce, so a row's `zone` is the place the body really stands in.
