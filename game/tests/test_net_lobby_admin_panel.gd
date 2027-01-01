@@ -398,11 +398,40 @@ func _leg_dashboard() -> void:
 ## ---------------------------------------------------------------------------
 ## C. AdminToolbar
 ## ---------------------------------------------------------------------------
+## The toolbar door now asks the keyring (WardGateService.can_enter) about the
+## logged-in body, so the harness seats a real keyed warden: a GM-class body in
+## the session book, the Skywarden in the mount ledger, and PlayerManager's
+## local player pointing at it. Without this the chip is refused by design.
+class SeatBody:
+	extends Node
+	var id: String = ""
+	var entity_id: String = ""
+
+
+func _seat_warden() -> void:
+	var gm := root.get_node_or_null("GameManager")
+	var rides := root.get_node_or_null("RideService")
+	var pmgr := root.get_node_or_null("PlayerManager")
+	if gm == null or rides == null or pmgr == null:
+		return
+	var cd = load("res://core/schemas/character_data.gd").new("human", "gm_human", "Warden")
+	gm.notify_player_entered_world("ntl_warden", cd)
+	if not rides.owns_mount("ntl_warden", "mount_gm_skywarden"):
+		rides.grant_mount("ntl_warden", "mount_gm_skywarden")
+	var body := SeatBody.new()
+	body.name = "SeatBody"
+	body.id = "ntl_warden"
+	body.entity_id = "ntl_warden"
+	root.add_child(body)
+	pmgr.local_player = body
+
+
 func _leg_toolbar() -> void:
 	var script: GDScript = load(TOOLBAR_PATH)
 	_check(script != null, "admin_toolbar.gd loads")
 	if script == null:
 		return
+	_seat_warden()
 	for size in SIZES:
 		await _set_canvas(size)
 		var layer := CanvasLayer.new()
