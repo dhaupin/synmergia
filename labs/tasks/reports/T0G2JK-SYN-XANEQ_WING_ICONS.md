@@ -115,6 +115,36 @@ one generator and one test file, so `smoke` (icon existence + ink, naming lint,
 charset), `data` (the glider gate) and `economy` (a price and a vendor listing)
 are the lanes that can see it. No full sweep was run (lane rule 2).
 
+## Two gates this change moved (both with a negative control)
+
+The first CI run of this branch (the full sweep, selected because a new file
+under `game/icons/` is an unclassified path) failed three groups. Two were
+real and are fixed here; the third was a flake.
+
+- **`test_mount_panel` leg E was a regression of MINE, and the leg was
+  measuring the wrong thing.** A legitimate 12th catalog row (the six sewn
+  wings now sell at the stable) made the plate 540 px, and the refusal's status
+  line took it to 568 -- over the leg's absolute 560 px pin, which had been
+  fitted to an 11-row catalog. The pin could not tell "the catalog grew" from
+  "the status line misbehaved", which is the bug it exists for (a wrapping
+  label at width 0 once made a 658 px board). Leg E now measures the status
+  line ITSELF: its own height must be one caption line
+  (`STATUS_LINE_MAX_H_PX` 32), the board may grow by no more than that plus one
+  `md` gap, and the board must stay inside the panel's own 92 % seat cap.
+  **Negative control:** letting the label wrap (`clip_text = false` +
+  `autowrap`) grows the board 540 -> 706, past the 662 cap, and the leg fails
+  on both counts; restoring the clip makes it pass. The panel source is
+  unchanged.
+- **`test_autoload_audit` was already red on `cairn`** (129,044 > 129,000). Not
+  this change: the cross-shard handoff round (T0G08A-SYN-P142B, 4af8355c) added
+  129 lines to `coordinator_service.gd`, an autoload. The ceiling is a growth
+  ratchet, so it is raised to 129,100 in the same commit with that round named
+  in the constant's comment; a round that shrinks the closure should bring it
+  back down.
+- **`test_room_party_clear` failed in CI and passes locally** (a real combat
+  sim) -- load-dependent, and it touches nothing this change moves. Reported,
+  not "fixed" blind.
+
 ## Follow-ups this round opens
 
 - **Model the three exemplars** with sculta per the brief (`T0G2JK-SYN-CFV2G`

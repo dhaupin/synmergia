@@ -21,6 +21,9 @@ extends SceneTree
 const MOUNT_UI := "res://ui/components/mount_ui.gd"
 const UIStyles := preload("res://ui/components/ui_styles.gd")
 const UITheme := preload("res://core/ui/ui_theme.gd")
+## One caption line: the status line is ellipsised and clipped, so a refusal
+## that wrapped (the 658 px board) is the failure this bounds.
+const STATUS_LINE_MAX_H_PX: float = 32.0
 
 ## A rider body: the only fields the stable's doors read.
 class Body:
@@ -318,6 +321,13 @@ func _run() -> void:
 	# --- E. a refused purchase speaks on the status line ---------------------
 	_inv.remove_gold(_inv.get_gold())
 	_inv.add_gold(50)
+	# The board's height BEFORE the press: the status line is the ONLY thing
+	# this press adds (a refusal keeps its shop row and adds no owned row), so
+	# the growth it may cause is one caption line. The leg used to pin an
+	# absolute 560 px, which red the moment the catalog grew a legitimate row
+	# (the six sewn wings joined the stable) instead of the moment the status
+	# line misbehaved.
+	var board_h_before: float = board.get_global_rect().size.y
 	var buy_btn: Button = board.get_node_or_null(
 		"Main/ShopList/ShopRow_mount_meadow_pacer/Buy_mount_meadow_pacer")
 	if buy_btn != null:
@@ -333,9 +343,16 @@ func _run() -> void:
 		and board.get_node_or_null("Main/MountList/Row_mount_meadow_pacer") == null,
 		"E -- a refused purchase adds no owned row",
 		"owned=%d" % _panel._list.get_child_count())
-	_check(board.get_global_rect().size.y <= 560.0,
-		"E -- the status line does not blow the board up (a wrapping label measured at width 0 did: 658 px)",
-		"board_h=%.1f" % board.get_global_rect().size.y)
+	var board_h_after: float = board.get_global_rect().size.y
+	var seat_cap: float = root.get_visible_rect().size.y * 0.92
+	var status_h: float = _panel._status_label.get_global_rect().size.y
+	_check(status_h <= STATUS_LINE_MAX_H_PX
+			and board_h_after - board_h_before <= status_h + UIStyles.space("md")
+			and board_h_after <= seat_cap,
+		"E -- the status line is ONE caption line and adds only itself plus its gap, and the board stays inside the 92 % seat cap",
+		"before=%.1f after=%.1f grow=%.1f status_h=%.1f cap=%.1f" % [
+			board_h_before, board_h_after,
+			board_h_after - board_h_before, status_h, seat_cap])
 	_seat_ok("E")
 
 	# --- E2. a favor wallet's refusal names the wallet's words, never its id --
