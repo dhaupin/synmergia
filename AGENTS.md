@@ -431,6 +431,18 @@ Two more laws learned with it:
   assertions unchanged and the negative control re-proven. A generic
   literal is not an anchor; the marker you wrote for the gate is.
 
+**A day-granular salt is pinned by any receipt that grades it.** `PropStream`
+salts its decorative families (grass, tufts, trees, stones) with the UTC day
+number (`_decor_salt`), so an unpinned count flips red at midnight on a date
+nobody touched: on 2027-01-01 `test_meadow_rocks_t146` (the spawn-lake kelp
+rolled 0) and `probe_scatter_ground_law` went red with no code change at all.
+A receipt that grades a salted family calls `layer.pin_decor_salt()` after
+`configure()` -- the ONE owner of the pin (`PropStream.pin_decor_salt`); the
+anchored detail kinds derive from the world seed and need no pin. Swept the
+other 49 layer-building and world-look files under `SYN_DECOR_SALT=0` and `=1`
+(a temporary seam in `PropStream.configure`, since removed): every verdict was
+identical, so those two were the only offenders.
+
 ## The game OS: services + schemas, canonicalized (READ THIS BEFORE A SYSTEM)
 
 Synmergia is not a pile of single-purpose static systems. It is a **game OS**:

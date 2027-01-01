@@ -295,6 +295,9 @@ var _prefetch_pending: Dictionary = {}  # predicted keys submitted to the worker
 func configure(p_provider, p_radius: float, p_parent: Node3D, p_depth: int = PropChunk.DEFAULT_DEPTH) -> void:
 	PropStream.configure(self, p_provider, p_radius, p_parent, p_depth)
 
+func pin_decor_salt(salt: int = 0) -> void:
+	PropStream.pin_decor_salt(self, salt)
+
 func enable_prefetch(viewer_id: String) -> void:
 	PropStream.enable_prefetch(self, viewer_id)
 
