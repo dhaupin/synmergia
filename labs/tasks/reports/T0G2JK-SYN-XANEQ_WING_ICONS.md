@@ -104,14 +104,15 @@ GPL-3.0; the repository is MIT).
 |---|---|
 | `godot --headless --path game --import` | clean (new icons imported) |
 | `JOBS=1 sh scripts/godot_test_runner.sh test_glider_equip` | PASS -- 76 passed, 0 failed (69 before, +7 new legs) |
-| `JOBS=2 sh scripts/godot_test_runner.sh --set smoke` | PASS (unchanged by this round; run on the base) |
-| `scripts/tasks_gate.sh` | PASS |
-| `python3 scripts/check_web_shell.py`-class gates | not touched (no web shell change) |
+| `JOBS=2 sh scripts/godot_test_runner.sh --set smoke` | PASS -- 27 passed, 0 failed (128 s; carries `test_icon_paths` + `test_data_naming_lint`) |
+| `JOBS=2 sh scripts/godot_test_runner.sh --set data` | PASS -- 68 passed, 0 failed (196 s; carries `test_glider_equip`) |
+| `JOBS=2 sh scripts/godot_test_runner.sh --set economy` | PASS -- 55 passed, 0 failed (186 s; the price/listing lane) |
+| `sh scripts/tasks_gate.sh` | PASS |
 
-`test_glider_visual`, `test_ride_seat` and `test_hero_framing` are the next
-neighbours of this change (record data only, no mesh edit) and were not run
-this round: the records' measured numbers are untouched, which is exactly what
-those legs assert.
+The sets were picked from the diff: the change is data records, six new icons,
+one generator and one test file, so `smoke` (icon existence + ink, naming lint,
+charset), `data` (the glider gate) and `economy` (a price and a vendor listing)
+are the lanes that can see it. No full sweep was run (lane rule 2).
 
 ## Follow-ups this round opens
 
