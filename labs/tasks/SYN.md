@@ -43,3 +43,4 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G0RM-SYN-K6P65 | WORLD: arch stone that reads as stone, and water that reads as water | done | world-freebuff | 2026-12-31 | #533 |
 | T0G2FK-SYN-2K6CQ | WORLD: still water checked on every lake, and an Arch with a real silhouette | done | world-freebuff | 2027-01-01 | #538 |
 | T0G2FQ-SYN-ZBSQH | DATA: the graph drift closes, and the re-dressed places get lore | done | data-buffy | 2027-01-01 | #537 |
+| T0G2JH-SYN-TWCFR | WORLD: rugged Arch shafts, clearer lakes, and the lake backdrop check | in progress | world-freebuff | 2027-01-01 | - |
