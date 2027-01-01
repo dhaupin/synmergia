@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_jungle_shrine_foundation"
+display_name = "Foundation Plaque at the Verdant Shrine"
+kind = "plaque"
+zone_id = "zone_biome_jungle_shrine"
+landmark_id = "landmark_biome_jungle_shrine"
+quest_id = ""
+npc_id = "npc_jungle_shrine_keeper"
+faction_id = ""
+body = "The first stones of the Verdant Shrine were cut and set when the rainforest belt was still young, and no single hand is credited with the raising of it. Each generation of keepers has added its own cut stones to the outer court and let the older ones weather where they stand. Oren, the Shrine Keeper, clears the steps and the vine that crosses them but leaves the oldest blocks untouched, because they were here before the shrine had a roof. The canopy closes over the roof again each season, and the warm wet air stains the carvings green until the walls look half-swallowed by the leaves. A small brazier burns at the head of the steps for pilgrims and herb gatherers who come up from the trail. Read the plaque, choose your step with care, and leave the growth where it is."
+world_offset = Vector3(5.4, 0, 2.6)

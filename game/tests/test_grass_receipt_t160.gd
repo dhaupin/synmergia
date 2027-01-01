@@ -148,7 +148,7 @@ func _run() -> void:
 	# day-granular session salt (field-2 split), so zero it for a
 	# deterministic count; live capture receipts move a few percent with the
 	# salt and the 10 % band absorbs that.
-	layer._decor_salt = 0
+	layer.pin_decor_salt()
 	var prof: Dictionary = GrassCarpet.tier_profile()
 	var radius: float = float(prof["radius_m"])
 	var band: float = GrassCarpet.band_m(radius)

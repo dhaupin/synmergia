@@ -31,6 +31,7 @@ signal shard_registered(shard_id: String, info: Dictionary)
 signal shard_unregistered(shard_id: String)
 signal cross_shard_event_emitted(event: Dictionary)
 signal player_shard_changed(player_id: String, from_shard: String, to_shard: String)
+signal player_handoff(player_id: String, from_shard: String, to_shard: String, reason: String)
 signal shard_status_changed(shard_id: String, status: String)
 
 const _kv_prefix := "coordinator:"
@@ -90,6 +91,11 @@ var _player_shard_map: Dictionary = {}  # player_id -> shard_id
 
 ## Player presence tracking: player_id -> {shard_id, last_seen}
 var _player_presence: Dictionary = {}  # player_id -> {shard_id, last_seen}
+
+var _handoff_count: int = 0
+var _handoff_seq: int = 0
+var _handoff_last: Dictionary = {}
+var _handoff_refusals: Dictionary = {}  # refusal code -> count
 
 ## Rate limit tracker for get_online_players: player_id -> [timestamps]
 var _rate_limit_tracker: Dictionary = {}  # query_key -> [timestamps]
@@ -461,38 +467,79 @@ func get_shard_for_player(player_id: String) -> String:
 	return _player_shard_map.get(player_id, "")
 
 ## Assign a player to a shard (called on login/character select).
-## Idempotent: a repeat assignment to the SAME shard refreshes presence but
-## does NOT re-count, so the per-shard player_count is a live roster, not a
-## running tally of every login call. Only a first assignment or a real
-## shard move moves the counts (and a move emits player_shard_changed + the
-## cross-shard migration event).
+## Idempotent: a repeat assignment to the SAME shard refreshes presence but does
+## NOT re-count, so player_count is a live roster. A real MOVE is a handoff.
 func assign_player_to_shard(player_id: String, shard_id: String) -> void:
 	var old_shard: String = _player_shard_map.get(player_id, "")
-	var moved: bool = old_shard != "" and old_shard != shard_id
+	if old_shard != "" and old_shard != shard_id:
+		_handoff_move(player_id, old_shard, shard_id, "assign")
+		return
 	_player_shard_map[player_id] = shard_id
 	_player_presence[player_id] = {
 		"shard_id": shard_id,
 		"last_seen": Time.get_unix_time_from_system()
 	}
-	if moved:
-		player_shard_changed.emit(player_id, old_shard, shard_id)
-		emit_cross_shard_event(
-			"player_migration",
-			old_shard,
-			{"player_id": player_id, "target_shard": shard_id},
-			_get_hlc_timestamp()
-		)
-	# A first assignment or a move into a new shard adds one; a repeat
-	# assignment to the same shard is a no-op (the double-count bug).
+	# A first assignment into a new shard adds one; a repeat assignment to the
+	# same shard is a no-op (the double-count bug).
 	if old_shard != shard_id and _shards.has(shard_id):
 		_shards[shard_id].player_count += 1
 		update_shard_info(shard_id, _shards[shard_id].player_count)
-	if moved and _shards.has(old_shard):
-		var old_count: int = _shards[old_shard].player_count
-		_shards[old_shard].player_count = max(0, old_count - 1)
-		update_shard_info(old_shard, _shards[old_shard].player_count)
 	_persist_state()
 	GameLog.debug("CoordinatorService: Assigned player %s to shard %s" % [player_id, shard_id])
+
+## Hand a player's ownership to another shard as ONE law: the source is NAMED
+## (a stale caller cannot move a player another shard owns), the target must be
+## online, and every refusal is counted and returned by name.
+func handoff_player(player_id: String, from_shard: String, to_shard: String, reason: String = "") -> Dictionary:
+	_ingest_mesh_mail()
+	var current: String = str(_player_shard_map.get(player_id, ""))
+	if player_id.is_empty() or from_shard.is_empty() or to_shard.is_empty():
+		return _refuse_handoff(player_id, from_shard, to_shard, reason, "empty_ids")
+	if current.is_empty():
+		return _refuse_handoff(player_id, from_shard, to_shard, reason, "no_player")
+	if current != from_shard:
+		return _refuse_handoff(player_id, from_shard, to_shard, reason, "source_mismatch")
+	if from_shard == to_shard:
+		return _refuse_handoff(player_id, from_shard, to_shard, reason, "same_shard")
+	if not is_shard_online(to_shard):
+		return _refuse_handoff(player_id, from_shard, to_shard, reason, "target_offline")
+	return _handoff_move(player_id, from_shard, to_shard, reason)
+
+## One roster row, one count each way, one HLC-stamped migration event.
+func _handoff_move(player_id: String, from_shard: String, to_shard: String, reason: String) -> Dictionary:
+	_player_shard_map[player_id] = to_shard
+	_player_presence[player_id] = {"shard_id": to_shard, "handed_off_from": from_shard,
+		"last_seen": Time.get_unix_time_from_system()}
+	if _shards.has(to_shard):
+		_shards[to_shard].player_count = int(_shards[to_shard].player_count) + 1
+		update_shard_info(to_shard, _shards[to_shard].player_count)
+	if _shards.has(from_shard):
+		_shards[from_shard].player_count = max(0, int(_shards[from_shard].player_count) - 1)
+		update_shard_info(from_shard, _shards[from_shard].player_count)
+	_handoff_seq += 1
+	_handoff_count += 1
+	_handoff_last = {
+		"handoff_id": _handoff_seq, "player_id": player_id, "from": from_shard, "to": to_shard,
+		"reason": reason, "at": Time.get_unix_time_from_system()}
+	player_shard_changed.emit(player_id, from_shard, to_shard)
+	player_handoff.emit(player_id, from_shard, to_shard, reason)
+	emit_cross_shard_event("player_migration", from_shard,
+		{"player_id": player_id, "target_shard": to_shard, "reason": reason},
+		_get_hlc_timestamp())
+	_persist_state()
+	return {"ok": true, "refused": "", "player_id": player_id, "from": from_shard,
+		"to": to_shard, "handoff_id": _handoff_seq}
+
+func _refuse_handoff(player_id: String, from_shard: String, to_shard: String, reason: String, code: String) -> Dictionary:
+	_handoff_refusals[code] = int(_handoff_refusals.get(code, 0)) + 1
+	return {"ok": false, "refused": code, "player_id": player_id, "from": from_shard,
+		"to": to_shard, "handoff_id": 0}
+
+func get_handoff_stats() -> Dictionary:
+	var refused_total: int = 0
+	for code in _handoff_refusals.values():
+		refused_total += int(code)
+	return {"count": _handoff_count, "last": _handoff_last.duplicate(), "refusals": _handoff_refusals.duplicate(), "refused_total": refused_total}
 
 ## Remove a player from their shard assignment (called on logout)
 func remove_player_from_shard(player_id: String) -> void:

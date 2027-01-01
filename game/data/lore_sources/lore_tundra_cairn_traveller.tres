@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_tundra_cairn_traveller"
+display_name = "Traveller's Plaque at the Pale Cairn"
+kind = "plaque"
+zone_id = "zone_biome_tundra_cairn"
+landmark_id = "landmark_biome_tundra_cairn"
+quest_id = ""
+npc_id = "npc_tundra_cairn_keeper"
+faction_id = ""
+body = "The Pale Cairn was raised as a waymark on the old road over the Home Ring, where the route crosses the high plateau above the treeline. Every traveller who reaches the stones adds one of their own to keep the road alive, and the dark ribbon tied at the top marks the way down toward the Akkan holds. Sela, the Cairn Keeper, tends the board, the windbreak and the waymark through the long snows, and meets climbers at the edge of the snows. The stacked stones carry pale lichen on the side away from the wind, and the wind carries chalk dust across everything else. A small ember lamp burns in the windbreak for those who arrive as the weather turns. Read the plaque, add a stone, and do not sleep on the open plateau."
+world_offset = Vector3(-4.6, 0, -4.0)

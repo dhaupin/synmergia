@@ -38,6 +38,7 @@ const DictStore = preload("res://adapters/persistence/dict_store.gd")
 const BackendFactoryScript = preload("res://adapters/backend_factory.gd")
 const CharacterData = preload("res://core/schemas/character_data.gd")
 const BodyScript = preload("res://entities/globe_player.gd")
+const StarterKitScript = preload("res://core/services/starter_kit_service.gd")
 
 const WINGS := ["glider_drift_kite", "glider_gullwing_shade", "glider_reclaimer_ribs",
 	"glider_sewn_swallow", "glider_storm_spine", "glider_weaver_kite"]
@@ -82,6 +83,7 @@ func _init() -> void:
 	_flight_law()
 	_save()
 	await _door()
+	_reachability()
 	_seat()
 	await _starter()
 	print("GLIDER EQUIP: %d passed, %d failed" % [_passed, _failed])
@@ -131,6 +133,28 @@ func _records() -> void:
 			wrong_lift.append("%s record %.3f vs mesh %.3f" % [id, float(rec.lift_m), m.y])
 	_check(wrong_span.is_empty(), "every authored span IS the shipped mesh's span %s" % str(wrong_span))
 	_check(wrong_lift.is_empty(), "every authored lift IS the shipped mesh's skin height %s" % str(wrong_lift))
+
+	# A WING'S ICON IS ITS OWN. All six records pointed `icon_path` at a BEAST's
+	# icon (icons/mounts/gullwing.png), so a bag row or a stable row could not
+	# tell a Drift Kite from a Storm Spine. Each record now names its own file,
+	# the file resolves, and no two wings share one.
+	var icon_owner: Dictionary = {}
+	var icon_problems: Array = []
+	for id in WINGS:
+		var rec = _ds.get_mount(id)
+		if rec == null:
+			continue
+		var path := str(rec.icon_path)
+		if path == "" or not ResourceLoader.exists(path):
+			icon_problems.append("%s -> '%s' does not resolve" % [id, path])
+			continue
+		if icon_owner.has(path):
+			icon_problems.append("%s shares %s with %s" % [id, path, str(icon_owner[path])])
+		icon_owner[path] = id
+		if path.get_file().get_basename() != id.replace("glider_", ""):
+			icon_problems.append("%s -> %s (not its own name)" % [id, path])
+	_check(icon_problems.is_empty(), "each wing's icon is its own file %s" % str(icon_problems))
+	_check(icon_owner.size() == WINGS.size(), "six wings, six distinct icons (%d)" % icon_owner.size())
 
 	# Negative control: the agreement leg must REFUSE a nudged record.
 	var drifted = _ds.get_mount("glider_sewn_swallow").duplicate()
@@ -397,6 +421,85 @@ func _rider(ride, pid: String, level: int) -> void:
 	cd.display_name = "Glider Probe"
 	cd.level = level
 	ride._on_player_entered_world(pid, cd)
+
+
+# --- G2. every wing reaches a door ---------------------------------------
+## A wing that no door names is a row a player can never hold, however good its
+## numbers are: `glider_storm_spine` carried `source = EVENT`, `cost = 0` and no
+## event, so the fastest wing in the game was unreachable while the stable's
+## shop happily listed the four cheaper ones. This leg enumerates the doors the
+## game really has -- the stable's vendor catalog (gold or a vendor-kind
+## currency), a hosted recipe's output, and the starter kit -- and refuses an
+## orphan. It also pins the storm spine's place at the TOP of the wing ladder,
+## because "fastest wing" is what its price has to match.
+func _reachability() -> void:
+	print("-- G2. every wing reaches a door that names it")
+	var ride = root.get_node_or_null("RideService")
+	if ride == null:
+		_fail("no RideService autoload")
+		return
+
+	# Door 1: the stable's vendor catalog (get_shop_catalog = every priced mount
+	# the shop can sell, gold or vendor-kind currency).
+	var shop: Dictionary = {}
+	for entry in ride.get_shop_catalog():
+		shop[str(entry.get("id", ""))] = int(entry.get("price", 0))
+
+	# Door 2: a hosted recipe whose OUTPUT is the wing.
+	var crafted: Dictionary = {}
+	for recipe in _ds.get_all_recipes():
+		if recipe == null:
+			continue
+		var out = recipe.output
+		if out is Dictionary and str(out.get("item_id", "")) == "":
+			continue
+		var item_id := str((out as Dictionary).get("item_id", "")) if out is Dictionary else ""
+		if item_id.begins_with("glider_"):
+			crafted[item_id] = str(recipe.id)
+
+	# Door 3: the starter kit gives a wingless bag its first wing.
+	var starter := str(StarterKitScript.STARTER_WING_ID)
+
+	var doors: Dictionary = {}
+	var orphans: Array = []
+	for id in WINGS:
+		if shop.has(id):
+			doors[id] = "stable shop, %d" % int(shop[id])
+		elif crafted.has(id):
+			doors[id] = "recipe %s" % str(crafted[id])
+		elif id == starter:
+			doors[id] = "starter kit"
+		else:
+			orphans.append(id)
+	_check(orphans.is_empty(), "every wing reaches a door that names it %s -- doors: %s" % [
+		str(orphans), str(doors)])
+
+	# The storm spine is the FASTEST wing (highest speed_multiplier of the six)
+	# and must be sold for the most: a wing nobody can reach is not a wing.
+	var storm = _ds.get_mount("glider_storm_spine")
+	_check(storm != null and shop.has("glider_storm_spine"),
+		"the fastest wing is on the stable's shelf (price %s)" % str(shop.get("glider_storm_spine", 0)))
+	var fastest := true
+	var price_high := true
+	for id in WINGS:
+		var rec = _ds.get_mount(id)
+		if rec == null or id == "glider_storm_spine":
+			continue
+		if float(rec.speed_multiplier) >= float(storm.speed_multiplier):
+			fastest = false
+		if shop.has(id) and int(shop[id]) >= int(shop.get("glider_storm_spine", 0)):
+			price_high = false
+	_check(fastest, "the storm spine's speed_multiplier is the highest of the six wings")
+	_check(price_high, "and its price tops every other priced wing's (%s)" % str(shop))
+
+	# Negative control: the door enumeration REFUSES a wing with no door.
+	var fabricated := "glider_no_door_control"
+	var orphan_check: Array = []
+	for id in WINGS + [fabricated]:
+		var has_door: bool = shop.has(id) or crafted.has(id) or id == starter
+		if not has_door:
+			orphan_check.append(id)
+	_check(orphan_check == [fabricated], "negative control: a wing with no door is refused (%s)" % str(orphan_check))
 
 
 # --- H. the seat ----------------------------------------------------------

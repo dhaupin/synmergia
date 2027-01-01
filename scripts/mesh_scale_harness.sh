@@ -118,6 +118,9 @@ EVENTS_PER_SEC=${EVENTS_PER_SEC:-100}
 AOI_RADIUS=${AOI_RADIUS:-25}
 DELTA=${DELTA:-1}
 CHURN=${CHURN:-0}
+# T0G08A-SYN-P142B: cross-shard HANDOFF at load. >0 hands one live
+# roster player to another online shard every N ms through the law.
+HANDOFF_EVERY_MS=${HANDOFF_EVERY_MS:-0}
 ## Nice level for the broker and shards (coordinator stays at 0). The load
 ## guests default to the lowest priority (19): under 6x100 churn on 2 cores
 ## a nice-10 guest let shard ticks stall 60-80 ms in scheduling preemption
@@ -459,7 +462,7 @@ BROKER_PIN=""
 [ -n "$SHARD_CPU" ] && SHARD_PIN="taskset -c $SHARD_CPU"
 [ -n "$GUEST_CPU" ] && GUEST_PIN="taskset -c $GUEST_CPU"
 [ -n "$BROKER_CPU" ] && BROKER_PIN="taskset -c $BROKER_CPU"
-echo "[meshscale] config: shards=$SHARDS shards_per_process=$SHARDS_PER_PROCESS shard_processes=$SHARD_PROCESSES packed=$PACKED_SHARDS clients_per_shard=$CLIENTS_PER_SHARD total_real_clients=$TOTAL_CLIENTS full_target_clients=5000 events_per_sec_per_shard=$EVENTS_PER_SEC total_events_per_sec=$((SHARDS * EVENTS_PER_SEC)) seconds=$SECONDS_RUN churn=$CHURN aoi_radius=$AOI_RADIUS delta=$DELTA base_cap=$CAP seat_cap=$CLIENTS_PER_SHARD broker_host=$MESH_BROKER_HOST broker_bind=$MESH_BROKER_BIND broker_port=$BROKER_PORT guest_host=${GUEST_HOST:-127.0.0.1} guest_project=$GUEST_PROJECT guest_script=$GUEST_SCRIPT shard_project=$SHARD_PROJECT shard_script=$SHARD_SCRIPT shard_pack_script=$SHARD_PACK_SCRIPT coord_project=$COORD_PROJECT coord_script=$COORD_SCRIPT combined_guest=$COMBINED_GUEST self_routed=$SELF_ROUTED other_nice=$OTHER_NICE broker_nice=$BROKER_NICE guest_nice=$GUEST_NICE coord_cpu=${COORD_CPU:-none} shard_cpu=${SHARD_CPU:-none} guest_cpu=${GUEST_CPU:-none} broker_cpu=${BROKER_CPU:-none} shard_loop_delay_ms=$SHARD_LOOP_DELAY_MS tick_slice_us=$TICK_SLICE_US tick_budget_us=$TICK_BUDGET_US stall_ms=$STALL_MS stall_at_s=$STALL_AT_S stall_shard_index=$STALL_SHARD_INDEX stall_shard_indexes=$STALL_SHARD_INDEXES_EFFECTIVE stall_repeat=$STALL_REPEAT stall_interval_s=$STALL_INTERVAL_S stall_expected=$STALL_EXPECTED"
+echo "[meshscale] config: shards=$SHARDS shards_per_process=$SHARDS_PER_PROCESS shard_processes=$SHARD_PROCESSES packed=$PACKED_SHARDS clients_per_shard=$CLIENTS_PER_SHARD total_real_clients=$TOTAL_CLIENTS full_target_clients=5000 events_per_sec_per_shard=$EVENTS_PER_SEC total_events_per_sec=$((SHARDS * EVENTS_PER_SEC)) seconds=$SECONDS_RUN churn=$CHURN handoff_every_ms=$HANDOFF_EVERY_MS aoi_radius=$AOI_RADIUS delta=$DELTA base_cap=$CAP seat_cap=$CLIENTS_PER_SHARD broker_host=$MESH_BROKER_HOST broker_bind=$MESH_BROKER_BIND broker_port=$BROKER_PORT guest_host=${GUEST_HOST:-127.0.0.1} guest_project=$GUEST_PROJECT guest_script=$GUEST_SCRIPT shard_project=$SHARD_PROJECT shard_script=$SHARD_SCRIPT shard_pack_script=$SHARD_PACK_SCRIPT coord_project=$COORD_PROJECT coord_script=$COORD_SCRIPT combined_guest=$COMBINED_GUEST self_routed=$SELF_ROUTED other_nice=$OTHER_NICE broker_nice=$BROKER_NICE guest_nice=$GUEST_NICE coord_cpu=${COORD_CPU:-none} shard_cpu=${SHARD_CPU:-none} guest_cpu=${GUEST_CPU:-none} broker_cpu=${BROKER_CPU:-none} shard_loop_delay_ms=$SHARD_LOOP_DELAY_MS tick_slice_us=$TICK_SLICE_US tick_budget_us=$TICK_BUDGET_US stall_ms=$STALL_MS stall_at_s=$STALL_AT_S stall_shard_index=$STALL_SHARD_INDEX stall_shard_indexes=$STALL_SHARD_INDEXES_EFFECTIVE stall_repeat=$STALL_REPEAT stall_interval_s=$STALL_INTERVAL_S stall_expected=$STALL_EXPECTED"
 
 MESH_BROKER_HOST="$MESH_BROKER_HOST" MESH_BROKER_BIND="$MESH_BROKER_BIND" MESH_BROKER_PORT="$BROKER_PORT" \
 	$BROKER_PIN nice -n "$BROKER_NICE" python3 "$ROOT_DIR/srv/mesh-broker/main.py" >"$BROKER_LOG" 2>&1 &
@@ -475,6 +478,7 @@ START_MODE=coordinator SHARD_BUS_BACKEND=tcp MESH_BROKER_HOST="$MESH_BROKER_HOST
 	$COORD_PIN "$GODOT_BIN" --headless --path "$COORD_PROJECT" --script "$COORD_SCRIPT" \
 	-- --shards="$SHARDS" --hold="$COORD_HOLD" --tick_ms=50 --mem_every_ms="$MEM_EVERY_MS" \
 	--stall_gap_us="$STALL_GAP_ACTIVE" --stall_expected="$STALL_EXPECTED" \
+	--handoff_every_ms="$HANDOFF_EVERY_MS" \
 	--stop_file="$STOP_FILE" \
 	>"$COORD_LOG" 2>&1 &
 COORD_PID=$!
@@ -740,7 +744,7 @@ if [ -n "$BROKER_PID" ] && kill -0 "$BROKER_PID" 2>/dev/null; then
 fi
 BROKER_PID=""
 
-python3 - "$COORD_LOG" "$BROKER_LOG" "$LOG_DIR" "$STAMP" "$SHARDS" "$CLIENTS_PER_SHARD" "$CAP" "$SECONDS_RUN" "$EVENTS_PER_SEC" "$CHURN" "$AOI_RADIUS" "$DELTA" "$BROKER_PORT" "$MESH_BROKER_HOST" "$MESH_BROKER_BIND" "${GUEST_HOST:-127.0.0.1}" "$OTHER_NICE" "$GUEST_PROJECT" "$GUEST_SCRIPT" "$COMBINED_GUEST" "$TICK_SLICE_US" "$STALL_MS" "$STALL_AT_S" "$STALL_SHARD_INDEX" "$STALL_GAP_US" "$STALL_REPEAT" "$STALL_INTERVAL_S" "$STALL_SHARD_INDEXES_EFFECTIVE" "$SHARDS_PER_PROCESS" "$TICK_BUDGET_US" <<'PY'
+python3 - "$COORD_LOG" "$BROKER_LOG" "$LOG_DIR" "$STAMP" "$SHARDS" "$CLIENTS_PER_SHARD" "$CAP" "$SECONDS_RUN" "$EVENTS_PER_SEC" "$CHURN" "$AOI_RADIUS" "$DELTA" "$BROKER_PORT" "$MESH_BROKER_HOST" "$MESH_BROKER_BIND" "${GUEST_HOST:-127.0.0.1}" "$OTHER_NICE" "$GUEST_PROJECT" "$GUEST_SCRIPT" "$COMBINED_GUEST" "$TICK_SLICE_US" "$STALL_MS" "$STALL_AT_S" "$STALL_SHARD_INDEX" "$STALL_GAP_US" "$STALL_REPEAT" "$STALL_INTERVAL_S" "$STALL_SHARD_INDEXES_EFFECTIVE" "$SHARDS_PER_PROCESS" "$TICK_BUDGET_US" "$HANDOFF_EVERY_MS" <<'PY'
 import os
 import re
 import sys
@@ -751,8 +755,10 @@ import sys
  combined_guest_text, tick_slice_us, stall_ms_text, stall_at_s_text,
  stall_shard_index_text, stall_gap_us_text, stall_repeat_text,
  stall_interval_s_text, stall_shard_indexes_text,
- shards_per_process_text, tick_budget_us_text) = sys.argv[1:]
+ shards_per_process_text, tick_budget_us_text, handoff_every_ms_text) = sys.argv[1:]
 tick_budget_us_expected = int(tick_budget_us_text)
+handoff_every_ms = int(handoff_every_ms_text)
+handoff_on = handoff_every_ms > 0
 combined_guest = combined_guest_text == "1"
 stall_ms = int(stall_ms_text)
 stall_at_s = int(stall_at_s_text)
@@ -1028,6 +1034,33 @@ else:
           "the coordinator roster reached all %d real player seats" % total_clients,
           "(roster_peak=%d)" % roster_peak)
 
+# --- cross-shard HANDOFF at load (T0G08A-SYN-P142B) ------------------------
+handoff_ok = int(num(coord, "handoff_ok", 0))
+handoff_refused = int(num(coord, "handoff_refused", 0))
+handoff_last_id = int(num(coord, "handoff_last_id", 0))
+roster_sum = int(num(coord, "roster_sum", -1))
+roster_players = int(num(coord, "roster_players", 0))
+if handoff_on:
+    check(handoff_ok > 0,
+          "the coordinator handed live players between shards at load",
+          "(handoff_ok=%d every=%dms)" % (handoff_ok, handoff_every_ms))
+    check(handoff_refused == 0,
+          "no handoff was refused at load (every target was online and every source current)",
+          "(handoff_refused=%d)" % handoff_refused)
+    check(handoff_last_id >= handoff_ok,
+          "handoff ids are monotonic across the run",
+          "(last_id=%d ok=%d)" % (handoff_last_id, handoff_ok))
+    mismatch_ticks = int(num(coord, "roster_mismatch_ticks", -1))
+    roster_sum_peak = int(num(coord, "roster_sum_peak", 0))
+    check(mismatch_ticks == 0,
+          "every player stayed counted exactly once across the shards on every tick of the run",
+          "(mismatch_ticks=%d sum_peak=%d roster_peak=%d; end-of-run sum=%d is 0 because the shards unregister first)" % (
+              mismatch_ticks, roster_sum_peak, roster_peak, roster_sum))
+else:
+    check(handoff_ok == 0 and handoff_refused == 0,
+          "no handoff ran on a rung that did not ask for one",
+          "(handoff_ok=%d)" % handoff_ok)
+
 # --- real cross-shard routing ----------------------------------------------
 routed = int(num(coord, "routed_total", 0))
 dropped = int(num(coord, "dropped_total", 0))
@@ -1057,6 +1090,17 @@ if self_routed:
           "every routed event returned to the same shard (self-routed rung, NOT cross-shard traffic)",
           "(same_source=%d foreign=%d received=%d per-shard=%s)" % (
               same_source, foreign, received,
+              ",".join(str(r.get("routed_received")) for r in shard_rows)))
+elif handoff_on:
+    # A handoff can leave a player owned by the shard that emits for them, so
+    # the strict "no same-source delivery" law cannot hold on a handoff rung.
+    # What must hold: the stream is fully accounted for, real cross-shard
+    # traffic happened, and every shard received traffic.
+    check(foreign > 0 and foreign + same_source == received
+          and all(int(num(r, "routed_received", 0)) > 0 for r in shard_rows),
+          "the routed stream stayed fully accounted for under live handoffs (cross-shard traffic still flowed)",
+          "(foreign=%d same_source=%d received=%d per-shard=%s)" % (
+              foreign, same_source, received,
               ",".join(str(r.get("routed_received")) for r in shard_rows)))
 else:
     check(foreign == received and all(int(num(r, "routed_received", 0)) > 0 for r in shard_rows),
@@ -1260,6 +1304,9 @@ print("[meshscale] target: shards=%d shards_per_process=%d shard_processes=%d cl
 print("[meshscale] churn: enabled=%s guest_joins=%d guest_leaves=%d guest_failures=%d shard_joins=%d shard_leaves=%d roster_adds=%d roster_removes=%d roster_peak=%d" % (
     churn_on, guest_joins, guest_leaves, guest_failures, joins_sum,
     leaves_sum, shard_roster_adds, shard_roster_removes, roster_peak))
+print("[meshscale] handoff: enabled=%s every_ms=%d ok=%d refused=%d last_id=%d roster_sum_peak=%d mismatch_ticks=%d" % (
+    "on" if handoff_on else "off", handoff_every_ms, handoff_ok, handoff_refused,
+    handoff_last_id, int(num(coord, "roster_sum_peak", 0)), int(num(coord, "roster_mismatch_ticks", -1))))
 print("[meshscale] seats/routing: peak_peers_sum=%d client_joins=%d client_failures=%d shards_seen=%d roster_peak=%d emitted=%d coordinator_routed=%d dropped=%d by_player=%d by_shard=%d roster_messages=%d batch_max=%s received=%d foreign=%d same_source=%d self_routed=%d" % (
     peak_sum, guest_joins, guest_failures, shards_seen, roster_peak,
     emitted, routed, dropped, by_player, by_shard, roster_msgs,
