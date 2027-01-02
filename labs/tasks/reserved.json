@@ -24,6 +24,14 @@
       "at": "2027-01-02",
       "seq": 3,
       "state": "released"
+    },
+    {
+      "id": "T0G32C-DATA-1YXAR",
+      "lane": "DATA",
+      "owner": "data-buffy",
+      "at": "2027-01-02",
+      "seq": 4,
+      "state": "released"
     }
   ]
 }
