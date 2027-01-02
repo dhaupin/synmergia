@@ -26,6 +26,23 @@ minute slot, so two agents in two clones cannot mint the same key. The config
 that says so is `labs/tasks/tasks.config.json`, and it still reads the serial
 history (`T###-SYN-<nonce>`).
 
+## Claiming work
+
+`creadev-tasks next` is the normal way a lane picks work. The row is the brief:
+its title states the goal, its links carry the context, its id is the key.
+
+```sh
+creadev-tasks next labs/tasks --claim SYN-SCALE   # claimable rows, claimed in one call
+creadev-tasks close <KEY> --link '#565'           # close with the PR that shipped it
+```
+
+Four rules, and they are the whole process: **one row at a time**, **claim
+before work**, **close with the PR link**, and **run the focused gate sets for
+the touched files before merging** (`scripts/test_select.sh` names them; JOBS=2,
+one set at a time; the full sweep is CI's). A row that cannot be started as
+written gets its TITLE fixed (`creadev-tasks set <KEY> --title "..."`), never a
+brief written somewhere else.
+
 ## The gate
 
 ```sh

@@ -11,6 +11,7 @@
 // The name is validated (relative path components [a-z0-9_]+, no dots) so the
 // R2 key can never escape the audio/ prefix.
 import { RateLimiter, rateGate } from "../rate-limiter.js";
+import { assetKeys, isPreviewHost, proxyToProduction } from "./r2-key.js";
 const ONE_DAY = 86400;
 const AUDIO_LIMIT = new RateLimiter({ maxRequests: 240, windowMs: 60000 });
 const NAME_RE = /^[a-z0-9_]+(\/[a-z0-9_]+)*$/;
@@ -28,10 +29,15 @@ export const onRequest = async (ctx) => {
 		});
 	}
 	const key = "audio/" + name + ".wav";
+	// staging/ first on a staging host, then the shared object.
 
 	const bucket = ctx.env.R2_GAME_WASM;
 	if (bucket) {
-		const object = await bucket.get(key);
+		let object = null;
+		for (const candidate of assetKeys(ctx.request.url, key)) {
+			object = await bucket.get(candidate);
+			if (object) break;
+		}
 		if (object) {
 			const headers = new Headers();
 			headers.set("Content-Type", "audio/wav");
@@ -39,6 +45,16 @@ export const onRequest = async (ctx) => {
 			headers.set("Cache-Control", "public, max-age=" + ONE_DAY);
 			return new Response(object.body, { headers });
 		}
+	}
+
+	// A PREVIEW deployment cannot read the bucket at all (Cloudflare Pages' free
+	// tier binds R2 to the production environment only), so it serves the
+	// production deployment's response for the SAME path: one server-to-server
+	// fetch, no CORS, no shell change. A plan that binds R2 on Preview never
+	// reaches this -- the `staging/` object above wins.
+	if (isPreviewHost(ctx.request.url)) {
+	        const proxied = await proxyToProduction(ctx.request);
+	        if (proxied) return proxied;
 	}
 
 	// Fallback: the bundled copy (local build preview).
