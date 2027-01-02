@@ -159,7 +159,23 @@ func _audit(screen: String, node: Node) -> void:
 		# standalone panel keeps its authored header offset and there is no scene
 		# around it to seat it. Only a box inside the window is judged.
 		if board_rect.size.x > 0.0 and c != node and rect.position.y >= 0.0:
-			if not board_rect.intersects(rect):
+			var scroller := _nearest_scroller(c)
+			if scroller != null:
+				# A row below the fold is what a scroll IS, so only an axis the scroll
+				# does NOT move is judged: a shelf row wider than its pane is still a
+				# defect, a row past the fold is not.
+				var scroll_rect := scroller.get_global_rect()
+				var overflows := false
+				if scroller.horizontal_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED:
+					overflows = rect.position.x < scroll_rect.position.x - 1.0 \
+						or rect.end.x > scroll_rect.end.x + 1.0
+				if not overflows and scroller.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED:
+					overflows = rect.position.y < scroll_rect.position.y - 1.0 \
+						or rect.end.y > scroll_rect.end.y + 1.0
+				if overflows:
+					_add_finding("outside-board", label,
+						"rect=%s scroller=%s text='%s'" % [str(rect), str(scroll_rect), text])
+			elif not board_rect.intersects(rect):
 				_add_finding("outside-board", label,
 					"rect=%s board=%s text='%s'" % [str(rect), str(board_rect), text])
 		# 4. A button or dropdown with no text and no name: a bare glyph. A
@@ -170,6 +186,17 @@ func _audit(screen: String, node: Node) -> void:
 			if named.is_empty() and String(c.tooltip_text).is_empty() and String(c.get("aria_label") if "aria_label" in c else "").is_empty():
 				_add_finding("bare-button", label, "rect=%s" % str(rect.size))
 	print("  %s: %d controls, %d focusable" % [screen, controls.size(), focusable])
+
+
+## The scroll a control rides, if any: its rect lives in the scroll's content
+## space, so its position below the fold is not a defect.
+func _nearest_scroller(c: Control) -> ScrollContainer:
+	var at := c.get_parent()
+	while at != null:
+		if at is ScrollContainer:
+			return at as ScrollContainer
+		at = at.get_parent()
+	return null
 
 
 ## True when something under this control would actually draw: a visible child
@@ -183,6 +210,121 @@ func _has_drawn_descendant(n: Control) -> bool:
 		if r.size.x > 0.0 and r.size.y > 0.0:
 			return true
 	return false
+
+
+## The purse a staged shop trades against. A pane opened with no player reads no
+## purse and claims nothing, which is why the empty staging never showed the
+## defect this measures: a shelf with prices and 0 gold said nothing at all.
+const QuantityStepper = preload("res://ui/components/quantity_stepper.gd")
+
+const PROBE_BUYER := "ui_probe_buyer"
+const PROBE_GOLD := 20
+
+
+## Register a real purse for the staged panes. False when InventoryService is
+## absent, so a run outside a full boot says SKIP instead of inventing one.
+func _stage_purse(gold: int) -> bool:
+	var inv_service := root.get_node_or_null(NodePath("InventoryService"))
+	if inv_service == null:
+		return false
+	var bag := InventoryComponent.new()
+	bag.set_owner_id(PROBE_BUYER)
+	root.add_child(bag)
+	inv_service.register_inventory(PROBE_BUYER, bag)
+	bag.add_gold(gold)
+	return true
+
+
+func _drop_purse() -> void:
+	var inv_service := root.get_node_or_null(NodePath("InventoryService"))
+	var bag := root.get_node_or_null(NodePath(PROBE_BUYER))
+	if inv_service != null:
+		inv_service.unregister_inventory(PROBE_BUYER)
+	_drop(bag)
+
+
+## Stage a shelf and a thin purse on the pane the loop built. The generic
+## open("") leaves the shop empty, so every row-level class read silent.
+func _stage_shop(node: Node, purse_ok: bool) -> void:
+	var offering := load("res://data/npc_offerings/general_store.tres")
+	if offering == null:
+		return
+	node.set("_offering", offering)
+	node.set("_npc_data", null)
+	node.set("_player_id", PROBE_BUYER if purse_ok else "")
+	for call_name in ["_load_catalog", "_load_sellable", "_refresh_tabs", "_refresh_grid", "_refresh_info"]:
+		if node.has_method(call_name):
+			node.call(call_name)
+
+
+## THE OFFER A PLAYER CANNOT TAKE. A row prints a price and a Buy, and the Gold
+## row sits beside it. A lit Buy whose TRADE total is past that gold is the
+## defect: the press is the only way to learn the till says no. The reading is
+## the player's own -- the Gold number and the printed "total: N" -- so it cannot
+## agree with a bug in the code that draws them. Every row is walked, and each
+## one that is buyable at one unit is raised to the stepper's ceiling, because
+## one unit inside the purse can hide a trade past it.
+func _audit_shop_offer(screen: String, node: Control) -> void:
+	var stepper := node.find_child("QtyStepper", true, false) as QuantityStepper
+	var gold_row := node.find_child("GoldRow", true, false) as Control
+	var footer := node.find_child("Footer", true, false) as Control
+	var grid := node.find_child("ItemGrid", true, false) as Control
+	var info := node.find_child("InfoLabel", true, false) as Label
+	var buy: Button = null
+	if footer != null:
+		for child in footer.get_children():
+			var b := child as Button
+			if b != null and b.text == "Buy":
+				buy = b
+	var gold_label: Label = null
+	if gold_row != null:
+		for child in gold_row.get_children():
+			if child is Label:
+				gold_label = child
+	if stepper == null or buy == null or gold_label == null or grid == null or info == null:
+		print("  SKIP unpayable-offer (no stepper, Buy, gold row or grid on %s)" % screen)
+		return
+	var have := int(gold_label.text) if gold_label.text.is_valid_int() else 0
+	var lit := 0
+	var walked := 0
+	for i in range(grid.get_child_count()):
+		if not node.has_method("_select_slot"):
+			break
+		node.call("_select_slot", i, 0)
+		await _wait_frames(1)
+		walked += 1
+		if buy.disabled:
+			continue
+		lit += 1
+		var ceiling: int = maxi(1, int(stepper.max_value))
+		if ceiling <= 1:
+			continue
+		stepper.value = ceiling
+		await _wait_frames(2)
+		var total := _printed_total(info.text)
+		if not buy.disabled and total > have:
+			_add_finding("unpayable-offer", screen,
+				"row %d lights a Buy for a %d-gold trade on a %d-gold purse ('%s')"
+				% [i, total, have, info.text])
+		stepper.value = 1
+		await _wait_frames(1)
+	print("  %s: purse=%d rows=%d buyable-at-one=%d" % [screen, have, walked, lit])
+
+
+## The trade total the pane prints ("... (total: 24)"). -1 when the line states
+## no total, so a silent line never counts as an affordable one.
+static func _printed_total(line: String) -> int:
+	var at := line.find("total: ")
+	if at < 0:
+		return -1
+	var digits := ""
+	for i in range(at + 7, line.length()):
+		var ch := line[i]
+		if ch >= "0" and ch <= "9":
+			digits += ch
+		else:
+			break
+	return int(digits) if digits != "" else -1
 
 
 func _add_finding(kind: String, label: String, detail: String) -> void:
@@ -199,8 +341,16 @@ func _drop(node: Node) -> void:
 
 func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT_DIR)
-	print("probe_ui_screens: viewport %s renderer=%s" % [
-		str(root.get_visible_rect().size), RenderingServer.get_video_adapter_name()])
+	print("probe_ui_screens: viewport %s window %s renderer=%s" % [
+		str(root.get_visible_rect().size), str(root.size), RenderingServer.get_video_adapter_name()])
+	# The project STRETCHES one canvas into the window, so a smaller glass does not
+	# re-flow a single panel: a WIDTH/HEIGHT run measures the same layout the default
+	# run does. Say so, or a clean 800x450 report reads as proof the small window is
+	# fine when it was never laid out at that size.
+	var canvas := root.get_visible_rect().size
+	if Vector2(root.size) != canvas:
+		print("  NOTE the canvas is %s inside a %s window (stretch): every rect measured is canvas" % [
+			str(canvas), str(root.size)])
 	if RenderingServer.get_video_adapter_name().to_lower().contains("dummy"):
 		print("  FAIL the dummy renderer is active: run under a display, not --headless")
 		_fails += 1
@@ -234,8 +384,12 @@ func _run() -> void:
 		if node is Control:
 			(node as Control).set_anchors_preset(Control.PRESET_FULL_RECT)
 		await _wait_frames(3)
+		var purse_ok := false
+		if name == "11_shop":
+			purse_ok = _stage_purse(PROBE_GOLD)
+			_stage_shop(node, purse_ok)
 		if node.has_method("open"):
-			node.call("open", "")
+			node.call("open", PROBE_BUYER if name == "11_shop" and purse_ok else "")
 		if node.has_method("refresh"):
 			node.call("refresh")
 		await _wait_frames(3)
@@ -244,6 +398,9 @@ func _run() -> void:
 		print("  %s  %dx%d ink=%.2f colours=%d" % [name, st.get("w", 0), st.get("h", 0),
 			st.get("ink", 0.0), st.get("colours", 0)])
 		_audit(name, node)
+		if name == "11_shop":
+			await _audit_shop_offer(name, node as Control)
+			_drop_purse()
 		# The character-creation screen has a SECOND face: the class strip, which
 		# only exists after a species is picked. It is where the narrow-card
 		# legibility defects live, so the audit photographs it too.

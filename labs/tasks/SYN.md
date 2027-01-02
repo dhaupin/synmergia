@@ -17,11 +17,13 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T170-SYN-12TKW | EXPERIENCES: give sessions a consumer -- the reconnect registry | done | SYN-openhands | 2026-12-31 | #529 |
 | T171-SYN-GR90X | WORLD: The Bench world is retired -- a 100 m stage is a fixture, not a world record | done | SYN-openhands | 2027-01-01 | #550 |
 | T172-SYN-G1C90 | SECURITY: the moderation brain is off -- AutoResponse is disabled by default, so a cheat detection counts nothing, alerts no moderator and bans nobody | done | openhands-synmergia-experiences | 2027-01-01 | #482 #573 |
-| T173-SYN-K7M2X | UX: the first ten minutes read -- the class strip, the journal's empty state and the interior-pane header band, with an audit instrument and frames | in progress | ux-openhands | 2027-01-01 | - |
+| T173-SYN-K7M2X | UX: the first ten minutes read -- the class strip, the journal's empty state and the interior-pane header band, with an audit instrument and frames | done | ux-openhands | 2027-01-01 | #558 |
 | T174-SYN-XHV37 | WORLD: the ground-riding sweep -- one seat law (`GroundSeat`), the capitol belt that stood 9 km off it, and a probe that fails a hand-set Y | done | SYN-openhands | 2027-01-02 | #562 |
+| T175-SYN-6P55H | UX: price before the press -- a shop or stable row states the till's refusal before the click, at the trade's own quantity | in progress | ux-openhands | 2027-01-02 | - |
 | T176-SYN-3CZ2M | ART: a visual PR carries frames -- `shot_scene.sh` takes them at fixed spots outside the repo, and `gl_stage.sh` is the one staging owner (Mesa + Xvfb, no root) | done | SYN-openhands | 2027-01-02 | #574 |
 | T177-SYN-F7N1Y | EXPERIENCES: player-to-player parcel trading with escrow -- both sides put an item and gold into one trade, both confirm, and the goods move in one step with a receipt, on the mail (#432) bag/gold/receipt pattern | done | openhands-synmergia-experiences | 2027-01-01 | #432 #577 |
-| T179-SYN-J4AN7 | SECURITY: AntiCheat's dormant inputs -- mark agent seats, wire GM exemption and the periodic pass, and DELETE the checks no shard can ever feed, so a clean gate means clean | in progress | openhands-synmergia-experiences | 2027-01-01 | #405 |
+| T178-SYN-PK885 | CI: two tiers -- a push pays the fast sets and a promote pays the matrix; `scripts/testtiers.conf` is the one map and `test_tier.sh` its only reader | in progress | SYN-openhands | 2027-01-02 |  |
+| T179-SYN-J4AN7 | SECURITY: AntiCheat's dormant inputs -- mark agent seats, wire GM exemption and the periodic pass, and DELETE the checks no shard can ever feed, so a clean gate means clean | done | openhands-synmergia-experiences | 2027-01-03 | #405 #582 |
 | T0G06T-SYN-2MQPM | WORLD: housing, mail, quests and title IDs -- every system already has a row, a service and a test | done | world-freebuff | 2026-12-31 | #492 |
 | T0G06T-SYN-7JY32 | DATA: dead content and honest reachability -- every quest, item, recipe and gate reaches a door that reads its own fields | done | data-buffy | 2026-12-31 | #496 |
 | T0G06T-SYN-B0SCT | SECURITY: gate the baseline sweep and close the untrusted-input boundary | done | - | 2026-12-31 | #501 #499 #500 |

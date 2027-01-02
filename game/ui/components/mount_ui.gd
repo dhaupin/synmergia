@@ -376,6 +376,22 @@ func _shop_rows(player_id: String) -> Array:
 		var btn := _row_button("Buy_" + mount_id, "Buy %s" % display, "GoldButton")
 		btn.pressed.connect(_on_buy_pressed.bind(player_id, mount_id))
 		row.add_child(btn)
+		# THE PRICE IS SAID BEFORE THE PRESS. Eight identical lit Buy buttons for a
+		# rider with 0 gold was the frame's defect: the refusal existed, but only
+		# after a click spent on learning it. The row asks the till's own ladder
+		# now and says the same words beside the price.
+		var why: String = ""
+		if player_id != "" and _ride_service.has_method("purchase_refusal"):
+			why = _ride_service.purchase_refusal(player_id, mount_id)
+		if why != "":
+			label.size_flags_stretch_ratio = 2.0
+			btn.disabled = true
+			btn.tooltip_text = why
+			UIStyles.apply_accessibility(btn, "Buy %s" % display, why, Control.FOCUS_ALL)
+			var why_label := _row_label("ShopWhy_" + mount_id, why)
+			why_label.size_flags_stretch_ratio = 1.0
+			why_label.add_theme_color_override("font_color", UIStyles.COLORS.error)
+			row.add_child(why_label)
 		rows.append(row)
 	return rows
 
