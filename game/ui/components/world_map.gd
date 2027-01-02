@@ -2194,6 +2194,14 @@ func refresh_region_pins() -> void:
 
 
 func _atlas_marker_type(lm) -> int:
+	var marker := str(lm.get("map_marker")).strip_edges().to_lower()
+	match marker:
+		"town":
+			return 8
+		"gate":
+			return 6
+		"ankh", "shrine":
+			return 7
 	match int(lm.get("kind")):
 		0:
 			return 8

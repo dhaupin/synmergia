@@ -47,6 +47,7 @@ FAMILY_COLORS = {
     "events": (150, 110, 230),
     "factions": (110, 130, 240),
     "items": (180, 180, 190),
+    "landmarks": (120, 170, 200),
     "mounts": (200, 120, 60),
     "portals": (130, 80, 220),
     "quests": (230, 190, 90),

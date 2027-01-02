@@ -146,4 +146,22 @@ func _run() -> void:
 
 	_check("unknown landmark returns null", ds.get_landmark("landmark_does_not_exist") == null)
 
+	# E. art law: real icon path on disk + authored map marker.
+	var missing_icons: Array = []
+	var bad_markers: Array = []
+	for lm in all:
+		var ip := str(lm.icon_path).strip_edges()
+		if ip == "" or not ip.begins_with("res://icons/landmarks/") or not FileAccess.file_exists(ip):
+			missing_icons.append("%s -> '%s'" % [str(lm.id), ip])
+		if not lm.has_real_marker():
+			bad_markers.append("%s -> '%s'" % [str(lm.id), str(lm.map_marker)])
+	_check("every landmark row carries a real icon_path that exists on disk (%d rows)" % all.size(),
+		missing_icons.is_empty())
+	if not missing_icons.is_empty():
+		print("    missing landmark icons: " + str(missing_icons))
+	_check("every landmark row carries an authored map_marker, never the default site",
+		bad_markers.is_empty())
+	if not bad_markers.is_empty():
+		print("    bad landmark markers: " + str(bad_markers))
+
 	_finish()
