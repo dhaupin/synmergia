@@ -74,7 +74,7 @@ func _initialize() -> void:
 
 
 func _boot_globe() -> void:
-	_globe = await _boot.boot(self)
+	_globe = await _boot.boot_shipped(self)
 	_boot_ms = Time.get_ticks_msec() - _t0_ms
 	if _globe == null:
 		print("  FAIL: could not load globe_world.tscn")

@@ -126,7 +126,7 @@ func _run() -> void:
 		_finish()
 		return
 	var t_globe: int = Time.get_ticks_msec()
-	var globe: Node = await boot.boot(self, OPEN_WORLD_M)
+	var globe: Node = await boot.boot(self, OPEN_WORLD_M, "")
 	var globe_ms: int = Time.get_ticks_msec() - t_globe
 	var hero = boot.player(globe) if globe != null else null
 	_check("A the real globe boots with its own scene player", globe != null and hero != null,

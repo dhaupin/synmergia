@@ -40,7 +40,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var boot = load("res://tests/support/globe_boot.gd")
-	var globe: Node = await boot.boot(self, 20000.0)
+	var globe: Node = await boot.boot(self, 20000.0, "")
 	if globe == null:
 		printerr("FAIL: the globe did not boot")
 		quit(1)

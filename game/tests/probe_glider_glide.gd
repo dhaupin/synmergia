@@ -43,7 +43,7 @@ func _initialize() -> void:
 func _run() -> void:
 	await process_frame
 	var boot = load("res://tests/support/globe_boot.gd")
-	var globe: Node = await boot.boot(self, OPEN_WORLD_M)
+	var globe: Node = await boot.boot(self, OPEN_WORLD_M, "")
 	var hero: Node3D = boot.player(globe)
 	if hero == null:
 		push_error("PROBE FAIL: the globe booted no hero")

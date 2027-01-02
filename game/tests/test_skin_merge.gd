@@ -281,7 +281,7 @@ func _source(path: String) -> String:
 func _run() -> void:
 	await process_frame
 	var boot = load("res://tests/support/globe_boot.gd")
-	var globe: Node = await boot.boot(self, 20000.0)
+	var globe: Node = await boot.boot(self, 20000.0, "")
 	for i in 10:
 		await process_frame
 	# -- A: the live roster is folded AT MOUNT by every actor mount ----------

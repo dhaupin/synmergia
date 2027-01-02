@@ -68,7 +68,7 @@ func _run() -> void:
 	if kind != "bout":
 		_finish()
 		return
-	var globe: Node = await boot.boot(self, OPEN_WORLD_M)
+	var globe: Node = await boot.boot(self, OPEN_WORLD_M, "")
 	var hero = boot.player(globe) if globe != null else null
 	_check("B2 the globe boots with its own player body", globe != null and hero != null,
 			"globe=%s player=%s" % [str(globe != null), str(hero != null)])

@@ -387,7 +387,7 @@ func _leg_globe_hosted(law: GDScript, EnemyScript: GDScript, ds, svc, rooms: Arr
 		_check("D12 a dungeon body inside the globe scene stands on its room floor", false,
 			"the globe boot helper is missing, so nothing was measured")
 		return
-	var globe: Node = await boot.boot(self, OPEN_WORLD_M)
+	var globe: Node = await boot.boot(self, OPEN_WORLD_M, "")
 	if globe == null:
 		_check("D12 a dungeon body inside the globe scene stands on its room floor", false,
 			"the globe refused to boot, so nothing was measured")
@@ -481,7 +481,7 @@ func _leg_player_seated() -> void:
 	if zone == null:
 		_check("P0 the second dungeon record resolves", false, DUNGEONS[1])
 		return
-	var globe: Node = await boot.boot(self, OPEN_WORLD_M)
+	var globe: Node = await boot.boot(self, OPEN_WORLD_M, "")
 	if globe == null:
 		_check("P0 the globe boots (the player frame was NOT measured)", false,
 			"res://scenes/worlds/globe_world.tscn at %.0f m" % OPEN_WORLD_M)
