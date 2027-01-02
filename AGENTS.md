@@ -18,6 +18,17 @@
 > [SECURITY.md](./SECURITY.md) · [CREDITS.md](./CREDITS.md) ·
 > [TRADEMARK.md](./TRADEMARK.md) · [LICENSE](./LICENSE).
 
+> **Repo skills:** the eight how-to packets (art-tooling, models, images,
+> icons, skins, terrain, biome, props) live in
+> [`.agents/skills/`](./.agents/skills/), which is where an agent runtime
+> loads them from -- OpenHands reads `.agents/skills/<name>/SKILL.md` (older
+> builds read `.openhands/skills/`). [`skills/README.md`](./skills/README.md)
+> is only the index. A folder anywhere else is invisible to the loader, and a
+> SYMLINK does not work either: the loader skips a skill path that resolves
+> through one, so a move is `git mv` into `.agents/skills/`, never a link. A
+> running conversation keeps the copy it booted with, so a new or edited skill
+> reaches an agent only when a NEW conversation starts.
+
 ## Recent rounds -- moved to `labs/AGENTS_LOG.md`
 
 This file is a stable reference. The dated round logs that used to sit at the

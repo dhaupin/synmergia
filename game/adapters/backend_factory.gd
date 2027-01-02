@@ -112,6 +112,10 @@ const DURABLE_STORES := [
 	# backend) while AnticheatService kept a second, KV-shaped book; a
 	# restart forgot both. One ledger, named, durable.
 	"bans",
+	# T172-SYN-G1C90: the moderation ledger. AutoResponse wrote its exploit
+	# counts through the UNNAMED store, so a confirmed cheat left no row that
+	# survived the process -- the same shape as the title colour and the deed.
+	"auto_responses",
 ]
 
 # Store name -> which service consumes it. Just a comment map for now;
