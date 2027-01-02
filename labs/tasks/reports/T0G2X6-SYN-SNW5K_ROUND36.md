@@ -94,4 +94,4 @@ direction only.
   chart law and baked chart.
 - Lint sets (`lint/test_lint_*`): **5 passed, 0 failed**.
 - `python3 scripts/check_docs_links.py`: Markdown links OK (1163 files).
-- `sh scripts/tasks_gate.sh`: PASS (85 tasks, 4 open, 0 errors); log and board indexes regenerated.
+- `sh scripts/tasks_gate.sh`: PASS (86 tasks, 4 open, 0 errors); log and board indexes regenerated.
