@@ -20,9 +20,18 @@
 ## `seed_i`.
 ##
 ## The placement door (`place_landmarks`) is separable from the world scene:
-## it takes the landmark rows, keeps `world_id == "main"` rows whose id is
-## `landmark_biome_<kind>` with a KNOWN kind, and builds one structure at each
-## row's own dir. Unknown kinds and other worlds are skipped quietly.
+## it takes the landmark rows, keeps `world_id == "main"` rows whose id names a
+## KNOWN kind -- either `landmark_biome_<kind>` or one of the named world
+## landmarks below -- and builds one structure at each row's own dir. Named
+## structures whose landmark shares a site with an existing settlement
+## (Haven, the capitol strand) carry an authored tangent offset. Unknown kinds,
+## bands and other worlds are skipped quietly.
+##
+## Round 19 adds the seven placed main-world landmarks that are not biome
+## kinds: Haven Shore, Gloamwood Meadow, Gull Island, the High Tarn, the
+## Sundered Strait, Novo Concord and Nexus Central. `landmark_home_ring` (a
+## band of ridgelines, zero dir) and `landmark_deep_root` (a whole underworld,
+## zero dir) have no single point and are deliberately not built here.
 extends RefCounted
 
 const PropCollider = preload("res://entities/prop_collider.gd")
@@ -40,6 +49,35 @@ const KINDS: Array[String] = [
 	"tundra_cairn",
 	"swamp_causeway",
 ]
+
+## The seven placed main-world landmarks outside the biome set. Each kind id is
+## exactly the landmark's slug, mapped from its full record id below.
+const NAMED_KINDS: Array[String] = [
+	"haven_shore",
+	"gloamwood_meadow",
+	"gull_island",
+	"high_tarn",
+	"sundered_strait",
+	"novo_concord",
+	"nexus_central",
+]
+const NAMED_KIND_BY_ID: Dictionary = {
+	"landmark_haven_shore": "haven_shore",
+	"landmark_gloamwood_meadow": "gloamwood_meadow",
+	"landmark_gull_island": "gull_island",
+	"landmark_high_tarn": "high_tarn",
+	"landmark_sundered_strait": "sundered_strait",
+	"landmark_novo_concord": "novo_concord",
+	"landmark_nexus_central": "nexus_central",
+}
+## Authored tangent offsets (metres: x = tangent east, z = tangent forward of
+## `surface_basis`) for named landmarks whose record dir is already occupied by
+## an existing authored build: the Haven plaza, the capitol monolith strand.
+const SEAT_OFFSETS: Dictionary = {
+	"haven_shore": Vector3(10.0, 0.0, 18.0),
+	"novo_concord": Vector3(-29.4, 0.0, 17.0),
+	"nexus_central": Vector3(31.2, 0.0, 18.0),
+}
 
 ## One warning per unknown kind (a world boot asks once per atlas row).
 static var _warned: Dictionary = {}
@@ -93,16 +131,78 @@ static var _SWA_STONE: StandardMaterial3D = _make_mat(Color(0.42, 0.45, 0.40))
 static var _SWA_BANK: StandardMaterial3D = _make_shell_mat(Color(0.30, 0.28, 0.21))
 static var _SWA_GLOW: StandardMaterial3D = _make_glow(Color(0.95, 0.72, 0.40), Color(1.0, 0.58, 0.22), 1.0)
 
+# Haven Shore landing: warm limestone, wet dark stone, timber, bronze, ember.
+static var _HVN_STONE: StandardMaterial3D = _make_mat(Color(0.62, 0.58, 0.50))
+static var _HVN_DARK: StandardMaterial3D = _make_mat(Color(0.34, 0.35, 0.34))
+static var _HVN_WOOD: StandardMaterial3D = _make_mat(Color(0.40, 0.28, 0.17))
+static var _HVN_BRONZE: StandardMaterial3D = _make_mat(Color(0.76, 0.58, 0.26))
+static var _HVN_GLOW: StandardMaterial3D = _make_glow(Color(0.98, 0.74, 0.36), Color(1.0, 0.58, 0.22), 1.0)
+
+# Gloamwood Meadow: moss-grey stone, dark stone, timber, moss, thistle, pale glow.
+static var _GLO_STONE: StandardMaterial3D = _make_mat(Color(0.48, 0.50, 0.44))
+static var _GLO_DARK: StandardMaterial3D = _make_mat(Color(0.28, 0.31, 0.27))
+static var _GLO_WOOD: StandardMaterial3D = _make_mat(Color(0.36, 0.26, 0.17))
+static var _GLO_MOSS: StandardMaterial3D = _make_mat(Color(0.20, 0.38, 0.20))
+static var _GLO_THISTLE: StandardMaterial3D = _make_mat(Color(0.55, 0.34, 0.68))
+static var _GLO_GLOW: StandardMaterial3D = _make_glow(Color(0.72, 0.92, 0.95), Color(0.42, 0.80, 0.86), 0.9)
+
+# Gull Island: black basalt, survey stone, pale salt stone, timber, Concord teal.
+static var _GUL_BASALT: StandardMaterial3D = _make_mat(Color(0.18, 0.19, 0.22))
+static var _GUL_STONE: StandardMaterial3D = _make_mat(Color(0.55, 0.57, 0.58))
+static var _GUL_PALE: StandardMaterial3D = _make_mat(Color(0.82, 0.84, 0.82))
+static var _GUL_WOOD: StandardMaterial3D = _make_mat(Color(0.33, 0.26, 0.19))
+static var _GUL_BRONZE: StandardMaterial3D = _make_mat(Color(0.72, 0.58, 0.30))
+static var _GUL_GLOW: StandardMaterial3D = _make_glow(Color(0.45, 0.86, 0.95), Color(0.22, 0.72, 0.86), 1.0)
+
+# High Tarn: black highland rock, ash grey, snow, meltwater, ember.
+static var _TARN_BLACK: StandardMaterial3D = _make_mat(Color(0.16, 0.17, 0.20))
+static var _TARN_ASH: StandardMaterial3D = _make_mat(Color(0.38, 0.38, 0.40))
+static var _TARN_SNOW: StandardMaterial3D = _make_mat(Color(0.86, 0.91, 0.96))
+static var _TARN_WATER: StandardMaterial3D = _make_mat(Color(0.28, 0.55, 0.68))
+static var _TARN_GLOW: StandardMaterial3D = _make_glow(Color(0.95, 0.45, 0.16), Color(1.0, 0.36, 0.10), 1.1)
+
+# Sundered Strait: basalt, wet timber, dark timber, salt-pale, channel teal, amber.
+static var _STR_BASALT: StandardMaterial3D = _make_mat(Color(0.18, 0.20, 0.23))
+static var _STR_TIMBER: StandardMaterial3D = _make_mat(Color(0.33, 0.25, 0.17))
+static var _STR_TIMBER_DARK: StandardMaterial3D = _make_mat(Color(0.21, 0.16, 0.11))
+static var _STR_PALE: StandardMaterial3D = _make_mat(Color(0.76, 0.76, 0.70))
+static var _STR_TEAL: StandardMaterial3D = _make_mat(Color(0.22, 0.65, 0.62))
+static var _STR_GLOW: StandardMaterial3D = _make_glow(Color(0.95, 0.72, 0.35), Color(1.0, 0.58, 0.22), 1.0)
+
+# Novo Concord waterfront: city stone, deep stone, bronze, Concord blue, glow, timber.
+static var _CON_STONE: StandardMaterial3D = _make_mat(Color(0.62, 0.58, 0.50))
+static var _CON_DARK: StandardMaterial3D = _make_mat(Color(0.32, 0.31, 0.30))
+static var _CON_BRONZE: StandardMaterial3D = _make_mat(Color(0.76, 0.60, 0.28))
+static var _CON_BANNER: StandardMaterial3D = _make_mat(Color(0.22, 0.36, 0.62))
+static var _CON_GLOW: StandardMaterial3D = _make_glow(Color(0.35, 0.82, 0.95), Color(0.20, 0.68, 0.88), 1.0)
+static var _CON_WOOD: StandardMaterial3D = _make_mat(Color(0.36, 0.26, 0.18))
+
+# Nexus Central gate: machine metal, dark steel, copper, pale concrete, teal, amber.
+static var _NEX_METAL: StandardMaterial3D = _make_mat(Color(0.30, 0.32, 0.35))
+static var _NEX_DARK: StandardMaterial3D = _make_mat(Color(0.16, 0.18, 0.21))
+static var _NEX_COPPER: StandardMaterial3D = _make_mat(Color(0.62, 0.42, 0.24))
+static var _NEX_PALE: StandardMaterial3D = _make_mat(Color(0.58, 0.57, 0.52))
+static var _NEX_GLOW: StandardMaterial3D = _make_glow(Color(0.35, 0.88, 0.95), Color(0.18, 0.72, 0.86), 1.0)
+static var _NEX_AMBER: StandardMaterial3D = _make_glow(Color(0.95, 0.68, 0.28), Color(1.0, 0.52, 0.16), 1.0)
+
 
 ## The kind slug a landmark id names, or "" when the id is not a biome
 ## landmark or names a kind this builder does not own.
 static func kind_for_landmark(id: String) -> String:
+	if NAMED_KIND_BY_ID.has(id):
+		return str(NAMED_KIND_BY_ID[id])
 	if not id.begins_with(PREFIX):
 		return ""
 	var slug: String = id.substr(PREFIX.length())
 	if not KINDS.has(slug):
 		return ""
 	return slug
+
+
+## The authored tangent offset for a named landmark, zero for kinds that stand
+## directly on their record dir.
+static func seat_offset_for_kind(kind: String) -> Vector3:
+	return SEAT_OFFSETS.get(kind, Vector3.ZERO)
 
 
 ## The palette of one kind (its distinct authored materials), [] for unknown.
@@ -120,6 +220,20 @@ static func palette(kind: String) -> Array:
 			return [_TUN_STONE, _TUN_PALE, _TUN_DARK, _TUN_LICHEN, _TUN_WOOD, _TUN_GLOW]
 		"swamp_causeway":
 			return [_SWA_TIMBER, _SWA_TIMBER_DARK, _SWA_REED, _SWA_STONE, _SWA_BANK, _SHADOW, _SWA_GLOW]
+		"haven_shore":
+			return [_HVN_STONE, _HVN_DARK, _HVN_WOOD, _HVN_BRONZE, _HVN_GLOW]
+		"gloamwood_meadow":
+			return [_GLO_STONE, _GLO_DARK, _GLO_WOOD, _GLO_MOSS, _GLO_THISTLE, _GLO_GLOW]
+		"gull_island":
+			return [_GUL_BASALT, _GUL_STONE, _GUL_PALE, _GUL_WOOD, _GUL_BRONZE, _GUL_GLOW]
+		"high_tarn":
+			return [_TARN_BLACK, _TARN_ASH, _TARN_SNOW, _TARN_WATER, _TARN_GLOW]
+		"sundered_strait":
+			return [_STR_BASALT, _STR_TIMBER, _STR_TIMBER_DARK, _STR_PALE, _STR_TEAL, _STR_GLOW]
+		"novo_concord":
+			return [_CON_STONE, _CON_DARK, _CON_BRONZE, _CON_BANNER, _CON_GLOW, _CON_WOOD]
+		"nexus_central":
+			return [_NEX_METAL, _NEX_DARK, _NEX_COPPER, _NEX_PALE, _NEX_GLOW, _NEX_AMBER]
 	return []
 
 
@@ -150,6 +264,20 @@ static func seed_for_kind(kind: String) -> int:
 			return 71
 		"swamp_causeway":
 			return 89
+		"haven_shore":
+			return 101
+		"gloamwood_meadow":
+			return 113
+		"gull_island":
+			return 127
+		"high_tarn":
+			return 139
+		"sundered_strait":
+			return 151
+		"novo_concord":
+			return 163
+		"nexus_central":
+			return 179
 	return 0
 
 
@@ -163,7 +291,7 @@ static func build(parent: Node3D, kind: String, planet_radius: float, ground_lif
 		dir: Vector3, ground_h: float, seed_i: int, ground_h_at: Callable = Callable()) -> Node3D:
 	if parent == null:
 		return null
-	if not KINDS.has(kind):
+	if not KINDS.has(kind) and not NAMED_KINDS.has(kind):
 		if not _warned.has(kind):
 			_warned[kind] = true
 			push_warning("BiomeLandmark: unknown kind '%s' -- skipped" % kind)
@@ -194,6 +322,20 @@ static func build(parent: Node3D, kind: String, planet_radius: float, ground_lif
 			_build_tundra_cairn(node, rng)
 		"swamp_causeway":
 			_build_swamp_causeway(node, rng, g)
+		"haven_shore":
+			_build_haven_shore(node, rng)
+		"gloamwood_meadow":
+			_build_gloamwood_meadow(node, rng)
+		"gull_island":
+			_build_gull_island(node, rng)
+		"high_tarn":
+			_build_high_tarn(node, rng)
+		"sundered_strait":
+			_build_sundered_strait(node, rng)
+		"novo_concord":
+			_build_novo_concord(node, rng)
+		"nexus_central":
+			_build_nexus_central(node, rng)
 	PropCollider.attach(node)
 	# THE DRESS MERGE: every landmark part is an auto-named leaf sharing one of
 	# the kind's 4-7 palette materials, so the whole structure folds to one draw
@@ -233,6 +375,10 @@ static func place_landmarks(parent: Node3D, rows: Array, planet_radius: float,
 		if dir.length_squared() < 0.000001:
 			continue
 		dir = dir.normalized()
+		var off: Vector3 = seat_offset_for_kind(kind)
+		if off.length_squared() > 0.000001:
+			var base_frame: Basis = surface_basis(dir)
+			dir = (dir * planet_radius + base_frame.x * off.x + base_frame.z * off.z).normalized()
 		var gh: float = 0.0
 		if ground_h_at.is_valid():
 			gh = float(ground_h_at.call(dir))
@@ -860,6 +1006,228 @@ static func _build_swamp_causeway(root: Node3D, rng: RandomNumberGenerator, g: C
 	_sphere(root, "CausewayLantern", lantern_pos, 0.28, _SWA_GLOW)
 	# Contact shadow across deck, bank and pond surface.
 	_contact_shadow(root, g, 0.4, 0.0, 5.6, 3.4, _SHADOW, 0.48, water_y, 16, 10)
+
+
+# -- named world landmarks (round 19) ------------------------------------------
+# Seven placed main-world landmarks outside the biome set. Each is a real
+# walk-to structure in the same material/primitive/pivot dialect as the biome
+# landmarks: origin at the base, +Y radial up, deterministic per kind.
+static func _build_haven_shore(root: Node3D, _rng: RandomNumberGenerator) -> void:
+	# The first shore: a limestone landing slab with a tablet-bearer waystone,
+	# two harbor posts bearing amber lanterns, and bronze-bound bollards.
+	_box(root, "HavenSlab", Vector3(0, 0.45, 0), Vector3(6.4, 0.9, 5.2), _HVN_STONE)
+	_box(root, "HavenSlabEdge", Vector3(0, 0.94, 0), Vector3(6.8, 0.14, 5.6), _HVN_DARK)
+	_box(root, "HavenStep", Vector3(0, 0.16, 3.1), Vector3(4.8, 0.32, 1.6), _HVN_DARK)
+	_box(root, "HavenWaystone", Vector3(0, 4.5, 0), Vector3(1.9, 7.2, 1.2), _HVN_STONE)
+	_box(root, "HavenArrisL", Vector3(-0.98, 4.5, 0), Vector3(0.14, 7.2, 1.28), _HVN_DARK)
+	_box(root, "HavenArrisR", Vector3(0.98, 4.5, 0), Vector3(0.14, 7.2, 1.28), _HVN_DARK)
+	_box(root, "HavenBand0", Vector3(0, 2.6, 0.62), Vector3(1.35, 0.18, 0.08), _HVN_BRONZE)
+	_box(root, "HavenBand1", Vector3(0, 3.6, 0.62), Vector3(1.35, 0.18, 0.08), _HVN_BRONZE)
+	_box(root, "HavenGlyph0", Vector3(0, 4.7, 0.62), Vector3(0.7, 0.5, 0.08), _HVN_GLOW)
+	_box(root, "HavenGlyph1", Vector3(0, 5.7, 0.62), Vector3(1.0, 0.16, 0.08), _HVN_GLOW)
+	_prism(root, "HavenCap", Vector3(0, 8.7, 0), Vector3(2.6, 1.3, 1.6), _HVN_DARK)
+	_sphere(root, "HavenFinial", Vector3(0, 9.55, 0), 0.3, _HVN_BRONZE)
+	for side in [-1.0, 1.0]:
+		var px: float = float(side) * 2.45
+		_cyl(root, "HavenPost", Vector3(px, 2.75, 1.9), 0.17, 0.22, 5.3, _HVN_WOOD)
+		_cyl(root, "HavenPostBand", Vector3(px, 4.9, 1.9), 0.23, 0.23, 0.2, _HVN_BRONZE)
+		_cyl(root, "HavenRope", Vector3(px, 0.35, 2.6), 0.34, 0.4, 0.22, _HVN_DARK)
+		_sphere(root, "HavenLantern", Vector3(px, 4.25, 2.05), 0.24, _HVN_GLOW)
+		_cyl(root, "HavenBollard", Vector3(float(side) * 2.85, 0.85, 0.6), 0.24, 0.3, 1.7, _HVN_DARK)
+		_sphere(root, "HavenBollardCap", Vector3(float(side) * 2.85, 1.76, 0.6), 0.27, _HVN_BRONZE)
+	_box(root, "HavenBeam", Vector3(0, 5.45, 1.9), Vector3(5.5, 0.28, 0.3), _HVN_WOOD)
+	_box(root, "HavenBeamBand", Vector3(0, 5.45, 1.9), Vector3(1.1, 0.32, 0.34), _HVN_BRONZE)
+	_cyl(root, "HavenShoalRope", Vector3(-2.2, 0.18, 2.3), 0.5, 0.55, 0.16, _HVN_WOOD)
+
+
+static func _build_gloamwood_meadow(root: Node3D, _rng: RandomNumberGenerator) -> void:
+	# A thistle-cut boundary stone at the treeline, split-rail fence on both
+	# sides, a hanging pale lantern and the stile steps over the wet grass.
+	_box(root, "GloamStone", Vector3(0, 3.6, 0), Vector3(1.7, 7.2, 1.1), _GLO_STONE)
+	_box(root, "GloamArrisL", Vector3(-0.88, 3.6, 0), Vector3(0.12, 7.2, 1.18), _GLO_DARK)
+	_box(root, "GloamArrisR", Vector3(0.88, 3.6, 0), Vector3(0.12, 7.2, 1.18), _GLO_DARK)
+	_prism(root, "GloamCap", Vector3(0, 7.75, 0), Vector3(2.3, 1.1, 1.5), _GLO_MOSS)
+	_box(root, "GloamMossBaseL", Vector3(-0.75, 0.22, 0.25), Vector3(1.2, 0.44, 1.1), _GLO_MOSS)
+	_box(root, "GloamMossBaseR", Vector3(0.78, 0.18, -0.2), Vector3(1.0, 0.36, 0.9), _GLO_MOSS)
+	_box(root, "GloamThistleStem", Vector3(0, 4.6, 0.58), Vector3(0.14, 2.3, 0.1), _GLO_THISTLE)
+	_sphere(root, "GloamThistleBloom", Vector3(0, 5.85, 0.6), 0.34, _GLO_THISTLE, Vector3(1.0, 0.85, 0.4))
+	_box(root, "GloamThistleLeafL", Vector3(-0.32, 4.55, 0.59), Vector3(0.5, 0.14, 0.08), _GLO_THISTLE, Vector3(0, 0, 0.5))
+	_box(root, "GloamThistleLeafR", Vector3(0.32, 4.95, 0.59), Vector3(0.5, 0.14, 0.08), _GLO_THISTLE, Vector3(0, 0, -0.5))
+	_box(root, "GloamGlyph0", Vector3(0, 2.6, 0.58), Vector3(1.0, 0.14, 0.08), _GLO_GLOW)
+	_box(root, "GloamGlyph1", Vector3(0, 3.2, 0.58), Vector3(0.7, 0.14, 0.08), _GLO_GLOW)
+	for side in [-1.0, 1.0]:
+		var px: float = float(side) * 3.1
+		var fx: float = float(side) * 5.1
+		_box(root, "GloamPost", Vector3(px, 2.8, -0.8), Vector3(0.34, 5.6, 0.34), _GLO_WOOD, Vector3(0, 0, float(side) * 0.05))
+		_box(root, "GloamPostFar", Vector3(fx, 2.2, -0.8), Vector3(0.3, 4.4, 0.3), _GLO_WOOD, Vector3(0, 0, -float(side) * 0.07))
+		_box(root, "GloamRailTop", Vector3(float(side) * 4.1, 3.25, -0.8), Vector3(2.1, 0.2, 0.14), _GLO_WOOD)
+		_box(root, "GloamRailLow", Vector3(float(side) * 4.1, 2.05, -0.8), Vector3(2.1, 0.2, 0.14), _GLO_WOOD)
+	_box(root, "GloamLanternArm", Vector3(3.1, 4.95, -0.3), Vector3(0.14, 0.14, 1.1), _GLO_WOOD)
+	_sphere(root, "GloamLantern", Vector3(3.1, 4.65, 0.2), 0.24, _GLO_GLOW)
+	_box(root, "GloamStileStep", Vector3(0, 0.7, 1.5), Vector3(2.4, 0.25, 1.0), _GLO_WOOD)
+	_box(root, "GloamStileStepLow", Vector3(0, 0.35, 2.1), Vector3(2.4, 0.22, 0.9), _GLO_WOOD)
+
+
+static func _build_gull_island(root: Node3D, rng: RandomNumberGenerator) -> void:
+	# The black basalt survey cairn with its Concord mast and beacon, moor posts
+	# and the survey stele facing the landing.
+	_cyl(root, "GullBase", Vector3(0, 0.6, 0), 3.6, 4.0, 1.2, _GUL_BASALT)
+	_cyl(root, "GullBaseBand", Vector3(0, 1.28, 0), 3.2, 3.4, 0.22, _GUL_STONE)
+	var gw: Array = [4.5, 3.9, 3.2, 2.4, 1.6]
+	var gd: Array = [4.0, 3.4, 2.8, 2.1, 1.4]
+	var gh: Array = [1.15, 1.05, 0.95, 0.85, 0.75]
+	var gm: Array = [_GUL_STONE, _GUL_BASALT, _GUL_PALE, _GUL_STONE, _GUL_BASALT]
+	var gcy: float = 1.35
+	for i in range(gw.size()):
+		var h: float = float(gh[i])
+		_box(root, "GullCairn%d" % i, Vector3(rng.randf_range(-0.08, 0.08), gcy + h * 0.5, rng.randf_range(-0.08, 0.08)),
+			Vector3(float(gw[i]), h, float(gd[i])), gm[i], Vector3(0, rng.randf_range(-0.08, 0.08), 0))
+		gcy += h
+	_sphere(root, "GullCap", Vector3(0, gcy + 0.22, 0), 0.55, _GUL_PALE, Vector3(1.1, 0.7, 1.0))
+	_cyl(root, "GullMast", Vector3(0, gcy + 2.5, 0), 0.09, 0.15, 5.1, _GUL_WOOD)
+	_box(root, "GullArmLow", Vector3(0, gcy + 1.95, 0), Vector3(3.4, 0.18, 0.18), _GUL_WOOD)
+	_box(root, "GullArmHigh", Vector3(0, gcy + 3.1, 0), Vector3(2.2, 0.16, 0.16), _GUL_WOOD)
+	_cyl(root, "GullBeaconCollar", Vector3(0, gcy + 4.9, 0), 0.3, 0.22, 0.2, _GUL_BRONZE)
+	_sphere(root, "GullBeacon", Vector3(0, gcy + 5.2, 0), 0.28, _GUL_GLOW)
+	_box(root, "GullSurveyPlaque", Vector3(0, 2.55, 1.72), Vector3(1.5, 1.1, 0.16), _GUL_PALE)
+	_box(root, "GullSurveyBand", Vector3(0, 2.75, 1.81), Vector3(1.1, 0.14, 0.05), _GUL_GLOW)
+	_box(root, "GullSurveyMark", Vector3(0, 2.35, 1.81), Vector3(0.6, 0.22, 0.05), _GUL_BRONZE)
+	for side in [-1.0, 1.0]:
+		var mx: float = float(side) * 2.9
+		_box(root, "GullMoorPost", Vector3(mx, 2.3, 2.0), Vector3(0.32, 4.6, 0.32), _GUL_WOOD, Vector3(0, 0, float(side) * 0.06))
+		_cyl(root, "GullMoorCap", Vector3(mx, 4.65, 2.0), 0.22, 0.2, 0.2, _GUL_BRONZE)
+		_cyl(root, "GullRope", Vector3(mx, 0.35, 2.65), 0.32, 0.38, 0.2, _GUL_STONE)
+
+
+static func _build_high_tarn(root: Node3D, rng: RandomNumberGenerator) -> void:
+	# The snowmelt basin: a dark snow-capped rim, a six-layer ash cairn, the
+	# Stair Keeper's ember stone, a kerbed melt channel and side stair blocks.
+	var rim: Array = [[-4.0, 0.8, -0.6], [-2.6, 1.0, -2.6], [0.0, 1.1, -3.2], [2.6, 1.0, -2.6], [4.0, 0.8, -0.6]]
+	for i in range(rim.size()):
+		var rp: Array = rim[i]
+		var rx: float = float(rp[0])
+		var ry: float = float(rp[1])
+		var rz: float = float(rp[2])
+		_box(root, "TarnRim%d" % i, Vector3(rx, ry, rz), Vector3(1.6, ry * 2.0, 1.3), _TARN_BLACK)
+		_box(root, "TarnRimSnow%d" % i, Vector3(rx, ry * 2.0 + 0.08, rz), Vector3(1.55, 0.16, 1.25), _TARN_SNOW)
+	var tw: Array = [4.4, 3.7, 3.0, 2.4, 1.8, 1.25]
+	var td: Array = [3.8, 3.2, 2.6, 2.1, 1.6, 1.15]
+	var th: Array = [1.5, 1.35, 1.25, 1.15, 1.0, 0.9]
+	var tm: Array = [_TARN_BLACK, _TARN_ASH, _TARN_BLACK, _TARN_ASH, _TARN_BLACK, _TARN_ASH]
+	var tcy: float = 0.0
+	for i in range(tw.size()):
+		var hh: float = float(th[i])
+		_box(root, "TarnLayer%d" % i, Vector3(rng.randf_range(-0.06, 0.06), tcy + hh * 0.5, rng.randf_range(-0.06, 0.06)),
+			Vector3(float(tw[i]), hh, float(td[i])), tm[i], Vector3(0, rng.randf_range(-0.06, 0.06), 0))
+		tcy += hh
+	_sphere(root, "TarnSnowCap", Vector3(0, tcy + 0.28, 0), 0.7, _TARN_SNOW, Vector3(1.15, 0.7, 1.05))
+	_box(root, "TarnMarker", Vector3(-3.5, 4.2, 0.0), Vector3(1.3, 8.2, 1.15), _TARN_BLACK)
+	_box(root, "TarnMarkerBand0", Vector3(-3.5, 2.2, 0.0), Vector3(1.42, 0.18, 1.27), _TARN_ASH)
+	_box(root, "TarnMarkerBand1", Vector3(-3.5, 5.8, 0.0), Vector3(1.42, 0.18, 1.27), _TARN_ASH)
+	_box(root, "TarnMarkerEmber", Vector3(-3.5, 4.1, 0.62), Vector3(0.55, 0.75, 0.1), _TARN_GLOW)
+	_prism(root, "TarnMarkerCap", Vector3(-3.5, 8.7, 0.0), Vector3(1.8, 1.0, 1.5), _TARN_SNOW)
+	_sphere(root, "TarnSnow0", Vector3(1.4, 1.55, 0.4), 0.5, _TARN_SNOW, Vector3(1.2, 0.35, 1.0))
+	_sphere(root, "TarnSnow1", Vector3(-1.3, 2.9, 0.6), 0.48, _TARN_SNOW, Vector3(1.2, 0.35, 1.0))
+	_sphere(root, "TarnSnow2", Vector3(1.0, 4.15, 0.3), 0.44, _TARN_SNOW, Vector3(1.1, 0.35, 0.95))
+	_box(root, "TarnKerbL", Vector3(-0.85, 0.2, 3.7), Vector3(0.3, 0.4, 3.4), _TARN_BLACK)
+	_box(root, "TarnKerbR", Vector3(0.85, 0.2, 3.7), Vector3(0.3, 0.4, 3.4), _TARN_BLACK)
+	_box(root, "TarnMelt", Vector3(0, 0.24, 3.7), Vector3(1.15, 0.12, 3.1), _TARN_WATER)
+	_box(root, "TarnSpillLip", Vector3(0, 0.32, 5.35), Vector3(2.0, 0.26, 0.4), _TARN_ASH)
+	_box(root, "TarnStep0", Vector3(3.2, 0.25, 1.4), Vector3(1.7, 0.5, 1.1), _TARN_BLACK)
+	_box(root, "TarnStep1", Vector3(2.9, 0.65, 1.0), Vector3(1.5, 0.6, 1.1), _TARN_ASH)
+	_box(root, "TarnStep2", Vector3(2.6, 1.05, 0.6), Vector3(1.3, 0.7, 1.1), _TARN_BLACK)
+	_box(root, "TarnFootL", Vector3(-2.8, 0.35, 2.0), Vector3(1.3, 0.7, 1.0), _TARN_BLACK)
+	_box(root, "TarnFootSnowL", Vector3(-2.8, 0.74, 2.0), Vector3(1.25, 0.1, 0.95), _TARN_SNOW)
+
+
+static func _build_sundered_strait(root: Node3D, _rng: RandomNumberGenerator) -> void:
+	# The strait's tide beacon: a timber deck on four pilings above the channel,
+	# broken keel ribs at the base, a chart table, a ladder and a lamp mast.
+	for sx in [-2.0, 2.0]:
+		for sz in [-1.5, 1.5]:
+			_box(root, "StraitPiling", Vector3(float(sx), 3.2, float(sz)), Vector3(0.42, 6.4, 0.42), _STR_TIMBER_DARK, Vector3(0, 0, float(sx) * 0.015))
+	_box(root, "StraitBraceX0", Vector3(0, 2.1, 1.5), Vector3(4.6, 0.2, 0.22), _STR_TIMBER)
+	_box(root, "StraitBraceX1", Vector3(0, 2.1, -1.5), Vector3(4.6, 0.2, 0.22), _STR_TIMBER)
+	_box(root, "StraitBraceZ0", Vector3(2.0, 3.5, 0), Vector3(0.22, 0.2, 3.4), _STR_TIMBER)
+	_box(root, "StraitBraceZ1", Vector3(-2.0, 3.5, 0), Vector3(0.22, 0.2, 3.4), _STR_TIMBER)
+	_box(root, "StraitDeck", Vector3(0, 6.6, 0), Vector3(5.6, 0.32, 4.6), _STR_TIMBER)
+	_box(root, "StraitDeckEdge", Vector3(0, 6.77, 0), Vector3(5.8, 0.1, 4.8), _STR_PALE)
+	_box(root, "StraitRib0", Vector3(-2.5, 2.4, 0.3), Vector3(0.22, 4.8, 0.32), _STR_TIMBER_DARK, Vector3(0, 0.2, 0.16))
+	_box(root, "StraitRib1", Vector3(2.45, 2.1, -0.3), Vector3(0.2, 4.2, 0.3), _STR_TIMBER_DARK, Vector3(0, -0.3, -0.2))
+	_box(root, "StraitRib2", Vector3(0.1, 1.8, -2.15), Vector3(0.2, 3.6, 0.3), _STR_TIMBER_DARK, Vector3(0.22, 0.1, 0))
+	_box(root, "StraitChartTable", Vector3(-1.4, 7.05, 0.9), Vector3(1.6, 0.5, 1.0), _STR_PALE)
+	_box(root, "StraitChartTop", Vector3(-1.4, 7.32, 0.9), Vector3(1.8, 0.12, 1.2), _STR_TEAL)
+	_cyl(root, "StraitMast", Vector3(0, 9.7, -0.6), 0.11, 0.17, 5.9, _STR_TIMBER_DARK)
+	_box(root, "StraitArm", Vector3(0, 11.0, -0.6), Vector3(2.8, 0.18, 0.18), _STR_TIMBER_DARK)
+	_box(root, "StraitMarkL", Vector3(-1.25, 10.5, -0.6), Vector3(0.28, 0.85, 0.12), _STR_TEAL)
+	_box(root, "StraitMarkR", Vector3(1.25, 10.5, -0.6), Vector3(0.28, 0.85, 0.12), _STR_TEAL)
+	_sphere(root, "StraitLantern", Vector3(0, 12.75, -0.6), 0.35, _STR_GLOW)
+	_cyl(root, "StraitLanternCap", Vector3(0, 13.1, -0.6), 0.16, 0.4, 0.22, _STR_TIMBER_DARK)
+	for i in range(5):
+		_box(root, "StraitRung%d" % i, Vector3(2.52, 1.0 + 1.25 * float(i), 2.05), Vector3(0.75, 0.15, 0.16), _STR_TIMBER)
+	_box(root, "StraitLadderRailL", Vector3(2.15, 3.5, 2.05), Vector3(0.12, 6.6, 0.12), _STR_TIMBER_DARK)
+	_box(root, "StraitLadderRailR", Vector3(2.9, 3.5, 2.05), Vector3(0.12, 6.6, 0.12), _STR_TIMBER_DARK)
+
+
+static func _build_novo_concord(root: Node3D, _rng: RandomNumberGenerator) -> void:
+	# The Concord waterfront: a stone quay with the ledger monolith, a blue
+	# banner mast, bronze-bound bollards and cargo at the pier head.
+	_box(root, "ConcordQuay", Vector3(0, 0.4, 0), Vector3(6.0, 0.8, 5.0), _CON_STONE)
+	_box(root, "ConcordQuayEdge", Vector3(0, 0.86, 0), Vector3(6.4, 0.12, 5.4), _CON_DARK)
+	_box(root, "ConcordStep", Vector3(0, 0.16, 3.2), Vector3(4.4, 0.32, 1.6), _CON_DARK)
+	_box(root, "ConcordLedger", Vector3(0, 3.8, 0), Vector3(1.8, 6.2, 1.2), _CON_STONE)
+	_box(root, "ConcordLedgerL", Vector3(-0.93, 3.8, 0), Vector3(0.14, 6.2, 1.28), _CON_DARK)
+	_box(root, "ConcordLedgerR", Vector3(0.93, 3.8, 0), Vector3(0.14, 6.2, 1.28), _CON_DARK)
+	_box(root, "ConcordBand0", Vector3(0, 2.2, 0.62), Vector3(1.35, 0.18, 0.08), _CON_BRONZE)
+	_box(root, "ConcordBand1", Vector3(0, 5.2, 0.62), Vector3(1.35, 0.18, 0.08), _CON_BRONZE)
+	_box(root, "ConcordGlyph", Vector3(0, 3.7, 0.62), Vector3(1.0, 1.5, 0.08), _CON_GLOW)
+	_box(root, "ConcordGlyphBar", Vector3(0, 3.7, 0.68), Vector3(0.16, 1.5, 0.06), _CON_DARK)
+	_prism(root, "ConcordCap", Vector3(0, 7.5, 0), Vector3(2.4, 1.1, 1.6), _CON_DARK)
+	_sphere(root, "ConcordFinial", Vector3(0, 8.25, 0), 0.3, _CON_BRONZE)
+	_cyl(root, "ConcordMast", Vector3(-2.5, 5.2, -1.5), 0.12, 0.16, 9.0, _CON_WOOD)
+	_sphere(root, "ConcordMastFinial", Vector3(-2.5, 9.8, -1.5), 0.18, _CON_BRONZE)
+	_box(root, "ConcordArm", Vector3(-1.9, 8.8, -1.5), Vector3(1.5, 0.16, 0.16), _CON_WOOD)
+	_box(root, "ConcordBanner", Vector3(-1.25, 7.55, -1.5), Vector3(0.95, 2.2, 0.08), _CON_BANNER)
+	_box(root, "ConcordBannerStripe", Vector3(-1.25, 8.2, -1.43), Vector3(0.68, 0.18, 0.05), _CON_BRONZE)
+	_box(root, "ConcordBannerTail", Vector3(-1.25, 6.35, -1.5), Vector3(0.32, 0.4, 0.05), _CON_BANNER, Vector3(0, 0, 0.2))
+	for side in [-1.0, 1.0]:
+		var bx: float = float(side) * 2.55
+		_cyl(root, "ConcordBollard", Vector3(bx, 1.25, 2.1), 0.26, 0.32, 1.7, _CON_DARK)
+		_sphere(root, "ConcordBollardCap", Vector3(bx, 2.14, 2.1), 0.28, _CON_BRONZE)
+	_box(root, "ConcordCrate0", Vector3(2.1, 1.25, -1.7), Vector3(1.2, 0.9, 1.1), _CON_WOOD)
+	_box(root, "ConcordCrate1", Vector3(2.2, 2.05, -1.65), Vector3(0.95, 0.7, 0.9), _CON_WOOD)
+	_box(root, "ConcordCrateBand", Vector3(2.2, 2.05, -1.65), Vector3(1.0, 0.12, 0.95), _CON_BRONZE)
+
+
+static func _build_nexus_central(root: Node3D, _rng: RandomNumberGenerator) -> void:
+	# The old-world gantry gate: two copper-banded pylons, a lit lintel, dormant
+	# machine wheel behind, threshold steps and hanging lamps at the capital.
+	for side in [-1.0, 1.0]:
+		var px: float = float(side) * 2.4
+		_box(root, "NexusFooting", Vector3(px, 0.45, 0), Vector3(1.9, 0.9, 2.0), _NEX_PALE)
+		_box(root, "NexusPylon", Vector3(px, 3.8, 0), Vector3(1.35, 6.8, 1.5), _NEX_METAL)
+		_box(root, "NexusPylonSeam", Vector3(px, 3.8, 0.77), Vector3(0.5, 5.6, 0.08), _NEX_DARK)
+		_box(root, "NexusPylonBand0", Vector3(px, 2.6, 0), Vector3(1.45, 0.22, 1.6), _NEX_COPPER)
+		_box(root, "NexusPylonBand1", Vector3(px, 5.2, 0), Vector3(1.45, 0.22, 1.6), _NEX_COPPER)
+		_cyl(root, "NexusLamp", Vector3(float(side) * 1.55, 6.25, 0.75), 0.2, 0.24, 0.5, _NEX_AMBER)
+		_box(root, "NexusLampArm", Vector3(float(side) * 1.9, 6.55, 0.4), Vector3(0.75, 0.14, 0.75), _NEX_DARK)
+	_box(root, "NexusLintel", Vector3(0, 7.45, 0), Vector3(6.6, 0.8, 1.5), _NEX_METAL)
+	_box(root, "NexusConduit", Vector3(0, 7.45, 0.78), Vector3(4.4, 0.18, 0.08), _NEX_GLOW)
+	_box(root, "NexusCrown", Vector3(0, 8.15, 0), Vector3(4.6, 0.55, 1.05), _NEX_DARK)
+	_box(root, "NexusCrownGlow", Vector3(0, 8.15, 0.56), Vector3(3.1, 0.12, 0.06), _NEX_AMBER)
+	for side in [-1.0, 1.0]:
+		_cyl(root, "NexusPipe", Vector3(float(side) * 1.15, 3.3, 0.65), 0.12, 0.12, 6.6, _NEX_COPPER)
+		_cyl(root, "NexusPipeElbow", Vector3(float(side) * 1.15, 6.6, 0.2), 0.13, 0.13, 0.5, _NEX_COPPER, Vector3(PI / 2.0, 0, 0))
+	_cyl(root, "NexusWheel", Vector3(0, 4.6, -1.75), 1.75, 1.75, 0.28, _NEX_METAL, Vector3(PI / 2.0, 0, 0))
+	_cyl(root, "NexusWheelHub", Vector3(0, 4.6, -1.58), 0.55, 0.55, 0.18, _NEX_COPPER, Vector3(PI / 2.0, 0, 0))
+	_box(root, "NexusWheelSpoke", Vector3(0, 4.6, -1.58), Vector3(3.0, 0.2, 0.16), _NEX_DARK)
+	_box(root, "NexusStep0", Vector3(0, 0.2, 2.2), Vector3(5.0, 0.4, 1.8), _NEX_PALE)
+	_box(root, "NexusStep1", Vector3(0, 0.55, 1.4), Vector3(4.4, 0.3, 1.4), _NEX_METAL)
+	_box(root, "NexusThreshold", Vector3(0, 0.9, 0.8), Vector3(4.0, 0.16, 0.7), _NEX_GLOW)
+	_box(root, "NexusCrate", Vector3(3.3, 0.6, 1.8), Vector3(1.2, 1.2, 1.1), _NEX_PALE)
+	_box(root, "NexusCrateBand", Vector3(3.3, 0.9, 1.8), Vector3(1.25, 0.18, 1.15), _NEX_COPPER)
+	_cyl(root, "NexusPost", Vector3(-3.4, 1.6, 2.0), 0.24, 0.3, 3.2, _NEX_METAL)
+	_sphere(root, "NexusPostCap", Vector3(-3.4, 3.25, 2.0), 0.26, _NEX_GLOW)
 
 
 # -- terrain-conforming helpers ------------------------------------------------
