@@ -2091,46 +2091,18 @@ static func snow_cover(d: Vector3, temperature: float) -> float:
 	if d.normalized().angle_to(SPAWN_CENTER) <= SPAWN_APRON_OUTER_ANG:
 		return 0.0
 	return clampf((SNOWLINE_T + 0.04 - temperature) / 0.08, 0.0, 1.0)
-
-
-## THE SNOWLINE SHIFT (round 36): the temperature offset that makes the snow
-## line follow the ground's ridges and valleys instead of the latitude/lapse
-## ring. Shape weights are the same cached fields that cut gullies and lift
-## crests, so the snow gathers in real drainage tongues (cooler shift) and
-## leaves wind-scoured crests and shoulders bare (warmer shift), with a slow
-## seeded drift and a ridged finger field between them. Zero on average; pure
-## of (direction, seed), no height probes.
 static func snowline_shift(d: Vector3, world_seed: PackedByteArray) -> float:
 	var dn: Vector3 = d.normalized()
 	var sw: Vector3 = shape_weights(dn, world_seed)
-	var salt: int = _seed_salt(world_seed, "snowline")
-	var tn: float = _vnoise(dn, salt, 24.0)
-	var tongue: float = pow(clampf(1.0 - absf(2.0 * tn - 1.0), 0.0, 1.0), 2.0)
-	var drift: float = _vnoise(dn, salt + 1, 7.0) - 0.5
-	var shift: float = 0.0
-	shift -= 0.100 * smoothstep(0.12, 0.80, sw.x)
-	shift -= 0.045 * smoothstep(0.45, 0.90, tongue)
-	shift += 0.110 * smoothstep(0.08, 0.55, sw.y)
-	shift += 0.050 * drift
-	return shift
+	var tongue: float = pow(clampf(1.0 - absf(2.0 * _vnoise(dn, _seed_salt(world_seed, "snowline"), 24.0) - 1.0), 0.0, 1.0), 2.0)
+	return -0.100 * smoothstep(0.12, 0.80, sw.x) - 0.045 * smoothstep(0.45, 0.90, tongue) + 0.110 * smoothstep(0.08, 0.55, sw.y) + 0.050 * (_vnoise(dn, _seed_salt(world_seed, "snowline") + 1, 7.0) - 0.5)
 
-
-## The snow cover with the ridge/valley snowline shape applied. The spawn
-## apron stays dry-green exactly as the unscoped law keeps it.
 static func snow_cover_shaped(d: Vector3, temperature: float, world_seed: PackedByteArray) -> float:
-	var dn: Vector3 = d.normalized()
-	if dn.angle_to(SPAWN_CENTER) <= SPAWN_APRON_OUTER_ANG:
-		return 0.0
-	var t: float = temperature + snowline_shift(dn, world_seed)
-	if t >= SNOWLINE_T + 0.04:
-		return 0.0
-	return clampf((SNOWLINE_T + 0.04 - t) / 0.08, 0.0, 1.0)
-
+	return snow_cover(d.normalized(), temperature + snowline_shift(d.normalized(), world_seed))
 
 ## The snow cover at a direction (the temperature read is cached).
 static func snow_cover_at(d: Vector3, world_seed: PackedByteArray) -> float:
 	return snow_cover_shaped(d, climate_temperature(d, world_seed), world_seed)
-
 
 ## TEMPERATURE: latitude in [0, 1] heat (1 at the equator, 0 at the
 ## poles, smoothstep), plus altitude lapse, plus seeded noise jitter.
@@ -2790,13 +2762,6 @@ static func _skin_from(weights: Dictionary) -> Color:
 			BiomeId.TUNDRA:
 				w_grass += w
 			BiomeId.SAVANNA:
-				# ROUND 36 DRY GROUND PAINT: savanna is dry grass first with
-				# sand accents, not half bare sand. The old 60/40 split put the
-				# splat gate on its sand edge (grass 0.528 against sand 0.472,
-				# ratio floor 1.10) so any rock fleck refused the turf; the dry
-				# savanna anchor lost most of its blades to a gate it barely
-				# cleared. 82/18 keeps the warm dry-grass read and lets the
-				# grass layer cover the ground the paint says is grass.
 				w_grass += w * 0.70
 				w_sand += w * 0.30
 			BiomeId.ALPINE, BiomeId.BADLANDS:
@@ -2986,16 +2951,7 @@ static func splat_skin_from(gs: GroundSample, world_seed: PackedByteArray, lift:
 	if alt_h > 1.0 and d.angle_to(SPAWN_CENTER) > SPAWN_APRON_OUTER_ANG:
 		var shp: Vector3 = shape_weights(d, world_seed)
 		if shp.z > 0.001:
-			# ROUND 36 DRY GROUND PAINT: the altitude leg used to paint the
-			# whole 150-300 m outcrop patch solid rock on any high ground,
-			# which turned the dry savanna anchor into bare rock (dry grass
-			# 7,620 of 19,296). Break the altitude leg with a finer broken
-			# outcrop core field so rock breaks through in stone islands and
-			# the dry turf keeps the ground between them; steep faces still
-			# paint rock through the slope leg.
-			var fine_salt: int = _seed_salt(world_seed, "terrain_shape") + 19
-			var core_n: float = _vnoise(d, fine_salt, 1275.0)
-			var core: float = smoothstep(0.78, 0.94, core_n)
+			var core: float = smoothstep(0.78, 0.94, _vnoise(d, _seed_salt(world_seed, "terrain_shape") + 19, 1275.0))
 			f_out = clampf(shp.z * maxf(smoothstep(0.26, 0.58, steep), smoothstep(22.0, 70.0, alt_h) * 0.85 * core), 0.0, 1.0)
 			var keep_o: float = 1.0 - f_out * 0.88
 			w_grass *= keep_o
