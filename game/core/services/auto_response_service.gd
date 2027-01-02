@@ -39,8 +39,25 @@ var _player_exploit_counts: Dictionary = {}  # player_id -> {exploit_type: count
 ## DictStore key prefix
 const _kv_prefix := "auto_response:"
 
-## Track if auto-response is enabled
+## The store the exploit ledger rides. NAMED, because the unnamed "default"
+## store is plain memory on a memory backend: a count written through it died
+## with the process, so no moderation record could be produced after an
+## incident. Declared beside the other durable names in BackendFactory.
+const STORE_NAME := "auto_responses"
+
+## ENFORCEMENT switch. It gates the DESTRUCTIVE responses only (mute, kick,
+## ban). Observation -- the count, the ledger row and the moderator alert --
+## runs whether this is on or off: a detection that leaves no trace is exactly
+## the defect this flag used to hide behind.
 var _enabled: bool = false
+
+## Last moderator alert per "player:exploit", so a burst collapses to one alert
+## without ever dropping the first. ADMIN_ALERT has a zero dedupe window in the
+## dispatcher on purpose (a moderator must not miss one), so the collapse lives
+## here and the running count rides the message.
+var _last_alert_msec: Dictionary = {}
+
+const ALERT_WINDOW_MS := 5000
 
 ## RulesEngine instance for policy evaluation
 var _rules_engine: Object = null
@@ -86,23 +103,63 @@ func _connect_signals() -> void:
 ## EXPLOIT HANDLER
 ## ============================================================================
 
-func _on_exploit_detected(player_id: String, exploit_type: String, details: Dictionary) -> void:
-	if not _enabled:
-		return
-
-	# Track exploit count
+## Count a detection, write the ledger row and tell a moderator -- ALWAYS.
+## Returns this (player, exploit) pair's count.
+func _observe(player_id: String, exploit_type: String, details: Dictionary) -> int:
 	if not _player_exploit_counts.has(player_id):
 		_player_exploit_counts[player_id] = {}
+	var counts: Dictionary = _player_exploit_counts[player_id]
+	counts[exploit_type] = int(counts.get(exploit_type, 0)) + 1
+	var count := int(counts[exploit_type])
 
-	var counts = _player_exploit_counts[player_id]
-	if not counts.has(exploit_type):
-		counts[exploit_type] = 0
-	counts[exploit_type] += 1
-
-	var count = counts[exploit_type]
-
-	# Log the detection
 	GameLog.info("AutoResponse: %s detected %s (count: %d)" % [player_id, exploit_type, count])
+	_persist_exploit_counts(player_id)
+	_alert_moderators(player_id, exploit_type, count, details)
+	return count
+
+## One alert per (player, exploit) per ALERT_WINDOW_MS, plus one unthrottled
+## escalation the moment the exploit reaches its confirmation threshold. A
+## collapsed burst still names how big it was, because the count is the message.
+func _alert_moderators(player_id: String, exploit_type: String, count: int, details: Dictionary) -> void:
+	var required := _confirmations_required(exploit_type)
+	if required > 0 and count == required:
+		_notify_admins("%s confirmed for %s (count: %d). Manual review needed." % [exploit_type, player_id, count])
+		action_taken.emit(player_id, ActionType.WARN, exploit_type,
+			"%s confirmed (count: %d), manual review needed" % [exploit_type, count])
+		return
+	var key := "%s:%s" % [player_id, exploit_type]
+	var now := Time.get_ticks_msec()
+	if now - int(_last_alert_msec.get(key, -ALERT_WINDOW_MS)) < ALERT_WINDOW_MS:
+		return
+	_last_alert_msec[key] = now
+	var detail := ""
+	if not details.is_empty():
+		detail = " " + str(details)
+	_notify_admins("%s detected for %s (count: %d)%s" % [exploit_type, player_id, count, detail])
+
+## The confirmations each exploit needs before it is called CONFIRMED -- the
+## same config the enforcement thresholds read, so the alert and the action
+## can never disagree about when a detection is real.
+func _confirmations_required(exploit_type: String) -> int:
+	match exploit_type:
+		"speed_hack": return GameConfig.AutoResponse.SPEEDHACK_CONFIRMATIONS_REQUIRED
+		"teleport_hack": return GameConfig.AutoResponse.TELEPORTHACK_CONFIRMATIONS_REQUIRED
+		"item_duplication": return GameConfig.AutoResponse.ITEM_DUP_CONFIRMATIONS_REQUIRED
+		"spam": return 2
+		_: return 0
+
+func _on_exploit_detected(player_id: String, exploit_type: String, details: Dictionary) -> void:
+	var count := _observe(player_id, exploit_type, details)
+	var counts: Dictionary = _player_exploit_counts.get(player_id, {})
+
+	# Enforcement off is NOT observation off: the ledger row and the moderator
+	# alert already happened. The only thing the switch withholds is the
+	# destructive response. A first spam offense still warns the player, because
+	# a warning is information, not a restriction.
+	if not _enabled:
+		if exploit_type == "spam" and count == 1:
+			_warn_spam(player_id)
+		return
 
 	# Build base context
 	var base_context = {
@@ -161,9 +218,7 @@ func _on_exploit_detected(player_id: String, exploit_type: String, details: Dict
 func _handle_spam(player_id: String, count: int, context: Dictionary = {}) -> void:
 	# First offense: just warn
 	if count == 1:
-		var msg := "Warning: Spam detected. Continued spam will result in mute."
-		_notify_player(player_id, msg)
-		player_warned.emit(player_id, "spam", msg)
+		_warn_spam(player_id)
 		return
 
 	# Subsequent: mute
@@ -178,16 +233,20 @@ func _handle_spam(player_id: String, count: int, context: Dictionary = {}) -> vo
 		action_taken.emit(player_id, ActionType.MUTE, "spam",
 			"Auto-muted for %d seconds (count: %d)" % [duration, count])
 
+## A warning is information, not a restriction, so it survives enforcement
+## being off: the player is told once, and the ledger keeps counting.
+func _warn_spam(player_id: String) -> void:
+	var msg := "Warning: Spam detected. Continued spam will result in mute."
+	_notify_player(player_id, msg)
+	player_warned.emit(player_id, "spam", msg)
+
 func _handle_speed_hack(player_id: String, count: int, context: Dictionary = {}) -> void:
 	var required = context.get("required_confirmations", GameConfig.AutoResponse.SPEEDHACK_CONFIRMATIONS_REQUIRED)
 	var auto_ban = context.get("auto_ban", GameConfig.AutoResponse.AUTO_BAN_SPEEDHACK)
 
-	# Notify but don't auto-act unless configured
+	# The confirmation alert belongs to _observe (it fires whether enforcement is
+	# on or off); this handler only acts when the action is configured.
 	if not auto_ban:
-		if count >= required:
-			_notify_admins("Speed hack confirmed for %s (count: %d). Manual review needed." % [player_id, count])
-			action_taken.emit(player_id, ActionType.WARN, "speed_hack",
-				"Speed hack confirmed (count: %d), manual review needed" % count)
 		return
 
 	# Auto-ban if configured
@@ -198,11 +257,9 @@ func _handle_teleport_hack(player_id: String, count: int, context: Dictionary = 
 	var required = context.get("required_confirmations", GameConfig.AutoResponse.TELEPORTHACK_CONFIRMATIONS_REQUIRED)
 	var auto_ban = context.get("auto_ban", GameConfig.AutoResponse.AUTO_BAN_TELEPORTHACK)
 
+	# The confirmation alert belongs to _observe (it fires whether enforcement is
+	# on or off); this handler only acts when the action is configured.
 	if not auto_ban:
-		if count >= required:
-			_notify_admins("Teleport hack confirmed for %s (count: %d). Manual review needed." % [player_id, count])
-			action_taken.emit(player_id, ActionType.WARN, "teleport_hack",
-				"Teleport hack confirmed (count: %d), manual review needed" % count)
 		return
 
 	if count >= required:
@@ -212,11 +269,9 @@ func _handle_item_duplication(player_id: String, count: int, context: Dictionary
 	var required = context.get("required_confirmations", GameConfig.AutoResponse.ITEM_DUP_CONFIRMATIONS_REQUIRED)
 	var auto_ban = context.get("auto_ban", GameConfig.AutoResponse.AUTO_BAN_ITEM_DUPLICATION)
 
+	# The confirmation alert belongs to _observe (it fires whether enforcement is
+	# on or off); this handler only acts when the action is configured.
 	if not auto_ban:
-		if count >= required:
-			_notify_admins("Item duplication confirmed for %s (count: %d). Manual review needed." % [player_id, count])
-			action_taken.emit(player_id, ActionType.WARN, "item_duplication",
-				"Item duplication confirmed (count: %d), manual review needed" % count)
 		return
 
 	if count >= required:
@@ -346,7 +401,7 @@ func get_player_counts(player_id: String) -> Dictionary:
 ## == Persistence ============================================================
 
 func _load_state() -> void:
-	var store := DictStore.new()
+	var store := DictStore.new(STORE_NAME)
 	_player_exploit_counts = {}
 	var loaded: Dictionary = store.load_prefix(_kv_prefix)
 	for key in loaded:
@@ -354,7 +409,7 @@ func _load_state() -> void:
 		_player_exploit_counts[player_id] = loaded[key]
 
 func _persist_exploit_counts(player_id: String) -> void:
-	var store := DictStore.new()
+	var store := DictStore.new(STORE_NAME)
 	if _player_exploit_counts.has(player_id):
 		store.set_value(_kv_prefix + player_id, _player_exploit_counts[player_id])
 	else:
