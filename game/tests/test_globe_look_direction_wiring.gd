@@ -53,7 +53,7 @@ func _finish() -> void:
 
 func _run() -> void:
 	var boot = load("res://tests/support/globe_boot.gd")
-	var globe = await boot.boot(self)
+	var globe = await boot.boot(self, boot.HERO_STAGE_M, "")
 	if globe == null:
 		_fail("globe_world.tscn failed to boot")
 		_finish()

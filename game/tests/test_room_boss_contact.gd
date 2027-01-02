@@ -83,7 +83,7 @@ func _run() -> void:
 		return
 	if zm._zones.is_empty() and zm.has_method("load_zones"):
 		zm.load_zones()
-	var globe: Node = await boot.boot(self, OPEN_WORLD_M)
+	var globe: Node = await boot.boot(self, OPEN_WORLD_M, "")
 	if globe == null:
 		_check("B0c the globe boots (the bodies were NOT measured)", false,
 			"res://scenes/worlds/globe_world.tscn at %.0f m" % OPEN_WORLD_M)

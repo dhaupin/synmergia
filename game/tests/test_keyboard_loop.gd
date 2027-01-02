@@ -111,7 +111,7 @@ func _run() -> void:
 	print("--- the press really swings ---")
 	# The stage is a 100 m globe with NO world record: the documented natural
 	# shell. The keyboard law needs a body and a dummy, not a paved world.
-	_globe = await GlobeBoot.boot(self, 100.0)
+	_globe = await GlobeBoot.boot(self, 100.0, "")
 	_ok("the 100 m stage boots (the natural shell, no world record)", _globe != null)
 	if _globe == null:
 		_finish()

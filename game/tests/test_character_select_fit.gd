@@ -115,6 +115,25 @@ func _run() -> void:
 		_check(said.contains("enter world"),
 			"the summary says what the choice unlocks ('%s')" % summary.text)
 
+		# A CHOSEN class reads in TWO lines: the identity, then what the choice
+		# unlocks. The band grew to hold both, so a second line that clips is a
+		# defect one line could never show.
+		if summary != null and not cards.is_empty():
+			var pick_id := ""
+			for card in cards:
+				var cls = card.get("cls")
+				if cls != null:
+					pick_id = String(cls.id)
+					break
+			if pick_id != "":
+				screen._on_class_selected(pick_id)
+				await process_frame
+				var lines: PackedStringArray = summary.text.split("\n")
+				_check(lines.size() == 2, "a chosen class reads in two lines ('%s')" % summary.text.replace("\n", " | "))
+				_check(lines.size() == 2 and lines[1].to_lower().contains("role:") and lines[1].to_lower().contains("lane"),
+					"the second line names the role and its lane ('%s')" % (lines[1] if lines.size() > 1 else ""))
+				_check(summary.size.y + 0.5 >= summary.get_minimum_size().y,
+					"the summary's band holds both lines (%.1f of %.1f)" % [summary.size.y, summary.get_minimum_size().y])
 	# The FIRST PAINTED frame must already fit. A wasm first visit to this screen
 	# costs seconds per frame, so a fit that needs two frames shows a two-row
 	# strip with the last cards below the frame -- measured on the local build at

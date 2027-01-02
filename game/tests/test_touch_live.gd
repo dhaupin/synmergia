@@ -70,7 +70,7 @@ func _boot() -> void:
 	# 800 m of plaza at the shipped 20 km radius but 4 m at the 100 m bench,
 	# where the body meets planet-scale cliffs within a few steps. Movement
 	# is a scale-sensitive law; boot the scale the game ships.
-	var inst = await boot.boot(self, 20000.0)
+	var inst = await boot.boot(self, 20000.0, "")
 	if inst == null:
 		print("  FAIL: could not load globe_world.tscn")
 		quit(1)

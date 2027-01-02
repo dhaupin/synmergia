@@ -30,6 +30,14 @@
       "lane": "DATA",
       "owner": "data-buffy",
       "at": "2027-01-02",
+      "seq": 5,
+      "state": "released"
+    },
+    {
+      "id": "T0G2YG-SYN-CPTEN",
+      "lane": "SYN",
+      "owner": "openhands-synmergia-experiences",
+      "at": "2027-01-01",
       "seq": 4,
       "state": "released"
     }

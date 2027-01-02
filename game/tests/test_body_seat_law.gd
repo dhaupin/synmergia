@@ -100,7 +100,7 @@ func _leg_law() -> void:
 ## The live world: the HERO body, measured on its own seat.
 func _leg_world() -> void:
 	var boot = load("res://tests/support/globe_boot.gd")
-	var globe: Node = await boot.boot(self, SMALL_GLOBE_M)
+	var globe: Node = await boot.boot(self, SMALL_GLOBE_M, "")
 	_check("W1 the globe boots with a hero body", globe != null and boot.player(globe) != null,
 		"globe=%s" % str(globe))
 	if globe == null:

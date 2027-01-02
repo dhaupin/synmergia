@@ -72,6 +72,7 @@ var _rooms_panel: Control
 var _market_panel: Control
 var _housing_panel: Control
 var _mail_panel: Control
+var _ptrade_panel: Control
 ## The session lobby (F4): the surface NetSession never had, so a player can
 ## host or join without writing code. It owns its own session, serviced while
 ## it lives.
@@ -266,6 +267,7 @@ const LAZY_PANELS: Dictionary = {
 	"market": ["res://ui/components/market_ui.gd", "MarketUI", 500],
 	"housing": ["res://ui/components/housing_ui.gd", "HousingUI", 500],
 	"mail": ["res://ui/components/mail_ui.gd", "MailUI", 500],
+	"ptrade": ["res://ui/social/parcel_trade_ui.gd", "ParcelTradeUI", 500],
 	"session": ["res://ui/components/net_lobby_ui.gd", "NetLobbyUI", 500],
 	"admin": ["res://ui/admin/admin_dashboard.gd", "AdminDashboard", 600],
 	"debug": ["", "DebugPanel", 600],
@@ -388,6 +390,7 @@ func _store_panel(menu_name: String, panel: Control) -> void:
 		"market": _market_panel = panel
 		"housing": _housing_panel = panel
 		"mail": _mail_panel = panel
+		"ptrade": _ptrade_panel = panel
 		"session": _session_panel = panel
 		"admin": _admin_panel = panel
 		"debug": _debug_panel = panel
@@ -1398,6 +1401,7 @@ func _get_panel(menu_name: String) -> Control:
 		"market": return _market_panel
 		"housing": return _housing_panel
 		"mail": return _mail_panel
+		"ptrade": return _ptrade_panel
 		"session": return _session_panel
 		"dialog": return _dialog_panel
 		"admin": return _admin_panel
