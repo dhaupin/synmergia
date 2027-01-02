@@ -57,4 +57,4 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G2M0-SYN-NV43D | EXPERIENCES: the web admin dashboard rebuilt on the real ladder -- Guide/GM/Admin from #549, the GM-class body, the Skywarden and the owner key, and the real server commands | todo | - | 2027-01-01 | #549 #551 |
 | T0G2MM-SYN-TVBTF | SCALE: the session follows a handed-off player (stream, sequence, state) | done | SYN-openhands | 2027-01-01 | #554 |
 | T0G2Q2-SYN-98ZH3 | CI: a superseded run reads CANCELLED, not a failed gate | done | SYN-openhands | 2027-01-01 | #555 |
-| T0G2RP-SYN-7GJ4B | ENGINEERING: the journey probe waits on the world, not on a clock -- cairn's g8 red was a 12 s wall bound, not a broken flow | in progress | SYN-openhands | 2027-01-01 | #563 |
+| T0G2RP-SYN-7GJ4B | ENGINEERING: the journey probe waits on the world, not on a clock -- cairn's g8 red was a 12 s wall bound, not a broken flow | in progress | SYN-openhands | 2027-01-01 | #564 |
