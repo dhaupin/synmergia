@@ -42,6 +42,24 @@ Facts from that log that still shape every round:
   rarity, titles and achievements. `UNCOMMON` is retired.
 - **Admin keys are gated:** `WardGateService` + `data/gates/` hold role 0 and
   the Skywarden token, fail-closed on every leg -- keep that gate closed.
+- **A privileged power has THREE keys, and the BODY is the first one.**
+  `core/admin/admin_rank.gd` is the one ladder: **Guide** (a logged-in GM-class
+  body, role 0) < **GM** (+ the keyring's Skywarden in the mount ledger) <
+  **Admin** (+ an OWNER-level account, `GameConfig.Security.OWNER_LEVEL`, which
+  had no constant while `PermissionManager.Level.OWNER` claimed to match it).
+  `AdminRank.of_player` reads the session book through `WardGateService`
+  (`keys_held`), so the rung is a property of the BODY, never of a client
+  claim; `AdminCommands.admit(cmd, level, rank)` is the one door law every
+  command goes through, and the top rung owns the server-level acts
+  (`shutdown`, `invalidate_sessions` are OWNER-level now). The keyring's
+  `opens` list is WIRING, not a comment: `WardGateService.can_enter(pid,
+  "admin_shell")` resolves the gate that names the door, and
+  `admin_toolbar._open_dashboard` asks it before it builds the panel (the gate
+  had NO caller in the game until T0G2JW, and the toolbar's `_get_admin_id`
+  invented `"admin_test"` when nobody was logged in -- now it fails closed).
+  A harness that drives a privileged door must seat a real keyed body
+  (`GameManager.notify_player_entered_world` + the Skywarden), or the door
+  refuses for having no privileged body at all. `test_admin_rank` is the gate.
 - **Crowd control is flags, not labels.** A skill-authored stun/root/slow only
   works because the builders set `can_move`/`can_cast`/`can_attack`; consumers
   gate by duck-type, so a missing flag is an inert buff-bar icon. A slow is a
@@ -157,6 +175,25 @@ Facts from that log that still shape every round:
   is the gate (idle row refused AND deleted, cap drops the oldest, heartbeat
   moves `last_seen`); `test_durable_stores`'s `UNCONSUMED_DURABLE_PIN` is now
   EMPTY, and `sessions` joined `NAMED_SERVICES` + `STORE_PREFIX`.
+- **A handoff moves OWNERSHIP; the SOCKET is what a routed event must reach.**
+  The handoff law (#544) moved roster ownership and left delivery resolving to
+  the new owner, so a handed-off player's events landed on a shard with no
+  socket for that client: the order probe's handoff case measured **20 of 160
+  events** leaving the client's shard at the seams, while the coordinator's own
+  `dropped=0` stayed true and useless (it delivered to the wrong shard). The
+  fix is a field split, not a new mechanism: the session row's `shard` is the
+  SOCKET shard and does NOT move (the first cut moved it and re-measured the
+  same 140/160), the row gains `owner`/`handed_from` via
+  `LoginService.note_handoff`, and `CoordinatorService.delivery_shard_for` is
+  ONE ladder for one question -- session row -> socket shard learned from the
+  shard's own `roster_add` -> roster owner -- which routing uses. After it:
+  160/160 and 159/159, 0 dups, 0 gaps, 0 reorder across 8 live handoffs.
+  `test_session_follows_handoff` + the probe's `--require-handoff` (a case that
+  cannot pass when no handoff landed) are the gates. Two seams left open and
+  named: the CONNECTION still does not migrate, and with churn on a shard's
+  `player_count` is a socket count while a handoff adjusts the roster count, so
+  the handoff case runs `CHURN=0` until a connection handover reconciles them.
+
 - **A durable store is `user://`, so ask WHO MAY WRITE the row, not how
   valuable it is.** `DURABLE_STORES` means "snapshot to a file the player owns"
   (IndexedDB on web, a JSON file on desktop). That is right for a row the
@@ -818,6 +855,20 @@ next to a styled one. The audit and the migration ladder live in
   bodies: the town roster is authored in metres on the 20 km sphere, so on a
   100 m globe it lands ~600 m out and measures 82-140 deg off a radial it does
   not stand on. Stage a body where the world really seats it.
+  Round 125 RETIRED THE BENCH: `data/worlds/world_bench.tres` (a DEV_ONLY 100 m
+  record) was a probe stage, not a world, and it is deleted. A 100 m stage is a
+  FIXTURE a test authors for itself (`test_village_frames` installs its own
+  paving; `test_keyboard_loop` boots the unnamed natural shell), and content
+  probes boot the SHIPPED record (`probe_starter_village` -> `world_main` at
+  20 km, 82 checks, the capitol quarters really build). Two laws came with it:
+  **a global position is not a radius at planet scale** -- the floating origin
+  translates `world_root`, so measure from `planet_center`
+  (`house.global_position - pc`), which the bench probe only got away with
+  because the 100 m shift was zero; and **a leaf's declaration moves with its
+  record** -- the bench left `gen-relations.mjs`, `relations.json`,
+  `leaf_manifest.json` and the `godot_data.json` mirror, and the codex counts
+  (records 1731, edges 7165, orphans/leaves 107) with their shas were re-pinned
+  in the same change.
   Round 120 also settled WHERE a planet frame comes from: presence, never value.
   The old laws treated `planet_center == Vector3.ZERO` as "no planet frame", so
   on a globe whose centre IS the origin (the 1200 m moon, the 100 m bench) every
@@ -1029,6 +1080,77 @@ repo. If you only read one section of this file, read these:
    keeps creeping back from copied briefs. Never reintroduce it.
 
 ---
+
+## Three gate laws the ban-source round settled
+
+Learned while taking #482, #499 and #500 from red to green (2027-01-01). Each
+one cost a round to see; each is cheap to obey.
+
+### A budget ceiling is trimmed first, and never raised to swallow a screen
+
+`test_autoload_audit` pins the autoload preload closure to a line count. When a
+round grows it, the order is: **trim** (move a UI screen, a server-only store or
+a rare-path script to first-use `load()` -- the T097 move), and only then move
+the ceiling to the MEASURED cost, with the number and the round written above
+the constant. A ceiling raised "to leave room" is the defect the ceiling exists
+to catch, because the next round then fits inside the slack instead of being
+noticed. Two rounds in a row moved it this way: 129,000 -> 129,100 for the
+cross-shard handoff law (#548, a base red that blocked every open PR), then
+129,700 inside the ban-source branch for the ban authority. The margin stays
+small on purpose; a screen tree slipping into boot costs thousands of lines,
+not tens.
+
+Corollary, and the reason #548 was needed at all: **a merged round that leaves
+a gate red leaves it red for every PR behind it.** `cairn` was failing
+`test_autoload_audit` and `[stale-index]` at the same time, and each looked like
+the next lane's regression. Measure the gate on a clean `cairn` checkout BEFORE
+believing a PR broke it.
+
+### One authority row may be NAMED, and the name costs a receipt
+
+`test_durable_stores` law G keeps authority rows (roles, bans, trust scores,
+embargoes, an order book) in the UNNAMED store on purpose: a durable store is a
+`user://` snapshot, and a file the player owns must not hold the row that
+decides what the player may do. Naming one is a security decision, and the gate
+says exactly how to take it: **delete the `AUTHORITY_UNNAMED` pin AND write the
+receipt (who may write the row) first.**
+
+The ban ledger (`core/utils/app_firewall.gd`, store `"bans"`) is the one row
+that has taken it, on this asymmetry: a ban only REFUSES a privilege, never
+grants one; the authoritative server reads the row before a join and at the
+identity door, so the server's store is what decides; and a client carries the
+same autoload, so a corrupted client copy can lock a player OUT of their own
+client but never IN to a server. An RBAC bucket, a trust score or a provider's
+order book has no such server-side re-derivation, which is why they stay
+pinned. The receipt lives in the law's own doc block and in
+`labs/reports/T162-SYN-8KHHK_SECURITY_BAN_SOURCE.md`.
+
+Two rules follow. A gate that refuses authored data is asking WHICH of the two
+is wrong -- never rename the store or move the number just to silence it. And a
+pin is only deleted together with its receipt; a bare deletion is the thing the
+pin was guarding against.
+
+### A profile's stub must answer the door the real service refuses on
+
+`NetworkManager.start_server` refuses to start a server whose firewall cannot
+prove its ban ledger is readable (`AppFirewall.ledger_refusal()`), because a
+server that cannot read a ban admits banned players. The scale harness keeps an
+inert `srv/scale_shard/stub_app_firewall.gd` on the transport path, and that
+stub did not implement the door, so **every mesh shard refused to start**:
+
+```
+Refusing to start the server: the ban ledger has no readiness door (AppFirewall.ledger_refusal)
+SHARD REFUSED: NetworkManager.start_server(42692) returned false
+```
+
+The fix is not to weaken the refusal. A stub answers the door and says what its
+profile IS ("this profile runs the transport path only, no ledger, loopback
+peers"), and the profile that must be real is pinned by
+`scripts/check_mesh_prod_profile.py` (`REAL_AUTOLOADS` keeps `AdapterRegistry`,
+`BackendFactory` and `AppFirewall` real: `autoloads=115 real=7 hooks=6`). The
+same law applies to every stub: when a real service grows a gate, the stub that
+replaces it needs the gate's answer, or the profile using the stub dies at the
+door rather than at the feature.
 
 ## The task store has ONE honest door: `scripts/tasks_gate.sh`
 

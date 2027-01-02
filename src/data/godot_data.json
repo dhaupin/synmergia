@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2027-01-02T00:09:32.568Z",
+  "lastSyncedAt": "2027-01-02T00:24:17.705Z",
   "counts": {
     "accessories": 54,
     "achievements": 40,
@@ -61,7 +61,7 @@
     "weather_events": 5,
     "world_bosses": 5,
     "world_content": 5,
-    "worlds": 4,
+    "worlds": 3,
     "zones": 20
   },
   "vocab": {
@@ -2912,10 +2912,6 @@
       {
         "record": "titles/title_veteran.tres",
         "reason": "code-owned: PlayerManager.level_up -> TitleService._grant_level_titles grants LEVEL-method titles at unlock_level 50 (core/services/title_service.gd); no data record points at it"
-      },
-      {
-        "record": "worlds/world_bench.tres",
-        "reason": "DEV_ONLY 100 m test bench: WorldService._bind_registry_seed calls WorldRegistry.load_worlds, which scans data/worlds at boot; GlobeWorld._world_data reads it when a test boots world id 'bench' (content_world points at main and no data record targets it)"
       }
     ],
     "virtualFamilies": {
@@ -62400,30 +62396,6 @@
     }
   },
   "worlds": {
-    "bench": {
-      "script": {
-        "_extResource": "1"
-      },
-      "id": "bench",
-      "display_name": "The Bench",
-      "kind": 0,
-      "offline": 2,
-      "parent_world": "",
-      "radius_m": 100,
-      "gravity_force": 20,
-      "has_atmosphere": true,
-      "orbit_radius_m": 0,
-      "orbit_period_days": 0,
-      "orbit_phase_rad": 0,
-      "orbit_inclination_rad": 0,
-      "lore": "The prototype scale the village is measured on: a hundred-metre globe whose paving is authored wide enough to carry the plaza frame. A shrine on a marble, not a planet.",
-      "terrain_backend_id": "sundered",
-      "content_world": "main",
-      "plaza_flat_ang": 1.1,
-      "plaza_flat_full_ang": 0.66,
-      "_sourceFile": "game/data/worlds/world_bench.tres",
-      "_scriptClass": "WorldData"
-    },
     "main": {
       "script": {
         "_extResource": "1"

@@ -274,23 +274,46 @@ static func _rock_hash(p: Vector3) -> float:
 ## silhouette reads as eroded sandstone, not stacked boxes.
 static func _rock_loft_mesh(seed_i: int, sides: int, rings: int, height: float,
 		r_bottom: float, r_top: float, depth_scale: float,
-		lean_x: float, lean_z: float, bulge: float, lump: float) -> ArrayMesh:
+		lean_x: float, lean_z: float, bulge: float, lump: float,
+		rugged: float = 1.0) -> ArrayMesh:
 	var phase: float = float(seed_i) * 0.37
+	var strata_n: float = maxf(4.0, height / 0.95)
+	var crack_a0: float = phase * 1.31 + 0.7
+	var crack_a1: float = phase * 0.83 + 2.9
 	var ring_pts: Array = []
 	for iy in range(rings + 1):
 		var t: float = float(iy) / float(rings)
 		var base_r: float = lerpf(r_bottom, r_top, pow(t, 0.85))
 		base_r += bulge * (0.50 * sin(t * PI * 3.0 + phase) + 0.32 * sin(t * PI * 5.0 + phase * 1.7))
+		# ROUND 34: rugged strata. Each layer has its own radius, a stepped
+		# offset and a hard cap lip that overhangs the softer bed below, so the
+		# column silhouette breaks into ledges instead of one smooth taper.
+		var s_val: float = t * strata_n + 0.13
+		var layer: float = floor(s_val)
+		var lf: float = s_val - layer
+		var lh: float = fposmod(sin(layer * 12.9898 + float(seed_i) * 1.73) * 43758.5453, 1.0)
+		var lh2: float = fposmod(sin(layer * 7.233 + float(seed_i) * 3.17 + 1.3) * 15731.743, 1.0)
+		var layer_scale: float = 1.0 + rugged * ((lh - 0.5) * 0.30)
+		var cap: float = smoothstep(0.0, 0.10, lf) * (1.0 - smoothstep(0.10, 0.34, lf))
+		var bed: float = smoothstep(0.34, 0.46, lf) * (1.0 - smoothstep(0.46, 0.86, lf))
+		base_r *= layer_scale + rugged * (cap * 0.20 - bed * 0.11)
 		base_r = maxf(base_r, 0.12)
-		var cx: float = lean_x * t + 0.10 * sin(t * 4.0 + phase)
-		var cz: float = lean_z * t + 0.08 * cos(t * 3.2 + phase)
+		var cx: float = lean_x * t + 0.10 * sin(t * 4.0 + phase) + rugged * (lh2 - 0.5) * 0.26
+		var cz: float = lean_z * t + 0.08 * cos(t * 3.2 + phase) + rugged * (lh - 0.5) * 0.20
 		var row: Array = []
 		for ix in range(sides):
 			var ang: float = TAU * float(ix) / float(sides)
 			var irregular: float = 1.0 + lump * (0.55 * sin(ang * 3.0 + t * 2.4 + phase)
 				+ 0.30 * sin(ang * 5.0 - t * 3.1 + phase * 1.7)
 				+ 0.15 * sin(ang * 7.0 + t * 4.8 + phase * 0.6))
-			var rr: float = base_r * irregular
+			# Deep vertical fractures cut inward at two fixed angles; their
+			# depth changes per layer so fractures open and close up the shaft.
+			var da0: float = atan2(sin(ang - crack_a0), cos(ang - crack_a0))
+			var da1: float = atan2(sin(ang - crack_a1), cos(ang - crack_a1))
+			var f0: float = exp(-(da0 * da0) / 0.035) * (0.35 + 0.65 * lh2)
+			var f1: float = exp(-(da1 * da1) / 0.022) * (0.25 + 0.75 * lh)
+			var fracture: float = maxf(f0, f1) * 0.24 * rugged
+			var rr: float = base_r * irregular * maxf(0.42, 1.0 - fracture)
 			var yy: float = height * t + 0.06 * height * lump * sin(ang * 2.0 + t * 4.0 + phase)
 			var p := Vector3(cx + cos(ang) * rr, yy, cz + sin(ang) * rr * depth_scale)
 			var n := Vector3(cos(ang), 0.12 * sin(t * 6.0 + phase), sin(ang) / maxf(depth_scale, 0.25)).normalized()
@@ -462,10 +485,11 @@ static func _arch_rock_on_ground(root: Node3D, g: Callable, x: float, z: float, 
 
 
 static func _build_badlands_arch(root: Node3D, rng: RandomNumberGenerator, g: Callable) -> void:
-	# ROUND 33: real rock silhouette. Two single tapered, lumpy sandstone columns
-	# (not stacked boxes) lean toward a curved, broken rock bridge with an open
-	# arch beneath it. Hoodoo spires crown both pillars, with chipped capitals,
-	# half-buried foot blocks and fallen slabs, all in one stone material.
+	# ROUND 34: rugged rock silhouette. Two lofted sandstone columns carry
+	# stepped strata, cap overhangs, vertical fractures and protruding ledges,
+	# leaning toward a curved, broken rock bridge with an open arch beneath it.
+	# Hoodoo spires crown both pillars, with chipped capitals, half-buried foot
+	# blocks and fallen slabs, all in one stone material.
 	_conform_shell(root, g, -5.4, 5.4, -3.4, 3.4, 6, 4, 0.16, 0.85, _BAD_BASE, _BAD_EDGE, rng)
 	var l_base: float = float(g.call(-3.6, 0.0)) + 0.10
 	var r_base: float = float(g.call(3.6, 0.0)) + 0.10
@@ -474,12 +498,12 @@ static func _build_badlands_arch(root: Node3D, rng: RandomNumberGenerator, g: Ca
 	var ltop: float = l_base + lh
 	var rtop: float = r_base + rh
 	var lp := MeshInstance3D.new()
-	lp.mesh = _rock_loft_mesh(101, 14, 18, lh, 2.05, 0.90, 0.90, 0.32, -0.10, 0.16, 0.18)
+	lp.mesh = _rock_loft_mesh(101, 18, 40, lh, 2.05, 0.90, 0.90, 0.32, -0.10, 0.16, 0.33, 1.15)
 	lp.material_override = _BAD_STONE
 	lp.position = Vector3(-3.6, l_base, 0.05)
 	root.add_child(lp)
 	var rp := MeshInstance3D.new()
-	rp.mesh = _rock_loft_mesh(102, 14, 16, rh, 1.82, 0.82, 0.88, -0.24, 0.10, 0.14, 0.17)
+	rp.mesh = _rock_loft_mesh(102, 18, 34, rh, 1.82, 0.82, 0.88, -0.24, 0.10, 0.14, 0.31, 1.05)
 	rp.material_override = _BAD_STONE
 	rp.position = Vector3(3.6, r_base, -0.08)
 	root.add_child(rp)
@@ -493,14 +517,22 @@ static func _build_badlands_arch(root: Node3D, rng: RandomNumberGenerator, g: Ca
 	_arch_capital(root, rng, 3.6, rtop, 2.10, 1.85, 202)
 	_arch_base_chips(root, rng, g, -3.6, 0.0, 301)
 	_arch_base_chips(root, rng, g, 3.6, 0.0, 302)
+	# ROUND 34: protruding strata ledges and broken overhang shelves break the
+	# column silhouette at three heights on each shaft.
+	_arch_rock(root, Vector3(-4.72, l_base + 2.85, 0.36), Vector3(2.85, 0.78, 2.35), Vector3(0.08, 0.35, -0.10), 121, _BAD_STONE)
+	_arch_rock(root, Vector3(-2.45, l_base + 5.55, 0.18), Vector3(2.55, 0.66, 2.15), Vector3(-0.06, -0.55, 0.10), 122, _BAD_STONE)
+	_arch_rock(root, Vector3(-4.15, l_base + 8.05, -0.25), Vector3(2.25, 0.60, 1.95), Vector3(0.10, 0.70, -0.08), 123, _BAD_STONE)
+	_arch_rock(root, Vector3(4.55, r_base + 2.45, -0.20), Vector3(2.55, 0.72, 2.10), Vector3(-0.07, -0.40, 0.08), 124, _BAD_STONE)
+	_arch_rock(root, Vector3(2.70, r_base + 4.85, 0.34), Vector3(2.20, 0.60, 1.90), Vector3(0.08, 0.52, -0.09), 125, _BAD_STONE)
+	_arch_rock(root, Vector3(4.10, r_base + 6.90, 0.10), Vector3(2.00, 0.54, 1.75), Vector3(-0.05, -0.65, 0.06), 126, _BAD_STONE)
 	var ln := MeshInstance3D.new()
-	ln.mesh = _rock_loft_mesh(111, 10, 10, 2.10, 0.72, 0.42, 0.92, 0.16, 0.06, 0.18, 0.20)
+	ln.mesh = _rock_loft_mesh(111, 12, 14, 2.10, 0.72, 0.42, 0.92, 0.16, 0.06, 0.18, 0.24, 0.75)
 	ln.material_override = _BAD_STONE
 	ln.position = Vector3(-3.62, ltop + 0.08, 0.02)
 	root.add_child(ln)
 	_arch_rock(root, Vector3(-3.62, ltop + 2.30, 0.02), Vector3(1.15, 0.72, 1.05), Vector3(0.10, 0.30, -0.12), 112, _BAD_STONE)
 	var rn := MeshInstance3D.new()
-	rn.mesh = _rock_loft_mesh(113, 10, 9, 1.50, 0.60, 0.36, 0.92, -0.10, 0.04, 0.14, 0.19)
+	rn.mesh = _rock_loft_mesh(113, 12, 12, 1.50, 0.60, 0.36, 0.92, -0.10, 0.04, 0.14, 0.22, 0.70)
 	rn.material_override = _BAD_STONE
 	rn.position = Vector3(3.62, rtop + 0.06, -0.04)
 	root.add_child(rn)
