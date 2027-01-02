@@ -21,5 +21,5 @@ spawn_offset = Vector3(7, 0, 3)
 zone_id = "zone_village_center"
 includes = [
   {"type": "dialogue", "dialogue_id": "haven_hull_keeper_talk"},
-  {"type": "quest", "quest_ids": ["quest_haven_rib_line", "quest_haven_rib_timber", "quest_haven_rib_watch", "quest_haven_alliance_ore", "quest_haven_alliance_banker", "quest_haven_alliance_oath"]}
+  {"type": "quest", "quest_ids": ["quest_haven_rib_line", "quest_haven_rib_timber", "quest_haven_rib_watch", "quest_haven_alliance_ore", "quest_haven_alliance_banker", "quest_haven_alliance_oath", "quest_hook_haven_shore"]}
 ]

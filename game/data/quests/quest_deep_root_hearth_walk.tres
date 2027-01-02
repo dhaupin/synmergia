@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_deep_root_hearth_walk"
+display_name = "A Note by the Camp Hearth"
+description = "The Deep Warden asks you to check the note a traveller left by the Root Camp hearth. Walk to the hearth and read the note to confirm what the camp needs."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_deep_warden"
+turn_in_npc_id = "npc_deep_warden"
+next_quest_id = "quest_deep_root_arch_walk"
+previous_quest_id = ""
+min_level = 1
+max_level = 100
+required_quests = []
+objectives = [{"id": "read_hearth_note", "type": 4, "target": "lore_root_camp_hearth_note", "record_id": "lore_root_camp_hearth_note", "count": 1, "description": "Read the traveller note by the Root Camp hearth"}]
+rewards = [{"type": "gold", "id": "", "quantity": 65}, {"type": "experience", "id": "", "quantity": 150}]
+gold_reward = 65
+xp_reward = 150
+completion_reaction = "The hearth note is read, and the camp shelf knows what to mend."
+icon_path = "res://icons/quests/waypoint.png"
+map_marker = "explore"

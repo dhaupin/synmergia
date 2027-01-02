@@ -483,7 +483,7 @@ tree; a `literal` field is explicitly not a reference.
 | `quests` | `giver_npc_id` | ref | `npc` | yes |
 | `quests` | `next_quest_id` | ref | `quests` | yes |
 | `quests` | `objectives.item_id` | nested | `items` | yes |
-| `quests` | `objectives.record_id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders`, `enemies`, `zones`, `biomes`, `npc`, `recipes`, `oceans` | no |
+| `quests` | `objectives.record_id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders`, `enemies`, `zones`, `biomes`, `npc`, `recipes`, `oceans`, `lore_sources` | no |
 | `quests` | `previous_quest_id` | ref | `quests` | yes |
 | `quests` | `rewards.id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders` | yes |
 | `quests` | `title_reward` | ref | `titles` | no |

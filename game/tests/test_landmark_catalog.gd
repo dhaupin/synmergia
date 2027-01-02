@@ -164,4 +164,83 @@ func _run() -> void:
 	if not bad_markers.is_empty():
 		print("    bad landmark markers: " + str(bad_markers))
 
+	# F. quest reachability law (round 22): every readable landmark must be
+	# reachable from at least one EXPLORE quest (targeting the readable id or
+	# its zone), and the Home Ring and underworld seat-walk chains must have
+	# 3-4 linked steps, each at a real readable seat.
+	var lore_sources: Array = ds.get_all_lore_sources() if ds.has_method("get_all_lore_sources") else []
+	var readable_landmarks := {}
+	for src in lore_sources:
+		if src == null or str(src.landmark_id) == "":
+			continue
+		var lid := str(src.landmark_id)
+		if not readable_landmarks.has(lid):
+			readable_landmarks[lid] = []
+		readable_landmarks[lid].append(src)
+	var explore_targets := {}
+	var all_quests: Array = ds.get_all_quests() if ds.has_method("get_all_quests") else []
+	for q in all_quests:
+		if q == null:
+			continue
+		for obj in q.objectives:
+			if obj is Dictionary and int(obj.get("type", -1)) == 4:
+				var ot := str(obj.get("target", ""))
+				var orid := str(obj.get("record_id", ""))
+				if ot != "":
+					explore_targets[ot] = str(q.id)
+				if orid != "":
+					explore_targets[orid] = str(q.id)
+	var missing_quest: Array = []
+	for lid in readable_landmarks.keys():
+		var covered := false
+		for src in readable_landmarks[lid]:
+			var sid := str(src.id)
+			var zid := str(src.zone_id)
+			if explore_targets.has(sid) or (zid != "" and explore_targets.has(zid)):
+				covered = true
+				break
+		if not covered:
+			missing_quest.append("%s (%d readable(s))" % [lid, (readable_landmarks[lid] as Array).size()])
+	_check("every readable landmark (%d) is reachable from at least one EXPLORE quest (%s)" % [readable_landmarks.size(), str(missing_quest)],
+		readable_landmarks.size() == all.size() and missing_quest.is_empty())
+	var seat_chains := {
+		"Home Ring": {"landmark": "landmark_home_ring", "quests": ["quest_home_ring_saddle_walk", "quest_home_ring_pass_walk", "quest_home_ring_high_shoulder_walk"]},
+		"underworld": {"landmark": "landmark_deep_root", "quests": ["quest_deep_root_hearth_walk", "quest_deep_root_arch_walk", "quest_deep_root_cistern_walk", "quest_deep_root_lake_walk"]},
+	}
+	var chain_bad: Array = []
+	for region in seat_chains.keys():
+		var spec: Dictionary = seat_chains[region]
+		var ids: Array = spec["quests"]
+		if ids.size() < 3 or ids.size() > 4:
+			chain_bad.append("%s: %d steps outside 3-4" % [region, ids.size()])
+		for i in range(ids.size()):
+			var qid := str(ids[i])
+			var quest = ds.get_quest(qid)
+			if quest == null:
+				chain_bad.append("%s: missing quest %s" % [region, qid])
+				continue
+			var at_seat := false
+			var seat_lm = ds.get_landmark(str(spec["landmark"]))
+			var seat_zone := str(seat_lm.zone_id) if seat_lm != null else ""
+			for obj in quest.objectives:
+				if obj is Dictionary and int(obj.get("type", -1)) == 4:
+					var ot := str(obj.get("target", ""))
+					if ot.begins_with("lore_") and ds.has_method("get_lore_source"):
+						var src = ds.get_lore_source(ot)
+						if src != null and str(src.id) == ot:
+							# A landmark readable at the region's seat, or a hub readable
+							# standing in the landmark's own zone (the Root Camp hearth).
+							if str(src.landmark_id) == str(spec["landmark"]):
+								at_seat = true
+							elif str(src.landmark_id) == "" and seat_zone != "" and str(src.zone_id) == seat_zone:
+								at_seat = true
+			if not at_seat:
+				chain_bad.append("%s: %s is not at a real %s readable seat" % [region, qid, str(spec["landmark"])])
+			if i > 0 and str(quest.previous_quest_id) != str(ids[i - 1]):
+				chain_bad.append("%s: %s previous_quest_id does not link step %d" % [region, qid, i])
+			if i < ids.size() - 1 and str(quest.next_quest_id) != str(ids[i + 1]):
+				chain_bad.append("%s: %s next_quest_id does not link step %d" % [region, qid, i + 2])
+	_check("Home Ring and underworld seat-walk chains have 3-4 linked steps, each at a real readable seat (%s)" % str(chain_bad),
+		chain_bad.is_empty())
+
 	_finish()

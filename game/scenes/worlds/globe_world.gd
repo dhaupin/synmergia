@@ -146,6 +146,13 @@ var _touch_look_handler: Callable = Callable()
 var player  # GlobeWorldPlayer; untyped on purpose - set_script + dynamic
 # dispatch keeps this scene free of parse-time class_name dependencies.
 
+## Round 22: readable-seat arrival. EXPLORE objectives that target a readable
+## list (landmark hooks and the Home Ring walk) credit when the player stands
+## at that readable's seat; throttled so the scan stays cheap.
+var _readable_arrival_accum: float = 0.0
+const READABLE_ARRIVAL_TICK_S: float = 0.25
+const READABLE_ARRIVAL_REACH_M: float = 12.0
+
 ## Predictive prefetch arming (idempotent): flips once the local body
 ## carries an identity, so the flora layer starts warming the predicted
 ## next canonical chunk.
@@ -1763,6 +1770,7 @@ func _sky_phase() -> float:
 
 
 func _process(_delta: float) -> void:
+	_tick_readable_seat_arrivals(_delta)
 	var phase: float = _sky_phase()
 	_push_village_fill(phase)
 	_push_body_fill(phase)
@@ -1773,6 +1781,35 @@ func _process(_delta: float) -> void:
 	_push_sky_moon(phase)
 	_push_trail_fill(phase)
 	_push_night_lamp(phase)
+
+
+func _tick_readable_seat_arrivals(delta: float) -> void:
+	_readable_arrival_accum += delta
+	if _readable_arrival_accum < READABLE_ARRIVAL_TICK_S:
+		return
+	_readable_arrival_accum = 0.0
+	if player == null or not is_instance_valid(player):
+		return
+	var pid := ""
+	if "player_id" in player and str(player.player_id) != "":
+		pid = str(player.player_id)
+	elif "entity_id" in player:
+		pid = str(player.entity_id)
+	if pid == "":
+		return
+	var qs = get_node_or_null("/root/QuestService")
+	if qs == null or not qs.has_method("update_quest_progress"):
+		return
+	var ppos: Vector3 = (player as Node3D).global_position
+	for n in get_tree().get_nodes_in_group("readables"):
+		if n == null or not is_instance_valid(n) or not (n is Node3D):
+			continue
+		if "record_id" not in n or "source_kind" not in n:
+			continue
+		if str(n.source_kind) != "lore" or str(n.record_id) == "":
+			continue
+		if (n as Node3D).global_position.distance_to(ppos) <= READABLE_ARRIVAL_REACH_M:
+			qs.update_quest_progress(pid, 4, str(n.record_id), 1)
 
 
 ## Feed the live moon into the sky's glow (SkyLaw.apply_moon): the disc's

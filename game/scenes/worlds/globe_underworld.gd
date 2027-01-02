@@ -59,6 +59,11 @@ var _sky_mat: ShaderMaterial = null
 var _strata_light: DirectionalLight3D = null
 var _npc_spawns: Array = []
 var _visitors: Dictionary = {}
+## Round 22: readable-seat arrival for the underworld walk (EXPLORE objectives
+## targeting readable ids credit when a visitor stands at the readable seat).
+var _readable_arrival_accum: float = 0.0
+const READABLE_ARRIVAL_TICK_S: float = 0.25
+const READABLE_ARRIVAL_REACH_M: float = 12.0
 var _provider = null            # UnderworldProvider: the ground law
 var _clipmap = null             # GlobeClipmap: the drawn terrain
 var _pad = null                 # SurfacePad: the terrain-conforming collider
@@ -247,6 +252,7 @@ func _build_interior_sky() -> void:
 
 
 func _process(_delta: float) -> void:
+	_tick_readable_seat_arrivals(_delta)
 	# The glow tide: one closed-form evaluation per frame off the
 	# Concord epoch (the almanac / Moon Gate clock). Pure function of
 	# (epoch) -- no accumulation, no drift, no second clock.
@@ -1286,6 +1292,36 @@ func _build_camp_zone() -> void:
 
 
 const ZONE_ID: String = "zone_deep_root_camp"
+
+
+func _tick_readable_seat_arrivals(delta: float) -> void:
+	if _visitors.is_empty():
+		return
+	_readable_arrival_accum += delta
+	if _readable_arrival_accum < READABLE_ARRIVAL_TICK_S:
+		return
+	_readable_arrival_accum = 0.0
+	var qs = get_node_or_null("/root/QuestService")
+	if qs == null or not qs.has_method("update_quest_progress"):
+		return
+	var props: Array = []
+	for n in get_tree().get_nodes_in_group("readables"):
+		if n == null or not is_instance_valid(n) or not (n is Node3D):
+			continue
+		if "record_id" not in n or "source_kind" not in n:
+			continue
+		if str(n.source_kind) == "lore" and str(n.record_id) != "":
+			props.append(n)
+	if props.is_empty():
+		return
+	for pid in _visitors:
+		var body = _visitors[pid]
+		if body == null or not is_instance_valid(body) or not (body is Node3D):
+			continue
+		var bpos: Vector3 = (body as Node3D).global_position
+		for n in props:
+			if (n as Node3D).global_position.distance_to(bpos) <= READABLE_ARRIVAL_REACH_M:
+				qs.update_quest_progress(str(pid), 4, str(n.record_id), 1)
 
 
 ## S15.3 quest credit: walking into the Deep Root IS the EXPLORE

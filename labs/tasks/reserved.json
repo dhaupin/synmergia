@@ -16,6 +16,14 @@
       "at": "2027-01-02",
       "seq": 2,
       "state": "released"
+    },
+    {
+      "id": "T0G30N-DATA-1FR26",
+      "lane": "DATA",
+      "owner": "data-buffy",
+      "at": "2027-01-02",
+      "seq": 3,
+      "state": "released"
     }
   ]
 }

@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_home_ring_high_shoulder_walk"
+display_name = "The High Shoulder Waymark"
+description = "Bran asks you to carry word to the high waymark and fetch the count of the road. Climb the Home Ring to the high shoulder and read the High Shoulder Waymark."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_highlands_gateward"
+turn_in_npc_id = "npc_highlands_gateward"
+next_quest_id = ""
+previous_quest_id = "quest_home_ring_pass_walk"
+min_level = 1
+max_level = 100
+required_quests = ["quest_home_ring_pass_walk"]
+objectives = [{"id": "read_high_shoulder_waymark", "type": 4, "target": "lore_home_ring_high_shoulder_waymark", "record_id": "lore_home_ring_high_shoulder_waymark", "count": 1, "description": "Read the High Shoulder Waymark on the Home Ring"}]
+rewards = [{"type": "gold", "id": "", "quantity": 95}, {"type": "experience", "id": "", "quantity": 230}, {"type": "item", "id": "potion_health_small", "quantity": 1, "chance": 1.0}]
+gold_reward = 95
+xp_reward = 230
+faction_reward = "faction_human"
+faction_amount = 25
+completion_reaction = "The high shoulder waymark is read, and Bran has the full count of the ring road."
+icon_path = "res://icons/quests/waypoint.png"
+map_marker = "explore"

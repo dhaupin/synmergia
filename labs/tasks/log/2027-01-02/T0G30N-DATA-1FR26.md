@@ -1,0 +1,5 @@
+# T0G30N-DATA-1FR26 -- Quest hooks for every readable landmark and seat walks
+
+Round 22 DATA lane. Added `EXPLORE` quest hooks for all readable landmarks (10 new hooks for the landmarks without one), plus the Home Ring 3-step seat walk and the underworld 4-step seat walk. `EXPLORE` now accepts a readable lore-source id, world arrival detection credits the objective at the readable seat, and two Deep Root readables were added at the Glow Cistern rim and Underglow Lake bank (33 lore sources: 14 hub + 19 landmark). `test_landmark_catalog.gd` section F now fails if a readable landmark has no quest leading to it or if either seat-walk chain drifts in step count, seat truth or link order. Relations, data mirror and codex pins updated (62 families, 1765 records, 7611 edges, 100 orphans). Focused Godot 10/10 PASS, codex graph 18/18, verify:codex 19/19, check:data, check:docs-graph, gen_icons --check and tasks gate PASS. PR #592.
+
+Report: [T0G30N-DATA-1FR26_LANDMARK_QUESTS_AND_SEAT_WALKS.md](../../reports/T0G30N-DATA-1FR26_LANDMARK_QUESTS_AND_SEAT_WALKS.md)

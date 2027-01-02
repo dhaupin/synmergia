@@ -110,6 +110,19 @@ static func _first_objective(quest: QuestData) -> Dictionary:
 	return {}
 
 
+## EXPLORE normally targets a zone id; round 22 seat-walk and landmark-hook
+## objectives target a lore-source id. Resolve the readable to its OWN zone
+## so map pins and place lines still land on the readable's region.
+static func _explore_zone_id(target: String, data: Node) -> String:
+	if target == "":
+		return ""
+	if target.begins_with("lore_") and data != null and data.has_method("get_lore_source"):
+		var src: Variant = data.call("get_lore_source", target)
+		if src != null and str(src.get("zone_id")) != "":
+			return str(src.get("zone_id"))
+	return target
+
+
 static func _quest_zone_id(quest: QuestData, data: Node) -> String:
 	var objective := _first_objective(quest)
 	var kind := int(objective.get("type", QuestData.ObjectiveType.KILL))
@@ -124,9 +137,9 @@ static func _quest_zone_id(quest: QuestData, data: Node) -> String:
 				return npc_zone
 		QuestData.ObjectiveType.EXPLORE:
 			if target != "":
-				return target
+				return _explore_zone_id(target, data)
 			if record_id != "":
-				return record_id
+				return _explore_zone_id(record_id, data)
 		QuestData.ObjectiveType.KILL:
 			var kill_zone := _enemy_spawn_zone([record_id, target], data, giver_zone)
 			if kill_zone != "":
@@ -406,7 +419,7 @@ static func _position_for(kind: int, target: String, quest: QuestData, data: Nod
 		QuestData.ObjectiveType.TALK, QuestData.ObjectiveType.DELIVER:
 			return _npc_position(target, data)
 		QuestData.ObjectiveType.EXPLORE:
-			return _zone_position(target, data)
+			return _zone_position(_explore_zone_id(target, data), data)
 		QuestData.ObjectiveType.KILL:
 			return _enemy_position(target, str(objective.get("record_id", "")))
 	# COLLECT / CRAFT / USE_ITEM / ESCORT / DEFEND / REACH_LEVEL / ... have
