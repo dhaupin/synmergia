@@ -3,10 +3,12 @@
 
 A new task key is ``T<number>-<LANE>-<nonce>``. The numeric part is a shared
 ordering hint; the lane suffix is part of the key; the nonce is five Crockford
-Base32 characters generated at allocation. The main thread allocates a key
-before a branch starts:
+Base32 characters generated at allocation. Allocation belongs to the store's
+own CLI -- ``next`` asks that door and prints its answer; it never computes a
+number itself:
 
     python3 scripts/task_ids.py next --lane SYN
+    npx @creadev.org/tasks mint --lane SYN   # what `next` calls
 
 The scan covers ``labs/TASKS.md``, ``labs/tasks/`` (the task store that replaced
 the board), ``artifacts/``, ``labs/reports/``, and open pull request titles,
@@ -35,7 +37,6 @@ import argparse
 import json
 import os
 import re
-import secrets
 import shutil
 import subprocess
 import sys
@@ -63,6 +64,21 @@ TASK_KEY_LINE = re.compile(
     rf"^\s*(?:[-*]\s*)?Task key:\s*T(\d{{3}})-({LANE_PATH_PATTERN})\b",
     re.IGNORECASE,
 )
+
+# Allocation is NOT this script's job. The sanctioned door is the store's own
+# CLI (`npx @creadev.org/tasks mint --lane <LANE>`), which owns the numbering,
+# the reservations and the lane file. Minting from `labs/TASKS.md`'s highest
+# `T###` answered a number the store already held once the board became a
+# pointer (2026-12-31), which is the collision this guard exists to stop.
+MINT_COMMAND = ("npx", "--yes", "@creadev.org/tasks", "mint", "--lane")
+MINT_TIMEOUT_S = 60
+MINTED_KEY = re.compile(
+    rf"^T[0-9A-Z]{{4,10}}-{LANE_PATH_PATTERN}-{NONCE_PATTERN}$"
+)
+
+
+class MintError(RuntimeError):
+    """The sanctioned door did not answer with a task key."""
 
 
 def split_key_tail(tail: str) -> tuple[str, str | None]:
@@ -92,10 +108,6 @@ LANE_ALIASES = {
 }
 LANE_REQUIRED_FROM = 1
 NONCE_REQUIRED_FROM = 1
-
-
-def _new_nonce() -> str:
-    return "".join(secrets.choice(NONCE_ALPHABET) for _ in range(NONCE_LENGTH))
 
 
 def _base_key(key: str) -> str:
@@ -310,32 +322,68 @@ def collect_github(
     return scan
 
 
-def next_key(state: LocalState, lane: str, nonce_factory=None) -> str:
+def mint_key(lane: str, root: Path = ROOT, runner=None) -> str:
+    """Ask the sanctioned door for a key -- never compute a number here.
+
+    ``npx @creadev.org/tasks mint --lane <LANE>`` owns allocation (the store,
+    the reservations and the numbering). This script used to mint from
+    ``labs/TASKS.md``'s highest ``T###``, which after the 2026-12-31 board
+    retirement meant ``next`` answered a number the store already held.
+    """
     canonical = canonical_lane(lane)
     if canonical is None:
         raise ValueError("lane must not be empty")
-    existing = set(state.keys)
-    existing.update(row.key for row in state.rows if row.key)
-    existing_bases = {_base_key(key) for key in existing}
-    number = max(state.ids, default=0) + 1
-    while True:
-        base = f"T{number:03d}-{canonical}"
-        if base not in existing_bases:
-            break
-        number += 1
-    factory = nonce_factory or _new_nonce
-    for _ in range(100):
-        nonce = factory().upper()
-        if len(nonce) != NONCE_LENGTH or any(
-            char not in NONCE_ALPHABET for char in nonce
-        ):
-            raise ValueError(
-                f"nonce must be {NONCE_LENGTH} Crockford Base32 characters"
-            )
-        key = f"{base}-{nonce}"
-        if key not in existing:
-            return key
-    raise RuntimeError("could not allocate a unique nonce")
+    run = runner or MINT_RUNNER
+    key = run(canonical, root).strip()
+    if not MINTED_KEY.match(key):
+        raise MintError(
+            f"the mint door answered {key!r}, which is not a task key "
+            f"(expected T<number>-{canonical}-<nonce>)"
+        )
+    return key
+
+
+def _run_mint(lane: str, root: Path) -> str:
+    try:
+        proc = subprocess.run(
+            [*MINT_COMMAND, lane],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=MINT_TIMEOUT_S,
+        )
+    except FileNotFoundError as exc:
+        raise MintError(
+            "npx is not on PATH; the only allocation door is "
+            f"`{' '.join(MINT_COMMAND)} <LANE>`"
+        ) from exc
+    except subprocess.TimeoutExpired as exc:
+        raise MintError(
+            f"`{' '.join(MINT_COMMAND)} {lane}` timed out after {MINT_TIMEOUT_S}s"
+        ) from exc
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "").strip().splitlines()
+        raise MintError(
+            f"`{' '.join(MINT_COMMAND)} {lane}` exited {proc.returncode}: "
+            f"{detail[-1] if detail else 'no output'}"
+        )
+    lines = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+    return lines[-1] if lines else ""
+
+
+MINT_RUNNER = _run_mint
+
+
+def key_already_claimed(key: str, mention_text: str) -> bool:
+    """True when the board or the store already spends this key.
+
+    The door is the allocator, but a duplicate key is the one failure the
+    number gate refuses, so ``next`` checks its own answer before printing it
+    (belt and braces -- the same law ``check`` enforces).
+    """
+    return bool(re.search(rf"(?<![0-9A-Za-z]){re.escape(key)}(?![0-9A-Za-z])", mention_text))
+
 
 
 def check_local(
@@ -481,9 +529,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    next_parser = subparsers.add_parser("next", help="print the next free key")
+    next_parser = subparsers.add_parser(
+        "next", help="ask the mint door for a key and print it"
+    )
     next_parser.add_argument("--lane", default=DEFAULT_LANE)
-    next_parser.add_argument("--offline", action="store_true")
     next_parser.add_argument("--json", action="store_true")
 
     check_parser = subparsers.add_parser("check", help="validate task keys")
@@ -514,22 +563,21 @@ def main(argv: list[str] | None = None) -> int:
     state = collect_local(args.root, artifact_dirs, tasks_path)
 
     if args.command == "next":
-        warnings: list[str] = []
-        if not args.offline:
-            try:
-                scan = collect_github(args.root, artifact_dirs)
-                state.ids.update(scan.ids)
-                state.keys.update(scan.keys)
-                warnings.extend(scan.warnings)
-            except RuntimeError as exc:
-                print(
-                    "ERROR: GitHub scan failed; rerun with --offline to "
-                    f"allocate from local files only: {exc}",
-                    file=sys.stderr,
-                )
-                return 2
-        key = next_key(state, args.lane)
-        _print_warnings(warnings)
+        try:
+            key = mint_key(args.lane, args.root)
+        except MintError as exc:
+            print(
+                f"ERROR: the mint door refused, so no key was allocated: {exc}",
+                file=sys.stderr,
+            )
+            return 2
+        if key_already_claimed(key, state.mention_text):
+            print(
+                f"ERROR: the mint door answered {key}, which the board or the "
+                "store already spends; do not start work on it -- re-mint",
+                file=sys.stderr,
+            )
+            return 2
         if args.json:
             base_key, nonce = key.rsplit("-", 1)
             print(
@@ -538,7 +586,6 @@ def main(argv: list[str] | None = None) -> int:
                         "task_key": key,
                         "base_key": base_key,
                         "nonce": nonce,
-                        "used_max": max(state.ids, default=0),
                         "lane": canonical_lane(args.lane),
                     },
                     sort_keys=True,
