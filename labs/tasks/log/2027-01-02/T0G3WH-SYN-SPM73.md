@@ -2,7 +2,7 @@
 
 Branch `srv/log-flood-limit` off `cairn` at `58414dfe`. Scale row: a busy
 server must not crash on its own logging. Report:
-[reports/T0G3WH-SYN-SPM73_LOG_FLOOD.md](../reports/T0G3WH-SYN-SPM73_LOG_FLOOD.md).
+[reports/T0G3WH-SYN-SPM73_LOG_FLOOD.md](../../reports/T0G3WH-SYN-SPM73_LOG_FLOOD.md).
 
 ## Why
 
