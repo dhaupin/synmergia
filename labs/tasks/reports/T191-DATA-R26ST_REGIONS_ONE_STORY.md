@@ -3,8 +3,8 @@
 Round 26 DATA lane. PR #641 into `cairn`.
 
 Base: started from `cairn` at `717a64d9` (after #636), then merged latest
-`cairn` `58414dfe` (after #639) into the lane. Branch
-`freebuff/story-round26-regions`, implementation commit `95f2c899`.
+`cairn` (`58414dfe` after #639, then `313d878f` after #640) into the lane.
+Branch `freebuff/story-round26-regions`, implementation commit `95f2c899`.
 
 ## 1. What was checked
 
