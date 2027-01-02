@@ -1,6 +1,6 @@
 # T0G37A-SYN-CD3J3 -- world lane round 37: thread-local bypass windows, splash lore test, fresh eye-level frames
 
-Task key: `T0G37A-SYN-CD3J3`. Branch `freebuff/r37` off `cairn` at `324eebfe`
+Task key: `T0G37A-SYN-CD3J3`. Branch `freebuff/r37` off `cairn` at `124ee5d9`
 (after merging the latest cairn), PR #620 into `cairn`, merged with a merge
 commit when the checks are green.
 
@@ -35,11 +35,11 @@ commit when the checks are green.
   'ZONE_LINES'` (`story_splash_r37_before.log`); after it passes with no script
   error. No other lane is involved.
 - Autoload closure ceiling (`game/tests/test_autoload_audit.gd`): after the
-  rebase onto latest `cairn`, measured **131,244 > 131,215 (+29)**; re-pinned
-  `AUTOLOAD_CLOSURE_LINE_CEILING := 131244` with a receipt comment. All +29
-  lines are in `scenes/worlds/terrain_gen.gd` (thread-local bypass helpers and
-  call-site rewrites); 314 files, no new file, no UI screen in the closure, and
-  `AUTOLOAD_CLOSURE_BANNED` is clean.
+  rebase onto latest `cairn` (`124ee5d9`), measured **131,290 > 131,254 (+36)**;
+  re-pinned `AUTOLOAD_CLOSURE_LINE_CEILING := 131290` with a receipt comment.
+  All +36 lines are in `scenes/worlds/terrain_gen.gd` (thread-local bypass
+  helpers and call-site rewrites); no new file, no UI screen in the closure,
+  and `AUTOLOAD_CLOSURE_BANNED` is clean.
 
 ## Fresh eye-level captures after the trim
 
@@ -63,23 +63,22 @@ direction only.
 
 ## Gates
 
-- Focused set (runner, 4 jobs, on the branch before the latest cairn rebase):
+- Focused set (runner, 4 jobs, on the branch before the latest cairn rebases):
   **15 passed, 0 failed** -- `test_road_deck_conform`, `test_story_splash`,
   `test_autoload_audit`, `probe_clipmap`, `probe_terrain_climate`,
   `probe_terrain_planet`, `probe_terrain_backend`, `probe_ground_riding`,
   `test_road_surface`, `probe_road_bridges`, `test_river_water_features`,
   `probe_scatter_ground_law`, `test_terrain_shape_t149`,
   `test_terrain_determinism`, `test_prop_ground_agreement`.
-- After rebasing onto latest cairn (`324eebfe`):
+- After rebasing onto latest cairn (`124ee5d9`):
   `test_road_deck_conform`, `test_story_splash`, `test_autoload_audit` pass
-  together (**3 passed, 0 failed**); `probe_clipmap` passes alone in 179 s
-  (G5a trials 12/15/17 ms, G5b under 120 ms). A 20-test 5-job rerun under
-  concurrent load hit the `probe_clipmap` timing gates; the isolated run above
-  is the timing receipt.
+  together (**3 passed, 0 failed**); `probe_clipmap` passed alone on the
+  `324eebfe`-rebased head in 179 s (G5a trials 12/15/17 ms, G5b under 120 ms).
+  A 20-test 5-job rerun under concurrent load hit the `probe_clipmap` timing
+  gates; the isolated run above is the timing receipt.
 - Lint set (`lint/test_lint_autoload`, `charset`, `general`, `indentation`,
   `syntax`): **5 passed, 0 failed**.
-- `test_autoload_audit` after re-pin: measured 131,244 lines over 314 files,
-  PASS.
-- `python3 scripts/check_docs_links.py`: Markdown links OK (1154 files).
-- `sh scripts/tasks_gate.sh`: PASS (97 tasks, 6 open, 0 errors);
-  `python3 scripts/tasks_log.py index --all` regenerated the day index.
+- `test_autoload_audit` after re-pin: measured 131,290 lines, PASS.
+- `python3 scripts/check_docs_links.py`: Markdown links OK.
+- `sh scripts/tasks_gate.sh`: PASS; `python3 scripts/tasks_log.py index --all`
+  regenerated the day index.
