@@ -39,7 +39,7 @@ nodes = [
     {
         "speaker": "Arch Keeper",
         "text": "Read the plaque at the Root Arch, then come back and tell me if the Deep Root is the Bloom.",
-        "quest_states": {"quest_id": "quest_deep_root_arch_walk", "before": "Read the plaque at the Root Arch, then come back and tell me if the Deep Root is the Bloom.", "read": "You have read the Root Arch plaque. The first root broke the shell before any conduit was laid -- tell me what that makes the Deep Root.", "done": "The network grew into the ground before it ever ran. The roots are older than the conduits, and the Deep Root is the thing the Bloom kept, not the Bloom."},
+        "quest_states": {"quest_id": "quest_deep_root_arch_walk", "before": "Read the plaque at the Root Arch, then come back and tell me if the Deep Root is the Bloom.", "read": "You have read the Root Arch plaque. The first root broke the shell before the camp -- tell me what that makes the Deep Root.", "done": "The network grew into the ground before it ever ran. The roots are older than the conduits, and the Deep Root is the thing the Bloom kept, not the Bloom."},
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

@@ -39,7 +39,7 @@ nodes = [
     {
         "speaker": "Saddle Keeper",
         "text": "Read the Saddle Stone at the Home Ring saddle, then come back and tell me the cairns still mark the road.",
-        "quest_states": {"quest_id": "quest_home_ring_saddle_walk", "before": "Read the Saddle Stone at the Home Ring saddle, then come back and tell me the cairns still mark the road.", "read": "You have read the Saddle Stone. The marks are a tally, not a road sign -- tell me what the ring was keeping count of.", "done": "The water was counted at the Home Ring before anyone asked whose it was. The cairns do not mark a road; they mark a debt of water, and you have read it true."},
+        "quest_states": {"quest_id": "quest_home_ring_saddle_walk", "before": "Read the Saddle Stone at the Home Ring saddle, then come back and tell me the cairns still mark the road.", "read": "You have read the Saddle Stone. The road is not the whole count -- tell me what the ring was keeping count of.", "done": "The water was counted at the Home Ring before anyone asked whose it was. The cairns do not mark a road; they mark a debt of water, and you have read it true."},
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}
