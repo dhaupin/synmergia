@@ -1,6 +1,6 @@
 # T0G37A-SYN-CD3J3 -- world lane round 37: thread-local bypass windows, splash lore test, fresh eye-level frames
 
-Task key: `T0G37A-SYN-CD3J3`. Branch `freebuff/r37` off `cairn` at `124ee5d9`
+Task key: `T0G37A-SYN-CD3J3`. Branch `freebuff/r37` off `cairn` at `52806514`
 (after merging the latest cairn), PR #620 into `cairn`, merged with a merge
 commit when the checks are green.
 
@@ -70,7 +70,7 @@ direction only.
   `test_road_surface`, `probe_road_bridges`, `test_river_water_features`,
   `probe_scatter_ground_law`, `test_terrain_shape_t149`,
   `test_terrain_determinism`, `test_prop_ground_agreement`.
-- After rebasing onto latest cairn (`124ee5d9`):
+- After rebasing onto latest cairn (`52806514`):
   `test_road_deck_conform`, `test_story_splash`, `test_autoload_audit` pass
   together (**3 passed, 0 failed**); `probe_clipmap` passed alone on the
   `324eebfe`-rebased head in 179 s (G5a trials 12/15/17 ms, G5b under 120 ms).

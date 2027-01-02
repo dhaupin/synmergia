@@ -1,6 +1,6 @@
 # T0G37A-SYN-CD3J3 -- world lane round 37
 
-Branch `freebuff/r37` off latest `cairn` at `124ee5d9`. PR #620 into `cairn`,
+Branch `freebuff/r37` off latest `cairn` at `52806514`. PR #620 into `cairn`,
 merged with a merge commit when the checks are green.
 
 ## What landed
