@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_deep_root_cistern_walk"
+display_name = "The Cistern Rim"
+description = "A sighting at the Glow Cistern needs confirming: the rim plaque has caught the glow tide. Walk to the cistern and read the rim marker."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_deep_warden"
+turn_in_npc_id = "npc_deep_warden"
+next_quest_id = "quest_deep_root_lake_walk"
+previous_quest_id = "quest_deep_root_arch_walk"
+min_level = 1
+max_level = 100
+required_quests = ["quest_deep_root_arch_walk"]
+objectives = [{"id": "read_cistern_rim", "type": 4, "target": "lore_deep_root_cistern_rim", "record_id": "lore_deep_root_cistern_rim", "count": 1, "description": "Read the rim marker at the Glow Cistern"}]
+rewards = [{"type": "gold", "id": "", "quantity": 75}, {"type": "experience", "id": "", "quantity": 175}]
+gold_reward = 75
+xp_reward = 175
+completion_reaction = "The cistern rim marker is read, and the glow tide is logged."
+icon_path = "res://icons/quests/waypoint.png"
+map_marker = "explore"

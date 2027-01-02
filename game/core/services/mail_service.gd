@@ -854,6 +854,51 @@ func send_mail(player, recipient_id: String, subject: String, letter: String,
 	return {"ok": true, "reason": "", "sentence": sentence, "mail_id": int(mail["id"]),
 		"mail": mail.duplicate(true), "receipt": receipt, "receipt_id": int(receipt["id"])}
 
+## A SERVICE writes a note into a mailbox -- no parcel, no cash, no sender bag,
+## no recipient body. The recipient is named by the record that already
+## validated them (an escrow row names its counterparty), so this door does not
+## re-run the send law's `_recipient_known`: a player who is AWAY has no body
+## and no bag in this process, and the note is exactly for them.
+##
+## This is the only thing a note can be when the player is not here: a toast is
+## a live body's courtesy, a letter is what survives the process. It commits
+## with the rest of the row set (the named "mail" store), so the note is durable
+## the moment it is written.
+func system_note(recipient_id: String, subject: String, letter: String,
+			sender_name: String = "Parcel Trade") -> Dictionary:
+	var to_id := recipient_id.strip_edges()
+	if to_id == "":
+		return _refusal("unknown_recipient", "system_note", "", to_id)
+	var clean_letter := letter.strip_edges()
+	if clean_letter.is_empty():
+		return _refusal("empty_mail", "system_note", "", to_id)
+	if _mailbox(to_id).size() >= MAX_MAILBOX:
+		return _refusal("mailbox_full", "system_note", "", to_id)
+	var clean_subject := subject.strip_edges()
+	if clean_subject == "":
+		clean_subject = "(no subject)"
+	var now := _now()
+	var mail: Dictionary = {
+		"id": _next_mail_id, "sender_id": "system", "sender_name": sender_name,
+		"recipient_id": to_id, "recipient_name": _display_name(to_id, _live_body(to_id)),
+		"holder_id": to_id, "subject": clean_subject, "letter": clean_letter,
+		"parcel": [], "cash": 0, "cod": false, "cod_price": 0,
+		"sent_at": now, "expires_at": now + EXPIRY_SECONDS, "status": "unclaimed",
+		"returned": false, "returned_at": 0, "claimed_at": 0,
+		"sent_receipt_id": 0, "claim_receipt_id": 0, "expiry_receipt_id": 0,
+	}
+	_next_mail_id += 1
+	_mailbox(to_id).append(mail)
+	var sentence := "%s left a note for %s." % [sender_name, to_id]
+	var receipt := _write_receipt("system_note", true, "", sentence, int(mail["id"]),
+			"system", to_id, "system", to_id, {"subject": clean_subject})
+	mail["sent_receipt_id"] = int(receipt["id"])
+	_commit()
+	mail_sent.emit("system", to_id, int(mail["id"]))
+	return {"ok": true, "reason": "", "sentence": sentence, "mail_id": int(mail["id"]),
+			"mail": mail.duplicate(true), "receipt": receipt, "receipt_id": int(receipt["id"])}
+
+
 func _merge(a: Dictionary, b: Dictionary) -> Dictionary:
 	var out: Dictionary = a.duplicate(true)
 	for key in b:

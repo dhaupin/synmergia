@@ -150,7 +150,10 @@ func _ensure_selection_summary() -> void:
 	label.anchor_bottom = 1.0
 	label.offset_left = -220.0
 	label.offset_right = 220.0
-	label.offset_top = -112.0
+	# TWO LINES: the identity on the first, what the choice UNLOCKS on the
+	# second. A 28 px band could only ever hold one, and the second line is the
+	# one that answers 'what do I get'.
+	label.offset_top = -132.0
 	label.offset_bottom = -84.0
 	label.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -209,17 +212,25 @@ func _refresh_selection_summary() -> void:
 	# NOT `class_name`: that word is reserved.
 	var picked_class: String = String(selected_class.display_name) if selected_class else ""
 	if picked_class == "":
-		if species_name != "":
-			_selection_summary.text = "Choose a class for your %s" % species_name
-		else:
-			_selection_summary.text = "Choose a species"
+		# The strip's own header already says "CHOOSE A CLASS - <SPECIES>" (or the
+		# species step's "CHOOSE A SPECIES"), so a summary repeating that sentence
+		# read as the same instruction twice, dim grey over the backdrop. This line
+		# says the one thing the header does not: what the choice UNLOCKS.
+		_selection_summary.text = "Enter World unlocks once a class is chosen"
 		_selection_summary.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 		UIStyles.apply_accessibility(_selection_summary, _selection_summary.text, "Nothing selected yet")
 		return
-	_selection_summary.text = "Selected: %s %s" % [species_name, picked_class]
+	# THE SECOND LINE SAYS WHAT THE CHOICE UNLOCKS. The role words and the
+	# identity verb are the schema's own (CharacterClass.role_label /
+	# identity_verb), so a class that re-authors its lane moves this line with
+	# it -- there is no second copy of the mapping here.
+	var role_i: int = int(selected_class.role) if selected_class else 0
+	var verb: String = CharacterClass.identity_verb(role_i)
+	var lane: String = CharacterClass.role_label(role_i)
+	var second: String = ("Role: %s -- the %s lane" % [lane, verb]) if verb != "" else ("Role: %s" % lane)
+	_selection_summary.text = "Selected: %s %s\n%s" % [species_name, picked_class, second]
 	_selection_summary.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	UIStyles.apply_accessibility(_selection_summary, _selection_summary.text, "The character Enter World will create")
-
+	UIStyles.apply_accessibility(_selection_summary, "Selected: %s %s" % [species_name, picked_class], second)
 
 func _load_species() -> void:
 	for child in species_container.get_children():

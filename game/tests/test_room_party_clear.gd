@@ -120,7 +120,7 @@ func _run() -> void:
 		_check("A2 the Gloamwood record resolves", false, ZONE)
 		_finish()
 		return
-	var globe: Node = await boot.boot(self, OPEN_WORLD_M)
+	var globe: Node = await boot.boot(self, OPEN_WORLD_M, "")
 	if globe == null:
 		_check("A3 the globe boots", false, "res://scenes/worlds/globe_world.tscn")
 		_finish()

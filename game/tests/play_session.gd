@@ -82,7 +82,7 @@ func _initialize() -> void:
 ## begin the session.
 func _boot() -> void:
 	var boot = load("res://tests/support/globe_boot.gd")
-	var inst = await boot.boot(self)
+	var inst = await boot.boot(self, boot.HERO_STAGE_M, "")
 	if inst == null:
 		print("  JOURNAL: globe_world.tscn would not load. No adventure today.")
 		quit(1)

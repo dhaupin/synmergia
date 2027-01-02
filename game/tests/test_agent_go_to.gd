@@ -56,7 +56,7 @@ func _initialize() -> void:
 
 
 func _boot_globe() -> void:
-	_globe = await _boot.boot(self)
+	_globe = await _boot.boot(self, _boot.HERO_STAGE_M, "")
 	if _globe == null:
 		_check("A0 the globe boots", false, "globe_world.tscn failed to load")
 		_finish()

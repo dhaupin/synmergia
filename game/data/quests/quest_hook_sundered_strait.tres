@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_hook_sundered_strait"
+display_name = "The Tide Beacon Chart"
+description = "Corwin has sighted a change in the tide beacon at the Sundered Strait and asks you to check the chart. Walk the strait moor and read the tide beacon chart."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_sundered_wreck_diver"
+turn_in_npc_id = "npc_sundered_wreck_diver"
+next_quest_id = ""
+previous_quest_id = ""
+min_level = 1
+max_level = 100
+required_quests = []
+objectives = [{"id": "read_tide_beacon", "type": 4, "target": "lore_sundered_strait_tide_beacon", "record_id": "lore_sundered_strait_tide_beacon", "count": 1, "description": "Read the tide beacon chart at the Sundered Strait"}]
+rewards = [{"type": "gold", "id": "", "quantity": 55}, {"type": "experience", "id": "", "quantity": 160}]
+gold_reward = 55
+xp_reward = 160
+completion_reaction = "The tide beacon chart is read, and the channel watch has its answer."
+icon_path = "res://icons/quests/waypoint.png"
+map_marker = "explore"

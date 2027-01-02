@@ -19,7 +19,7 @@ extends SceneTree
 const Families = preload("res://core/data/relation_families.gd")
 const DECL_PATH := "res://data/relations.json"
 const FAMILY_COUNT := 62
-const EDGE_COUNT := 159
+const EDGE_COUNT := 160
 const LEAF_COUNT := 100
 const FAMILY_HASH := "f413a70347c61b4e56236d847bd3e1546c8c0e1ce8be15009d6bb41d62f1fc53"
 ## Round 14 added mail_posts delivery/parcel/quest edges and events.affected_zones;
@@ -29,7 +29,7 @@ const FAMILY_HASH := "f413a70347c61b4e56236d847bd3e1546c8c0e1ce8be15009d6bb41d62
 ## and quests.objectives.record_id -> oceans (one swim quest names its pool).
 ## tea_kelp_broth is linked by the Causeway Reliquary loot table (100 leaves).
 ## Round 20 adds two literal anchors (lore_sources/worlds.landmark_anchor_id).
-const EDGE_HASH := "3082d4b3b36dabdd382fabeecb59f5d3a75c71ceed6f18fdf93ceae13351e586"
+const EDGE_HASH := "2d6f69cb21d586beaaa67f3dc5e1877ff6e8d520fcd8b34f6d658057f9329c01"
 
 const KEPT_RESIDUE := {
 	"enemies.secondary_loot_table_id": ["ref", "loot_tables"],
@@ -195,8 +195,10 @@ func _run() -> void:
 		edge_map.get("dialogue_variants.last_band", []) == ["ref", "biomes", false])
 	_check("dialogue nodes carry an optional place_id -> zones/biomes nested edge (T151)",
 		edge_map.get("dialogues.nodes.place_id", []) == ["nested", "zones+biomes", false])
+	_check("named NPCs carry an optional faction_id -> factions banner edge (round 23)",
+		edge_map.get("npc.faction_id", []) == ["ref", "factions", false])
 	_check("quest steps carry an optional record_id -> item/enemy/place/recipe/ocean families nested edge (T156)",
-		edge_map.get("quests.objectives.record_id", []) == ["nested", "weapons+armors+accessories+resources+items+consumables+gliders+enemies+zones+biomes+npc+recipes+oceans", false])
+		edge_map.get("quests.objectives.record_id", []) == ["nested", "weapons+armors+accessories+resources+items+consumables+gliders+enemies+zones+biomes+npc+recipes+oceans+lore_sources", false])
 	_check("gliders carry a model_path -> models path edge (round 18)",
 		edge_map.get("gliders.model_path", []) == ["virtual", "models", true])
 	_check("quest records carry an optional faction_reward -> factions ref (T157)",

@@ -110,6 +110,11 @@ const _kv_index := "peer:index"
 var _client_state_tree: StateTreeScript = null
 var _client_root_hash: PackedByteArray = PackedByteArray()
 
+## Rows the client refused because their bytes would not decode (a corrupt or
+## unknown wire form). A refused row is never applied: applying it would write a
+## value the server never sent.
+var _wire_rows_refused: int = 0
+
 ## CLIENT-SIDE REASSEMBLY STATE (WASM-safe: fixed-size, pre-allocated)
 ## Inbound chunk reassembly buffer - pre-allocated to prevent unbounded array growth
 var _reassembly_buffer: Dictionary = {}
@@ -264,6 +269,123 @@ func _drain_server_polls() -> void:
 ## ============================================================================
 ## WASM-SAFE CHUNKING & REASSEMBLY HELPERS
 ## ============================================================================
+
+## ---------------------------------------------------------------------------
+## WIRE BYTES. A tick row carries raw bytes: two 32-byte hashes and the value
+## blob. JSON types a byte as a decimal NUMBER, so 32 bytes cost ~120 chars and
+## the value blob ~3.5 chars per byte -- on 8 real state-tree rows (7803 B) the
+## paths were 152 B, the hashes 2409 B and the values 5024 B. The wire form
+## carries bytes as base64 (4 chars per 3 bytes) and the client decodes them
+## back at the receive boundary, which is also where the rows become
+## PackedByteArrays again: T3.apply_diff REFUSED the JSON number arrays, so a
+## diff that crossed the wire never moved the client's tree. Paths stay
+## verbatim -- interning them measured 2% of the payload, so a path table would
+## be a second contract for a rounding error.
+## ---------------------------------------------------------------------------
+
+## One byte field -> its wire form: null stays null (a delete), empty bytes stay
+## "" (which is not null), bytes become base64, anything else passes through.
+static func bytes_to_wire(value: Variant) -> Variant:
+	if value == null:
+		return null
+	if value is PackedByteArray:
+		var bytes: PackedByteArray = value
+		if bytes.is_empty():
+			return ""
+		return Marshalls.raw_to_base64(bytes)
+	return value
+
+
+## A wire byte field -> {ok, bytes}. `ok == false` means this client cannot
+## decode the field, and the caller REFUSES the row instead of guessing.
+static func wire_to_bytes(value: Variant) -> Dictionary:
+	if value == null:
+		return {"ok": true, "bytes": null}
+	if value is PackedByteArray:
+		return {"ok": true, "bytes": value}
+	if value is Array:
+		var packed := PackedByteArray()
+		for item in value:
+			packed.append(int(item))
+		return {"ok": true, "bytes": packed}
+	if value is String:
+		var text: String = value
+		if text == "":
+			return {"ok": true, "bytes": PackedByteArray()}
+		if text.begins_with("["):
+			var legacy := PackedByteArray()
+			var body: String = text.substr(1, text.length() - 2)
+			for token in body.split(",", false):
+				var piece: String = token.strip_edges()
+				if piece.is_valid_int():
+					legacy.append(int(piece))
+			return {"ok": true, "bytes": legacy}
+		var decoded: PackedByteArray = Marshalls.base64_to_raw(text)
+		# A corrupt base64 string still decodes to something, so the round-trip
+		# is the only honest check that the bytes are the bytes that were sent.
+		if decoded.is_empty() or Marshalls.raw_to_base64(decoded) != text:
+			return {"ok": false, "bytes": null}
+		return {"ok": true, "bytes": decoded}
+	return {"ok": false, "bytes": null}
+
+
+## SERVER: put a world-state payload's byte fields in wire form. Rows that are
+## not the four-slot T3 shape (the scoped broadcaster's {op, path, v} rows) pass
+## through untouched.
+static func encode_wire_payload(payload: Dictionary) -> Dictionary:
+	var rows: Array = payload.get("diff", [])
+	if rows.is_empty():
+		return payload
+	var encoded: Array = []
+	encoded.resize(rows.size())
+	for i in range(rows.size()):
+		var row: Variant = rows[i]
+		if not (row is Array) or (row as Array).size() < 4:
+			encoded[i] = row
+			continue
+		var entry: Array = row
+		encoded[i] = [entry[0], bytes_to_wire(entry[1]), bytes_to_wire(entry[2]), bytes_to_wire(entry[3])]
+	var copy: Dictionary = payload.duplicate()
+	copy["diff"] = encoded
+	if payload.has("root_hash"):
+		copy["root_hash"] = bytes_to_wire(payload["root_hash"])
+	return copy
+
+
+## CLIENT: the inverse. A row whose bytes will not decode is DROPPED and counted
+## -- applying it would write a value the server never sent.
+func decode_wire_payload(payload: Dictionary) -> Dictionary:
+	var rows: Array = payload.get("diff", [])
+	if rows.is_empty():
+		return payload
+	var decoded: Array = []
+	var refused: int = 0
+	for row in rows:
+		if not (row is Array) or (row as Array).size() < 4:
+			decoded.append(row)
+			continue
+		var entry: Array = row
+		var old_b: Dictionary = wire_to_bytes(entry[1])
+		var new_b: Dictionary = wire_to_bytes(entry[2])
+		var val_b: Dictionary = wire_to_bytes(entry[3])
+		if not (bool(old_b["ok"]) and bool(new_b["ok"]) and bool(val_b["ok"])):
+			refused += 1
+			continue
+		decoded.append([str(entry[0]), old_b["bytes"], new_b["bytes"], val_b["bytes"]])
+	if refused > 0:
+		_wire_rows_refused += refused
+		_log("warn", "Client refused %d wire row(s) whose bytes would not decode" % refused)
+	var copy: Dictionary = payload.duplicate()
+	copy["diff"] = decoded
+	if payload.has("root_hash"):
+		copy["root_hash"] = _root_hash_from_payload(payload["root_hash"])
+	return copy
+
+
+## Rows the client refused this session (a wire-form contract break).
+func wire_rows_refused() -> int:
+	return _wire_rows_refused
+
 
 ## Serializes a diff payload to bytes for size checking and chunking.
 ## Returns PackedByteArray of the serialized payload.
@@ -699,7 +821,7 @@ func _send_chunked_to_peer(peer_id: int, diff_payload: Dictionary, chunk_type: i
 	if not _peer_can_receive(peer_id):
 		return
 
-	_send_chunks_to_peer(peer_id, _chunk_payload(diff_payload, chunk_type))
+	_send_chunks_to_peer(peer_id, _chunk_payload(encode_wire_payload(diff_payload), chunk_type))
 
 ## CLIENT: RPC to receive a chunked world state piece.
 @rpc("reliable", "call_local")
@@ -967,7 +1089,7 @@ func broadcast_world_state(diff_payload: Dictionary) -> Dictionary:
 	var chunk_type: int = CHUNK_TYPE_DIFF
 	if diff_payload.get("diff", []).is_empty():
 		chunk_type = CHUNK_TYPE_FULL_STATE
-	var serialized: PackedByteArray = _serialize_payload(diff_payload)
+	var serialized: PackedByteArray = _serialize_payload(encode_wire_payload(diff_payload))
 	var chunks: Array = _chunk_serialized(serialized, chunk_type)
 	var sent: int = 0
 	for raw in connected_peers.keys():
@@ -1842,16 +1964,26 @@ func _root_hash_from_payload(raw: Variant) -> PackedByteArray:
 		var body: String = (raw as String).strip_edges()
 		if body.begins_with("[") and body.ends_with("]"):
 			body = body.substr(1, body.length() - 2)
-		var out := PackedByteArray()
-		for token in body.split(",", false):
-			var piece: String = token.strip_edges()
-			if piece.is_valid_int():
-				out.append(int(piece))
-		return out
+			var out := PackedByteArray()
+			for token in body.split(",", false):
+				var piece: String = token.strip_edges()
+				if piece.is_valid_int():
+					out.append(int(piece))
+			return out
+		# The wire form is base64; a corrupt one decodes to something, so only
+		# the round-trip proves the bytes are the bytes that were sent.
+		if body != "":
+			var decoded: PackedByteArray = Marshalls.base64_to_raw(body)
+			if not decoded.is_empty() and Marshalls.raw_to_base64(decoded) == body:
+				return decoded
+		return PackedByteArray()
 	return PackedByteArray()
 
 ## Processes a fully reassembled world state payload (chunked or legacy).
 func _process_reassembled_world_state(payload: Dictionary) -> void:
+	# The wire carries bytes as base64 (see encode_wire_payload); decode them
+	# here, once, so every consumer below sees real PackedByteArrays.
+	payload = decode_wire_payload(payload)
 	var tick: int = int(payload.get("tick", 0))
 	var root_hash: PackedByteArray = _root_hash_from_payload(payload.get("root_hash", PackedByteArray()))
 	var diff: Array = payload.get("diff", [])

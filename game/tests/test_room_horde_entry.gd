@@ -67,7 +67,7 @@ func _run() -> void:
 		return
 	if zm._zones.is_empty() and zm.has_method("load_zones"):
 		zm.load_zones()
-	var globe: Node = await boot.boot(self, OPEN_WORLD_M)
+	var globe: Node = await boot.boot(self, OPEN_WORLD_M, "")
 	if globe == null:
 		_check("H0b the globe boots (the room's horde was NOT measured)", false, "")
 		_finish()

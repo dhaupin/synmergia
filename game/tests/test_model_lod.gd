@@ -113,7 +113,9 @@ func _run() -> void:
 	# names each one through the mounts path edge). 114 -> 120 with the six
 	# glider models (glider_* in gliders/, art/models round 2: sculta-authored,
 	# MountData.model_path names each one through the same edge).
-	_assert(records.size() == 120, "registry holds the 120 shipped records (got %d)" % records.size())
+	# 120 -> 121 with the longsword (gear_sword_longsword in gear/, the
+	# model-import door proof for the image-to-3D round; wep_iron_sword wears it).
+	_assert(records.size() == 121, "registry holds the 121 shipped records (got %d)" % records.size())
 	var bad := 0
 	for m in records:
 		var errs: PackedStringArray = m.validate()

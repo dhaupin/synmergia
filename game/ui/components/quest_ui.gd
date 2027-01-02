@@ -111,6 +111,16 @@ var _fitting_panel: bool = false
 var _tab_bar: HBoxContainer
 var _quest_list: VBoxContainer
 var _quest_detail: VBoxContainer
+## The two column scrollers, kept so an EMPTY column can fill its viewport (see
+## `_sync_column_fill`). A ScrollContainer sizes its child to the child's minimum,
+## so the empty card's expand spacers had nothing to expand into.
+var _list_scroll: ScrollContainer
+var _detail_scroll: ScrollContainer
+var _detail_empty := true
+## AN EMPTY COLUMN HAS NO SCROLL, so its card is a SIBLING of the scroller (see
+## `_sync_column_fill`), never a child of it.
+var _list_empty_host: VBoxContainer
+var _detail_empty_host: VBoxContainer
 var _selected_quest: String = ""
 var _tab_buttons: Array = []
 ## One group for the journal rows, so the row a player picked stays lit.
@@ -620,6 +630,7 @@ func _setup_content() -> void:
 	list_scroll.custom_minimum_size.x = 190
 	list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	list_scroll.focus_mode = Control.FOCUS_ALL
+	_list_scroll = list_scroll
 	list_scroll.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 	content.add_child(list_scroll)
 
@@ -636,11 +647,29 @@ func _setup_content() -> void:
 	_quest_list.add_theme_constant_override("separation", UIStyles.space("xs"))
 	list_gutter.add_child(_quest_list)
 
+	# An empty column's card lives BESIDE the scroller, not inside it: a ScrollContainer
+	# sizes its child to the child's MINIMUM, so the card's expand spacers had nothing to
+	# expand into (measured on the real 500x450 pane: a 101 px host at the top of a 322 px
+	# column), and stating a minimum inside the scroll fed the panel's seat law until a
+	# 500x450 journal grew to 1512 tall. A sibling takes its height from the split, so the
+	# card fills and centres with no size write at all.
+	_list_empty_host = VBoxContainer.new()
+	_list_empty_host.name = "ListEmpty"
+	_list_empty_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list_empty_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_list_empty_host.custom_minimum_size.x = 190
+	_list_empty_host.visible = false
+	content.add_child(_list_empty_host)
+
 	# Quest detail (right). The body WRAPS, so a horizontal bar has nothing to
 	# scroll: it drew a 59 px grabber under wrapped text (round 108 frame).
 	var detail_scroll := preload("res://ui/components/drag_scroll.gd").new()
 	detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	detail_scroll.focus_mode = Control.FOCUS_ALL
+	_detail_scroll = detail_scroll
+	for scroller in [list_scroll, detail_scroll]:
+		if not scroller.resized.is_connected(_sync_column_fill):
+			scroller.resized.connect(_sync_column_fill)
 	detail_scroll.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 	content.add_child(detail_scroll)
 
@@ -656,22 +685,92 @@ func _setup_content() -> void:
 	_quest_detail.add_theme_constant_override("separation", UIStyles.space("xs"))
 	detail_gutter.add_child(_quest_detail)
 
+	_detail_empty_host = VBoxContainer.new()
+	_detail_empty_host.name = "DetailEmpty"
+	_detail_empty_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_detail_empty_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_detail_empty_host.visible = false
+	content.add_child(_detail_empty_host)
+
 	# Initialize with empty state
 	_show_empty_detail()
 
-## A centered empty card instead of a lone line at the top of a blank list.
+## AN EMPTY COLUMN SHOWS ITS CARD INSTEAD OF ITS SCROLL. The card used to be built
+## INSIDE the column's ScrollContainer, which sizes a child to the child's minimum, so
+## the card's two expand spacers had nothing to expand into: measured on the journal's
+## real 500x450 pane, a 101 px host sat at the top of a 322 px column and read as a
+## stray note over a blank area. Stating a minimum inside the scroll only fed the
+## panel's seat law (a 500x450 journal grew to 1512 tall). So the card is a SIBLING of
+## the scroller and the two swap: an empty column fills, a column with content scrolls.
+func _sync_column_fill() -> void:
+	if _list_scroll != null:
+		_list_scroll.visible = _list_selectable
+	if _list_empty_host != null:
+		_list_empty_host.visible = not _list_selectable
+	if _detail_scroll != null:
+		_detail_scroll.visible = not _detail_empty
+	if _detail_empty_host != null:
+		# The detail's card is only true while the list has something to pick: with an
+		# empty tab the LIST carries the message (one empty state at a time).
+		_detail_empty_host.visible = _detail_empty and _list_selectable
+	# The journal's box is AUTHORED: its content scrolls, so it never needs to grow. A
+	# grow-to-content seat captured a transient minimum (the empty cards' autowrapping
+	# hints) and left a 500x450 pane 569 tall. Re-state the authored box after every
+	# column change.
+	_reseat_authored.call_deferred()
+
+
+## The journal's box is AUTHORED -- its content scrolls, so it never needs to grow.
+## The seat law's grow pass runs DEFERRED after an open, so this re-states the box
+## after it (a transient minimum from the empty cards' autowrapping hints left a
+## 500x450 journal 569 tall). Idempotent: a box already at the authored size is left
+## alone, so the `resized` signal cannot ping-pong with the grow pass.
+func _reseat_authored() -> void:
+	if not _seated or _requested_panel_size == Vector2.ZERO:
+		return
+	var pane := get_panel()
+	if pane == null or pane.size.is_equal_approx(_requested_panel_size):
+		return
+	seat_board(_requested_panel_size)
+
+## An empty card instead of a lone line at the top of a blank list.
+##
+## `fill_width` is the DETAIL column's shape: the card spans the column and is
+## centred between two expand spacers. A CenterContainer sizes its child to the
+## child's own minimum, so the detail's card used to be a ~220 px column in a
+## ~900 px empty pane (1280x720 frame): legible, but a stray note rather than the
+## column's own answer.
 func _make_empty_state(title_text: String, hint_text: String,
-		min_height: float = 0.0, min_width: float = 160.0) -> CenterContainer:
-	var center := CenterContainer.new()
-	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	center.custom_minimum_size.y = min_height
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		min_height: float = 0.0, min_width: float = 160.0,
+		fill_width: bool = false) -> Control:
+	var host: Control
+	if fill_width:
+		var column := VBoxContainer.new()
+		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		column.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		for _i in 2:
+			var spacer := Control.new()
+			spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			column.add_child(spacer)
+		host = column
+	else:
+		var center := CenterContainer.new()
+		center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		center.custom_minimum_size.y = min_height
+		center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		host = center
 	var card := PanelContainer.new()
 	card.theme_type_variation = "CardPanel"
-	card.custom_minimum_size.x = min_width
+	card.custom_minimum_size.x = 0.0 if fill_width else min_width
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL if fill_width else Control.SIZE_SHRINK_CENTER
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	center.add_child(card)
+	# A fill card is added BETWEEN the two spacers, so it is centred vertically.
+	host.add_child(card)
+	if fill_width:
+		host.move_child(card, 1)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", int(UIStyles.space("xs")))
 	card.add_child(box)
@@ -683,12 +782,18 @@ func _make_empty_state(title_text: String, hint_text: String,
 	box.add_child(title)
 	var hint := Label.new()
 	hint.text = hint_text
+	# An autowrapping Label answers its MINIMUM size for its LONGEST WORD, so inside a
+	# container that has not laid it out yet the text wraps into a tall column: the
+	# empty card measured 1019 px tall in a 322 px column and grew the whole pane to
+	# 1147 (the seat law capped the minimum, not the card). The hint states the width it
+	# wraps at, so its height is the height the player reads.
+	hint.custom_minimum_size.x = maxf(80.0, min_width - 2.0 * UIStyles.space("md"))
 	hint.theme_type_variation = "CaptionLabel"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	box.add_child(hint)
-	return center
+	return host
 
 func _connect_signals() -> void:
 	if _questservice():
@@ -745,13 +850,18 @@ func refresh_quest_list() -> void:
 	if _quest_list == null:
 		return
 	_clear_children(_quest_list)
+	# Deferred: the branches below set `_list_selectable`, and the scroll mode has to
+	# read the FINAL answer, not the one from the previous repaint.
+	_sync_column_fill.call_deferred()
 
 	var pmq := _pm()
 	var local_id: String = str(pmq.local_player.entity_id) if pmq and pmq.local_player else ""
 	if local_id.is_empty():
 		_list_selectable = false
-		_quest_list.add_child(_make_empty_state("No hero loaded",
-			"Enter the world to see your quest journal.", 260.0))
+		if _list_empty_host != null:
+			_clear_children(_list_empty_host)
+			_list_empty_host.add_child(_make_empty_state("No hero loaded",
+				"Enter the world to see your quest journal.", 260.0))
 		return
 
 	var quests: Array = []
@@ -771,7 +881,9 @@ func refresh_quest_list() -> void:
 				hint = "Finish a quest and turn it in. Completed quests appear here."
 			Tab.AVAILABLE:
 				hint = "No new quests are open yet. Check back after you finish one."
-		_quest_list.add_child(_make_empty_state("No quests", hint, 260.0))
+		if _list_empty_host != null:
+			_clear_children(_list_empty_host)
+			_list_empty_host.add_child(_make_empty_state("No quests", hint, 260.0))
 		return
 
 	_list_selectable = true
@@ -883,6 +995,8 @@ func _mark_selected_row() -> void:
 func _show_quest_detail(quest_id: String) -> void:
 	_clear_children(_quest_detail)
 	_action_buttons.clear()
+	_detail_empty = false
+	_sync_column_fill()
 
 	var pmq := _pm()
 	var local_id: String = str(pmq.local_player.entity_id) if pmq and pmq.local_player else ""
@@ -1164,15 +1278,21 @@ func reward_lines(data: QuestData) -> Array[String]:
 func _show_empty_detail() -> void:
 	_clear_children(_quest_detail)
 	_action_buttons.clear()
+	_detail_empty = true
+	if _detail_empty_host != null:
+		_clear_children(_detail_empty_host)
+	_sync_column_fill()
 	# The list column already carries the message when it has nothing to offer
 	# (no hero, an empty tab). Repeating a second card here -- "pick a quest on
 	# the left" -- points at an empty column and reads as two screens disagreeing.
 	if not _list_selectable:
 		return
 
-	_quest_detail.add_child(_make_empty_state("Select a quest",
-		"Pick a quest on the left to see its objectives, rewards and actions.",
-		280.0, 220.0))
+	if _detail_empty_host != null:
+		_detail_empty_host.add_child(_make_empty_state("Select a quest",
+			"Pick a quest on the left to see its objectives, rewards and actions.",
+			280.0, 220.0, true))
+	_sync_column_fill()
 
 func _get_quest_type_color(state: int) -> Color:
 	match state:

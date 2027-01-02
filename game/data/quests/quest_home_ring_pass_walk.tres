@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_home_ring_pass_walk"
+display_name = "The Pass Cairn"
+description = "Bran has sighted the cairn at the pass standing clear through the wind. Walk the Home Ring road to the pass and read the Pass Cairn to confirm the waymark still holds."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_highlands_gateward"
+turn_in_npc_id = "npc_highlands_gateward"
+next_quest_id = "quest_home_ring_high_shoulder_walk"
+previous_quest_id = "quest_home_ring_saddle_walk"
+min_level = 1
+max_level = 100
+required_quests = ["quest_home_ring_saddle_walk"]
+objectives = [{"id": "read_pass_cairn", "type": 4, "target": "lore_home_ring_pass_cairn", "record_id": "lore_home_ring_pass_cairn", "count": 1, "description": "Read the Pass Cairn at the Home Ring pass"}]
+rewards = [{"type": "gold", "id": "", "quantity": 70}, {"type": "experience", "id": "", "quantity": 170}]
+gold_reward = 70
+xp_reward = 170
+completion_reaction = "The pass cairn still marks the road, and the wind has not moved it."
+icon_path = "res://icons/quests/waypoint.png"
+map_marker = "explore"

@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_hook_emberreach_arch"
+display_name = "The Arch Boundary Stone"
+description = "Halda, the Arch Surveyor, has heard the wind shifting the boundary stone at the Emberreach Arch. Walk to the arch and read the boundary stone to confirm it still marks the red road."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_emberreach_surveyor"
+turn_in_npc_id = "npc_emberreach_surveyor"
+next_quest_id = ""
+previous_quest_id = ""
+min_level = 1
+max_level = 100
+required_quests = []
+objectives = [{"id": "read_arch_boundary", "type": 4, "target": "lore_emberreach_arch_boundary", "record_id": "lore_emberreach_arch_boundary", "count": 1, "description": "Read the boundary stone at the Emberreach Arch"}]
+rewards = [{"type": "gold", "id": "", "quantity": 60}, {"type": "experience", "id": "", "quantity": 150}]
+gold_reward = 60
+xp_reward = 150
+completion_reaction = "The boundary stone is sound and the red road still knows its edge."
+icon_path = "res://icons/quests/waypoint.png"
+map_marker = "explore"

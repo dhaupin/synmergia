@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_hook_nexus_central"
+display_name = "The Old-World Gate Plaque"
+description = "Vey, the Gate Warden, has a rumour to check at the old gate of Nexus Central. Walk to the gate plaque and read it so the old-world record can be kept."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_nexus_gate_warden"
+turn_in_npc_id = "npc_nexus_gate_warden"
+next_quest_id = ""
+previous_quest_id = ""
+min_level = 1
+max_level = 100
+required_quests = []
+objectives = [{"id": "read_gate_plaque", "type": 4, "target": "lore_nexus_central_gate_plaque", "record_id": "lore_nexus_central_gate_plaque", "count": 1, "description": "Read the gate plaque at Nexus Central"}]
+rewards = [{"type": "gold", "id": "", "quantity": 45}, {"type": "experience", "id": "", "quantity": 100}, {"type": "item", "id": "potion_mana_small", "quantity": 1, "chance": 1.0}]
+gold_reward = 45
+xp_reward = 100
+faction_reward = "faction_synthetic"
+faction_amount = 10
+completion_reaction = "The gate plaque is read and the old-world record has its line."
+icon_path = "res://icons/quests/waypoint.png"
+map_marker = "explore"

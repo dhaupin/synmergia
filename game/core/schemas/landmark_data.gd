@@ -3,7 +3,7 @@
 ## A landmark is IDENTITY, not travel and not a pin:
 ##   - what the place is CALLED (display_name, description)
 ##   - where it STANDS (dir, on a named world)
-##   - how the map KNOWS it (kind, map_icon, discover)
+##   - how the map KNOWS it (kind, icon_path, map_marker, discover)
 ##   - which zone it BELONGS to (zone_id)
 ##
 ## The three neighbouring systems keep their own law and are never merged:
@@ -50,6 +50,12 @@ enum Discover {
 	VISITED,  # labelled once the player has stood there
 }
 
+## Recognised authored marker kinds (not the old "site" default).
+const MARKER_KINDS: Array[String] = [
+	"town", "gate", "ankh", "peak", "lake", "strait", "arch", "shrine",
+	"totem", "stela", "cairn", "causeway", "meadow", "root",
+]
+
 @export var id: String = ""
 @export var display_name: String = "Landmark"
 @export var description: String = ""
@@ -65,8 +71,10 @@ enum Discover {
 ## Named anchor points of a BAND landmark. Empty for a point landmark.
 ## Each row: {"id": String, "label": String, "kind": String, "dir": Vector3}.
 @export var anchor_points: Array[Dictionary] = []
-## Map glyph family ("settlement", "peak", "lake", ...). Presentation only.
-@export var map_icon: String = "site"
+## Icon shown for this landmark in atlas and codex rows. Must name a real PNG.
+@export var icon_path: String = ""
+## Authored map marker kind drawn by the world map. Never the old "site" default.
+@export var map_marker: String = ""
 @export var discover: Discover = Discover.VISIBLE
 
 ## Set when this landmark IS also a travel point; the gateway keeps the law.
@@ -114,6 +122,11 @@ func anchor_dir(anchor_id: String) -> Vector3:
 	if d is Vector3 and (d as Vector3).length_squared() > 0.000001:
 		return (d as Vector3).normalized()
 	return Vector3.ZERO
+
+
+## A real authored marker, never empty and never the retired "site" default.
+func has_real_marker() -> bool:
+	return map_marker != "" and map_marker != "site" and MARKER_KINDS.has(map_marker)
 
 
 func kind_name() -> String:

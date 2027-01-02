@@ -193,8 +193,8 @@ func _run() -> void:
 			landmark_sources.append(src)
 		else:
 			hub_sources.append(src)
-	_check(sources.size() == 29 and hub_sources.size() == 14 and landmark_sources.size() == 15,
-		"fourteen hub lore sources and fifteen landmark readables are declared (got %d total / %d hub / %d landmark)" % [sources.size(), hub_sources.size(), landmark_sources.size()])
+	_check(sources.size() == 33 and hub_sources.size() == 14 and landmark_sources.size() == 19,
+		"fourteen hub lore sources and nineteen landmark readables are declared (got %d total / %d hub / %d landmark)" % [sources.size(), hub_sources.size(), landmark_sources.size()])
 	var lore_bad: Array = []
 	var lore_zones := {}
 	var tie_count := 0
@@ -296,6 +296,21 @@ func _run() -> void:
 			elif str(lm.zone_id) != "" and str(lm.zone_id) != str(src.zone_id):
 				landmark_bad.append("%s -> %s (band zone)" % [str(src.id), str(src.landmark_id)])
 	_check(landmark_bad.is_empty(), "every landmark readable seats honestly: a point on its main-world landmark, a named anchor on its band, or the world anchor for a world-level entry", str(landmark_bad))
+	var covered_anchors := {}
+	for src in landmark_sources:
+		var aid := str(src.landmark_anchor_id)
+		if aid != "":
+			covered_anchors[str(src.landmark_id) + "__" + aid] = true
+	var missing_anchor_readable: Array = []
+	for lm in ds.get_all_landmarks():
+		if lm == null or not lm.has_anchors():
+			continue
+		for row in lm.anchor_points:
+			if row is Dictionary:
+				var key := str(lm.id) + "__" + str(row.get("id", ""))
+				if not covered_anchors.has(key):
+					missing_anchor_readable.append(key)
+	_check(missing_anchor_readable.is_empty(), "every named band anchor carries a readable at its seat", str(missing_anchor_readable))
 	var missing_lore: Array = []
 	for zid in board_zones.keys():
 		if not lore_zones.has(zid):

@@ -486,6 +486,12 @@ func _run() -> void:
 	var zone_id_set := {}
 	for zbase in zone_ids:
 		zone_id_set[zone_ids[zbase]] = true
+	# Round 22: EXPLORE can target a readable lore source id (landmark hook or
+	# seat-walk step) as well as a zone id.
+	var lore_ids := _load_ids("data/lore_sources")
+	var lore_id_set := {}
+	for lbase in lore_ids:
+		lore_id_set[lore_ids[lbase]] = true
 	var npc_id_set := {}
 	for nbase in npc_ids:
 		npc_id_set[npc_ids[nbase]] = true
@@ -686,10 +692,10 @@ func _run() -> void:
 						if record_id != "" and not item_ids_all.has(record_id):
 							why = "COLLECT record_id is not an item id"
 					4:
-						if not zone_id_set.has(otarget):
-							why = "EXPLORE target is not a zone id"
-						if record_id != "" and not zone_id_set.has(record_id):
-							why = "EXPLORE record_id is not a zone id"
+						if not zone_id_set.has(otarget) and not lore_id_set.has(otarget):
+							why = "EXPLORE target is not a zone id or readable id"
+						if record_id != "" and not zone_id_set.has(record_id) and not lore_id_set.has(record_id):
+							why = "EXPLORE record_id is not a zone id or readable id"
 					8:
 						if not recipe_id_set.has(otarget):
 							why = "CRAFT target is not a recipe id"

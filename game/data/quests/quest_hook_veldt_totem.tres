@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_hook_veldt_totem"
+display_name = "The Totem Painted Plaque"
+description = "Neris, the Totem Keeper, has sighted fresh paint on the Golden Veldt Totem from the grass edge. Walk to the totem foot and read the painted plaque to confirm who repainted it."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_veldt_totem_keeper"
+turn_in_npc_id = "npc_veldt_totem_keeper"
+next_quest_id = ""
+previous_quest_id = ""
+min_level = 1
+max_level = 100
+required_quests = []
+objectives = [{"id": "read_totem_paint", "type": 4, "target": "lore_savanna_totem_paint", "record_id": "lore_savanna_totem_paint", "count": 1, "description": "Read the painted plaque at the Golden Veldt Totem"}]
+rewards = [{"type": "gold", "id": "", "quantity": 65}, {"type": "experience", "id": "", "quantity": 150}]
+gold_reward = 65
+xp_reward = 150
+completion_reaction = "The fresh paint is tallied, and the herd can graze easy at the totem foot."
+icon_path = "res://icons/quests/waypoint.png"
+map_marker = "explore"

@@ -23,6 +23,10 @@ enum LocationType {
 # NPC Classification
 @export var level: int = 1
 @export var faction: String = "friendly"
+## Authored role label that fits the NPC's place (e.g. "Arch Surveyor").
+@export var role_title: String = ""
+## Authored faction banner (data/factions id); empty = unaligned.
+@export var faction_id: String = ""
 
 # Visual
 @export var scene_path: String = ""  # Path to NPC .tscn scene

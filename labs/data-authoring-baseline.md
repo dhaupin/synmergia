@@ -384,7 +384,7 @@ Every column below comes from the declaration the runtime, the loader, the
 data-graph walker and the web Codex read. A reference edge must resolve in the
 tree; a `literal` field is explicitly not a reference.
 
-### 4.1 Declared references (144)
+### 4.1 Declared references (145)
 
 | Family | Field | Kind | Target | Required |
 |---|---|---|---|---|
@@ -474,6 +474,7 @@ tree; a `literal` field is explicitly not a reference.
 | `npc_offerings` | `catalog_items.item_id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders` | yes |
 | `npc_offerings` | `faction_id` | ref | `factions` | no |
 | `npc_offerings` | `quest_ids` | refs | `quests` | yes |
+| `npc` | `faction_id` | ref | `factions` | no |
 | `npc` | `includes.dialogue_id` | nested | `dialogues` | yes |
 | `npc` | `includes.quest_ids` | nested | `quests` | yes |
 | `npc` | `includes.ref_id` | nested | `npc_offerings` | yes |
@@ -483,7 +484,7 @@ tree; a `literal` field is explicitly not a reference.
 | `quests` | `giver_npc_id` | ref | `npc` | yes |
 | `quests` | `next_quest_id` | ref | `quests` | yes |
 | `quests` | `objectives.item_id` | nested | `items` | yes |
-| `quests` | `objectives.record_id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders`, `enemies`, `zones`, `biomes`, `npc`, `recipes`, `oceans` | no |
+| `quests` | `objectives.record_id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders`, `enemies`, `zones`, `biomes`, `npc`, `recipes`, `oceans`, `lore_sources` | no |
 | `quests` | `previous_quest_id` | ref | `quests` | yes |
 | `quests` | `rewards.id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders` | yes |
 | `quests` | `title_reward` | ref | `titles` | no |

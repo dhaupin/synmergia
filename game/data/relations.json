@@ -1100,6 +1100,13 @@
     },
     {
       "family": "npc",
+      "field": "faction_id",
+      "target": "factions",
+      "kind": "ref",
+      "required": false
+    },
+    {
+      "family": "npc",
       "field": "includes.dialogue_id",
       "target": "dialogues",
       "kind": "nested",
@@ -1177,7 +1184,8 @@
         "biomes",
         "npc",
         "recipes",
-        "oceans"
+        "oceans",
+        "lore_sources"
       ],
       "kind": "nested",
       "required": false

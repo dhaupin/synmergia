@@ -333,6 +333,7 @@ func _setup_tabs() -> void:
 	_footer.add_child(expand)
 
 	_buy_btn = Button.new()
+	_buy_btn.name = "BuyButton"
 	_buy_btn.text = "Buy"
 	_buy_btn.theme_type_variation = "PrimaryButton"
 	_buy_btn.custom_minimum_size = Vector2(90, _footer_height())
@@ -620,6 +621,22 @@ func _trade_refusal(entry: Dictionary) -> String:
 	return VendorService.shortfall_sentence(need, have, cid, _currency_label(cid))
 
 
+## HOW MUCH THE TRADE IS SHORT, in the ware's own currency (0 when the purse
+## covers it, when the pane has no purse to read, or when the till refused for
+## another reason). The Buy button states this number: a greyed stop with no
+## reason reads as a broken button, and the press used to be the only way to
+## learn the till said no.
+func _shortfall(entry: Dictionary) -> int:
+	if entry.is_empty() or _player_id.is_empty():
+		return 0
+	if str(entry.get("refusal", "")) != "":
+		return 0
+	var qty: int = _qty_stepper.value if _qty_stepper else 1
+	var unit: int = int(entry.get("price", 0)) if entry.has("price") else 0
+	var need := unit * maxi(1, qty)
+	var have := _wallet_balance(str(entry.get("currency", "")))
+	return maxi(0, need - have)
+
 ## THE MOST ONE TRADE MAY MOVE: the shelf's stock, capped by the ware's own
 ## `stack_size` -- the unit a purchase can actually land in (InventoryComponent
 ## adds at most one stack per slot). The stock alone was the round-111 frame's
@@ -641,6 +658,20 @@ func _apply_buy_state(entry: Dictionary) -> void:
 	if _buy_btn == null:
 		return
 	_buy_btn.disabled = (_current_tab == Tab.BUY) and not can_buy(entry)
+	if _current_tab == Tab.BUY:
+		# THE STOP SAYS WHY. A greyed 'Buy' with no number is indistinguishable
+		# from a broken button, and the press used to be the only way to hear the
+		# till refuse. The label carries the shortfall, the tooltip and the
+		# accessible description carry the whole sentence.
+		var short := _shortfall(entry)
+		var label: String = ("Need %d more" % short) if short > 0 else "Buy"
+		if _buy_btn.text != label:
+			_buy_btn.text = label
+		_buy_btn.custom_minimum_size.x = 120.0 if short > 0 else 90.0
+		var why := _trade_refusal(entry)
+		_buy_btn.tooltip_text = why
+		UIStyles.apply_accessibility(_buy_btn, label,
+			why if why != "" else "Buy one trade of the selected ware")
 	if _sell_btn != null:
 		_sell_btn.disabled = (_current_tab == Tab.SELL) and _sellable.is_empty()
 
@@ -1126,7 +1157,10 @@ func _on_buy_pressed() -> void:
 	if item == null:
 		return
 	if not can_buy(entry):
-		show_notification(str(entry.get("refusal", "That ware cannot be bought")), false)
+		# THE TILL'S OWN SENTENCE, not a generic line: a shortfall's reason lives in
+		# `_trade_refusal`, never in the row's `refusal` (which is empty for it).
+		var why := _trade_refusal(entry)
+		show_notification(why if why != "" else "That ware cannot be bought", false)
 		return
 
 	var qty: int = _qty_stepper.value if _qty_stepper else 1

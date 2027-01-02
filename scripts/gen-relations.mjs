@@ -97,7 +97,7 @@ const CURATED = {
   'quests.objectives.target': { literal: true, note: 'not a reference: enum/display text, judged by hand' },
   // T156: canonical record/place reference for a quest step (enemy, item,
   // zone, biome, NPC or recipe id); optional for legacy authored steps.
-  'quests.objectives.record_id': { target: [...ITEM_FAMILIES, 'enemies', 'zones', 'biomes', 'npc', 'recipes', 'oceans'], kind: 'nested', required: false },
+  'quests.objectives.record_id': { target: [...ITEM_FAMILIES, 'enemies', 'zones', 'biomes', 'npc', 'recipes', 'oceans', 'lore_sources'], kind: 'nested', required: false },
   // T157: the scalar reputation reward names a faction record; legacy quests
   // leave it empty, so the edge stays optional.
   'quests.faction_reward': { target: 'factions', kind: 'ref', required: false },
@@ -141,6 +141,9 @@ const CURATED = {
   'gates.key_mount_ids': { target: 'mounts', kind: 'refs' },
   'mounts.source_ref': { target: 'loot_tables', kind: 'ref' },
   'npc.includes.ref_id': { target: 'npc_offerings', kind: 'nested' },
+  // Round 23: a named seat NPC may carry its faction banner; ordinary
+  // friendly townsfolk leave it empty.
+  'npc.faction_id': { target: 'factions', kind: 'ref', required: false },
   // A quest reward names any item id (`item_gear_cloak_canon`,
   // `item_quest_sealed_writ`), so the union is the item family set, not a
   // hand-written triple that drifts from ITEM_FAMILIES the next time a family

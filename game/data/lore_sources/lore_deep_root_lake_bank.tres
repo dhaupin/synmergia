@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_deep_root_lake_bank"
+display_name = "The Lake Bank Plaque of the Deep Root"
+kind = "plaque"
+zone_id = "zone_deep_root_camp"
+landmark_id = "landmark_deep_root"
+landmark_anchor_id = "root_camp"
+quest_id = "quest_deep_root_lake_walk"
+npc_id = "npc_deep_warden"
+faction_id = ""
+body = "The Lake Bank Plaque stands on the shore of the Underglow Lake, south of The Root Camp. Deep Warden keeps the bank marker clear so the melt line can be read against the curb stones. The plaque records the high marks of the lake and the days the bank held firm. Travellers on the walk called The Underglow Lake Bank are sent here to read the bank before the tide turns. Do not step past the warm curb, and leave the bank path open for those who follow."
+world_offset = Vector3(20.0, 0, 26.0)

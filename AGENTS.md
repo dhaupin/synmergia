@@ -126,6 +126,40 @@ Facts from that log that still shape every round:
   construction. Re-deriving `ensure_ascii` escaping and float repr in Rust is a
   second copy of a contract that can only drift. The same shape applies here:
   a native lane may own assembly, never a second serializer.
+- **A byte on the JSON wire costs 3.5 chars, and the client must decode it
+  BACK.** `_serialize_payload` is `JSON.stringify`, so a tick row's two 32-byte
+  hashes and its value blob were spelled as DECIMAL NUMBERS: on 7,803 B of real
+  state-tree rows the paths were 152 B, the hashes 2,409 and the values 5,024.
+  The round that planned to intern paths retired that plan on its own number
+  (2%) and moved the byte encoding instead. `NetworkManager.encode_wire_payload`
+  sends byte fields as base64 (4 chars per 3 bytes) and `decode_wire_payload`
+  (at the top of `_process_reassembled_world_state`) turns them back into
+  `PackedByteArray` -- which is also the fix for a silent client defect:
+  `T3.apply_diff` REFUSED the JSON number arrays, so a diff that crossed the
+  wire never moved the client's tree (root size 0, then a full resync). A field
+  that will not decode is DROPPED and counted (`wire_rows_refused`), never
+  applied; the legacy number-array form still decodes. Measured 912 B/row ->
+  350 B. `test_net_aoi_scope`'s wire legs are the gate, fails-first proven.
+- **A ladder must run the ROW SHAPE the codec touches, and a percentile over a
+  time series is not positional.** #587's codec was proven by unit legs until
+  the ladder was re-run in the production row shape (`ROW_SHAPE=tick`:
+  `[path, old_hash, new_hash, value_bytes]` through `send_to_peer`, 200 B value
+  blobs, one hash per row per tick). At 100 peers the codec is a THIRD on both
+  rungs -- flat 4,958,446 -> 1,553,648 B/tick (94.57 -> 29.63 MB/s), AOI 25 m +
+  delta 679,268 -> 226,535 (12.96 -> 4.32 MB/s), ratio 0.313 / 0.333, a property
+  of the row shape rather than of the peer count. The flat door does not fit the
+  budget there (p99 108 ms, 147/380 ticks over 50 ms, 26 connect failures); the
+  AOI/delta door does (p99 19.77 ms, 0/501). The harness's `_pct` read the
+  element at `size * fraction` of an UNSORTED series -- "the tick halfway
+  through the run" -- so every p50/p99 it ever printed was a positional sample;
+  it sorts a copy now, and older round files' p99s are not percentiles. A tick
+  timer must also cover build + select + send: the first cut timed the send loop
+  alone and read p50 0.21 ms on a saturated rung. The gate is
+  `tick_bytes_encoded_avg < tick_bytes_plain_avg`, printed as
+  `[nmscale] tick wire:`; with the codec stubbed it reads 1303 vs 1303 and fails
+  by name. `test_net_aoi_scope`'s `_test_wire_coverage` pins the other half --
+  `plain_byte_fields=13 encoded_byte_arrays=0`, every byte field of a tick in
+  wire form and back as bytes after the client decode. T0G311-SYN-WZFEF.
 - **A player row needs a NAMED store, and a named store needs ONE reader.**
   `DictStore.new()` with no name is the `"default"` store, which
   `BackendFactory` registers with PLAIN memory even when every named store is

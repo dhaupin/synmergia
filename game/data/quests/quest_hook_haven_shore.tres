@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_hook_haven_shore"
+display_name = "The First Stone"
+description = "Noll, the Shore Warden, asks you to fetch the old words of the First Stone for the harbour ledger. Walk the strand and read the First Stone of Haven."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_haven_shore_warden"
+turn_in_npc_id = "npc_haven_shore_warden"
+next_quest_id = ""
+previous_quest_id = ""
+min_level = 1
+max_level = 100
+required_quests = []
+objectives = [{"id": "read_first_stone", "type": 4, "target": "lore_haven_shore_first_stone", "record_id": "lore_haven_shore_first_stone", "count": 1, "description": "Read the First Stone of Haven on the shore"}]
+rewards = [{"type": "gold", "id": "", "quantity": 25}, {"type": "experience", "id": "", "quantity": 40}]
+gold_reward = 25
+xp_reward = 40
+completion_reaction = "The First Stone gives up its words for the harbour ledger."
+icon_path = "res://icons/quests/waypoint.png"
+map_marker = "explore"

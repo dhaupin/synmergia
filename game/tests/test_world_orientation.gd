@@ -83,7 +83,7 @@ func _run() -> void:
 ## The live world: one boot, every body and the camera the player really gets.
 func _leg_world() -> void:
 	var boot = load("res://tests/support/globe_boot.gd")
-	var globe: Node = await boot.boot(self, OPEN_WORLD_M)
+	var globe: Node = await boot.boot(self, OPEN_WORLD_M, "")
 	var hero: Node3D = boot.player(globe)
 	_check("O1 the globe boots the hero with the live camera rig",
 		globe != null and hero != null and hero.get_node_or_null("CameraPivot/Camera3D") != null,

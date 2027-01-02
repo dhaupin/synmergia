@@ -584,9 +584,13 @@ func _test_character_select() -> void:
 		_check(back_species == all_species.size() and stray.is_empty(),
 			"the species strip is rebuilt cleanly", "%d cards, stray=%s" % [back_species, str(stray)])
 		if summary != null:
-			_check(summary.text == "Choose a species"
-					and String(summary.get("accessibility_name")) == "Choose a species",
-				"the summary returns to 'Choose a species'", summary.text)
+			# THE SUMMARY NAMES THE UNLOCK, NEVER THE HEADER. It used to read
+			# "Choose a species" here and "Choose a class for your <species>" on the
+			# strip -- the header's own instruction said twice (T180-SYN-QM4VT).
+			# What this leg guards is unchanged: the line RESETS with the choice.
+			_check(summary.text == "Enter World unlocks once a class is chosen"
+					and String(summary.get("accessibility_name")) == summary.text,
+				"the summary resets to the unlock line", summary.text)
 		# A full second pass still works after the reset.
 		cs._on_species_card_selected("human")
 		await _frames(16)
