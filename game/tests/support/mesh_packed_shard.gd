@@ -119,6 +119,15 @@ class ShardHost:
 	var tick_peers_deferred_max: int = 0
 	var tick_peers_deferred_total: int = 0
 	var tick_processed_total: int = 0
+	## Wire bytes the scoped/delta broadcast actually put on the socket. This is
+	## the number the AOI/diff measurements are judged by (T0G2W3-SYN-SES4E).
+	var peer_bytes_total: int = 0
+	var peer_bytes_max: int = 0
+	var peer_rows_total: int = 0
+	var rows_full_max: int = 0
+	var peer_skipped_total: int = 0
+	var bytes_ticks: int = 0
+
 	var stall_gap_us: int = 0
 	var stall_expected: int = 1
 	var stall_seen: bool = false
@@ -606,6 +615,12 @@ class ShardHost:
 		if win_max < 0:
 			win_max = 0
 		var bus_id: String = str(bus.get_id()) if bus != null else "none"
+		var bytes_per_tick: int = int(peer_bytes_total / max(1, bytes_ticks))
+		var bytes_per_peer_tick: int = int(float(bytes_per_tick) / float(max(1, peak_peers)))
+		print("SHARD BYTES pid=%d shard_id=%s ticks=%d peers=%d bytes_total=%d bytes_per_tick=%d bytes_per_peer_tick=%d peer_bytes_max=%d rows_total=%d rows_full_max=%d skipped_total=%d bytes_per_sec=%d" % [
+			OS.get_process_id(), shard_id, bytes_ticks, peak_peers, peer_bytes_total,
+			bytes_per_tick, bytes_per_peer_tick, peer_bytes_max, peer_rows_total,
+			rows_full_max, peer_skipped_total, bytes_per_tick * 20])
 		print("SHARD RESULT pid=%d shard_id=%s port=%d cap=%d base_cap=%d expected=%d peak_peers=%d joins=%d leaves=%d ticks=%d tick_us=%d tick_p50_us=%d tick_p99_us=%d tick_max_us=%d tick_over_budget=%d routed_received=%d routed_foreign=%d routed_same_source=%d routed_batches_max=%d routed_by_player_rx=%d routed_by_shard_rx=%d route_emitted=%d route_by_player_tx=%d route_by_shard_tx=%d route_publish_fail=%d roster_adds=%d roster_removes=%d bus_id=%s target_shard=%s events_per_sec=%d churn=%d rss_kb=%d wall_ms=%d tick_slice_budget_us=%d tick_slices_deferred=%d tick_peers_deferred_max=%d tick_peers_deferred_total=%d tick_processed_total=%d stall_seen=%d stall_gap_max_us=%d stall_threshold_us=%d stall_expected=%d stall_count=%d post_stall_ticks=%d post_stall_tick_p50_us=%d post_stall_tick_p99_us=%d post_stall_tick_max_us=%d post_stall_tick_over_budget=%d recovery_ticks=%d recovery_tick_p50_us=%d recovery_tick_p99_us=%d recovery_tick_max_us=%d recovery_tick_over_budget=%d recovery_windows_started=%d recovery_windows_complete=%d recovery_min_ticks=%d recovery_p99_max_us=%d recovery_max_us=%d recovery_over_total=%d tick_budget_us=%d tick_budget_deferred_ticks=%d tick_pending_routed_max=%d tick_pending_routed_end=%d tick_pending_emit_end=%d tick_bus_rx_deferred_max=%d tick_phase_bundle_max_us=%d tick_phase_broadcast_max_us=%d tick_phase_poll_max_us=%d tick_phase_emit_max_us=%d proc_group=%d proc_shards=%d proc_rss_kb=%d" % [
 			OS.get_process_id(), shard_id, port, cap, cap_base, expected, peak_peers,
 			joins, leaves, ticks, ticks, p50, p99, worst, over,

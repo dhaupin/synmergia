@@ -70,3 +70,4 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G2RV-SYN-01Q6P | BOARD: staging publishes a playable web build, and a lane claims its own row (next --claim) instead of a hand-written brief | done | SYN-openhands | 2027-01-01 | #563 #565 |
 | T0G2SJ-SYN-WSM9N | BOARD: a preview proxies the pack, the engine and the tiles from production, so a promote is playable with no dashboard step | done | SYN-openhands | 2027-01-01 | #565 |
 | T0G2TQ-SYN-MY165 | BOARD: a claim is checked against open PRs and only counts once it is pushed -- scripts/task_claim.sh | done | SYN-openhands | 2027-01-01 | #571 |
+| T0G2W3-SYN-SES4E | NET: per-peer AOI/diff scoping for the tick -- scope each peer's updates to what it can see, diff against what it was last sent, and re-run the ladder so the budget is measured again (today one row per client reaches every client: 952 KB/tick, 19 MB/s at 100 peers) | in progress | SYN-openhands | 2027-01-01 | - |
