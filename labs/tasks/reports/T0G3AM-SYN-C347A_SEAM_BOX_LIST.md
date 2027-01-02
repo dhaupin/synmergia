@@ -186,14 +186,17 @@ SEAM CONTROL OK leg=control 367 messages for 8 clients over 242 tick(s),
 |---|---|
 | `test_seam_band` (in `[net]` + `DEFAULT_SET`) | 73 passed, 0 failed |
 | `[net]` set | 59 passed, 0 failed |
-| `smoke` set | 27 passed; `test_autoload_audit` re-cut 131,545 -> **131,585** (+40, reason in the test comment) and green at 13/13 |
+| `smoke` set | 28 passed, 0 failed; `test_autoload_audit` re-cut cairn's 131,806 -> **131,846** (+40 for this hop, both reasons in the test comment) |
 | `--lint-sets` | OK (892 declared, 941 runnable, 49 pinned `[untriaged]`) |
 | `shard_seam_harness.sh` | PASS on `on`, `off` and `control` |
 
 The boot-budget re-cut is the only bound touched, it is a budget with a
 documented re-cut history, and the +40 lines are the caller half of this hop
 (`tick_service.gd` box list + flush + split, `coordinator_service.gd` box
-counters). No new file, no UI screen (`AUTOLOAD_CLOSURE_BANNED` clean).
+counters). No new file, no UI screen (`AUTOLOAD_CLOSURE_BANNED` clean). The
+branch was rebased onto `e4cb5ffb` (cairn moved to T0G392 mid-round); every set
+above was re-run on the rebased tree, and the budget comment keeps both rounds'
+reasons in order.
 
 ## 7. Next hop, scoped but NOT built here
 

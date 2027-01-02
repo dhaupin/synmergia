@@ -88,8 +88,9 @@ zero foreign rows, counted on both sides.
 * `test_seam_band` -- **73 passed, 0 failed** (was 32 legs, now the box list, the
   union, the split, the delta merge, the tombstone, the per-client CONTROL, the
   budget door and the production caller's one-batch-per-tick).
-* `[net]` -- **59 passed, 0 failed**. `smoke` -- 27 passed + `test_autoload_audit`
-  re-cut to **131,585** (+40, caller code in `tick_service.gd` /
-  `coordinator_service.gd`; reason in the test comment) -- re-run green at 13/13.
+* `[net]` -- **59 passed, 0 failed**. `smoke` -- **28 passed, 0 failed** (the
+  `test_autoload_audit` budget is re-cut to **131,846**, +40 on cairn's 131,806
+  for T0G392: caller code in `tick_service.gd` / `coordinator_service.gd`, reason
+  in the test comment). Both sets were re-run after the rebase onto `e4cb5ffb`.
 * `--lint-sets` -- OK (892 names declared, 941 runnable, 49 pinned).
 * `sh scripts/shard_seam_harness.sh` -- **PASS** on all three legs (8 clients).
