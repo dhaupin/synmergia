@@ -1899,11 +1899,12 @@ func check_seamless_transition(entity, sweep = null) -> ZoneData:
 		if float(gap["distance"]) >= here:
 			gap = {
 				"zone": null,
+				"kind": "keeps_own_zone",
 				"distance": float(gap["distance"]),
 				"refusal": "no zone region holds %s: nearest other seat '%s' is %.1f m away and the body's own zone '%s' is %.1f m away, so the body keeps its zone" % [
 					str(entity_pos), str(gap["zone"].id), float(gap["distance"]), str(current_zone_id), here],
 			}
-	_record_seam_gap(entity, gap["zone"], float(gap["distance"]), str(gap["refusal"]))
+	_record_seam_gap(entity, gap["zone"], float(gap["distance"]), str(gap["refusal"]), str(gap.get("kind", "")))
 	var adopted: ZoneData = gap["zone"]
 	if adopted == null or adopted.id == current_zone_id:
 		return null
@@ -2077,7 +2078,7 @@ func seam_gap_report(entity_id: String) -> Dictionary:
 	return {}
 
 
-func _record_seam_gap(entity, zone, distance: float, refusal: String) -> void:
+func _record_seam_gap(entity, zone, distance: float, refusal: String, kind: String = "") -> void:
 	var at: Vector3 = entity.global_position if entity is Node3D else Vector3.ZERO
 	var rec := {
 		"zone": zone.id if zone != null else "",
@@ -2089,7 +2090,10 @@ func _record_seam_gap(entity, zone, distance: float, refusal: String) -> void:
 	}
 	_seam_gap_reports[entity.entity_id] = rec
 	# This runs every seamless pass; log once per zone/refusal/10 m bucket.
-	var key := "%s|%s|%d" % [str(rec["zone"]), refusal, int(at.length() / 10.0)]
+	# The refusal TEXT embeds the live position and both distances, so keying on it
+	# re-logged every frame a body moved: the bucket never changed, the text did
+	# (289 MB of engine log in minutes). The key is the stable KIND, not the message.
+	var key := "%s|%s|%d" % [str(rec["zone"]), kind, int(at.length() / 10.0)]
 	if str(_seam_gap_log_keys.get(entity.entity_id, "")) == key:
 		return
 	_seam_gap_log_keys[entity.entity_id] = key
@@ -2116,15 +2120,15 @@ func _resolve_gap_claim(entity, pos: Vector3, claimants: Array) -> Dictionary:
 			best_distance = dist
 			best = zone
 	if best == null:
-		return {"zone": null, "distance": INF,
+		return {"zone": null, "distance": INF, "kind": "no_planar_fallback",
 			"refusal": "no zone region holds %s and no planar zone is registered to fall back to" % str(pos)}
 	if best_distance > gap_claim_reach_m:
-		return {"zone": null, "distance": best_distance,
+		return {"zone": null, "distance": best_distance, "kind": "beyond_reach",
 			"refusal": "no zone region holds %s: nearest seat '%s' is %.1f m away, beyond the %.0f m fallback reach, so the body keeps its last zone" % [str(pos), best.id, best_distance, gap_claim_reach_m]}
 	if entity != null and not best.can_enter(entity):
-		return {"zone": null, "distance": best_distance,
+		return {"zone": null, "distance": best_distance, "kind": "seat_refuses_body",
 			"refusal": "no zone region holds %s: nearest seat '%s' is %.1f m away and refuses this body, so it keeps its last zone" % [str(pos), best.id, best_distance]}
-	return {"zone": best, "distance": best_distance, "refusal": ""}
+	return {"zone": best, "distance": best_distance, "kind": "adopted", "refusal": ""}
 
 ## The zones a seamless transition may claim into: planar and not
 ## instanced, in registry order (the order breaks claim ties).
@@ -2483,7 +2487,7 @@ func _detect_zone_entries_fallback(entities: Array) -> void:
 			# Spawned or teleported into the gap: the seat fallback holds it,
 			# or the refusal is named. Never left untracked without a reason.
 			var gap: Dictionary = _resolve_gap_claim(entity, pos, _zones.values())
-			_record_seam_gap(entity, gap["zone"], float(gap["distance"]), str(gap["refusal"]))
+			_record_seam_gap(entity, gap["zone"], float(gap["distance"]), str(gap["refusal"]), str(gap.get("kind", "")))
 			best_zone = gap["zone"]
 		if best_zone:
 			entity_enter_zone(entity, best_zone)
