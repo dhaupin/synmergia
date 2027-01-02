@@ -10,6 +10,8 @@
 #   scripts/test_select.sh --base HEAD~1      # an explicit base
 #   scripts/test_select.sh --files a.gd b.gd  # explicit files (no git)
 #   scripts/test_select.sh --explain          # say WHY each set was chosen
+#   scripts/test_select.sh --tier fast        # the sets a PUSH pays for
+#   scripts/test_select.sh --tier full        # the full matrix (a promote)
 #
 # Output: one line of set names (smoke always first). Feed it to the runner:
 #   sh scripts/godot_test_runner.sh $(scripts/test_select.sh --explain | sed 's/^/--set /')
@@ -29,12 +31,14 @@ SETS_FILE="${ROOT_DIR}/scripts/testsets.conf"
 base=""
 explain=0
 files=""
+tier=""
 
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--base) base="${2:-}"; shift 2 ;;
 	--files) shift; while [ $# -gt 0 ] && [ "${1#--}" = "$1" ]; do files="${files} $1"; shift; done ;;
 	--explain) explain=1; shift ;;
+	--tier) tier="${2:-}"; shift 2 ;;
 	-h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	*) echo "[select] unknown arg: $1" >&2; exit 2 ;;
 	esac
@@ -126,5 +130,16 @@ for f in ${files}; do
 done
 
 # Dedupe, order preserved, smoke first.
-printf '%s\n' ${picked} | awk 'NF && !seen[$0]++' | tr '\n' ' ' | sed 's/ *$//'
-echo
+picked="$(printf '%s\n' ${picked} | awk 'NF && !seen[$0]++' | tr '\n' ' ' | sed 's/ *$//')"
+
+# THE TIER SPLIT. A push pays the fast sets; the full matrix runs only on a
+# promote (a PR into main, a push to main), on a PR labelled `full-ci`, or on a
+# dispatch that names its sets. The map is scripts/testtiers.conf and the one
+# reader is scripts/test_tier.sh, so this file keeps no second copy.
+case "${tier}" in
+"") ;;
+full) picked="all" ;;
+fast) picked="$(sh "${ROOT_DIR}/scripts/test_tier.sh" filter fast ${picked})" ;;
+*) echo "[select] unknown --tier '${tier}' (fast | full)" >&2; exit 2 ;;
+esac
+printf '%s\n' "${picked}"
