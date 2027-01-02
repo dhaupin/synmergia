@@ -55,6 +55,7 @@ func _run() -> void:
 	_test_visibility()
 	_test_spatial_index()
 	_test_delta()
+	_test_row_bytes()
 	await _test_wire()
 	await _test_sliced_wire()
 	_finish()
@@ -258,6 +259,23 @@ func _test_delta() -> void:
 			and JSON.stringify(keep_prev) == keep_prev_before,
 		"scoped_delta_rows never mutates its inputs")
 
+
+
+## ---- the wire cost of one row ---------------------------------------------
+##
+## The tick pays per ROW per PEER, so a row's bytes are the unit the whole AOI
+## budget is built from: the 100-peer flat broadcast measured 936,343 B/tick
+## for 10,069 rows = 93 B/row (T0G2W3-SYN-SES4E). Pin the shape so it cannot
+## grow silently, with a fatter row as the negative control.
+func _test_row_bytes() -> void:
+	var row: Dictionary = _row("agent/peer_7", 73.25)
+	var per_row: int = JSON.stringify(row).length()
+	_assert(per_row <= 100,
+		"a wire row costs under 100 bytes (measured %d B: 936 KB/tick at 100 peers)" % per_row)
+	var fat: Dictionary = row.duplicate(true)
+	fat["state"]["padding"] = "x".repeat(64)
+	_assert(JSON.stringify(fat).length() > 100,
+		"a fatter row exceeds the ceiling (negative control: %d B)" % JSON.stringify(fat).length())
 
 ## ---- real ENet wire receipt ------------------------------------------------
 
