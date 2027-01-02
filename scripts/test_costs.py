@@ -66,7 +66,11 @@ def pack(tests: list[str], n: int, costs: dict[str, float]) -> list[dict[str, st
         k = min(range(n), key=lambda i: (load[i], i))
         groups[k].append(name)
         load[k] += weight
-    return [{"name": f"g{i + 1}", "tests": " ".join(sorted(g))} for i, g in enumerate(groups) if g]
+    # Tests stay in weight order INSIDE the group: the runner feeds them to
+    # xargs -P4 in the order it is handed them, so a 145 s test that arrives
+    # last becomes a 145 s tail with three idle cores. Longest-first is the
+    # same law one level down, and it costs nothing to emit it.
+    return [{"name": f"g{i + 1}", "tests": " ".join(g)} for i, g in enumerate(groups) if g]
 
 
 def from_log(log: pathlib.Path) -> dict[str, float]:
@@ -124,6 +128,13 @@ def self_test() -> int:
     leg("no empty group", all(g["tests"] for g in first), f"{first}")
     leg("deterministic", first == second, f"{first} != {second}")
     leg("names are g1..gN", [g["name"] for g in first] == [f"g{i}" for i in range(1, len(first) + 1)])
+
+    # A group is handed to `xargs -P4` in order, so its own tests are dealt
+    # longest-first too -- a monster that arrives last is a tail on one core.
+    heavy = {"monster": 100.0, "big": 40.0, "small": 2.0}
+    groups = pack(list(heavy), 1, heavy)
+    leg("tests inside a group are longest-first", groups[0]["tests"].split() == ["monster", "big", "small"],
+        groups[0]["tests"])
 
     # An empty selection is an empty plan, and more groups than tests is capped.
     leg("empty selection", pack([], 4, {}) == [])
