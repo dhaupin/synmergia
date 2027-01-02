@@ -535,15 +535,32 @@ func _refuse(code: String, kind: String, actor_id: String, counterparty_id: Stri
 		_escrow_receipt("trade_refused", false, code, sentence, actor_id, counterparty_id, trade_id)
 	return {"ok": false, "reason": code, "sentence": sentence, "trade_id": trade_id}
 
+## Tell one player about a step of the exchange -- the ONE helper every step
+## already calls. A live body gets the toast; a player who is AWAY has no HUD
+## to toast and no process to keep it, so they get a LETTER in their mailbox
+## (durable, read on return). Without that half a deposit landed in silence
+## and the escrow waited on someone who never learned it existed.
 func _notify(player_id: String, message: String) -> void:
 	if player_id == "":
 		return
+	var live = _live_body(player_id)
 	var ns = _svc("NotificationService")
-	if ns != null and ns.has_method("notify"):
-		ns.notify(NotifKind.AUTO_ACTION, message, "ParcelTradeService",
-				"ptrade:%s:%s" % [player_id, message.hash()], {}, player_id)
-	else:
-		GameLog.info("ParcelTradeService [%s]: %s" % [player_id, message])
+	if live != null:
+		if ns != null and ns.has_method("notify"):
+			ns.notify(NotifKind.AUTO_ACTION, message, "ParcelTradeService",
+					"ptrade:%s:%s" % [player_id, message.hash()], {}, player_id)
+		else:
+			GameLog.info("ParcelTradeService [%s]: %s" % [player_id, message])
+		return
+	# Away: the letter is the note. A refused letter (a full box) must never
+	# fail the step that already happened.
+	var mail = _mail()
+	if mail != null and mail.has_method("system_note"):
+		var note: Dictionary = mail.system_note(player_id, "Parcel trade", message)
+		if not bool(note.get("ok", false)):
+			GameLog.info("ParcelTradeService [%s]: note refused (%s)" % [player_id, str(note.get("reason", ""))])
+		return
+	GameLog.info("ParcelTradeService [%s]: %s" % [player_id, message])
 
 ## ============================================================================
 ## CHAT DOOR (/ptrade) -- the live caller, so a trade is reachable in play

@@ -68,7 +68,14 @@ const ALLOWLIST := {
 # NetworkManager, which is an autoload, so it is in the boot closure by
 # construction. No new file and no UI screen entered the closure --
 # AUTOLOAD_CLOSURE_BANNED is clean.
-const AUTOLOAD_CLOSURE_LINE_CEILING := 131100
+# T183-SYN-E43R5 raised it to 131,159, measured at 131,159 on this head
+# (+62 over cairn's 131,097): the away-note half of the parcel trade is a
+# REAL feature in two autoloads, not drift. MailService gains `system_note`
+# (a service writes a letter into a mailbox -- the only note that survives a
+# logout, committed with the row set) and ParcelTradeService's ONE `_notify`
+# helper now answers an absent player with that letter instead of dropping
+# the toast on the floor. No new file and no UI screen entered the closure.
+const AUTOLOAD_CLOSURE_LINE_CEILING := 131159
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [
