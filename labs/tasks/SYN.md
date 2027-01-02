@@ -109,7 +109,7 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G3AM-SYN-C347A | NET: one seam message per PAIR per tick carries a box list -- the owner answers ONE union band and the seat splits it per client, so N boundary clients cost one request (measured toward thousands at the 6000 us cap) | done | - | 2027-01-02 | #614 #631 |
 | T0G3VD-SYN-DGZED | TEST: probe_playtest_r12's A11 read a second copy of the map painter -- the chart paints land_map_color and the probe graded map_color, so the full sweep was red on cairn | done | - | 2027-01-02 | #637 |
 | T0G3W0-SYN-YTKTP | ART: the Bulwark Anchor Plate, the first plate piece -- 0.400 x 0.400 x 0.300 m asset, pair spans 0.884 m worn, 23 parts, 596 tris, bought from Dagr at Gate-Warden | done | SYN-openhands | 2027-01-02 | #638 |
-| T0G3WJ-SYN-4CF3X | TOOLING: the CLI's release door cannot release a reservation (note for appstruct) | in progress | SYN-openhands | 2027-01-02 | - |
-| T0G3WJ-SYN-Y3ZCV | TOOLING: task_ids.py next asks the store's mint door, never the retired board | in progress | SYN-openhands | 2027-01-02 | - |
+| T0G3WJ-SYN-4CF3X | TOOLING: the CLI's release door cannot release a reservation (note for appstruct) | done | SYN-openhands | 2027-01-02 | - |
+| T0G3WJ-SYN-Y3ZCV | TOOLING: task_ids.py next asks the store's mint door, never the retired board | done | SYN-openhands | 2027-01-02 | - |
 | T0G3X0-SYN-N13XZ | EXPERIENCES: the E-prompt answers for what the key opens -- the tracker's first instruction ("Talk to Village Elder") had no on-screen how, both authored include shapes resolve, and a screen reader hears the prompt itself | done | - | 2027-01-02 | #645 |
-| T0G3X1-SYN-HHWWW | INSTANCES: leg E measures engagement, not the order of the blow and the tap | in progress | SYN-openhands | 2027-01-02 | - |
+| T0G3X1-SYN-HHWWW | INSTANCES: leg E measures engagement, not the order of the blow and the tap | done | SYN-openhands | 2027-01-02 | - |
