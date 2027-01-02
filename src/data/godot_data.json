@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2027-01-02T20:34:09.026Z",
+  "lastSyncedAt": "2027-01-02T20:42:18.223Z",
   "counts": {
     "accessories": 54,
     "achievements": 40,
@@ -30,7 +30,7 @@
     "loot_tables": 30,
     "lore_sources": 42,
     "mail_posts": 14,
-    "models": 124,
+    "models": 125,
     "mounts": 11,
     "movement_profiles": 12,
     "mysteries": 5,
@@ -5412,7 +5412,7 @@
       "rarity": 2,
       "equip_slot": 6,
       "armor_type": 4,
-      "gear_model_id": "gear_pauldrons_canon",
+      "gear_model_id": "gear_armor_bulwark_pauldrons",
       "attach_bone": "clavicle_l",
       "gear_fit": 0,
       "gear_pair": true,
@@ -33716,6 +33716,21 @@
       "generator": "sculta 0.5.1 (npx -y sculta-3d eval --scene --critique)",
       "license": "MIT",
       "_sourceFile": "game/data/models/gear/gear_amulet.tres",
+      "_scriptClass": "ModelData"
+    },
+    "gear_armor_bulwark_pauldrons": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gear_armor_bulwark_pauldrons",
+      "display_name": "Bulwark Anchor Plate",
+      "kind": 1,
+      "asset_path": "res://data/models/gear/gear_armor_bulwark_pauldrons.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/gear_armor_bulwark_pauldrons/gear_armor_bulwark_pauldrons.sculta",
+      "generator": "sculta 0.6.0 (https://www.npmjs.com/package/sculta-3d)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/gear/gear_armor_bulwark_pauldrons.tres",
       "_scriptClass": "ModelData"
     },
     "gear_armor_chest_canon": {

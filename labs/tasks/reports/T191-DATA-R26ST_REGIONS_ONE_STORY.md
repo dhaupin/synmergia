@@ -2,7 +2,8 @@
 
 Round 26 DATA lane. PR #641 into `cairn`.
 
-Base: latest `cairn` at `717a64d9` (after #636). Branch
+Base: started from `cairn` at `717a64d9` (after #636), then merged latest
+`cairn` `58414dfe` (after #639) into the lane. Branch
 `freebuff/story-round26-regions`, implementation commit `95f2c899`.
 
 ## 1. What was checked
@@ -86,9 +87,10 @@ Gates and derived data:
   `game/core/data/relation_families.gd`, `labs/data-authoring-baseline.md`
   regenerated with tresridge 1.2.0.
 - `src/data/godot_data.json` mirror refreshed.
-- `scripts/test_codex_graph.mjs`: totals now 62 families, 1821 records,
+- `scripts/test_codex_graph.mjs`: totals now 62 families, 1822 records
+  (1821 from this lane plus the new pauldrons model merged from `cairn`),
   8524 edges, 100 orphans/leaves; family-count hash now
-  `79f0ef39ebe80dffbd6dd0af2cc6eb0e6b97fe1660c49cc297d015a708a8b63d`.
+  `83bb71c7690f33421a102fabeed1d72628e6d812be324f22a688c1ab7a915616`.
 
 ## 4. First-region doc-only check
 
@@ -117,4 +119,4 @@ shares the Gull Island care fact now also carried by
   `test_world_copy_receipt`, `test_world_quests`,
   `test_world_place_stories`, `test_world_factions`.
 - `sh scripts/tasks_gate.sh` and `python3 scripts/tasks_log.py index --all` --
-  run after this report lands.
+  PASS.
