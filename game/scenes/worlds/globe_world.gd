@@ -2037,21 +2037,36 @@ func _spawn_readable_prop(VP: GDScript, ds, kind: String, record_id: String,
 
 ## A landmark readable (round 17): a lore source that names a landmark stands
 ## at that landmark's own seat, not at the zone bind point. Its world_offset is
-## a tangent-frame offset from the landmark's dir; the node is seated on the
-## drawn ground at that spot, and only a landmark the world actually built can
-## carry one.
+## a tangent-frame offset from the seat's dir; the node is seated on the drawn
+## ground at that spot, and only a landmark the world actually built can carry
+## one. Round 20: a band landmark (Home Ring) has no single dir; its readable
+## names an anchor point (`landmark_anchor_id`) and stands at that anchor's
+## built structure.
 func _spawn_landmark_lore_prop(VP: GDScript, ds, src) -> bool:
 	if ds == null or not ds.has_method("get_landmark"):
 		return false
 	var lm_id := str(src.landmark_id)
 	var lm = ds.get_landmark(lm_id)
-	if lm == null or not lm.has_position():
+	if lm == null:
 		return false
 	if "world_id" in lm and str(lm.world_id) != "" and str(lm.world_id) != "main":
 		return false
-	if not biome_landmarks.has(lm_id):
+	var seat_key: String = lm_id
+	var dir: Vector3 = Vector3.ZERO
+	if lm.has_position():
+		dir = lm.dir_normalized()
+	elif lm.has_anchors():
+		var anchor_id := str(src.landmark_anchor_id)
+		if anchor_id == "":
+			return false
+		seat_key = lm_id + "__" + anchor_id
+		dir = lm.anchor_dir(anchor_id)
+		if dir.length_squared() < 0.000001:
+			return false
+	else:
 		return false
-	var dir: Vector3 = lm.dir_normalized()
+	if not biome_landmarks.has(seat_key):
+		return false
 	var BL: GDScript = load("res://entities/biome_landmark.gd")
 	if BL == null:
 		return false

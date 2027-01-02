@@ -53,7 +53,11 @@ const ALLOWLIST := {
 # a NEW autoload (a held trade must be reachable from chat, so the service
 # is boot-registered), and the escrow doors it composes are four thin
 # wrappers on MailService. No UI screen entered the closure.
-const AUTOLOAD_CLOSURE_LINE_CEILING := 130640
+# T0G2S8-DATA-HDPCX raised it by 20, measured at 130,658: WorldData is in the
+# boot closure and gained the per-world landmark anchor fields and their two
+# accessors, with no new file and no UI screen -- AUTOLOAD_CLOSURE_BANNED is
+# clean.
+const AUTOLOAD_CLOSURE_LINE_CEILING := 130660
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [

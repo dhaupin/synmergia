@@ -193,8 +193,8 @@ func _run() -> void:
 			landmark_sources.append(src)
 		else:
 			hub_sources.append(src)
-	_check(sources.size() == 27 and hub_sources.size() == 14 and landmark_sources.size() == 13,
-		"fourteen hub lore sources and thirteen landmark readables are declared (got %d total / %d hub / %d landmark)" % [sources.size(), hub_sources.size(), landmark_sources.size()])
+	_check(sources.size() == 29 and hub_sources.size() == 14 and landmark_sources.size() == 15,
+		"fourteen hub lore sources and fifteen landmark readables are declared (got %d total / %d hub / %d landmark)" % [sources.size(), hub_sources.size(), landmark_sources.size()])
 	var lore_bad: Array = []
 	var lore_zones := {}
 	var tie_count := 0
@@ -276,9 +276,26 @@ func _run() -> void:
 	var landmark_bad: Array = []
 	for src in landmark_sources:
 		var lm = ds.get_landmark(str(src.landmark_id))
-		if lm == null or not lm.has_position() or str(lm.zone_id) != str(src.zone_id) or str(lm.world_id) != "main":
-			landmark_bad.append("%s -> %s" % [str(src.id), str(src.landmark_id)])
-	_check(landmark_bad.is_empty(), "every landmark readable names a placed main-world landmark in its own zone", str(landmark_bad))
+		if lm == null:
+			landmark_bad.append("%s -> missing %s" % [str(src.id), str(src.landmark_id)])
+			continue
+		var wid := str(lm.world_id)
+		if wid == "":
+			wid = "main"
+		if wid != "main":
+			var w = load("res://data/worlds/world_%s.tres" % wid)
+			if w == null or not w.has_landmark_anchor() or str(src.landmark_anchor_id) != str(w.landmark_anchor_id) or str(lm.zone_id) != str(src.zone_id):
+				landmark_bad.append("%s -> %s (world anchor)" % [str(src.id), str(src.landmark_id)])
+		elif lm.has_position():
+			if str(src.landmark_anchor_id) != "" or str(lm.zone_id) != str(src.zone_id):
+				landmark_bad.append("%s -> %s (point seat)" % [str(src.id), str(src.landmark_id)])
+		else:
+			var aid := str(src.landmark_anchor_id)
+			if aid == "" or lm.anchor_by_id(aid).is_empty() or lm.anchor_dir(aid).length_squared() < 0.000001:
+				landmark_bad.append("%s -> %s (band anchor '%s')" % [str(src.id), str(src.landmark_id), aid])
+			elif str(lm.zone_id) != "" and str(lm.zone_id) != str(src.zone_id):
+				landmark_bad.append("%s -> %s (band zone)" % [str(src.id), str(src.landmark_id)])
+	_check(landmark_bad.is_empty(), "every landmark readable seats honestly: a point on its main-world landmark, a named anchor on its band, or the world anchor for a world-level entry", str(landmark_bad))
 	var missing_lore: Array = []
 	for zid in board_zones.keys():
 		if not lore_zones.has(zid):

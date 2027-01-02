@@ -813,7 +813,21 @@ func _collect_landmarks(ds) -> Dictionary:
 	return out
 
 
-func _lore_problems(sources: Array, zones: Dictionary, landmarks: Dictionary, bl) -> Array:
+func _collect_worlds() -> Dictionary:
+	var out: Dictionary = {}
+	for w in _load_all("res://data/worlds"):
+		if w != null:
+			out[str(w.id)] = w
+	return out
+
+
+## A readable's seat must be honest about what its landmark is:
+##   point (has_position): the landmark's own dir; no anchor id.
+##   band (anchor_points): a named anchor point on the band; no single dir.
+##   world-level (world_id != main): the world's own declared anchor.
+## Every seat also needs a real world structure builder.
+func _lore_problems(sources: Array, zones: Dictionary, landmarks: Dictionary, bl,
+		worlds: Dictionary = {}) -> Array:
 	var out: Array = []
 	for src in sources:
 		if src == null:
@@ -839,12 +853,43 @@ func _lore_problems(sources: Array, zones: Dictionary, landmarks: Dictionary, bl
 			if lm == null:
 				out.append("%s: landmark '%s' missing" % [sid, lid])
 				continue
-			if str(lm.get("world_id")) != "main" or not lm.has_position():
-				out.append("%s: landmark '%s' is not a placed main-world landmark" % [sid, lid])
+			var anchor_id: String = str(src.get("landmark_anchor_id")) if "landmark_anchor_id" in src else ""
+			var wid: String = str(lm.get("world_id"))
+			if wid == "":
+				wid = "main"
+			var lzone: String = str(lm.get("zone_id"))
+			if wid != "main":
+				if lm.has_position() or lm.has_anchors():
+					out.append("%s: world-level landmark '%s' must have no dir or anchor points" % [sid, lid])
+				var w = worlds.get(wid, null)
+				if w == null:
+					out.append("%s: landmark '%s' names missing world '%s'" % [sid, lid, wid])
+				elif not w.has_landmark_anchor():
+					out.append("%s: world '%s' declares no landmark anchor for '%s'" % [sid, wid, lid])
+				elif anchor_id != str(w.landmark_anchor_id):
+					out.append("%s: world-level landmark '%s' must name world anchor '%s' (got '%s')" % [sid, lid, str(w.landmark_anchor_id), anchor_id])
+				if lzone != zid:
+					out.append("%s: landmark '%s' stands in zone '%s', not '%s'" % [sid, lid, lzone, zid])
+			elif lm.has_position():
+				if lm.has_anchors():
+					out.append("%s: point landmark '%s' must not carry anchor_points" % [sid, lid])
+				if anchor_id != "":
+					out.append("%s: point landmark '%s' takes no anchor id (got '%s')" % [sid, lid, anchor_id])
+				if lzone != zid:
+					out.append("%s: landmark '%s' stands in zone '%s', not '%s'" % [sid, lid, lzone, zid])
+			else:
+				if not lm.has_anchors():
+					out.append("%s: band landmark '%s' has no anchor points to seat a readable" % [sid, lid])
+				elif anchor_id == "":
+					out.append("%s: band landmark '%s' is a band, not a point: readable must name an anchor point" % [sid, lid])
+				elif lm.anchor_by_id(anchor_id).is_empty():
+					out.append("%s: band landmark '%s' has no anchor '%s'" % [sid, lid, anchor_id])
+				elif lm.anchor_dir(anchor_id).length_squared() < 0.000001:
+					out.append("%s: band landmark '%s' anchor '%s' has no dir" % [sid, lid, anchor_id])
+				if lzone != "" and lzone != zid:
+					out.append("%s: band landmark '%s' stands in zone '%s', not '%s'" % [sid, lid, lzone, zid])
 			if bl == null or str(bl.kind_for_landmark(lid)) == "":
 				out.append("%s: landmark '%s' has no world structure builder" % [sid, lid])
-			if str(lm.get("zone_id")) != zid:
-				out.append("%s: landmark '%s' stands in zone '%s', not '%s'" % [sid, lid, str(lm.get("zone_id")), zid])
 	return out
 
 
@@ -1142,24 +1187,33 @@ func _run() -> void:
 	# --- E2. readables: every lore source reaches a readable door -------------
 	var lore_sources: Array = ds.get_all_lore_sources() if ds.has_method("get_all_lore_sources") else []
 	var landmarks := _collect_landmarks(ds)
+	var worlds := _collect_worlds()
 	var bl = load("res://entities/biome_landmark.gd")
 	_check(lore_sources.size() >= 14, "lore sources load", str(lore_sources.size()))
-	var lmisses := _lore_problems(lore_sources, zones, landmarks, bl)
-	_check(lmisses.is_empty(), "every lore source reaches a readable door at its zone or its landmark", str(lmisses))
-	var named_landmarks := ["landmark_haven_shore", "landmark_gloamwood_meadow", "landmark_gull_island", "landmark_high_tarn", "landmark_sundered_strait", "landmark_novo_concord", "landmark_nexus_central"]
+	var lmisses := _lore_problems(lore_sources, zones, landmarks, bl, worlds)
+	_check(lmisses.is_empty(), "every lore source reaches a readable door at its zone, landmark point, band anchor or world anchor", str(lmisses))
+	var ring = landmarks.get("landmark_home_ring", null)
+	_check(ring != null and ring.has_anchors() and (ring.anchor_points as Array).size() == 3,
+		"Home Ring carries its three named anchor points (saddle, pass, high shoulder)", str(ring.anchor_points if ring != null else []))
+	var deep = landmarks.get("landmark_deep_root", null)
+	var uw = worlds.get("underworld", null)
+	_check(deep != null and uw != null and uw.has_landmark_anchor()
+			and str(uw.landmark_anchor_id) == "root_camp" and not deep.has_position(),
+		"Deep Root is seated by the underworld's own root_camp world anchor")
+	var named_landmarks := ["landmark_haven_shore", "landmark_gloamwood_meadow", "landmark_gull_island", "landmark_high_tarn", "landmark_sundered_strait", "landmark_novo_concord", "landmark_nexus_central", "landmark_home_ring", "landmark_deep_root"]
 	var no_builder: Array = []
 	for nid in named_landmarks:
 		if bl == null or str(bl.kind_for_landmark(str(nid))) == "":
 			no_builder.append(str(nid))
-	_check(no_builder.is_empty(), "the seven placed named landmarks each have a world structure builder", str(no_builder))
-	var dropped_built: Array = []
-	for did in ["landmark_home_ring", "landmark_deep_root"]:
-		if bl != null and str(bl.kind_for_landmark(str(did))) != "":
-			dropped_built.append(str(did))
-	_check(dropped_built.is_empty(), "Home Ring (a band) and Deep Root (whole underworld) stay out of the structure set deliberately", str(dropped_built))
+	_check(no_builder.is_empty(), "the nine named landmarks (seven placed, Home Ring band anchors, Deep Root world anchor) each have a world structure builder", str(no_builder))
+	_check(bl != null and str(bl.kind_for_landmark("landmark_home_ring__home_ring_saddle")) == "home_ring",
+		"a Home Ring anchor key resolves to the home_ring structure kind")
 	var globe_src := FileAccess.get_file_as_string("res://scenes/worlds/globe_world.gd")
-	_check(globe_src.contains("_spawn_landmark_lore_prop") and globe_src.contains("src.landmark_id"),
-		"the globe's readable door seats a landmark lore source at its landmark")
+	_check(globe_src.contains("_spawn_landmark_lore_prop") and globe_src.contains("src.landmark_id") and globe_src.contains("landmark_anchor_id"),
+		"the globe's readable door seats a landmark lore source at its landmark point or band anchor")
+	var globe_uw_src := FileAccess.get_file_as_string("res://scenes/worlds/globe_underworld.gd")
+	_check(globe_uw_src.contains("_build_camp_landmark") and globe_uw_src.contains("landmark_anchor") and globe_uw_src.contains("_spawn_camp_landmark_lore"),
+		"the underworld globe builds the Deep Root at the world anchor and seats its readable there")
 	var fake_lore = LoreSourceDataScript.new()
 	fake_lore.id = "lore_control_unreachable"
 	fake_lore.zone_id = "zone_nowhere"
@@ -1167,17 +1221,40 @@ func _run() -> void:
 	fake_lore.display_name = "Control"
 	fake_lore.kind = "note"
 	fake_lore.body = "Control text."
-	var lctl := _lore_problems([fake_lore], zones, landmarks, bl)
+	var lctl := _lore_problems([fake_lore], zones, landmarks, bl, worlds)
 	_check(not lctl.is_empty(), "NEGATIVE lore: an unknown zone and landmark are refused", str(lctl))
 	var wrong_kind = LoreSourceDataScript.new()
-	wrong_kind.id = "lore_control_not_a_site"
+	wrong_kind.id = "lore_control_band_without_anchor"
 	wrong_kind.zone_id = "zone_gull_island"
 	wrong_kind.landmark_id = "landmark_home_ring"
 	wrong_kind.display_name = "Control"
 	wrong_kind.kind = "note"
 	wrong_kind.body = "Control text."
-	var lctl2 := _lore_problems([wrong_kind], zones, landmarks, bl)
-	_check(not lctl2.is_empty() and str(lctl2).contains("has no world structure builder"), "NEGATIVE lore: a landmark the world does not build cannot carry a readable", str(lctl2))
+	var lctl2 := _lore_problems([wrong_kind], zones, landmarks, bl, worlds)
+	_check(not lctl2.is_empty() and str(lctl2).contains("is a band, not a point"),
+		"NEGATIVE lore: a band landmark readable with no anchor point is refused", str(lctl2))
+	var bad_anchor = LoreSourceDataScript.new()
+	bad_anchor.id = "lore_control_unknown_band_anchor"
+	bad_anchor.zone_id = "zone_dark_highlands"
+	bad_anchor.landmark_id = "landmark_home_ring"
+	bad_anchor.landmark_anchor_id = "home_ring_nowhere"
+	bad_anchor.display_name = "Control"
+	bad_anchor.kind = "note"
+	bad_anchor.body = "Control text."
+	var lctl_bad_anchor := _lore_problems([bad_anchor], zones, landmarks, bl, worlds)
+	_check(not lctl_bad_anchor.is_empty() and str(lctl_bad_anchor).contains("has no anchor") and str(lctl_bad_anchor).contains("home_ring_nowhere"),
+		"NEGATIVE lore: a band readable naming an unknown anchor is refused", str(lctl_bad_anchor))
+	var point_anchor = LoreSourceDataScript.new()
+	point_anchor.id = "lore_control_point_with_anchor"
+	point_anchor.zone_id = "zone_village_center"
+	point_anchor.landmark_id = "landmark_haven_shore"
+	point_anchor.landmark_anchor_id = "home_ring_saddle"
+	point_anchor.display_name = "Control"
+	point_anchor.kind = "note"
+	point_anchor.body = "Control text."
+	var lctl_point_anchor := _lore_problems([point_anchor], zones, landmarks, bl, worlds)
+	_check(not lctl_point_anchor.is_empty() and str(lctl_point_anchor).contains("takes no anchor id"),
+		"NEGATIVE lore: a point landmark readable with a band anchor id is refused", str(lctl_point_anchor))
 	var world_level = LoreSourceDataScript.new()
 	world_level.id = "lore_control_world_level"
 	world_level.zone_id = "zone_deep_root_camp"
@@ -1185,8 +1262,9 @@ func _run() -> void:
 	world_level.display_name = "Control"
 	world_level.kind = "note"
 	world_level.body = "Control text."
-	var lctl3 := _lore_problems([world_level], zones, landmarks, bl)
-	_check(not lctl3.is_empty() and str(lctl3).contains("landmark_deep_root"), "NEGATIVE lore: the world-level Deep Root is not a placed readable site", str(lctl3))
+	var lctl3 := _lore_problems([world_level], zones, landmarks, bl, worlds)
+	_check(not lctl3.is_empty() and str(lctl3).contains("must name world anchor") and str(lctl3).contains("root_camp"),
+		"NEGATIVE lore: the world-level Deep Root readable must name the world anchor", str(lctl3))
 
 	_completed = true
 	_check(_check_count >= 20, "the gate ran enough checks", str(_check_count))
