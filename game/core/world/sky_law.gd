@@ -557,9 +557,27 @@ static func build_environment(tier: String = "") -> Environment:
 	return e
 
 
+## THE LOCAL SKY FRAME (round 36): rows mapping world -> canonical local sky
+## frame (x east, y local up, z south). The world's +Y is the planet's pole;
+## on the globe the eye's local up is its radial direction, so a tangent view
+## would see the sky's horizon band vertical and the ground half as a slab
+## without this rotation. A zero/up-parallel direction keeps the identity.
+static func sky_frame(up_dir: Vector3) -> Array:
+	if up_dir.length_squared() <= 0.000001:
+		return [Vector3.RIGHT, Vector3.UP, Vector3.BACK]
+	var up: Vector3 = up_dir.normalized()
+	if absf(up.dot(Vector3.UP)) > 0.999:
+		return [Vector3.RIGHT, Vector3.UP, Vector3.BACK]
+	var east: Vector3 = Vector3.UP.cross(up).normalized()
+	var south: Vector3 = east.cross(up).normalized()
+	return [east, up, south]
+
+
 ## Drive the environment for a sky phase. Cheap and idempotent: it only writes
 ## the colour/energy fields, never rebuilds the sky, so it is safe per frame.
-static func apply(e: Environment, phase: float) -> void:
+## `up_dir` is the viewer's planet-local up (world radial from the planet
+## centre); zero keeps the canonical identity for flat worlds and probes.
+static func apply(e: Environment, phase: float, up_dir: Vector3 = Vector3.ZERO) -> void:
 	if e == null:
 		return
 	var horizon: Color = horizon_color(phase)
@@ -591,6 +609,10 @@ static func apply(e: Environment, phase: float) -> void:
 		mat.set_shader_parameter("u_sun_dir", sun_direction(phase))
 		mat.set_shader_parameter("u_scatter", scatter_weight(phase))
 		mat.set_shader_parameter("u_moon_color", MOON_SKY_COLOR)
+		var frame: Array = sky_frame(up_dir)
+		mat.set_shader_parameter("u_sky_x", frame[0])
+		mat.set_shader_parameter("u_sky_y", frame[1])
+		mat.set_shader_parameter("u_sky_z", frame[2])
 	elif mat is ProceduralSkyMaterial:
 		mat.sky_top_color = zenith_color(phase)
 		mat.sky_horizon_color = horizon
