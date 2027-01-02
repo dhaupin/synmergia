@@ -102,7 +102,7 @@ static func from_chart(x: float, y: float) -> Vector3:
 static func field(dir: Vector3, world_seed: PackedByteArray) -> float:
 	var d: Vector3 = dir.normalized()
 	var sea: float = Gen.sea_level(world_seed)
-	var h: float = Gen._natural_raw(d, world_seed)
+	var h: float = Gen.coastline_raw(d, world_seed)
 	var ch: Vector2 = _chart(d)
 	var run_hi: float = RUN_LO + RUN_LEN
 	# Only the corridor rectangle is authored; everything else stays

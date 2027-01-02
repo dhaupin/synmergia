@@ -117,9 +117,25 @@ func _run() -> void:
 	var arrow: Control = minimap.get("_player_marker") if minimap != null else null
 	var rot_before: float = arrow.rotation if arrow != null else 0.0
 	player.orbit_camera(1.0, 0.0)  # swing the view ~1 rad
-	for _i in range(30):
+	# Wait for the camera swing to settle and for the HUD slerp to catch up.
+	# A fixed 30 frames was marginal: round 35 terrain work shifted the boot
+	# timing, and at frame 30 the swing was still moving faster than the slerp.
+	var settled: int = 0
+	var prev_look: Vector3 = player.get_look_direction()
+	for _i in range(90):
 		await physics_frame
 		await process_frame
+		var cur_look: Vector3 = player.get_look_direction()
+		var fed_now: Vector3 = minimap.get("_player_look") if minimap != null else Vector3.ZERO
+		if cur_look.length_squared() > 0.0001 \
+				and fed_now.distance_to(cur_look.normalized()) < 0.01 \
+				and prev_look.distance_to(cur_look) < 0.0005:
+			settled += 1
+			if settled >= 3:
+				break
+		else:
+			settled = 0
+		prev_look = cur_look
 	var look_after: Vector3 = player.get_look_direction()
 	var fed: Vector3 = minimap.get("_player_look") if minimap != null else Vector3.ZERO
 	_check(fed.distance_to(look_after.normalized()) < 0.05,
