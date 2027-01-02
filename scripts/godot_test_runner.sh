@@ -13,7 +13,8 @@
 # The sets are DATA (scripts/testsets.conf), not a list in this file. To make
 # a test run in CI, file it under a set there. --list-sets lists them,
 # --dry-run prints what a selection resolves to without booting Godot, and
-# --groups N prints a JSON matrix plan (round-robin, N groups) for CI.
+# --groups N prints a JSON matrix plan (N groups, longest-first when a cost
+# table exists) for CI.
 # --lint-sets is the coverage gate: every runnable test on disk must be in a
 # set or pinned in [untriaged], and every name a set declares must resolve.
 #
@@ -178,7 +179,8 @@ lint_sets=1
 shift
 ;;
 --groups)
-# Plan only: split the selection into N round-robin groups and print a JSON
+# Plan only: split the selection into N groups (longest-first by cost when
+# scripts/testcosts.conf exists, else round-robin) and print a JSON
 # array for a GitHub Actions matrix. Needs no Godot (the plan job has none).
 groups_n="${2:-4}"
 shift 2
@@ -251,6 +253,19 @@ exit 0
 fi
 
 if [ "${groups_n}" -gt 0 ]; then
+# Longest-first when a cost table exists (scripts/testcosts.conf): a group's
+# wall is its slowest schedule, so dealing by COUNT pays for the worst deal --
+# eight groups of 50 measured 96 s to 208 s on one run. With no table the
+# weights are all 1.0 and this is exactly the round-robin it replaced.
+if command -v python3 >/dev/null 2>&1; then
+costs_file="${ROOT_DIR}/scripts/testcosts.conf"
+packed="$(python3 "${ROOT_DIR}/scripts/test_costs.py" pack --n "${groups_n}" --costs "${costs_file}" \
+--tests "$(printf '%s' "${tests_named}" | tr '\n' ' ')" 2>/dev/null)" || packed=""
+if [ -n "${packed}" ]; then
+printf '%s\n' "${packed}"
+exit 0
+fi
+fi
 printf '%s\n' "${tests_named}" | awk -v N="${groups_n}" '
 NF { n++; t[n] = $0 }
 END {
@@ -472,6 +487,7 @@ run_one() {
 t="$1"
 FRAME_REL="${t#frame/}"
 RES_PATH="res://tests/${t}.gd"
+test_t0="$(date +%s)"
 if [ ! -f "${GAME_DIR}/tests/${t}.gd" ] && [ -f "${GAME_DIR}/core/frame/${FRAME_REL}.gd" ]; then
 RES_PATH="res://core/frame/${FRAME_REL}.gd"
 fi
@@ -500,12 +516,12 @@ if ! vacuous_out=$(sh "${ROOT_DIR}/scripts/vacuous_check.sh" "/tmp/syn_${slug}.l
 echo "[runner]    FAIL ${t} (${vacuous_out}; log: /tmp/syn_${slug}.log)"
 echo "vacuous" >"${status_dir}/${slug}"
 else
-echo "[runner]    PASS ${t}"
+echo "[runner]    PASS ${t} $(( $(date +%s) - test_t0 ))s"
 echo "pass" >"${status_dir}/${slug}"
 echo "${t}" >>"${RESUME_APPEND}"
 fi
 else
-echo "[runner]    FAIL ${t} (log: /tmp/syn_${slug}.log)"
+echo "[runner]    FAIL ${t} ($(( $(date +%s) - test_t0 ))s; log: /tmp/syn_${slug}.log)"
 grep -E "FAIL|SCRIPT ERROR|Parse Error" "/tmp/syn_${slug}.log" 2>/dev/null | head -3
 echo "fail" >"${status_dir}/${slug}"
 fi
