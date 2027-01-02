@@ -1168,9 +1168,41 @@ node "$CLI" index labs/tasks && sh scripts/tasks_gate.sh
 
 Work lives in the task store at `labs/tasks/` -- one lane file
 (`labs/tasks/SYN.md`), one row per task, session notes in
-`labs/tasks/log/<date>.md`. The board that used to be `labs/TASKS.md` is
+`labs/tasks/log/<date>/<round>.md`. The board that used to be `labs/TASKS.md` is
 retired (2026-12-31) and is a pointer now; its prose moved into the log
 verbatim.
+
+**A round is a FILE, not an append.** The log used to be one append-per-date
+file, so every lane that finished a round appended at the same end-of-file line
+and git could never merge two of them -- one round conflicted four times in a
+day (`labs/prd-task-logs.md`). Now:
+
+```
+labs/tasks/log/
+  2027-01-01.md              <- GENERATED index of the day (do not edit)
+  2027-01-01/
+    T0G2MM-SYN-TVBTF.md      <- one round, written once, by one branch
+    2027-01-01b.md
+```
+
+`scripts/tasks_log.py append --key T0G2XX-SYN-SCALE-ABCDE --title "..."` writes
+the round file from stdin and regenerates the day index; `index --all`
+regenerates every day index (the gate runs it, and a stale one is repaired
+rather than merged by hand); `split --date D` is the one-shot conversion the
+dated files went through. A round file is never appended to, so two branches
+cannot touch the same bytes -- the conflict is gone by construction, not by
+discipline. `creadev-tasks log` still writes the OLD path and must not be used
+until appstruct ships `log --lane` (dhaupin/appstruct#138).
+
+**A key can carry the WORK lane as a tag.** `T0G2XX-SYN-SCALE-ABCDE` is lane
+`SYN`, tag `SCALE`, nonce `ABCDE`: the same shape the CLI already parses
+(`LANE_PATH_RE`), with the tag a WORD and never a hex chunk. The tag is the
+same word the title leads with (`SCALE:`, `ART:`, `SECURITY:`, `EXP:`,
+`ENG:`, `UX:`), so a reader and a filter agree. The store's own check still
+refuses a tagged key in its lane file as `wrong-lane` on the pinned CLI
+(0.5.0/0.5.1); `dhaupin/appstruct` carries the rule that a key's lane may be its
+file's lane plus a declared tag, and rows switch to the tagged form when that
+release lands.
 
 Mint the key with the CLI, never by hand and never with a number. The `npx`
 spelling below is the SILENT NO-OP described above -- resolve the CLI first and

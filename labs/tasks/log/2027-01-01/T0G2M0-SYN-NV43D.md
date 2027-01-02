@@ -1,0 +1,5 @@
+# T0G2M0-SYN-NV43D -- filed: the web admin dashboard is a mock, and it has to be the real ladder
+
+Owner's call, filed open, not started. `src/components/admin/AdminDashboardView.tsx` (1,247 lines) plus `src/pages/AdminGate.tsx` (routed at `/admin` in `src/App.tsx`) are a Gemini-built placeholder: nothing in them reaches the server, the palette predates the current site design, and the features are invented -- "Quick Add Sample Character via GM Shell" at line 699 is the example, and there is no such shell.
+
+The rebuild targets the real model: the three ranks from #549 (`core/admin/admin_rank.gd`: Guide = a logged-in GM-class body, GM = + the Skywarden in the ride ledger, Admin = + an OWNER-level account), the doors those ranks open (`AdminCommands.admit` and its `needed_rank` per command, `WardGateService.can_enter(pid, door)` for the panel itself), and the commands the server actually registers -- the registry is data (`AdminCommands._register_commands`), so the web board should read what it says rather than invent a fourth feature list. Design follows the shipped site, not the mock.
