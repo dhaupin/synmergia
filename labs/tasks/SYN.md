@@ -18,7 +18,7 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T171-SYN-GR90X | WORLD: The Bench world is retired -- a 100 m stage is a fixture, not a world record | done | SYN-openhands | 2027-01-01 | #550 |
 | T172-SYN-G1C90 | SECURITY: the moderation brain is off -- AutoResponse is disabled by default, so a cheat detection counts nothing, alerts no moderator and bans nobody | todo | - | 2027-01-01 | #482 |
 | T174-SYN-XHV37 | WORLD: the ground-riding sweep -- one seat law (`GroundSeat`), the capitol belt that stood 9 km off it, and a probe that fails a hand-set Y | done | SYN-openhands | 2027-01-02 | #562 |
-| T176-SYN-3CZ2M | ART: a visual PR carries frames -- `shot_scene.sh` takes them at fixed spots outside the repo, and `gl_stage.sh` is the one staging owner (Mesa + Xvfb, no root) | in progress | SYN-openhands | 2027-01-02 |  |
+| T176-SYN-3CZ2M | ART: a visual PR carries frames -- `shot_scene.sh` takes them at fixed spots outside the repo, and `gl_stage.sh` is the one staging owner (Mesa + Xvfb, no root) | in progress | SYN-openhands | 2027-01-02 | #574 |
 | T0G06T-SYN-2MQPM | WORLD: housing, mail, quests and title IDs -- every system already has a row, a service and a test | done | world-freebuff | 2026-12-31 | #492 |
 | T0G06T-SYN-7JY32 | DATA: dead content and honest reachability -- every quest, item, recipe and gate reaches a door that reads its own fields | done | data-buffy | 2026-12-31 | #496 |
 | T0G06T-SYN-B0SCT | SECURITY: gate the baseline sweep and close the untrusted-input boundary | done | - | 2026-12-31 | #501 #499 #500 |
