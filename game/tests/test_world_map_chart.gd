@@ -48,7 +48,7 @@ func _pixel_matches(img: Image, px: int, py: int, seed_b: PackedByteArray, sea: 
 	var size: int = img.get_width()
 	var lat: float = 90.0 - 180.0 * (float(py) + 0.5) / float(size)
 	var lon: float = -180.0 + 360.0 * (float(px) + 0.5) / float(size)
-	var want: Color = Gen.map_color(Gen.terrain_height(_dir_at(lat, lon), seed_b), sea)
+	var want: Color = Gen.land_map_color(_dir_at(lat, lon), seed_b, sea)
 	return _near(img.get_pixel(px, py), want)
 
 
