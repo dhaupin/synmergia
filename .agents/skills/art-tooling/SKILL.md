@@ -111,7 +111,7 @@ letters, no watermark."
 
 ## 2. Sculta (3D) -- wired waystone recipe
 
-`npx -y sculta-3d` (v0.4.7, cached in `~/.npm/_npx/25a423798c737677/`), a
+`npx -y sculta-3d` (v0.6.0 at this writing; `sculta-3d --version` is the truth), a
 pure-Rust headless polyhedral modeler (github.com/wrong-nebula/sculta,
 GPL-3.0). Declarative Sculta-Pipe (`box | bevel | shell | cut`, selectors like
 `top_rim`), strict manifold CSG, zero-GPU studio renders, SVG blueprint,
@@ -145,15 +145,21 @@ Recipe that gave a clean lint:
   in the GLB.
 - `sculta spec --topic scene` covers groups, instances, pivots.
 
-**Wire into the game (same change):**
+**Wire into the game (same change). The door takes the record's own fields, so
+there is nothing to hand-edit afterwards** (a hand-edited `kind` is the drift the
+door exists to prevent):
 ```sh
-sh scripts/model_import.sh <scratch>/waystone.glb waystone props
-# edit game/data/models/props/waystone.tres: kind = 1 (PROP), display_name,
-# description, source_path = game/data/art/src/waystone/waystone.sculta,
-# generator = sculta 0.4.7, license = MIT
-sh scripts/model_import.sh game/data/models/props/waystone.glb waystone props --check
+sh scripts/model_import.sh game/data/art/out/waystone/waystone.glb waystone props \
+  --kind 1 --display "Waystone" \
+  --source game/data/art/src/waystone/waystone.sculta \
+  --generator "sculta 0.6.0 (npx -y sculta-3d eval --scene --critique)"
+sh scripts/model_import.sh game/data/models/props/waystone.glb waystone props --check   # validates, writes nothing
 godot --headless --path game --import
 ```
+`--kind` is `ModelData.Kind` (0 ACTOR / 1 PROP / 2 BLOCK) and a gear or prop
+record is 1; `--source` must exist repo-relative; `--generator`/`--display`
+default to this script / the id. **Scratch belongs in `game/data/art/out/<id>/`**
+(gitignored): export the GLB and the render there, let the door copy the GLB in.
 - Prove it with `game/tests/probe_waystone_model.gd` (16 checks: GLB loads, 7
   named mesh parts, 3 materials, combined bounds base y=0 / height 2.66 /
   footprint 0.98, no skeleton/AnimationPlayer, DataService resolves the PROP
@@ -187,4 +193,38 @@ background runs stalled in this sandbox. Other sculta commands: `spec`,
 - Report only what was seen: a generated render and a viewed contact sheet
   are evidence; an unviewed icon or frame is not.
 - `artifacts/` holds 80 TRACKED files. Delete only scratch inside it, never
-  the whole folder.
+  the whole folder. `artifacts/art_work/` is the one gitignored scratch dir
+  (crops, contact sheets, throwaway renders): generated images never enter the
+  tree, and a round reports NUMBERS (boxes, part counts, measured sizes) plus
+  a viewed contact sheet, not a committed PNG.
+
+## 4. Concept sheet -> one mesh (the gear pipe)
+
+A sheet puts six classes on one canvas; an image-to-3D run wants one object on a
+plain field; the engine wants a record. Four steps, each with its own tool:
+
+1. **Crop** -- `python3 scripts/gear_crop_sheets.py` cuts the authored box table
+   out of `game/data/art/src/concept/*.webp` into white-padded 1024 squares and
+   a contact sheet, under `artifacts/art_work/gear_crops/`. `--check` verifies
+   every box still lands (10-95 % ink) without writing anything. Add a row to
+   `CROPS` when a sheet gets a new object.
+2. **Prompt** -- the per-item image prompt (style lock + "single object, white
+   field, no hands") lives in the round's briefs report,
+   e.g. `labs/tasks/reports/T0G2WA-SYN-9PF5E_GEAR_BRIEFS.md`. View the contact
+   sheet BEFORE prompting: a prompt that describes the wrong object is a mesh
+   nobody wants.
+3. **Mesh** -- either author the Sculta source (no image service needed at all;
+   the longsword round did) or run the cropped reference through the image-to-3D
+   service. Then the door:
+   `scripts/model_import.sh <glb> <id> gear --kind 1 --display ... --source ...
+   --generator ...` -> `game/data/models/gear/<id>.glb` + `.tres`.
+4. **Gate** -- `probe_gear_library` measures every gear model (size, origin
+   inside bounds, mounts on the real body) and `test_model_lod` pins the
+   registry count; bump both when the library grows. Then point a real item at
+   it (`gear_model_id` in `game/data/weapons/*.tres`): a model no item wears is
+   a placeholder nobody lost.
+
+**Gear fit law** (`game/data/models/README.md`): origin at the grip, the object
+runs up its own +Z in the Sculta source, and the GLB maps Z-up to Godot's +Y --
+so a weapon's LENGTH is its Y size once imported, and `scale = 1.0` means real
+metres.
