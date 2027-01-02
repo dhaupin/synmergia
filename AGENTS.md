@@ -883,6 +883,46 @@ next to a styled one. The audit and the migration ladder live in
   ever lie. The wear law is `Item.wear_refusal(body)`; the class declares no
   equip predicate, and `test_gear_equip_path` fails if one grows back. Same test
   for a helper: no caller plus no truth is a deletion, not a TODO.
+- **A door that REFUSES leaves ONE receipt an admin can see, addressed to the
+  admins.** `SecurityService._receipt_refusal` writes `GameLog.warn("ADMIN: ")`
+  AND one `ADMIN_ALERT` per admin (`PermissionManager.is_admin` over the live
+  player list). Never `notify(..., recipient "")`: that is
+  `AlertScope.server_wide()`, i.e. EVERY player, and a security refusal must
+  not tell a cheater (or anyone else) that they were caught.
+  `test_security_check_polarity` L2b asserts the receipt reaches the admin and
+  names the player and the item.
+
+- **A check that FIRES is the violation, and a check that CANNOT RUN says so.**
+  `SecurityService` registered four check rules as `TOP_WINS, default_allow =
+  false` while every door read `if result.allow == true: report a violation`.
+  Both halves were inverted, and `RulesEngine.evaluate` answers `allow: false`
+  for an UNKNOWN action too, so a door could not tell "denied" from "there is
+  no rule": `check_item_duplication` answered "clean" for every input, on the
+  item-pickup path of every body (`InventoryComponent.add_item`), while the
+  AutoResponse handler for `item_duplication` waited for a finding that could
+  never come. The law is a three-state verdict --
+  `{violation, evaluated, code}` with `cheat` / `clean` / `not_applicable` /
+  `exempt` / `unevaluated` -- and a rule that MEASURES is `PREDICATE_GATED`
+  with the arithmetic in the predicate and `default_allow = true` (a fired
+  check denies the rule). The same defect in the opposite direction was
+  `permission_check` (BOTTOM_WINS, `default_allow = true`, no predicate): it
+  answered "yes" for every pair, so `can_admin(0)` was true -- an escalation
+  door waiting for its first caller. Wire a threshold-reader to its real door
+  (the rate check reads `GameConfig.Security.MAX_ITEMS_PER_MINUTE`, the
+  permission rule the two levels in the context) and read who may bypass from
+  the ONE exemption list (`AntiCheatService.is_exempt`), never a second one:
+  a GM's admin catalog adds through `add_item`, so a rate check without the
+  exemption refuses an admin at work. `test_security_check_polarity` is the
+  gate (9 legs: the bound, the live door, the blind check, the deleted doors,
+  the permission polarity, the exemption).
+  Three doors were DELETED rather than wired, because each was a second copy
+  of a live law or had no door to read it: `check_movement_speed` duplicates
+  `AntiCheatService.validate_movement` (streaks, launch/dive tickets, sea
+  current), `check_teleport` and `check_input_anomaly` have no caller and no
+  exemption surface (fast travel, respawn, `go_to` and the zone/dungeon seat
+  doors move a body by design, so a naive distance check would flag honest
+  travel). The thresholds they read stay authored in `GameConfig.Security` as
+  reserved doors, and the test fails if either door grows back unwired.
 
 - **An offering record is worth the door behind it.** Four
   `data/npc_offerings` records named an id that nothing opened: a second General
@@ -1274,20 +1314,18 @@ no-op, and an `index` that never rewrote `labs/tasks/README.md` (CI's `check`
 job then reds on `[stale-index]`). `fmt` is the same no-op through `npx` and
 works through the resolved CLI -- but neither is the door the gate uses now.
 
-**The gate regenerates the index itself.** `labs/tasks/README.md` is DERIVED
-from the rows, so `scripts/tasks_gate.sh` runs `node "$CLI" index labs/tasks`
-before `check --strict`: a lane that adds a row and forgets the index can no
-longer turn `cairn` red for the next lane (three consecutive merges did exactly
-that). When the regeneration changed something the gate says so -- commit the
-file with your row -- and when the ROWS are the problem (a bad status, a
-duplicate key) it prints the CLI's own error and exits 2 rather than blaming
-the index. To write it yourself:
-
-```bash
-CLI=$(npm exec --yes --package=@creadev.org/tasks@0.5.0 -- \
-  sh -c 'readlink -f "$(command -v creadev-tasks)"' | tail -n 1)
-node "$CLI" index labs/tasks && sh scripts/tasks_gate.sh
-```
+**The gate regenerates the index itself, and the index is NOT tracked.**
+`labs/tasks/README.md` is DERIVED from the rows, so `scripts/tasks_gate.sh` runs
+`node "$CLI" index labs/tasks` before `check --strict`. A committed copy bought
+the gate nothing (it regenerates before it looks) and cost every PR: the counts
+are ONE line per lane, so every row's status change rewrote the same line, **75
+of 327 merges in five days rewrote the file**, and every open PR conflicted on
+it -- two rebases in one round touched that file and nothing else. Both indexes
+are gitignored now (`labs/tasks/README.md`, `labs/tasks/log/<date>.md`) and the
+gate writes them locally; the lane files and the round files are the only
+tracked members of the store (T0G360-SYN-J5Z58). When the rows are the problem
+(a bad status, a duplicate key) the gate prints the CLI's own error and exits 2
+rather than blaming the index.
 
 ## Task keys (new work)
 

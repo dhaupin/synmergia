@@ -51,12 +51,16 @@ const ALLOWLIST := {
 # not the lesson. When the budget trips, the failure prints the measured value
 # and the exact line to write; the per-file breakdown of the growth is in
 # labs/tasks/log/2027-01-02/T0G354-SYN-271XY.md.
-# Round 24 raised it to 131,212, measured at 131,205 after merging cairn:
-# DialogueData and DialogService are in the boot closure and gained the
-# quest_states hand-off field and its one resolver (+35 lines including docs
-# over round 23's 131,163), and the merged cairn head adds 7 more. No new file
-# and no UI screen entered the closure -- AUTOLOAD_CLOSURE_BANNED is clean.
-const AUTOLOAD_CLOSURE_LINE_CEILING := 131212
+# T0G2W6-SYN-N631A re-cut it to 131,173 (+3): the blind-check warning is the
+# only line the boot closure gained -- the refusal receipt itself loads on
+# first refusal and stays out of it. Breakdown:
+# labs/tasks/log/2027-01-03/T0G2W6-SYN-N631A.md
+# Round 24 re-cuts it to 131,215 after merging cairn: measured 131,208 on
+# this head (+35 from the quest_states hand-off field and resolver in
+# DialogueData/DialogService over round 23's 131,163, plus cairn's own +10
+# including the N631A blind-check warning). No new file and no UI screen
+# entered the closure -- AUTOLOAD_CLOSURE_BANNED is clean.
+const AUTOLOAD_CLOSURE_LINE_CEILING := 131215
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [

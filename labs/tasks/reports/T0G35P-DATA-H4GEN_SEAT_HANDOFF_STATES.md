@@ -95,10 +95,10 @@ a second deep edge, alongside `nodes.choices.action_data.quest_id`.
   `test_quest_completability`, `test_world_quest_finding`,
   `test_data_graph_receipt`, `test_data_graph_walker`,
   `test_npc_anim_roots` (NPC registry 49 -> 56), `test_world_copy_receipt`,
-  `test_autoload_audit` (closure measured 131,205 after merging cairn;
-  ceiling re-pinned at 131,212 from 131,170, the DialogService resolver and
+  `test_autoload_audit` (closure measured 131,208 after merging cairn;
+  ceiling re-pinned at 131,215 from 131,173, the DialogService resolver and
   DialogueData docs add 35 lines over round 23's 131,163 and the merged cairn
-  head adds 7).
+  heads add 10).
 - `npm run test:codex-graph`: 18/18 PASS. Totals updated: 62 families, 1795
   records after merging cairn's new gear model (1795 before that merge),
   8183 edges, 100 orphans/leaves; family-count hash updated.

@@ -483,6 +483,34 @@ func _run() -> void:
 		_check("S the stop and the note agree with the till on a ware it takes",
 			sell_btn.disabled == (why2 != "") and (note.text if note != null else "") == why2,
 			"why='%s' disabled=%s note='%s'" % [why2, str(sell_btn.disabled), note.text if note != null else ""])
+		# THE LINE PROMISES NO PRICE IT WILL NOT PAY (T186). The shelf stamps a refused
+		# ware with the price the ladder WOULD pay, and the old line quoted it as
+		# "3 gold each" -- coin `sell_item` never fetches. A refused row says WHAT (no
+		# sale, how many you hold) and the note says WHY; a taken row keeps its price.
+		var sell_info: Label = _ui.get("_info_label") as Label
+		if sell_info != null:
+			_ui.set("_sellable", plain_rows)
+			_ui.call("_refresh_grid")
+			_ui.call("_select_slot", 0, ShopScript.Tab.SELL)
+			await process_frame
+			var taken_line: String = sell_info.text
+			_check("S a ware the merchant takes quotes the price it pays",
+				taken_line.contains("gold each") and taken_line.contains("3"),
+				"line='%s'" % taken_line)
+			_ui.set("_sellable", soul_rows)
+			_ui.call("_refresh_grid")
+			_ui.call("_select_slot", 0, ShopScript.Tab.SELL)
+			await process_frame
+			var refused_line: String = sell_info.text
+			_check("S a refused sale quotes NO price the transaction will not pay",
+				not refused_line.contains("gold each") and not refused_line.contains("3 gold"),
+				"line='%s'" % refused_line)
+			_check("S the refused line still names the ware and how many are held",
+				refused_line.contains("Bound Boots") and refused_line.contains("you have 1"),
+				"line='%s'" % refused_line)
+			_check("S the refused line says there is no sale, and the note says why",
+				refused_line.contains("will not buy") and (note.text if note != null else "").contains("soulbound"),
+				"line='%s' note='%s'" % [refused_line, note.text if note != null else ""])
 	if purse != null:
 		purse.queue_free()
 

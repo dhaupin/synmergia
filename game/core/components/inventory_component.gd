@@ -424,9 +424,12 @@ func add_item(item: Item, quantity: int = 1) -> bool:
 	if item and item.id != "":
 		var ss = _resolve_service("SecurityService")
 		if ss:
-			var exploit_detected: bool = ss.check_item_duplication(_owner_id, item.id, quantity)
-			if exploit_detected:
-				var gl = _resolve_service("GameLog")
+			var verdict: Dictionary = ss.check_item_duplication(_owner_id, item.id, quantity)
+			var gl = _resolve_service("GameLog")
+			if not bool(verdict.get("evaluated", true)):
+				if gl:  # a blind detector must not stop an honest pickup, but it says so
+					gl.warn("InventoryComponent: the duplication check could not run for %s (%s); the add is allowed" % [_owner_id, str(verdict.get("code", ""))])
+			elif bool(verdict.get("violation", false)):
 				if gl:
 					gl.warn("InventoryComponent: Item duplication detected for player %s" % _owner_id)
 				return false
