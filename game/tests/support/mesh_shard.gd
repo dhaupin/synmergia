@@ -177,6 +177,16 @@ var _tick_slices_deferred: int = 0
 var _tick_peers_deferred_max: int = 0
 var _tick_peers_deferred_total: int = 0
 var _tick_processed_total: int = 0
+## Wire bytes the scoped/delta broadcast actually put on the socket. This is
+## the number the AOI/diff measurements are judged by (T0G2W3-SYN-SES4E):
+## bytes_per_tick is what one tick costs on the wire at the peak peer count.
+var _peer_bytes_total: int = 0
+var _peer_bytes_max: int = 0
+var _peer_rows_total: int = 0
+var _rows_full_max: int = 0
+var _peer_skipped_total: int = 0
+var _bytes_ticks: int = 0
+
 ## T151-SYN-16B6T/T151-SYN-16B6T round 9: external-freeze probe. 0 disables;
 ## when >0, each tick start gap >= this threshold marks a stall, and every
 ## tick from the first stall on is recorded as a post-stall tick. Each stall
@@ -212,6 +222,10 @@ var _next_mem_ms: int = 0
 var _aoi_radius: float = 25.0
 var _aoi_radius_text: String = "25"
 var _delta: bool = true
+## --move=1 makes every peer row change EVERY tick (the default jitters each
+## row every 10 ticks, which is a mix, not a worst case), so a delta leg cannot
+## pass by measuring a still world.
+var _move_every_tick: bool = false
 var _rss_kb: int = -1
 var _rss_peak_kb: int = -1
 # Cross-shard routing (T144-SYN-EMGD9).
@@ -301,6 +315,7 @@ func _run() -> void:
 		_aoi_radius_text = "25"
 	_aoi_radius = float(_aoi_radius_text)
 	_delta = str(args.get("delta", "1")) == "1"
+	_move_every_tick = str(args.get("move", "0")) == "1"
 	await process_frame
 	await process_frame
 	# Harness-only log level: per-join INFO lines (Client connected /
@@ -476,6 +491,12 @@ func _run() -> void:
 	var per_client_worst: int = _per_client_hist.max_us if _per_client_hist.count > 0 else 0
 	_cap_derived = ClientCapacity.effective_cap(TICK_BUDGET_US, float(per_client_p99))
 	_cap_honest = 1 if _expected <= _cap_derived else 0
+	var _bytes_per_tick: int = int(_peer_bytes_total / max(1, _bytes_ticks))
+	var _bytes_per_peer_tick: int = int(float(_bytes_per_tick) / float(max(1, _peak_peers)))
+	print("SHARD BYTES pid=%d shard_id=%s ticks=%d peers=%d bytes_total=%d bytes_per_tick=%d bytes_per_peer_tick=%d peer_bytes_max=%d rows_total=%d rows_full_max=%d skipped_total=%d bytes_per_sec=%d" % [
+		OS.get_process_id(), _shard_id, _bytes_ticks, _peak_peers, _peer_bytes_total,
+		_bytes_per_tick, _bytes_per_peer_tick, _peer_bytes_max, _peer_rows_total,
+		_rows_full_max, _peer_skipped_total, _bytes_per_tick * 20])
 	print("SHARD RESULT pid=%d shard_id=%s port=%d cap=%d base_cap=%d expected=%d peak_peers=%d joins=%d leaves=%d ticks=%d tick_us=%d tick_p50_us=%d tick_p99_us=%d tick_max_us=%d tick_over_budget=%d routed_received=%d routed_foreign=%d routed_same_source=%d routed_batches_max=%d routed_by_player_rx=%d routed_by_shard_rx=%d route_emitted=%d route_by_player_tx=%d route_by_shard_tx=%d route_publish_fail=%d roster_adds=%d roster_removes=%d bus_id=%s target_shard=%s events_per_sec=%d churn=%d rss_kb=%d wall_ms=%d tick_slice_budget_us=%d tick_slices_deferred=%d tick_peers_deferred_max=%d tick_peers_deferred_total=%d tick_processed_total=%d stall_seen=%d stall_gap_max_us=%d stall_threshold_us=%d post_stall_ticks=%d post_stall_tick_p50_us=%d post_stall_tick_p99_us=%d post_stall_tick_max_us=%d post_stall_tick_over_budget=%d recovery_ticks=%d recovery_tick_p50_us=%d recovery_tick_p99_us=%d recovery_tick_max_us=%d recovery_tick_over_budget=%d stall_expected=%d stall_count=%d recovery_windows_started=%d recovery_windows_complete=%d recovery_min_ticks=%d recovery_p99_max_us=%d recovery_max_us=%d recovery_over_total=%d tick_budget_us=%d tick_budget_deferred_ticks=%d tick_pending_routed_max=%d tick_pending_routed_end=%d tick_pending_emit_end=%d tick_bus_rx_deferred_max=%d tick_phase_bundle_max_us=%d tick_phase_broadcast_max_us=%d tick_phase_poll_max_us=%d tick_phase_emit_max_us=%d proc_group=%d proc_shards=1 proc_rss_kb=%d tick_us_per_client_max=%d tick_us_per_client_p99=%d full_passes=%d cap_derived=%d cap_honest=%d" % [
 		OS.get_process_id(), _shard_id, _port, _cap, cap_base, _expected, _peak_peers,
 		_joins, _leaves, ticks, ticks, p50, p99, worst, over,
@@ -690,6 +711,16 @@ func _run_tick() -> void:
 					slice_budget, _tick_slice_state)
 				visited = int(slice_stats.get("processed", live_n))
 				deferred = int(slice_stats.get("deferred", 0))
+				_peer_bytes_total += int(slice_stats.get("bytes", 0))
+				var stat_peer_bytes: int = int(slice_stats.get("peer_bytes_max", 0))
+				if stat_peer_bytes > _peer_bytes_max:
+					_peer_bytes_max = stat_peer_bytes
+				_peer_rows_total += int(slice_stats.get("rows", 0))
+				var stat_rows_full: int = int(slice_stats.get("rows_full", 0))
+				if stat_rows_full > _rows_full_max:
+					_rows_full_max = stat_rows_full
+				_peer_skipped_total += int(slice_stats.get("skipped", 0))
+				_bytes_ticks += 1
 				_tick_processed_total += visited
 				if deferred > 0:
 					_tick_slices_deferred += 1
@@ -859,7 +890,9 @@ func _peer_pos(peer_id: int, tick: int) -> Vector3:
 	var pos := Vector3(GRID_ORIGIN.x + float(col) * GRID_SPACING_M, 0.0,
 		GRID_ORIGIN.z + float(row_i) * GRID_SPACING_M)
 	var phase: int = int((tick + slot) / 10)
-	if (phase + slot) % 2 == 0:
+	if _move_every_tick:
+		pos.x += 0.25 * float(tick % 4)
+	elif (phase + slot) % 2 == 0:
 		pos.x += 0.25
 	return pos
 

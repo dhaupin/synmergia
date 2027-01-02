@@ -117,6 +117,7 @@ SECONDS_RUN=${SECONDS:-20}
 EVENTS_PER_SEC=${EVENTS_PER_SEC:-100}
 AOI_RADIUS=${AOI_RADIUS:-25}
 DELTA=${DELTA:-1}
+MOVE=${MOVE:-0}
 CHURN=${CHURN:-0}
 # T0G08A-SYN-P142B: cross-shard HANDOFF at load. >0 hands one live
 # roster player to another online shard every N ms through the law.
@@ -462,7 +463,7 @@ BROKER_PIN=""
 [ -n "$SHARD_CPU" ] && SHARD_PIN="taskset -c $SHARD_CPU"
 [ -n "$GUEST_CPU" ] && GUEST_PIN="taskset -c $GUEST_CPU"
 [ -n "$BROKER_CPU" ] && BROKER_PIN="taskset -c $BROKER_CPU"
-echo "[meshscale] config: shards=$SHARDS shards_per_process=$SHARDS_PER_PROCESS shard_processes=$SHARD_PROCESSES packed=$PACKED_SHARDS clients_per_shard=$CLIENTS_PER_SHARD total_real_clients=$TOTAL_CLIENTS full_target_clients=5000 events_per_sec_per_shard=$EVENTS_PER_SEC total_events_per_sec=$((SHARDS * EVENTS_PER_SEC)) seconds=$SECONDS_RUN churn=$CHURN handoff_every_ms=$HANDOFF_EVERY_MS aoi_radius=$AOI_RADIUS delta=$DELTA base_cap=$CAP seat_cap=$CLIENTS_PER_SHARD broker_host=$MESH_BROKER_HOST broker_bind=$MESH_BROKER_BIND broker_port=$BROKER_PORT guest_host=${GUEST_HOST:-127.0.0.1} guest_project=$GUEST_PROJECT guest_script=$GUEST_SCRIPT shard_project=$SHARD_PROJECT shard_script=$SHARD_SCRIPT shard_pack_script=$SHARD_PACK_SCRIPT coord_project=$COORD_PROJECT coord_script=$COORD_SCRIPT combined_guest=$COMBINED_GUEST self_routed=$SELF_ROUTED other_nice=$OTHER_NICE broker_nice=$BROKER_NICE guest_nice=$GUEST_NICE coord_cpu=${COORD_CPU:-none} shard_cpu=${SHARD_CPU:-none} guest_cpu=${GUEST_CPU:-none} broker_cpu=${BROKER_CPU:-none} shard_loop_delay_ms=$SHARD_LOOP_DELAY_MS tick_slice_us=$TICK_SLICE_US tick_budget_us=$TICK_BUDGET_US stall_ms=$STALL_MS stall_at_s=$STALL_AT_S stall_shard_index=$STALL_SHARD_INDEX stall_shard_indexes=$STALL_SHARD_INDEXES_EFFECTIVE stall_repeat=$STALL_REPEAT stall_interval_s=$STALL_INTERVAL_S stall_expected=$STALL_EXPECTED"
+echo "[meshscale] config: shards=$SHARDS shards_per_process=$SHARDS_PER_PROCESS shard_processes=$SHARD_PROCESSES packed=$PACKED_SHARDS clients_per_shard=$CLIENTS_PER_SHARD total_real_clients=$TOTAL_CLIENTS full_target_clients=5000 events_per_sec_per_shard=$EVENTS_PER_SEC total_events_per_sec=$((SHARDS * EVENTS_PER_SEC)) seconds=$SECONDS_RUN churn=$CHURN handoff_every_ms=$HANDOFF_EVERY_MS aoi_radius=$AOI_RADIUS delta=$DELTA move=$MOVE base_cap=$CAP seat_cap=$CLIENTS_PER_SHARD broker_host=$MESH_BROKER_HOST broker_bind=$MESH_BROKER_BIND broker_port=$BROKER_PORT guest_host=${GUEST_HOST:-127.0.0.1} guest_project=$GUEST_PROJECT guest_script=$GUEST_SCRIPT shard_project=$SHARD_PROJECT shard_script=$SHARD_SCRIPT shard_pack_script=$SHARD_PACK_SCRIPT coord_project=$COORD_PROJECT coord_script=$COORD_SCRIPT combined_guest=$COMBINED_GUEST self_routed=$SELF_ROUTED other_nice=$OTHER_NICE broker_nice=$BROKER_NICE guest_nice=$GUEST_NICE coord_cpu=${COORD_CPU:-none} shard_cpu=${SHARD_CPU:-none} guest_cpu=${GUEST_CPU:-none} broker_cpu=${BROKER_CPU:-none} shard_loop_delay_ms=$SHARD_LOOP_DELAY_MS tick_slice_us=$TICK_SLICE_US tick_budget_us=$TICK_BUDGET_US stall_ms=$STALL_MS stall_at_s=$STALL_AT_S stall_shard_index=$STALL_SHARD_INDEX stall_shard_indexes=$STALL_SHARD_INDEXES_EFFECTIVE stall_repeat=$STALL_REPEAT stall_interval_s=$STALL_INTERVAL_S stall_expected=$STALL_EXPECTED"
 
 MESH_BROKER_HOST="$MESH_BROKER_HOST" MESH_BROKER_BIND="$MESH_BROKER_BIND" MESH_BROKER_PORT="$BROKER_PORT" \
 	$BROKER_PIN nice -n "$BROKER_NICE" python3 "$ROOT_DIR/srv/mesh-broker/main.py" >"$BROKER_LOG" 2>&1 &
@@ -506,7 +507,7 @@ while [ "$g" -le "$SHARD_PROCESSES" ]; do
 			--hold="$((SECONDS_RUN + 45))" --events_per_sec="$EVENTS_PER_SEC" \
 			--stall_gap_us="$STALL_GAP_ACTIVE" --stall_expected="$STALL_EXPECTED" \
 			--proc_group="$g" \
-			--target_shard="shard_$NEXT" --aoi_radius="$AOI_RADIUS" --delta="$DELTA" \
+			--target_shard="shard_$NEXT" --aoi_radius="$AOI_RADIUS" --delta="$DELTA" --move="$MOVE" \
 			--churn="$CHURN" --mem_every_ms="$MEM_EVERY_MS" --settle_ms=1500 \
 			--stop_file="$STOP_FILE" \
 			>"$SLOG" 2>&1 &
@@ -544,7 +545,7 @@ while [ "$g" -le "$SHARD_PROCESSES" ]; do
 			--tick_slice_us="$TICK_SLICE_US" --tick_budget_us="$TICK_BUDGET_US" --loop_delay_ms="$SHARD_LOOP_DELAY_MS" \
 			--hold="$((SECONDS_RUN + 45))" --events_per_sec="$EVENTS_PER_SEC" \
 			--stall_gap_us="$STALL_GAP_ACTIVE" --stall_expected="$STALL_EXPECTED" \
-			--proc_group="$g" --aoi_radius="$AOI_RADIUS" --delta="$DELTA" \
+			--proc_group="$g" --aoi_radius="$AOI_RADIUS" --delta="$DELTA" --move="$MOVE" \
 			--churn="$CHURN" --mem_every_ms="$MEM_EVERY_MS" --settle_ms=1500 \
 			--stop_file="$STOP_FILE" \
 			>"$SLOG" 2>&1 &

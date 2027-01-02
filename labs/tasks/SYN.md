@@ -63,6 +63,7 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G2M0-SYN-NV43D | EXPERIENCES: the web admin dashboard rebuilt on the real ladder -- Guide/GM/Admin from #549, the GM-class body, the Skywarden and the owner key, and the real server commands | done | SYN-openhands | 2027-01-01 | #549 #551 #555 |
 | T0G2MM-SYN-TVBTF | SCALE: the session follows a handed-off player (stream, sequence, state) | done | SYN-openhands | 2027-01-01 | #554 |
 | T0G2N3-SYN-FR5VD | ART: six wing bodies -- each glider gets its own silhouette from sculta | done | art-openhands | 2027-01-01 | #559 |
+| T0G2NX-SYN-NRNH2 | WORLD: natural continents through a pure coastline layer | done | world-freebuff | 2027-01-01 | #570 |
 | T0G2Q2-SYN-98ZH3 | CI: a superseded run reads CANCELLED, not a failed gate | done | SYN-openhands | 2027-01-01 | #555 |
 | T0G2QB-SYN-3T134 | GATE: the closure leg prints the heaviest ten files, so a raise names its source | done | art-openhands | 2027-01-01 | #559 |
 | T0G2R6-SYN-0FEVS | BOARD: a round is a file and the day index is generated; a key can carry the work lane as a tag | done | SYN-openhands | 2027-01-01 | #562 |
@@ -70,3 +71,4 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G2RV-SYN-01Q6P | BOARD: staging publishes a playable web build, and a lane claims its own row (next --claim) instead of a hand-written brief | done | SYN-openhands | 2027-01-01 | #563 #565 |
 | T0G2SJ-SYN-WSM9N | BOARD: a preview proxies the pack, the engine and the tiles from production, so a promote is playable with no dashboard step | done | SYN-openhands | 2027-01-01 | #565 |
 | T0G2TQ-SYN-MY165 | BOARD: a claim is checked against open PRs and only counts once it is pushed -- scripts/task_claim.sh | done | SYN-openhands | 2027-01-01 | #571 |
+| T0G2W3-SYN-SES4E | NET: per-peer AOI/diff scoping for the tick -- scope each peer's updates to what it can see, diff against what it was last sent, and re-run the ladder so the budget is measured again (today one row per client reaches every client: 952 KB/tick, 19 MB/s at 100 peers) | in progress | SYN-openhands | 2027-01-01 | - |
