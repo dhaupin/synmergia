@@ -80,6 +80,7 @@ static var _ground_cache = SECTOR_CACHE.new()
 ## key law is bit-identical (a pure function of (dir, seed)) and cuts
 ## the redundant cold derivation.
 static var _land_cache = SECTOR_CACHE.new()
+static var _coast_cache = SECTOR_CACHE.new()
 static var _gates_cache = SECTOR_CACHE.new()
 static var _moist_field_cache = SECTOR_CACHE.new()
 
@@ -443,6 +444,7 @@ static func install_plaza_flat(ang: float, full_ang: float) -> void:
 	_ground_cache.clear()
 	_water_surface_cache.clear()
 	_land_cache.clear()
+	_coast_cache.clear()
 	_blend_cache.clear()
 	_channel_cache.clear()
 	_crag_cache.clear()
@@ -786,6 +788,14 @@ static func _island_shape(d: Vector3) -> float:
 ## strand bearing, cone shaped around the cove axis with a wide
 ## smoothstep falloff -- the bay's land walls are the window's rim
 ## where the weight dies. Pure; sampled in the spawn tangent frame.
+## ROUND 35 COASTLINE: the authored cove bay now closes into a bay instead
+## of cutting a wedge of sea all the way to the homeland reach (the chart
+## read as Pac-Man because of that slit). The capitol flat, pier waterline
+## and cove shelf sit inside 0.066 rad and keep the full window; from the
+## bay mouth outward the window fades into the natural/coastline shore.
+const COVE_BAY_REACH_IN: float = 0.11
+const COVE_BAY_REACH_OUT: float = 0.26
+
 ## THE COVE WINDOW (0..1): BEARING deviation from the authored stand
 ## axis, measured in the spawn tangent frame -- never a 3D cone (a
 ## cone at ring radii swallows the dry apron ring at other bearings).
@@ -805,17 +815,15 @@ static func _cove_window(d: Vector3) -> float:
 		- atan2(qa.dot(north), qa.dot(east)))
 	if dev > PI:
 		dev = TAU - dev
-	# THE REACH GATE (v12): the bearing window ALONE wraps the WHOLE
-	# planet along the cove's great circle -- harmless while the poles
-	# were open ocean, but it cut a phantom sea notch into the new polar
-	# land (the north pole sits ON the cove bearing at 1.57 rad, so the
-	# window read 1.0 there and the sea cut pressed the pole to -3.4 m).
-	# The authored cove is a HOMELAND feature: full window out to the
-	# homeland reach, fading to nothing just beyond it, so the coast is
-	# unchanged near the boot and nothing wraps.
+	# THE REACH GATE (v12, re-cut in round 35): the bearing window ALONE
+	# wraps the WHOLE planet along the cove's great circle, so the window
+	# must fade out with distance. The inner shelf (up to 0.066 rad) is
+	# full strength; the authored bay closes into the shore between
+	# COVE_BAY_REACH_IN and COVE_BAY_REACH_OUT instead of slicing the
+	# homeland to the sea at 0.70 rad (the old Pac-Man outline).
 	var ang_spawn: float = d.angle_to(SPAWN_CENTER)
-	var reach: float = 1.0 - smoothstep(HOMELAND_ANGULAR_REACH - 0.04, \
-		HOMELAND_ANGULAR_REACH, ang_spawn)
+	var reach: float = 1.0 - smoothstep(COVE_BAY_REACH_IN, \
+		COVE_BAY_REACH_OUT, ang_spawn)
 	return (1.0 - smoothstep(COVE_HALF_WIDTH, COVE_HALF_WIDTH * 2.0, dev)) * reach
 
 
@@ -880,6 +888,7 @@ static func install_terrain_backend(backend: Callable) -> void:
 	_crag_cache.clear()        # the color noises ride the seed law
 	_ground_cache.clear()      # the fused sample rides the ground law
 	_land_cache.clear()        # land mass rides the ground law
+	_coast_cache.clear()       # coastline layer rides the ground law
 	_gates_cache.clear()       # hydro gates ride the ground law
 	_moist_field_cache.clear() # moisture field rides the ground law
 
@@ -898,6 +907,7 @@ static func uninstall_terrain_backend() -> void:
 	_crag_cache.clear()
 	_ground_cache.clear()
 	_land_cache.clear()
+	_coast_cache.clear()
 	_gates_cache.clear()
 	_moist_field_cache.clear()
 
@@ -952,7 +962,10 @@ static func _terrain_height_base_nowrap(dir: Vector3, world_seed: PackedByteArra
 		# backend the analytic seafloor noise is not ours to read, so
 		# the ramp blends from the flat nominal floor.
 		return _sculpt_and_spawn(d, bh, sea, sea - OCEAN_DEPTH_MIN)
-	var raw_h: float = _natural_raw(d, world_seed)
+	# T149 hydrology/road tracing (the _shape_bypass legs) keeps reading the
+	# pre-shape, pre-coast natural landfield, so the river network and the
+	# cartway stay bit-identical to the pre-round hydrology.
+	var raw_h: float = _natural_raw(d, world_seed) if _shape_bypass > 0 else coastline_raw(d, world_seed)
 	# T149: the terrain-shape detail rides the analytic raw field before the
 	# shared sculpt + spawn tail (the Julia oracle pins _natural_raw itself).
 	if _shape_bypass == 0 and raw_h > sea + 0.45:
@@ -1411,6 +1424,139 @@ static func waterfall_ribbon_arrays(site: Dictionary, radius: float = ROCK_FIELD
 	return [verts, uvs, norms, idx]
 
 
+## -- ROUND 35 COASTLINE LAYER -------------------------------------------
+## A pure, seed-deterministic coastline layer that composes over the natural
+## landfield. The old outline came from one low-frequency noise band plus
+## radial domes, so continents read as lone blobs (one as a face, the main
+## one as an oval sliced by the cove slit). `coastline_offset(dir, seed)` is
+## a signed push/pull field (bays, peninsulas, headlands, asymmetric lobes,
+## offshore islet chains) built only from the existing deterministic value
+## noise and seed salt; no RNG, no hash order, no clock.
+## `coastline_land_delta(dir, seed)` gates it to the coastal land band and the
+## anchor-free directions, and `coastline_raw(dir, seed)` feeds it into the
+## natural raw height (the analytic landfield) and into the Sundered backend,
+## which composes on `coastline_raw`.
+## Anchors kept zero: spawn plateau/apron (inside 0.42 rad, with the shield
+## reaching farther in broad lobes so bay heads do not sit on one circle),
+## cove/capitol flat, island + moat, mountain lake, Sun Pans atoll, polar caps
+## the Sundered Strait and the T149 stone river-valley/waterfall corridor.
+## High inland land stays untouched (the layer fades out by land 0.92), so the
+## ring range crests and snow interior keep their mass.
+const COAST_LAND_AMP: float = 0.55
+
+## The signed coastline push/pull at one direction, clamped to [-2.2, 2.8].
+## Positive pushes the coast seaward (peninsulas, headlands, islets);
+## negative cuts bays and inlets. Pure function of (dir, seed); sector-cached.
+static func coastline_offset(d: Vector3, world_seed: PackedByteArray) -> float:
+	var dn: Vector3 = d.normalized()
+	var cached = _coast_cache.get_value(dn, world_seed)
+	if cached != null:
+		return float(cached)
+	var salt: int = _seed_salt(world_seed, "coastline_round35_b")
+	# Domain warp: bends the coast features so they do not read as radial lobes.
+	var wv := Vector3(_vnoise(dn, salt + 1, 2.1), _vnoise(dn, salt + 2, 2.4), _vnoise(dn, salt + 3, 2.8)) - Vector3(0.5, 0.5, 0.5)
+	var dw: Vector3 = (dn + wv * 0.42).normalized()
+	var n_low: float = _vnoise(dw, salt + 4, 2.7)
+	var n_mid: float = _vnoise(dw, salt + 5, 6.7)
+	var n_hi: float = _vnoise(dw, salt + 6, 14.3)
+	var n_fine: float = _vnoise(dw, salt + 7, 29.0)
+	var s_low: float = (n_low - 0.5) * 2.0
+	var s_mid: float = (n_mid - 0.5) * 2.0
+	var s_hi: float = (n_hi - 0.5) * 2.0
+	var s_fine: float = (n_fine - 0.5) * 2.0
+	# Broad one-sided lobes: a wide bay on some coasts, a long peninsula on others.
+	var bay_lobe: float = smoothstep(0.42, 0.66, _vnoise(dw, salt + 8, 1.55))
+	var bay_lobe_b: float = smoothstep(0.45, 0.68, _vnoise(dw, salt + 12, 1.35))
+	var head_lobe: float = smoothstep(0.58, 0.80, _vnoise(dw, salt + 9, 1.75))
+	var head_lobe_b: float = smoothstep(0.60, 0.82, _vnoise(dw, salt + 13, 1.90))
+	var push: float = 0.85 * s_low + 0.35 * s_mid + 0.10 * s_hi + 0.03 * s_fine - 1.10 * bay_lobe - 0.85 * bay_lobe_b + 1.15 * head_lobe + 0.95 * head_lobe_b
+	# Offshore islets: crests of a mid-high ridge field, only in discrete patches.
+	var isl_r: float = 1.0 - absf(2.0 * _vnoise(dw, salt + 10, 31.0) - 1.0)
+	var isl_patch: float = smoothstep(0.70, 0.87, _vnoise(dw, salt + 11, 6.3))
+	push += 0.18 * smoothstep(0.94, 0.995, isl_r) * isl_patch
+	var out: float = clampf(push, -2.2, 2.8)
+	_coast_cache.set_value(dn, world_seed, out)
+	return out
+
+## The anchor shield: zero on the authored seats and their dry/water anchors.
+static func _coastline_gate(d: Vector3, world_seed: PackedByteArray = PackedByteArray()) -> float:
+	var gate: float = 1.0
+	var ang_spawn: float = d.angle_to(SPAWN_CENTER)
+	var spawn_in: float = 0.42
+	if world_seed.size() > 0:
+		# The coastal shield stays solid out to the plateau cap (0.42 rad) and
+		# reaches farther in broad lobes, so bay heads do not sit on one circle.
+		var salt: int = _seed_salt(world_seed, "coastline_round35_b")
+		spawn_in += 0.06 * smoothstep(0.35, 0.75, _vnoise(d, salt + 20, 2.2))
+	gate *= smoothstep(spawn_in, spawn_in + 0.05, ang_spawn)
+	if gate <= 0.0:
+		return 0.0
+	gate *= 1.0 - clampf(_cove_window(d), 0.0, 1.0)
+	if gate <= 0.0:
+		return 0.0
+	var ang_isl: float = d.angle_to(ISLAND_CENTER.normalized())
+	gate *= smoothstep(ISLAND_MOAT_OUTER + 0.004, ISLAND_MOAT_OUTER + 0.024, ang_isl)
+	if gate <= 0.0:
+		return 0.0
+	var ang_lake: float = d.angle_to(LAKE_CENTER.normalized())
+	gate *= smoothstep(LAKE_RADIUS_ANG * 1.35, LAKE_RADIUS_ANG * 2.3, ang_lake)
+	if gate <= 0.0:
+		return 0.0
+	var ang_pans: float = d.angle_to(sun_pans_dir())
+	gate *= smoothstep(SUN_PANS_ANG * 1.1, SUN_PANS_ANG * 2.5, ang_pans)
+	if gate <= 0.0:
+		return 0.0
+	var pole_ang: float = acos(clampf(absf(d.y), -1.0, 1.0))
+	gate *= smoothstep(POLAR_CAP_ANG, POLAR_CAP_ANG + 0.08, pole_ang)
+	if gate <= 0.0:
+		return 0.0
+	var ang_strait: float = d.angle_to(strait_center_dir())
+	gate *= smoothstep(0.32, 0.40, ang_strait)
+	if gate <= 0.0:
+		return 0.0
+	if world_seed.size() > 0:
+		# T149 stone valley + waterfall: keep the seeded major-drop river's
+		# valley corridor off the coastline layer so its dry banks and cliff
+		# face stay the same landmark (its old mouth was a bay before this).
+		var vpick: Dictionary = major_river_spec(world_seed)
+		if not vpick.is_empty():
+			var vpath: PackedVector3Array = vpick["spec"].path
+			var guard_ang: float = maxf(0.030, Hydro.RIVER_RADIUS_ANG * STONE_VALLEY_REACH_K)
+			var near_valley: float = 1e9
+			for p in vpath:
+				near_valley = minf(near_valley, d.angle_to(p))
+			gate *= smoothstep(guard_ang * 0.8, guard_ang, near_valley)
+			if gate <= 0.0:
+				return 0.0
+	return gate
+
+## The signed land-mass delta at one direction (added to the natural land field
+## before the height law). Pure function of (dir, seed): the coastal band and
+## anchor shield are fields of direction; no lookup is random.
+static func coastline_land_delta(d: Vector3, world_seed: PackedByteArray) -> float:
+	var dn: Vector3 = d.normalized()
+	var gate: float = _coastline_gate(dn, world_seed)
+	if gate <= 0.0:
+		return 0.0
+	var land0: float = _land_mass_seeded(dn, world_seed)
+	var band: float = smoothstep(0.015, 0.10, land0) * (1.0 - smoothstep(0.74, 0.92, land0))
+	if band <= 0.0:
+		return 0.0
+	var shape: float = (COAST_LAND_AMP * coastline_offset(dn, world_seed) - 0.14) * band * gate
+	return clampf(shape, -0.85, 0.48)
+
+## The natural landfield WITH the coastline layer (before the sculpt tail and
+## shape detail). The Sundered backend also composes on this function, so the
+## authored strait is cut into the same coast the walking law sees.
+static func coastline_raw(d: Vector3, world_seed: PackedByteArray) -> float:
+	var dn: Vector3 = d.normalized()
+	var sea: float = sea_level(world_seed)
+	var salt: int = _seed_salt(world_seed, "terrain")
+	var land0: float = _land_mass_seeded(dn, world_seed)
+	var land1: float = clampf(land0 + coastline_land_delta(dn, world_seed), 0.0, 1.0)
+	return clampf(_raw_height_from_land(dn, sea, salt, land1), -TERRAIN_MAX, TERRAIN_MAX)
+
+
 ## The NATURAL analytic raw field (shelf -> land -> hills -> mountains
 ## -> native lake bowl), WITHOUT the island/moat/spawn tail. Named and
 ## public so authored backends can COMPOSE over the home world
@@ -1421,6 +1567,13 @@ static func _natural_raw(d: Vector3, world_seed: PackedByteArray) -> float:
 	var sea: float = sea_level(world_seed)
 	var salt: int = _seed_salt(world_seed, "terrain")
 	var land: float = _land_mass_seeded(d, world_seed)
+	return _raw_height_from_land(d, sea, salt, land)
+
+
+## The shared raw-height body for a given land mass: the analytic natural
+## field and the coastline layer both call this, so the coast can move the
+## land mass without changing the height dialect anywhere else.
+static func _raw_height_from_land(d: Vector3, sea: float, salt: int, land: float) -> float:
 	var ocean_floor: float = sea - (OCEAN_DEPTH_MIN + OCEAN_DEPTH_SPAN * _vnoise(d, salt + 7, 6.0))
 	var land_h: float = -3.0 + land * 17.0
 	var inland: float = smoothstep(0.18, 0.5, land)
