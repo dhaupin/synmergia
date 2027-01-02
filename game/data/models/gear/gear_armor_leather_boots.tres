@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "gear_armor_leather_boots"
+display_name = "Leather Boots"
+kind = 1
+asset_path = "res://data/models/gear/gear_armor_leather_boots.glb"
+scale = 1.0
+source_path = "game/data/art/src/gear_armor_leather_boots/gear_armor_leather_boots.sculta"
+generator = "sculta 0.6.0 (npx -y sculta-3d eval --scene --critique)"
+license = "MIT"
