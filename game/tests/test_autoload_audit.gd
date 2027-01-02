@@ -49,7 +49,11 @@ const ALLOWLIST := {
 # `_confirmations_required` sit in the boot closure), and the four lines in
 # BackendFactory name the store it rides. No new file entered the closure and
 # no UI screen did -- AUTOLOAD_CLOSURE_BANNED is clean.
-const AUTOLOAD_CLOSURE_LINE_CEILING := 129870
+# T0G2S8-DATA-HDPCX raised it by 20, measured at 129,890: WorldData is in the
+# boot closure and gained the per-world landmark anchor fields and their two
+# accessors, with no new file and no UI screen -- AUTOLOAD_CLOSURE_BANNED is
+# clean.
+const AUTOLOAD_CLOSURE_LINE_CEILING := 129890
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [

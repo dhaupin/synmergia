@@ -1,0 +1,3 @@
+### Added
+
+- **`scripts/task_claim.sh`: a claim is checked before it is made, and pushed when it is.** A board row reads `todo` on cairn until the lane that claimed it pushes, so two lanes can take one row and neither finds out until it reads the code. Two rows were lost that way in one afternoon (`T172-SYN-G1C90` in #560, `T0G2M0-SYN-NV43D` in #555). The guard greps every open PR (title, head branch, body) and every remote branch for the key and refuses a row that is already in flight; `claim` then does claim + index + tasks-gate + commit + push in one call, so the board says who is on the row before the first edit. `AGENTS.md` carries both rules beside the claim rule (rules 3 and 4 of six).
