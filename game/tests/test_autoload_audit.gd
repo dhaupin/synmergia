@@ -60,7 +60,11 @@ const ALLOWLIST := {
 # DialogueData/DialogService over round 23's 131,163, plus cairn's own +10
 # including the N631A blind-check warning). No new file and no UI screen
 # entered the closure -- AUTOLOAD_CLOSURE_BANNED is clean.
-const AUTOLOAD_CLOSURE_LINE_CEILING := 131215
+# Round 37 re-cuts it to 131,244 after merging cairn: measured 131,244 on
+# this head (+29 from the thread-local bypass window helpers and call-site
+# rewrites in scenes/worlds/terrain_gen.gd; 314 files, no new file and no UI
+# screen entered the closure -- AUTOLOAD_CLOSURE_BANNED is clean).
+const AUTOLOAD_CLOSURE_LINE_CEILING := 131244
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [

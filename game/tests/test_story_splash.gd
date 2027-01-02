@@ -65,11 +65,15 @@ func _test_art_on_disk() -> void:
 		else:
 			_check("zone art %s" % zid, false, p)
 	_check("every zone has its splash texture", zone_ok == SB.ZONE_KEYS.size(), "%d/%d" % [zone_ok, SB.ZONE_KEYS.size()])
+	var ds := root.get_node_or_null("DataService")
 	var line_ok := 0
 	for zid in SB.ZONE_KEYS.keys():
-		if str(SB.ZONE_LINES.get(zid, "")) != "":
+		var row: Dictionary = ds.get_lore_for_zone(zid) if ds != null and ds.has_method("get_lore_for_zone") else {}
+		if str(row.get("first_sight", "")) != "" and str(row.get("title", "")) != "":
 			line_ok += 1
-	_check("every zone has its one line", line_ok == SB.ZONE_KEYS.size(), str(line_ok))
+		else:
+			_check("zone lore row %s" % zid, false, str(row.get("id", "")))
+	_check("every zone has its authored lore title and one line", line_ok == SB.ZONE_KEYS.size(), str(line_ok))
 	var boss_ok := 0
 	for bid in SB.BOSS_LINES.keys():
 		if ResourceLoader.exists(SB.boss_art_path(bid)):
