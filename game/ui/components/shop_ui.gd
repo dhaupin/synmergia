@@ -588,8 +588,36 @@ func _selected_entry() -> Dictionary:
 
 ## A row is buyable exactly when its reason is empty -- the shelf's read IS
 ## the till's read, so the button can never offer a purchase the till refuses.
+##
+## The reason is asked at the QUANTITY the stepper proposes, not at one unit:
+## the till charges `unit * qty`, so a 600-gold ware at qty 2 costs 1200, and a
+## hero holding 1000 used to read an ENABLED Buy and learn that only at the
+## click. `_trade_refusal` is where the quantity enters the question.
 func can_buy(entry: Dictionary) -> bool:
-	return not entry.is_empty() and str(entry.get("refusal", "")) == ""
+	return not entry.is_empty() and _trade_refusal(entry) == ""
+
+
+## WHY the trade the stepper proposes would be refused, in the till's own words.
+##
+## The row's `refusal` is the service's answer for ONE unit; this escalates it
+## with the quantity on the stepper. A pane with no player has no purse to read,
+## so it claims nothing -- an unknown purse is not a shortfall.
+func _trade_refusal(entry: Dictionary) -> String:
+	if entry.is_empty():
+		return ""
+	var why := str(entry.get("refusal", ""))
+	if why != "":
+		return why
+	if _player_id.is_empty():
+		return ""
+	var qty: int = _qty_stepper.value if _qty_stepper else 1
+	var unit: int = int(entry.get("price", 0)) if entry.has("price") else 0
+	var cid := str(entry.get("currency", ""))
+	var have := _wallet_balance(cid)
+	var need := unit * maxi(1, qty)
+	if have >= need:
+		return ""
+	return VendorService.shortfall_sentence(need, have, cid, _currency_label(cid))
 
 
 ## THE MOST ONE TRADE MAY MOVE: the shelf's stock, capped by the ware's own
@@ -696,8 +724,11 @@ func _refresh_info() -> void:
 		if discount_reason != "":
 			line += "  " + discount_reason + "."
 		_info_label.text = line
-		var refusal := str(entry.get("refusal", ""))
-		_set_note(refusal if refusal != "" else discount_reason)
+		# The refusal line answers the TRADE, not the single unit: at qty 2 the
+		# till charges twice the unit price, so that is the sum the note judges
+		# (and the sum the Buy button is gated on).
+		var trade_why := _trade_refusal(entry)
+		_set_note(trade_why if trade_why != "" else discount_reason)
 	else:
 		var owned: int = int(entry.get("quantity", 1)) if entry.has("quantity") else 1
 		_info_label.text = "%s -- %d gold each (you have %d, total: %d)" % [name, price, owned, total]
