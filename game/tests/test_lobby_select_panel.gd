@@ -18,6 +18,20 @@
 ## Exit 0 = every leg observed. Failures print FAIL lines and exit 1.
 extends SceneTree
 
+## The summary's two lines, built from the SAME schema words the panel reads
+## (`CharacterClass.role_label` / `identity_verb`): line one is the pick, line
+## two is what it unlocks. A test that hard-codes a class's lane would pass
+## while a re-authored class moved the panel.
+func _lane_law(cls) -> String:
+	var role_i: int = int(cls.role)
+	var verb: String = CharacterClass.identity_verb(role_i)
+	var lane: String = CharacterClass.role_label(role_i)
+	return ("Role: %s -- the %s lane" % [lane, verb]) if verb != "" else ("Role: %s" % lane)
+
+
+func _summary_law(cls) -> String:
+	return "Selected: Human %s\n%s" % [str(cls.display_name), _lane_law(cls)]
+
 const LOBBY_SCRIPT := "res://ui/components/lobby_ui.gd"
 const SELECT_SCENE := "res://ui/menus/character_select.tscn"
 const UIStyles := preload("res://ui/components/ui_styles.gd")
@@ -530,12 +544,13 @@ func _test_character_select() -> void:
 		"an unpicked class card stays a plain GhostButton Select card")
 	_check(play_btn != null and not play_btn.disabled, "picking a class enables Enter World")
 	if summary != null:
-		_check(summary.text == "Selected: Human %s" % str(first_cls.display_name),
-			"the summary names the exact species + class", summary.text)
+		_check(summary.text == _summary_law(first_cls),
+			"the summary names the pick and the role lane it unlocks", summary.text)
 		_check(summary.get_theme_color("font_color") == UIStyles.COLORS.accent_gold,
 			"the summary turns accent gold once a full pick is made")
-		_check(String(summary.get("accessibility_description")) == "The character Enter World will create",
-			"the summary speaks the consequence")
+		_check(String(summary.get("accessibility_description")) == _lane_law(first_cls),
+			"the summary speaks the consequence as its a11y description",
+			String(summary.get("accessibility_description")))
 
 	# --- Pick a different class: the answer MOVES, it never stacks ---
 	if human_classes.size() >= 2:
@@ -551,7 +566,7 @@ func _test_character_select() -> void:
 				and other_card.has_theme_stylebox_override("panel"),
 			"the newly picked class card takes the Selected state")
 		if summary != null:
-			_check(summary.text == "Selected: Human %s" % str(second_cls.display_name),
+			_check(summary.text == _summary_law(second_cls),
 				"the summary follows the new pick", summary.text)
 		var data: CharacterData = cs._build_character_data()
 		_check(str(data.species_id) == "human" and str(data.class_id) == str(second_cls.id)
