@@ -82,20 +82,41 @@ question "how many groups" was answered and "how are they dealt" was not.
   standing alone, the median default, every test exactly once, no empty group,
   determinism, `g1..gN`), and the plan job runs it in milliseconds.
 
-### Predicted, from the measured table
+### Measured after the change
 
-The fast tier a PR pays is 395 tests; 8 groups; weights from the table above:
+Three fast-tier runs of this branch (`workflow_dispatch`, the same eight sets a
+PR pays, the same 8 groups):
 
-| deal | group weights (s of test time) | critical path |
-|---|---|---|
-| round-robin by count | 589 517 **657** 443 492 528 501 522 | 657 |
-| longest-first (the committed table, live plan) | 530 530 534 529 531 529 529 529 | **534** |
+| run | group walls (s) | slowest | run wall |
+|---|---|---|---|
+| `53286853371` | 129 137 142 152 158 185 192 198 | 198 | 3m47s |
+| `53287499158` | 126 144 144 152 160 178 180 191 | 191 | 3m39s |
+| `53288104815` | 125 129 132 145 145 154 179 206 | 206 | 4m13s |
 
-**-19% on the critical path**, which at 4-wide inside a group plus ~47 s of
-setup is ~211 s -> ~180 s of group wall, i.e. a Godot run of ~3m20s instead of
-~4m. The counts per group stay 49-50, so the 50-a-group contract is untouched.
-The model checks out against the measurement above: 657/4 + 47 = 211 s against
-the measured 208 s of `g3`.
+against the round-robin runs above (slowest group 208/219/255 s, wall
+4m12s/4m22s/4m42s): the wall moves **4m12s-4m42s -> 3m39s-4m13s**, and the
+slowest group **208-255 s -> 191-206 s**.
+
+### The honest part: a static table cannot control a slow runner
+
+The model that predicted the -19% was the SUM of the group's weights, and run
+`53288104815` falsified it: every group carried the same predicted weight
+(528-536 s) yet their actual test time came out 419 s to 712 s -- `g3` at 0.79x
+the prediction, `g7` at 1.35x. The disagreement is not per test (each test is
+within a few seconds of its own entry) but per GROUP, and it moves between
+runs, which is the signature of a shared runner that is simply slower for that
+job's lifetime, not of a bad deal.
+
+So the deal buys what it can buy: it removes the *avoidable* half (a group that
+is 2x another by count), roughly 15-20% off the slowest group, and it is free
+-- no extra job, no dropped test, no raised `MAX_GROUPS`. It cannot remove the
+tail, because at eight jobs the run's wall is the slowest of eight draws from
+that jitter, and that is ~3m40s on this tree.
+
+What would close the last ~20 s: `MAX_GROUPS` 8 -> 10-12 (each job 40-50 tests
+of work, so the same jitter costs less absolute seconds) or a narrower fast
+tier. Both were outside this row's bounds -- "not past what runs in parallel
+now" -- so they are the owner's call, not a silent change here.
 
 ### Honest limits
 
@@ -108,10 +129,9 @@ the measured 208 s of `g3`.
 - A table entry is whole seconds, so a 3 s and a 4 s test are the same weight.
   That granularity is fine for a table whose median is 8 s; it is not a
   stopwatch.
-- The target is 3-3.5 minutes. This change lands the Godot half near 3m20s on
-  the fast tier; the run's total also carries the ~17 s `plan` job and the
-  web job (106-189 s, in parallel, so not the critical path). If the wall
-  still misses after this, the next lever is the ~47 s of per-group setup
-  (checkout 8 s, runtime libs 6 s, two caches 7 s, warm class cache 14 s,
-  post-cache 7 s), not more groups -- `MAX_GROUPS=8` is the current parallel
-  width and this round did not raise it.
+- The target is 3-3.5 minutes and this lands 3m39s-4m13s, so it is met at the
+  good end and missed at the bad end. Two levers remain, both named above and
+  both outside the row's stated bounds: 10-12 groups instead of 8, and a
+  narrower fast tier. The per-group setup (~45 s: checkout 5-8 s, runtime libs
+  0 s since the guard, two caches 6-7 s, class-cache warm 0-14 s, post-cache
+  3-7 s) is the third, and it is already down to the cache restores.
