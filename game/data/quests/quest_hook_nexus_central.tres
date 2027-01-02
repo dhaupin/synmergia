@@ -22,6 +22,6 @@ gold_reward = 45
 xp_reward = 100
 faction_reward = "faction_synthetic"
 faction_amount = 10
-completion_reaction = "The gate plaque is read and the old-world record has its line."
+completion_reaction = "The gate plaque is read. The lamps flicker teal and amber, and the old-world record has a new line in it."
 icon_path = "res://icons/quests/waypoint.png"
 map_marker = "explore"

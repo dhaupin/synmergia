@@ -18,5 +18,6 @@ objectives = [{"id": "kill_field_hoppers", "type": 0, "target": "Field Hopper", 
 rewards = [{"type": "gold", "id": "", "quantity": 80}, {"type": "experience", "id": "", "quantity": 90}]
 gold_reward = 80
 xp_reward = 90
+completion_reaction = "The hoppers are cleared and the missing line is accounted for. The merchant closes the ledger. \"The page is old and was written for a world with more wagons in it. We keep writing anyway.\""
 icon_path = "res://icons/quests/herb.png"
 map_marker = "kill"

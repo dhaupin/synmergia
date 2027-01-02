@@ -53,6 +53,16 @@ const MSG_UNREGISTER := "mesh_unregister"
 ## the destination shard's own topic SHARD_TOPIC_PREFIX + shard_id.
 const ROUTE_TOPIC := "coordinator:route"
 const SHARD_TOPIC_PREFIX := "coordinator:shard:"
+## Seam band reads (the first hop of the 50 shards x 100 design,
+## T0G33P-SYN-8ZKNJ). A shard standing on a seam asks the coordinator to carry a
+## BAND READ to the shard that owns the chunks across it: the coordinator
+## resolves the owner, forwards the request, and forwards the answer back. The
+## stage has its own cap INSIDE the existing tick budget -- COORD_ROUTE_READ_MAX_US,
+## never the budget itself -- and a ZERO cap refuses every request by name
+## (SeamBand.REFUSE_BUDGET), which is the fails-first door. COORD_ROUTE_READ_MAX_US=0
+## in the environment is how a receipt proves the foreign half goes absent.
+const BAND_TOPIC := SeamBand.TOPIC_BAND
+const COORD_ROUTE_READ_MAX_US: int = 6000
 const COORDINATOR_TICK_BUDGET_MS: float = 50.0
 const COORDINATOR_TICK_BUDGET_US: int = 50000
 const COORDINATOR_DRAIN_RESERVE_US: int = 2000
@@ -155,6 +165,19 @@ var _coord_pending_route_max: int = 0
 var _coord_pending_publish_max: int = 0
 var _coord_deferred_ticks: int = 0
 
+## Seam band read stage counters (T0G33P-SYN-8ZKNJ). Named band_* so they can
+## never be confused with the ROUTE_TOPIC poll debug above (read_io_us /
+## read_bytes), which measures a different mailbox.
+var _coord_read_budget_us: int = COORD_ROUTE_READ_MAX_US
+var _coord_band_requests: int = 0
+var _coord_band_forwarded: int = 0
+var _coord_band_replies: int = 0
+var _coord_band_rows: int = 0
+var _coord_band_bytes: int = 0
+var _coord_band_refused: int = 0
+var _coord_band_deferred: int = 0
+var _coord_band_us_max: int = 0
+
 ## Runtime autoload lookup (script-mode-safe; bare identifiers fail to
 ## compile in --script mode where autoloads are not registered).
 func _autoload(name: String) -> Node:
@@ -218,6 +241,12 @@ func _bind_bus() -> void:
 	# Only the coordinator consumes ROUTE_TOPIC; shards publish to it.
 	if MeshRole.is_coordinator():
 		active.subscribe(ROUTE_TOPIC)
+		active.subscribe(BAND_TOPIC)
+	# The seam read cap is DATA: COORD_ROUTE_READ_MAX_US=0 refuses every band
+	# read (the fails-first leg); any positive value caps the stage.
+	var read_cap := OS.get_environment("COORD_ROUTE_READ_MAX_US").strip_edges()
+	if read_cap != "" and read_cap.is_valid_int():
+		_coord_read_budget_us = maxi(0, int(read_cap))
 	GameLog.info("CoordinatorService: Cross-shard bus = %s (self=%s, role=%s)" % [active.get_id(), _bus_self_id, MeshRole.resolve()])
 
 ## Get the current HLC timestamp (physical + logical)
@@ -508,7 +537,27 @@ func handoff_player(player_id: String, from_shard: String, to_shard: String, rea
 		return _refuse_handoff(player_id, from_shard, to_shard, reason, "same_shard")
 	if not is_shard_online(to_shard):
 		return _refuse_handoff(player_id, from_shard, to_shard, reason, "target_offline")
+	# THE ROSTER REFUSES WHAT THE SOCKET WOULD REFUSE. ShardManager.player_connected()
+	# turns a body away at the cap it advertised, but a handoff that only the
+	# roster accepted moved OWNERSHIP onto a shard that then refused the SEAT: the
+	# player was booked on a shard with no room for the client, and neither door
+	# had said no. Same number the shard registered with (its own max_players,
+	# default GameConfig MAX_PLAYERS), so the two doors cannot disagree.
+	if _shard_at_capacity(to_shard):
+		return _refuse_handoff(player_id, from_shard, to_shard, reason, "target_full")
 	return _handoff_move(player_id, from_shard, to_shard, reason)
+
+
+## True when the target's roster count has reached the cap that shard advertised
+## at registration. The socket refuses a connection at the SAME number.
+func _shard_at_capacity(shard_id: String) -> bool:
+	if not _shards.has(shard_id):
+		return false
+	var info: Dictionary = _shards[shard_id]
+	var cap: int = int(info.get("max_players", _DEFAULT_MAX_PLAYERS_PER_SHARD))
+	if cap <= 0:
+		return false
+	return int(info.get("player_count", 0)) >= cap
 
 ## One roster row, one count each way, one HLC-stamped migration event.
 func _handoff_move(player_id: String, from_shard: String, to_shard: String, reason: String) -> Dictionary:
@@ -1222,6 +1271,12 @@ func coordinator_tick(budget_us: int = COORDINATOR_TICK_BUDGET_US) -> Dictionary
 	var tp1: int = t_route
 	deferred = _publish_pending_under(deadline, true, active, out) or deferred
 	publish_us_acc += Time.get_ticks_usec() - tp1
+	# --- seam band reads: resolve, forward, count (its own cap, same deadline) ---
+	var trd0: int = Time.get_ticks_usec()
+	deferred = _read_band_stage(deadline, active) or deferred
+	var band_us: int = Time.get_ticks_usec() - trd0
+	if band_us > _coord_band_us_max:
+		_coord_band_us_max = band_us
 	var t_publish: int = Time.get_ticks_usec()
 	if not _coord_pending_mesh.is_empty() or not _coord_pending_route.is_empty() or not _coord_pending_publish.is_empty():
 		deferred = true
@@ -1283,7 +1338,100 @@ func coordinator_tick(budget_us: int = COORDINATOR_TICK_BUDGET_US) -> Dictionary
 		"pending_publish": _pending_publish_event_count(),
 		"pending_routed": _coord_pending_route.size(),
 		"pending_emit": _pending_publish_event_count(),
+		"band_us": band_us,
+		"band_requests": _coord_band_requests,
+		"band_forwarded": _coord_band_forwarded,
+		"band_replies": _coord_band_replies,
+		"band_rows": _coord_band_rows,
+		"band_bytes": _coord_band_bytes,
+		"band_refused": _coord_band_refused,
+		"band_deferred": _coord_band_deferred,
+		"band_budget_us": _coord_read_budget_us,
 	}
+
+## --- the seam band read stage (T0G33P-SYN-8ZKNJ) ---
+##
+## A band read is NEW work, so it is charged to COORD_ROUTE_READ_MAX_US inside
+## the tick's own deadline -- never to the budget itself. The stage resolves a
+## request's OWNER (the requester names it: this is a seam, a PAIR, not routing
+## for a fleet), forwards it to that shard's topic, and forwards the answer
+## back. A ZERO cap refuses every request by name and counts it; a reply already
+## in flight is still forwarded, because the owner has already paid for it.
+##
+## Returns true when mail was left for the next tick.
+func _read_band_stage(deadline: int, active) -> bool:
+	if active == null:
+		return false
+	if Time.get_ticks_usec() >= deadline:
+		_coord_band_deferred += 1
+		return true
+	var remaining: int = deadline - Time.get_ticks_usec()
+	# A zero cap bounds the POLL by the deadline and the READ by nothing: the
+	# mail is still read (so every request can be refused by name), and no band
+	# is served. That is the fails-first door.
+	var cap_us: int = _coord_read_budget_us if _coord_read_budget_us > 0 else remaining
+	var mail: Array = _bus_poll_budgeted(active, BAND_TOPIC, mini(remaining, cap_us))
+	var deferred: bool = false
+	for raw in mail:
+		if not (raw is Dictionary):
+			continue
+		var msg: Dictionary = raw
+		match str(msg.get("kind", "")):
+			SeamBand.MSG_REQUEST:
+				_coord_band_requests += 1
+				var from_shard := str(msg.get("from_shard", ""))
+				var owner_shard := str(msg.get("owner_shard", ""))
+				var refuse := ""
+				if _coord_read_budget_us <= 0:
+					refuse = SeamBand.REFUSE_BUDGET
+				elif from_shard.is_empty() or not _shards.has(from_shard):
+					refuse = SeamBand.REFUSE_NO_OWNER
+				elif owner_shard.is_empty() or not _shards.has(owner_shard):
+					refuse = SeamBand.REFUSE_NO_OWNER
+				elif owner_shard == from_shard:
+					refuse = SeamBand.REFUSE_SELF
+				if refuse != "":
+					_coord_band_refused += 1
+					_publish_to_shard(active, from_shard, {
+						"kind": SeamBand.MSG_REFUSED,
+						"req_id": str(msg.get("req_id", "")),
+						"to_shard": from_shard,
+						"peer": str(msg.get("peer", "")),
+						"reason": refuse,
+					})
+					continue
+				_coord_band_forwarded += 1
+				_publish_to_shard(active, owner_shard, msg)
+			SeamBand.MSG_REPLY:
+				_coord_band_replies += 1
+				_coord_band_rows += int(msg.get("rows", 0))
+				_coord_band_bytes += int(msg.get("bytes", 0))
+				_publish_to_shard(active, str(msg.get("to_shard", "")), msg)
+			SeamBand.MSG_REFUSED:
+				_coord_band_refused += 1
+				_publish_to_shard(active, str(msg.get("to_shard", "")), msg)
+	return deferred
+
+
+## One targeted publish to a shard's own topic (the routed-envelope door the
+## route stage already uses, in one place).
+func _publish_to_shard(active, shard_id: String, msg: Dictionary) -> void:
+	if active == null or shard_id.is_empty():
+		return
+	active.publish(SHARD_TOPIC_PREFIX + shard_id, msg)
+
+
+## The OTHER shard of a two-shard seam, or "" when this mesh is not a pair.
+## A seam is a PAIR: with no neighbour, or with two or more, there is no single
+## shard to borrow a band from, so a seat asks for nothing. A fleet needs real
+## routing and this is not it.
+func seam_partner(shard_id: String) -> String:
+	var others: Array = []
+	for sid in _shards.keys():
+		if str(sid) != shard_id:
+			others.append(str(sid))
+	return str(others[0]) if others.size() == 1 else ""
+
 
 ## Coordinator tick counters for a harness or the /mesh report.
 func get_coordinator_stats() -> Dictionary:
@@ -1315,4 +1463,13 @@ func get_coordinator_stats() -> Dictionary:
 		"registered_shards": _shards.size(),
 		"roster_players": _player_shard_map.size(),
 		"shard_ids": _shards.keys(),
+		"band_requests": _coord_band_requests,
+		"band_forwarded": _coord_band_forwarded,
+		"band_replies": _coord_band_replies,
+		"band_rows": _coord_band_rows,
+		"band_bytes": _coord_band_bytes,
+		"band_refused": _coord_band_refused,
+		"band_deferred": _coord_band_deferred,
+		"band_us_max": _coord_band_us_max,
+		"band_budget_us": _coord_read_budget_us,
 	}

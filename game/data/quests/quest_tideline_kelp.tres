@@ -22,6 +22,7 @@ rewards = [{"type": "gold", "id": "", "quantity": 80}, {"type": "experience", "i
 reward_choice_count = 0
 gold_reward = 80
 xp_reward = 120
+completion_reaction = "Six clean threads cut at the holdfast. The braiding bench keeps its week. \"The deep shelf stocked itself every season for boats that had not yet arrived. The shelf does not know.\""
 next_quest_id = ""
 previous_quest_id = "quest_pearl_dive"
 cooldown = 86400.0

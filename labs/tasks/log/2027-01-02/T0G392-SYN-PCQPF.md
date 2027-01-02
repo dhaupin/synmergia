@@ -110,6 +110,6 @@ law, untouched by this row.
 ## The autoload closure
 
 `PartyService` is an autoload, so the book is boot code: the closure measured
-**131,515** against a budget of 131,254 (+261). `AUTOLOAD_CLOSURE_LINE_CEILING`
+**131,806** against cairn's budget of 131,545 (+261, the same delta measured on both heads). `AUTOLOAD_CLOSURE_LINE_CEILING`
 moved with its own receipt line; no new file and no UI screen entered the
 closure (`party_ui.gd`, which draws all of it, is outside it).

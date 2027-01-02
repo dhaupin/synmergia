@@ -17,5 +17,6 @@ objectives = [{"id": "walk_the_carrier", "type": 2, "target": "errand_escort_see
 rewards = [{"type": "gold", "id": "", "quantity": 45}, {"type": "experience", "id": "", "quantity": 60}]
 gold_reward = 45
 xp_reward = 60
+completion_reaction = "The seed-carrier reaches the ring with next season's seed and both hands. The old survey cut this road for carts, and the village still walks it the old way, in pairs."
 icon_path = "res://icons/quests/arena_trial.png"
 map_marker = "kill"

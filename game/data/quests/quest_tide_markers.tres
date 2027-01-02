@@ -17,5 +17,6 @@ objectives = [{"id": "collect_kelp", "type": 1, "target": "Kelp Fiber", "count":
 rewards = [{"type": "gold", "id": "", "quantity": 70}, {"type": "experience", "id": "", "quantity": 110}, {"type": "item", "id": "item_quest_tide_marker", "quantity": 1, "chance": 1.0}]
 gold_reward = 70
 xp_reward = 110
+completion_reaction = "Eight markers cut and painted from kelp fiber. The ferryman plants them at the channel edge. \"The barque run followed the tide by the chart. The chart is on the beacon, and nobody reads it but the ferry.\""
 icon_path = "res://icons/quests/tide_salvage.png"
 map_marker = "collect"

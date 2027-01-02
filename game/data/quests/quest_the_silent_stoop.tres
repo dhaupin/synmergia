@@ -22,6 +22,7 @@ rewards = [{"type": "gold", "id": "", "quantity": 950}, {"type": "experience", "
 reward_choice_count = 0
 gold_reward = 950
 xp_reward = 2600
+completion_reaction = "The owl drops and the core rolls free, the cracked clock face still ticking. Fenwick holds it a moment. \"It was keeping time. That is all it was ever told to do.\""
 next_quest_id = "quest_cull_the_warden"
 previous_quest_id = "quest_break_the_shell"
 icon_path = "res://icons/quests/gloamwood_ledger.png"

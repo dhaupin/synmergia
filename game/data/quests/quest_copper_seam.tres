@@ -20,5 +20,6 @@ objectives = [
 rewards = [{"type": "gold", "id": "", "quantity": 80}, {"type": "experience", "id": "", "quantity": 120}, {"type": "item", "id": "item_quest_copper_tally", "quantity": 1, "chance": 1.0}]
 gold_reward = 80
 xp_reward = 120
+completion_reaction = "Eight ore up from the low seam. The smith turns a green-veined rock in his hands. \"Copper runs through the old conduits as well as through the ground. This seam is a conduit floor. We are mining our way up into the machine.\""
 icon_path = "res://icons/quests/tideline.png"
 map_marker = "collect"

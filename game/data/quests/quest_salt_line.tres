@@ -18,6 +18,7 @@ objectives = [{"id": "break_the_lines", "type": 0, "target": "Salt Wretch", "cou
 rewards = [{"type": "gold", "id": "", "quantity": 260}, {"type": "experience", "id": "", "quantity": 620}]
 gold_reward = 260
 xp_reward = 620
+completion_reaction = "The lines are broken and the plate is clean. The merchant weighs a piece. \"Scale plate from the flats. The wretches haul it to the lines like a job they were hired for. Maybe they were.\""
 next_quest_id = "quest_pans_crust_run"
 previous_quest_id = "quest_pan_glass"
 icon_path = "res://icons/quests/tide_salvage.png"

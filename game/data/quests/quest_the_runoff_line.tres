@@ -22,6 +22,7 @@ rewards = [{"type": "gold", "id": "", "quantity": 750}, {"type": "experience", "
 reward_choice_count = 0
 gold_reward = 750
 xp_reward = 2100
+completion_reaction = "The violet stream thins to a trickle at the edge of the meadow. The herbalist tastes the water off her finger. \"It is not a poison. It is the Bloom's blood. It has run through this ground since the Silence.\""
 next_quest_id = "quest_break_the_shell"
 previous_quest_id = "quest_study_the_bloom"
 icon_path = "res://icons/quests/gloamwood_ledger.png"

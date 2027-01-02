@@ -18,5 +18,6 @@ objectives = [{"id": "kill_thistle_boars", "type": 0, "target": "Thistle Boar", 
 rewards = [{"type": "gold", "id": "", "quantity": 60}, {"type": "experience", "id": "", "quantity": 120}]
 gold_reward = 60
 xp_reward = 120
+completion_reaction = "Boars thinned and you are still standing. The Warden Trainer nods. \"The old drill yard trained wardens for gates nobody has found. You are the first student it has had in an age.\""
 icon_path = "res://icons/quests/wolf_hunt.png"
 map_marker = "kill"

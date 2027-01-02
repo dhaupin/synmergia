@@ -17,6 +17,7 @@ objectives = [{"id": "clear_the_landing", "type": 0, "target": "Coast Pecker", "
 rewards = [{"type": "gold", "id": "", "quantity": 90}, {"type": "experience", "id": "", "quantity": 140}]
 gold_reward = 90
 xp_reward = 140
+completion_reaction = "The landing is clear and the ferry has a place to stand again. The crates carry the Concord's mark, older than the town's. The crossing has been running longer than anyone on the mainland guesses."
 next_quest_id = "quest_nestmaw_shell"
 icon_path = "res://icons/quests/tide_salvage.png"
 map_marker = "kill"

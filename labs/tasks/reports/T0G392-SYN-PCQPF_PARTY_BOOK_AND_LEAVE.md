@@ -26,7 +26,7 @@ Receipt for the row. Everything below was measured on this branch.
 | `game/tests/test_party_invite_door.gd` | D3 asserts the new law (the leader's row reads its outcome; the invitee's list is still empty) |
 | `game/tests/test_party_panel.gd` | the two-member leg asserts the settled row instead of the vanished one |
 | `game/tests/probe_social_presence.gd` | the dungeon post petitions its own body (one target is one open invite) |
-| `game/tests/test_autoload_audit.gd` | ceiling re-cut 131254 -> 131515 (+261), with its receipt line |
+| `game/tests/test_autoload_audit.gd` | ceiling re-cut 131545 -> 131806 (+261), with its receipt line |
 | `scripts/testsets.conf` | both gates filed in `[ui]`; fleet packs regenerated |
 
 ## Legs
