@@ -172,7 +172,7 @@ func _leg_the_refusal_leaves_an_admin_receipt() -> void:
 	if ns == null:
 		_fail("L2b NotificationService is not reachable, so the admin receipt cannot be observed")
 		return
-	_security.admin_ids_override = [PID_ADMIN]
+	load("res://core/services/security_receipt.gd").admin_ids_override = [PID_ADMIN]
 	ns.notification_sent.connect(_on_notification)
 	_receipts.clear()
 	for i in int(GameConfig.Security.MAX_ITEMS_PER_MINUTE) + 1:

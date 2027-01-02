@@ -427,10 +427,7 @@ func add_item(item: Item, quantity: int = 1) -> bool:
 			var verdict: Dictionary = ss.check_item_duplication(_owner_id, item.id, quantity)
 			var gl = _resolve_service("GameLog")
 			if not bool(verdict.get("evaluated", true)):
-				# The check could not run. The add still proceeds -- an unavailable
-				# detector must not stop an honest pickup -- but it says so, because a
-				# silent pass is how a blind door reads as a working one.
-				if gl:
+				if gl:  # a blind detector must not stop an honest pickup, but it says so
 					gl.warn("InventoryComponent: the duplication check could not run for %s (%s); the add is allowed" % [_owner_id, str(verdict.get("code", ""))])
 			elif bool(verdict.get("violation", false)):
 				if gl:
