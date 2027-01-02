@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2027-01-02T20:42:18.223Z",
+  "lastSyncedAt": "2027-01-02T21:14:45.936Z",
   "counts": {
     "accessories": 54,
     "achievements": 40,
@@ -32052,7 +32052,7 @@
       "quest_id": "quest_listen_to_the_deep",
       "npc_id": "npc_deep_warden",
       "faction_id": "",
-      "body": "The Root Arch marks the standing seat of the Deep Root, where the first root broke through the shell and The Root Camp grew around its shelter. The Deep Warden keeps the arch swept and reads the glow tide on its inner face before every circuit of the outer bands. Travellers who take the quest Listen to the Deep are sent here to stand beneath the arch and give the darkness one honest ear. The rootstone is warm to the touch even when the tide sleeps, and the old wardens carved no owner's mark on it, only the count of days the hearth stayed lit. Read the plaque at the arch before you climb back to the camp shelf, and leave the rootway clear for those who follow.",
+      "body": "The Root Arch marks the standing seat of the Deep Root, where the first root broke through the shell and The Root Camp grew around its shelter. The Deep Warden keeps the arch swept and reads the glow tide on its inner face before every circuit of the outer bands. Travellers who take the quest Listen to the Deep are sent here to stand beneath the arch and give the darkness one honest ear. The rootstone is warm to the touch even when the tide sleeps, and the old wardens carved no owner's mark on it, only the count of days the hearth stayed lit. The Synthetic Collective still sends down asking what the Bloom remembers; the keepers write the question into the arch's count and set no answer beside it. Read the plaque at the arch before you climb back to the camp shelf, and leave the rootway clear for those who follow.",
       "world_offset": {
         "x": -2,
         "y": 0,
@@ -32115,7 +32115,7 @@
       "quest_id": "",
       "npc_id": "npc_gloamwood_meadow_warden",
       "faction_id": "",
-      "body": "The garden stone at Gloamwood Meadow sits where the hand-cut grass meets the violet treeline, and Hesper, the Meadow Warden, keeps the moss off its letters. It says the Bloom is a garden-tender with no gardener, still working at the edge of the wood. The forest is not sick; it is unmanaged, and the violet growth is its steady work, not a blight. When warm rain falls, the treeline moves faster than any axe because nothing has told the Bloom to stop. Read the stone beside the boundary marker, and stay on the path after dusk.",
+      "body": "The garden stone at Gloamwood Meadow sits where the hand-cut grass meets the violet treeline, and Hesper, the Meadow Warden, keeps the moss off its letters. It says the Bloom is a garden-tender with no gardener, still working at the edge of the wood. The forest is not sick; it is unmanaged, and the violet growth is its steady work, not a blight. When warm rain falls, the treeline moves faster than any axe because nothing has told the Bloom to stop. The oldest cut on its back runs down toward the first root in the Deep Root, and Hesper says the Bloom returns to it after warm rain, keeping a habit older than the halls. What it keeps from that garden, no keeper can say. Read the stone beside the boundary marker, and stay on the path after dusk.",
       "world_offset": {
         "x": -3.2,
         "y": 0,
@@ -32136,7 +32136,7 @@
       "quest_id": "",
       "npc_id": "npc_gloamwood_woodcutter",
       "faction_id": "",
-      "body": "The boundary stone at Gloamwood Meadow was raised where the hand-cleared grass meets the treeline, and the thistle cut into its face marks how far the axes have held. Edda, the Woodcutter, sets a fresh lantern on the stone each morning and leaves before dusk, when the grey wolves begin hunting in packs along the shade. Thistle boars root through the ferns beneath the split rail and break the young ash, and the marks on the stone show where they pushed the treeline back. The meadow is safe ground, but the Bloom moves faster than any axe when warm rain falls on the forest edge. Read the plaque before the mist thickens, and stay on the path after the light goes grey.",
+      "body": "The boundary stone at Gloamwood Meadow was raised where the hand-cleared grass meets the treeline, and the thistle cut into its face marks how far the axes have held. Edda, the Woodcutter, sets a fresh lantern on the stone each morning and leaves before dusk, when the grey wolves begin hunting in packs along the shade. Thistle boars root through the ferns beneath the split rail and break the young ash, and the marks on the stone show where they pushed the treeline back. The meadow is safe ground, but the Bloom moves faster than any axe when warm rain falls on the forest edge. Edda's chalk mark on the back records a half-lit sentinel that walked out of the Depths with one eye burning magenta and the other socket hollow, still walking its old round. The Bloom had reached only half of it. Read the plaque before the mist thickens, and stay on the path after the light goes grey.",
       "world_offset": {
         "x": 2.2,
         "y": 0,
@@ -32470,7 +32470,7 @@
       "quest_id": "",
       "npc_id": "npc_nexus_quartermaster",
       "faction_id": "",
-      "body": "The old-world gate at Nexus Central frames the plaza where the Convergence's own city stands, its conduit lines still humming beneath the ancient paving. The Synthetic Collective tends these halls and treats every waking machine as kin, while Human Alliance crafters and salvagers trade beside the Skill Academy and the armory. Unit Seven, the Nexus Quartermaster, keeps the relay keys and the gantry post, and the Concord Herald writes every sealed deed into the pillar's ledger. The gate lamps flicker between teal and amber when the old grid stirs, and the machine ribs above throw long shadows over the stalls. Read the plaque before you cross the threshold, and ask what the Convergence built before you add a line of your own.",
+      "body": "The old-world gate at Nexus Central frames the plaza where the Convergence's own city stands, its conduit lines still humming beneath the ancient paving. The Synthetic Collective tends these halls and treats every waking machine as kin, while Human Alliance crafters and salvagers trade beside the Skill Academy and the armory. Unit Seven, the Nexus Quartermaster, keeps the relay keys and the gantry post, and the Concord Herald writes every sealed deed into the pillar's ledger. The gate lamps flicker between teal and amber when the old grid stirs, and the machine ribs above throw long shadows over the stalls. The old cut names the heart of the network the Nexus Core, but sets no name or image beside it; past this threshold the city keeps accounts, not a throne. Read the plaque before you cross the threshold, and ask what the Convergence built before you add a line of your own.",
       "world_offset": {
         "x": 35,
         "y": 0,
