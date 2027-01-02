@@ -92,10 +92,11 @@ PR pays, the same 8 groups):
 | `53286853371` | 129 137 142 152 158 185 192 198 | 198 | 3m47s |
 | `53287499158` | 126 144 144 152 160 178 180 191 | 191 | 3m39s |
 | `53288104815` | 125 129 132 145 145 154 179 206 | 206 | 4m13s |
+| `53288792824` | 118 121 130 145 168 173 185 190 | 190 | 3m55s |
 
 against the round-robin runs above (slowest group 208/219/255 s, wall
-4m12s/4m22s/4m42s): the wall moves **4m12s-4m42s -> 3m39s-4m13s**, and the
-slowest group **208-255 s -> 191-206 s**.
+4m12s/4m22s/4m42s): the wall moves **4m12s-4m42s -> 3m39s-4m13s** (median 4m22s -> 3m55s), and
+the slowest group **208-255 s -> 190-206 s**.
 
 ### The honest part: a static table cannot control a slow runner
 
