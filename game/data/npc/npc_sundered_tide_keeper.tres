@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="NPCData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "npc_sundered_tide_keeper"
+role_title = "Tide Keeper"
+faction_id = "faction_human"
+model_id = "npc_merchant_general"
+icon_path = "res://icons/npcs/merchant_general.png"
+display_name = "Tobin, the Tide Keeper"
+description = "He keeps the tide beacon chart at the Sundered Strait and calls the channel open when the barque run can cross the shoal."
+level = 1
+faction = "friendly"
+scene_path = "res://scenes/npcs/merchant_general.tscn"
+greeting = "The tide reads plain from the moor post. I am Tobin, and I keep the tide beacon chart at the Sundered Strait."
+farewell = "Hold to the moor post until the tide turns, and never swim the shoal alone."
+location_type = 1
+buy_multiplier = 0.5
+sell_multiplier = 1.0
+spawn_offset = Vector3(-6, 0, 6)
+zone_id = "zone_sundered_sea"
+includes = [
+  {"type": "dialogue", "dialogue_id": "sundered_tide_keeper_talk"},
+  {"type": "quest", "quest_ids": ["quest_hook_sundered_strait"]}
+]

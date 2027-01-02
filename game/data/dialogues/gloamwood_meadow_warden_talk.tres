@@ -1,0 +1,48 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "gloamwood_meadow_warden_talk"
+npc_id = "npc_gloamwood_meadow_warden"
+display_name = "Hesper, the Meadow Warden"
+nodes = [
+    {
+        "speaker": "Meadow Warden",
+        "text": "The mist makes a soft edge of the treeline. I am Hesper, and I keep the boundary stone at Gloamwood Meadow.",
+        "choices": [
+            {"text": "Why does Gloamwood Meadow matter?", "next_node": 1},
+            {"text": "What should I look for at the boundary stone?", "next_node": 2},
+            {"text": "What do you need of me?", "next_node": 3},
+            {"text": "I will read the Gloamwood Meadow boundary stone. (Accept)", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_hook_gloamwood_meadow"}}, {"text": "I have read it. (Complete)", "next_node": 3, "action_type": 2, "action_data": {"quest_id": "quest_hook_gloamwood_meadow"}}, {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Meadow Warden",
+        "text": "Gloamwood Meadow is the misty meadow at the edge of the Gloamwood, where thistle boars root in the grass and the grey wolves hunt along the shade. The boundary stone was raised where the hand-cleared grass meets the treeline, and its thistle cut marks how far the axes have held. I keep the stone clear of moss and set the lantern each morning so the path stays plain.",
+        "place_id": "zone_forest_meadow",
+        "choices": [
+            {"text": "What should I look for at the boundary stone?", "next_node": 2},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Meadow Warden",
+        "text": "Look for the boundary stone where the hand-cleared grass meets the treeline. The thistle cut faces the path, and the fresh moss hides the lower strokes.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Meadow Warden",
+        "text": "Read the boundary stone at Gloamwood Meadow, then come back and tell me where the axe line still holds.",
+        "quest_states": {"quest_id": "quest_hook_gloamwood_meadow", "before": "Read the boundary stone at Gloamwood Meadow, then come back and tell me where the axe line still holds.", "read": "You have read the boundary stone at Gloamwood Meadow. Tell me what the thistle mark says, and I will set the lantern out again.", "done": "The boundary stone is read and the lantern is out. The meadow knows its edge, and the mist can take its time."},
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="NPCData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "npc_taiga_stela_warden"
+role_title = "Stela Warden"
+faction_id = "faction_human"
+model_id = "npc_merchant_general"
+icon_path = "res://icons/npcs/merchant_general.png"
+display_name = "Anya, the Stela Warden"
+description = "She keeps the rune plaque at the Frostpine Stela clear of frost and reads the stone for travellers between taiga and tundra."
+level = 1
+faction = "friendly"
+scene_path = "res://scenes/npcs/merchant_general.tscn"
+greeting = "The pines thin and the cold stone keeps its mark. I am Anya, and I tend the rune plaque at the Frostpine Stela."
+farewell = "Keep to the snowline path and leave the pebbles at the stela's foot."
+location_type = 1
+buy_multiplier = 0.5
+sell_multiplier = 1.0
+spawn_offset = Vector3(6, 0, 7)
+zone_id = "zone_biome_taiga_stela"
+includes = [
+  {"type": "dialogue", "dialogue_id": "taiga_stela_warden_talk"},
+  {"type": "quest", "quest_ids": ["quest_hook_taiga_stela"]}
+]

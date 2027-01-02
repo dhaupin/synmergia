@@ -143,11 +143,14 @@ check('graph: baselines are embedded for the graph page',
 check('graph: path edges are embedded for model_path references',
   Array.isArray(graph.pathEdges) && graph.pathEdges.length === 5 && graph.pathEdges.every((e) => e.kind === 'virtual' && e.pattern),
   `got ${Array.isArray(graph.pathEdges) ? graph.pathEdges.length : 0}`);
-check('graph: deep nested action edges are embedded',
-  Array.isArray(graph.deepEdges) && graph.deepEdges.length === 1
+check('graph: deep nested action and quest_states edges are embedded',
+  Array.isArray(graph.deepEdges) && graph.deepEdges.length === 2
     && graph.deepEdges[0].family === 'dialogues'
     && graph.deepEdges[0].field === 'nodes.choices.action_data.quest_id'
-    && graph.deepEdges[0].target === 'quests',
+    && graph.deepEdges[0].target === 'quests'
+    && graph.deepEdges[1].family === 'dialogues'
+    && graph.deepEdges[1].field === 'nodes.quest_states.quest_id'
+    && graph.deepEdges[1].target === 'quests',
   `got ${Array.isArray(graph.deepEdges) ? graph.deepEdges.length : 0}`);
 check('graph: declared leaves and reasons are embedded',
   Array.isArray(graph.leaves) && graph.leaves.length === 100 && graph.leaves.every((l) => l.record && l.reason && l.reason.trim()),

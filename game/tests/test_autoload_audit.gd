@@ -79,7 +79,12 @@ const ALLOWLIST := {
 # that head: NPCData is in the boot closure and gained the role_title and
 # faction_id fields for the six named quest-seat NPCs (+4 lines). No new file
 # and no UI screen entered the closure -- AUTOLOAD_CLOSURE_BANNED is clean.
-const AUTOLOAD_CLOSURE_LINE_CEILING := 131170
+# Round 24 raised it to 131,205, measured at 131,198 on this head (+35 over
+# 131,163): DialogueData and DialogService are in the boot closure and gained
+# the quest_states hand-off field and its one resolver (+35 lines including
+# docs). No new file and no UI screen entered the closure --
+# AUTOLOAD_CLOSURE_BANNED is clean.
+const AUTOLOAD_CLOSURE_LINE_CEILING := 131205
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [
