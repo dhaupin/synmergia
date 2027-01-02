@@ -1,0 +1,3 @@
+# World round 29: Emberreach Arch hub, badlands heat and Maren loop close (#510)
+
+Row T0G0DB-SYN-XN3YJ: finished the existing BADLANDS Emberreach Arch zone with notice board, readable note, letter post, Corren the Archward, 9-node talk tree and a 3-step chain hooked to Halim at the Sun Pans; added a biome-gated badlands heat hazard (1 dps through WorldHazard) with a badlands iron seam harvest node; added Maren's Drowned Causeway reply node. Graph regen: 62 families / 1656 records / 6355 Codex edges / 109 leaves; lint 62 families / 1656 records / 6226 edges, 0 violations. Focused Godot + Node gates and tasks gate pass. PR #510 into cairn; live client skipped.

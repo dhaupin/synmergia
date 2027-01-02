@@ -1,0 +1,3 @@
+# T0G2FK-SYN-2K6CQ -- still water checked on five lakes and a real Arch silhouette
+
+Added per-water murk from `TerrainProvider.water_murk` through clipmap `UV.y` into `still_water.gdshader`: clear lakes keep blue-green water and light mud, while the Drowned Causeway bog keeps its dark olive tint. Five-lake before/after eye frames rise from luma 69.4-79.4 to 81.0-95.1. Rebuilt the Emberreach Arch from lofted rock columns, a curved broken bridge, hoodoo spires, capitals and rubble, and added bump/cavity relief to `badlands_stone.gdshader`; arch crop edge energy rose 18% wide and 21% at eye height. Focused Godot tests, smoke, lint sets and data/docs/tasks gates run; existing `test_story_splash` ZONE_LINES error left alone.
