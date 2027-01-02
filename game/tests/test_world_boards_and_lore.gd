@@ -193,8 +193,8 @@ func _run() -> void:
 			landmark_sources.append(src)
 		else:
 			hub_sources.append(src)
-	_check(sources.size() == 33 and hub_sources.size() == 14 and landmark_sources.size() == 19,
-		"fourteen hub lore sources and nineteen landmark readables are declared (got %d total / %d hub / %d landmark)" % [sources.size(), hub_sources.size(), landmark_sources.size()])
+	_check(sources.size() == 42 and hub_sources.size() == 14 and landmark_sources.size() == 28,
+		"fourteen hub lore sources and twenty-eight landmark readables are declared (got %d total / %d hub / %d landmark)" % [sources.size(), hub_sources.size(), landmark_sources.size()])
 	var lore_bad: Array = []
 	var lore_zones := {}
 	var tie_count := 0

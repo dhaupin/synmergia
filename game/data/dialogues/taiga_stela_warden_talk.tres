@@ -39,7 +39,7 @@ nodes = [
     {
         "speaker": "Stela Warden",
         "text": "Read the rune plaque at the Frostpine Stela, then come back and tell me the old marks still face the boundary road.",
-        "quest_states": {"quest_id": "quest_hook_taiga_stela", "before": "Read the rune plaque at the Frostpine Stela, then come back and tell me the old marks still face the boundary road.", "read": "You have read the rune plaque. The boundary marks a water debt, not only a road -- tell me what the old cut counts.", "done": "The water was counted before anyone asked who it belonged to. The stela marks the old boundary, and the boundary follows the water debt."},
+        "quest_states": {"quest_id": "quest_hook_taiga_stela", "before": "Read the rune plaque at the Frostpine Stela, then come back and tell me the old marks still face the boundary road.", "read": "You have read the rune plaque. The boundary marks more than a road -- tell me what the old cut counts.", "done": "The water was counted before anyone asked who it belonged to. The stela marks the old boundary, and the boundary follows the water debt."},
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

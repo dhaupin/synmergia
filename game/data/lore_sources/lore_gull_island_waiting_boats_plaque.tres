@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_gull_island_waiting_boats_plaque"
+display_name = "The Waiting-Boats Plaque on Gull Island"
+kind = "plaque"
+zone_id = "zone_gull_island"
+landmark_id = "landmark_gull_island"
+quest_id = ""
+npc_id = "npc_gull_cairn_watcher"
+faction_id = ""
+body = "The waiting-boats plaque stands on the lee side of the survey cairn on Gull Island, where Nessa, the Cairn Watcher, reads the shoals each season. It says the survey was never a claim on the rock: the cairns and the moor pin were set as an act of care for boats that had not yet arrived. Nobody owns the island, and the Concord still remembers who kept its marks. The cliff gulls take the bright tokens, and the watcher climbs back to set them true before the next crew comes in. Read the plaque before you leave the plateau, and leave the moor pin standing."
+world_offset = Vector3(-4.8, 0, 3.6)

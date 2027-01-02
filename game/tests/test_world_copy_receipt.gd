@@ -29,16 +29,16 @@ const LANDMARK_PINS := {
 	"landmark_biome_taiga_stela": "A carved standing stone on the cold blue-green taiga shoulder of the Home Ring, where the pines grow thin against the snowline.",
 	"landmark_biome_swamp_causeway": "A broken timber causeway running out into the low marsh, where reed beds close around a leaning waymarker post and the water stands still on either side.",
 	"landmark_gloamwood_meadow": "A misty meadow at the edge of the Gloamwood, where thistle boars root in the grass and whisp-moths drift along the treeline.",
-	"landmark_gull_island": "The offshore plateau across the Sundered Strait, held by the ferry and reached only by its crossing.",
-	"landmark_haven_shore": "The level shore where the village of Haven stands, the first ground every tablet-bearer walks.",
+	"landmark_gull_island": "The offshore plateau across the Sundered Strait, reached only by the ferry's crossing.",
+	"landmark_haven_shore": "The level landing shore where the village of Haven stands beneath the old hull, the first ground every tablet-bearer walks.",
 	"landmark_high_tarn": "The high mountain bowl cupped in the Home Ring, where snowmelt gathers and drains low toward the plains.",
 	"landmark_home_ring": "The mountain range that rings the homeland, rising from the near slopes to the far wall of peaks -- a band of ridgelines, not a single point.",
 	"landmark_novo_concord": "The city strand across the cove from Haven, where the Concord monolith crowns the waterfront.",
-	"landmark_sundered_strait": "The channel the barque run crosses between the mainland and Gull Island, where the deep water cuts the crossing.",
+	"landmark_sundered_strait": "The channel between the mainland and Gull Island where the old barque route still keeps its posted schedule.",
 }
 
 const FACTION_PINS := {
-	"faction_human": "Survivors of the eastern plains, builders and menders who raise their halls against fallen machine limbs. The Alliance means to wake the old network and set it turning again.",
+	"faction_human": "Survivors of the eastern plains, builders and menders who raise their halls against sleeping machine limbs. The Alliance means to wake the old network and set it turning again.",
 	"faction_akkan": "The old blood of the dark highlands, who guarded the Convergence gates in the age before the Silence. The Horde keeps its cairn-marks and means to stand guard again.",
 	"faction_synthetic": "The Convergence's own people, who woke during the Long Sleep and chose sides. The Collective tends the halls of Nexus Central and asks what the Convergence was for -- to wake a machine is to wake a relative.",
 	"faction_neutral": "The unclaimed paths -- those who carry no banner and take no side. They answer to no Alliance, Horde or Collective, and walk the roads as they please.",

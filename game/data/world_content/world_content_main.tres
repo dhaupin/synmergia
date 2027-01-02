@@ -305,16 +305,16 @@ lore = [{
 "zone_id": "zone_starter_plains"
 }, {
 "first_sight": "A traveller walks in from the bright shore and sees the great limb curve overhead, two Aether-Conduits glowing teal in the square and laundry strung between the ribs.",
-"history": "The limb fell in the age before the Silence and the first settlers cut their doors into it rather than clear it away, so every house here is part home and part shelter.",
+"history": "The hull was set down in the age before the Silence as a landing, not wrecked here, and the first settlers cut their doors into it rather than clear it away, so every house here is part home and part shelter.",
 "hook": "Ask at the smithy about the warm seam in the hull, or take the lane out toward the old Concord road.",
 "id": "lore_zone_village_center",
-"overview": "A village built inside the colossal fallen limb of an old machine, its metal ribs overgrown with moss and fitted with wooden shutters and amber windows.",
+"overview": "A village built inside the colossal hull of an old machine, set down on the shore as a landing, its metal ribs overgrown with moss and fitted with wooden shutters and amber windows.",
 "people": "Smiths, merchants, herbalists, a jeweler and a tidewright keep the stalls and forges running, while the elder settles disputes beside the fire pit.",
 "title": "Haven",
 "zone_id": "zone_village_center"
 }, {
 "first_sight": "Mist lies along the ground in long bands, and whisp-moths drift above the thistle while pale eyes watch from the shade without blinking.",
-"history": "The meadow was cleared by hand generations ago and the forest has been trying to take it back ever since; when the Bloom stirs in warm rain, the treeline moves faster than any axe.",
+"history": "The meadow was cleared by hand generations ago and the forest has been growing back ever since with no gardener to tend it; when the Bloom stirs in warm rain, the treeline moves faster than any axe.",
 "hook": "Walk the old cutting path under the canopy toward the dark roots of the Gloamwood.",
 "id": "lore_zone_forest_meadow",
 "overview": "A misty meadow pressed against the edge of Gloamwood Forest, soft underfoot and quiet except for the wind turning in the high branches.",
@@ -345,7 +345,7 @@ lore = [{
 "hook": "Walk the headland path to the old ferry moor, and look down at the wreck that never came home.",
 "id": "lore_zone_sundered_sea",
 "overview": "The strait the sundered world remembers, held between two headlands that pinch the ferry moat into one channel with a wreck shoal across its middle.",
-"people": "Ferrymen, divers and salvage crews work the channel, and the last barques still route through when the tide and the weather allow.",
+"people": "Ferrymen, divers and salvage crews work the channel, and the barque route still keeps its posted schedule, though the crews who ran it are long gone.",
 "title": "Sundered Sea",
 "zone_id": "zone_sundered_sea"
 }, {
@@ -354,7 +354,7 @@ lore = [{
 "hook": "Climb the plateau to the highest cairn and see the whole strait laid out below -- and the smoke of something on the far shore.",
 "id": "lore_zone_gull_island",
 "overview": "A volcanic plateau offshore of the spawn shore, ringed by black basalt and loud with gulls that treat every ledge as their own.",
-"people": "No one farms it; the gulls hold the rock, and the Concord's charting parties left only a few markers and a moor pin.",
+"people": "No one farms it; the gulls keep the rock, and the Concord's charting parties left only a few markers and a moor pin.",
 "title": "Gull Island",
 "zone_id": "zone_gull_island"
 }, {
@@ -362,7 +362,7 @@ lore = [{
 "history": "This was the Convergence's own city before the Silence; the people who woke here during the Long Sleep chose to stay and build a workshop that outlived its owner.",
 "hook": "Descend the stair below the plaza toward the old vault, or follow the baywalk to the pillar where the Concord keeps its stone ledger.",
 "id": "lore_zone_nexus_central",
-"overview": "The dormant machine capital, where timber and tarp stack against hull walls the size of hills and conduit lines still hum beneath ancient plazas.",
+"overview": "The dormant Convergence city, where timber and tarp stack against hull walls the size of hills and conduit lines still hum beneath ancient plazas.",
 "people": "Synthetic salvagers trade beside human crafters, the Skill Academy keeps its halls here, and the Concord's armory, vault, fixer stall and Herald all crowd the plaza.",
 "title": "Nexus Central",
 "zone_id": "zone_nexus_central"
@@ -422,7 +422,7 @@ lore = [{
 "zone_id": "zone_biome_tundra_cairn"
 }, {
 "first_sight": "The planks give a little underfoot and the air turns cool and green, with still water shining on both sides of the broken causeway.",
-"history": "The causeway was laid as a crossing over the low marsh when the old road still ran this way, and when the middle span gave way, the fen people kept the ends and the waymarker standing.",
+"history": "The causeway was laid as a crossing over the low marsh when the old road still ran this way, and when the fen cutters chose to leave the middle span broken, they kept the ends and the waymarker standing.",
 "hook": "Walk the planks to the leaning waymarker and read the note a Fen Warden leaves under the post for travellers who come early.",
 "id": "lore_zone_biome_swamp_causeway",
 "overview": "A broken timber causeway runs out into the low marsh, where reed beds close around a leaning waymarker post and the water stands still on either side.",

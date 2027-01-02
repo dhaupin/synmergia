@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_deep_root_first_root_stone"
+display_name = "The First Root Stone of the Deep Root"
+kind = "plaque"
+zone_id = "zone_deep_root_camp"
+landmark_id = "landmark_deep_root"
+landmark_anchor_id = "root_camp"
+quest_id = ""
+npc_id = "npc_deep_warden"
+faction_id = ""
+body = "The first root stone stands where the root arch meets the camp shelf, and the Deep Warden keeps its face clear for travellers who wake in The Root Camp. Its cut says the roots went into the ground before the old network ever ran, and that they are older than the conduits that now hum beside them. The Deep Root is not the Bloom; it is the thing the Bloom kept, and the first root broke the shell before the camp had a name. The glow tide still breathes through the stone, and the count of hearth days runs on beneath the arch. Read the stone after the Root Arch plaque, and listen once before you speak."
+world_offset = Vector3(8.0, 0, -8.0)

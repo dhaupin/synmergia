@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "zone_nexus_central"
 display_name = "Nexus Central"
-description = "The dormant machine capital. Timber and tarp stack against hull walls the size of hills, conduit lines still hum under ancient plazas, and agent-borne traders salvage the old world beside human crafters. The Skill Academy keeps its halls here."
+description = "The dormant Convergence city. Timber and tarp stack against hull walls the size of hills, conduit lines still hum under ancient plazas, and agent-borne traders salvage the old world beside human crafters. The Skill Academy keeps its halls here."
 pvp_mode = 0
 level_requirement = 1
 max_level = 999

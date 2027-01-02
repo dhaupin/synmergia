@@ -783,6 +783,17 @@ void fragment() {
 	if (u_sea_radius > 0.0 && u_shore_mix > 0.001) {
 		float above = length(ppos) - u_sea_radius;
 		float shore_dry = 1.0 - snow_cover_w;
+		// ROUND 39 SHORE WET-ZONE LAW: the wet shore bands are metres ALONG
+		// THE GROUND from the waterline, not a height contour. A height band
+		// on a flat beach spreads tens of metres inland (the cove's +0.9 m
+		// terrace read as one 30 m wet sheet). Turn the height above the sea
+		// into the run from the waterline on the local slope: `slope` is
+		// 1 - cos(theta), so tan(theta) = sqrt(2*slope - slope^2)/(1 - slope)
+		// and shore_m = above / tan(theta). The 0.02 floor keeps flat ground
+		// finite: a level shelf above the shore stays dry.
+		float shore_cos = 1.0 - slope;
+		float shore_tan = max(sqrt(max(2.0 * slope - slope * slope, 0.0)) / max(shore_cos, 0.05), 0.02);
+		float shore_m = above / shore_tan;
 		// Shallow-water tint: the bed just under the sea shell reads as teal
 		// shallow floor instead of pale dry sand.
 		float shallow = (1.0 - smoothstep(-2.2, 0.05, above)) * u_shore_mix * shore_dry;
@@ -798,25 +809,26 @@ void fragment() {
 				* (1.0 - smoothstep(0.08, 0.30, slope)) * u_beach_strip * shore_dry * (0.72 + 0.28 * bn);
 			albedo.rgb = mix(albedo.rgb, sand.rgb * vec3(1.20, 1.09, 0.86), clamp(beach_w, 0.0, 1.0) * 0.86);
 		}
-		// Lapping waterline: the wet band breathes with one slow surge.
-		if (above > -0.10 && above < u_shore_wet_m * 1.4) {
+		// Lapping waterline: the wet band breathes with one slow surge, and
+		// every band below is measured in shore_m (metres along the ground).
+		if (above > -0.10 && shore_m < u_shore_wet_m * 1.4) {
 			float lap = 0.5 + 0.5 * sin(TIME * 1.35 + ground.x * 0.11 + ground.y * 0.07);
 			float band_top = u_shore_wet_m * (0.82 + 0.28 * lap);
-			float wet_band = (1.0 - smoothstep(0.0, band_top, above)) * smoothstep(-0.06, 0.10, above) * u_shore_mix * shore_dry;
+			float wet_band = (1.0 - smoothstep(0.0, band_top, shore_m)) * smoothstep(-0.06, 0.10, above) * u_shore_mix * shore_dry;
 			vec3 wet_tone = mix(vec3(dot(albedo.rgb, vec3(0.299, 0.587, 0.114))), albedo.rgb, 0.78) * u_wet_sand_tint;
 			albedo.rgb = mix(albedo.rgb, wet_tone, wet_band * 0.85);
 			// Broken foam line at the waterline (flat shore only).
 			float foam_top = max(u_shore_foam_m * (0.85 + 0.35 * lap), 0.02);
-			float foam_band = (1.0 - smoothstep(0.0, foam_top, abs(above - foam_top * 0.35))) * (1.0 - smoothstep(0.06, 0.22, slope));
+			float foam_band = (1.0 - smoothstep(0.0, foam_top, abs(shore_m - foam_top * 0.35))) * (1.0 - smoothstep(0.06, 0.22, slope));
 			float foam_n = _macro_tone(vec2(ground.x * 0.42 + TIME * 0.35, ground.y * 0.42 + TIME * 0.11)) * 0.6
 				+ _macro_tone(ground * 1.7 + vec2(3.1, 7.7)) * 0.4;
 			float foam_w = clamp(foam_band * smoothstep(0.34, 0.62, foam_n) * u_shore_mix * shore_dry, 0.0, 0.85);
 			albedo.rgb = mix(albedo.rgb, u_foam_color, foam_w);
 			// T154 CRISP SURF LINE: a solid froth lip hugging the true sea edge
-			// (above 0..0.3 m, any slope) with a torn lace edge, so beach, rock
-			// shore and boulder bases all carry a white line where the water
-			// actually meets the land instead of a faint flat-shore wash.
-			float surf_lip = (1.0 - smoothstep(0.0, 0.20 + 0.10 * lap, above)) * smoothstep(-0.07, 0.015, above);
+			// (first 0.2-0.3 m of ground, any slope) with a torn lace edge, so
+			// beach, rock shore and boulder bases all carry a white line where
+			// the water actually meets the land instead of a faint flat wash.
+			float surf_lip = (1.0 - smoothstep(0.0, 0.20 + 0.10 * lap, shore_m)) * smoothstep(-0.07, 0.015, above);
 			float lace_n = _macro_tone(vec2(ground.x * 1.1 + TIME * 0.5, ground.y * 1.1 - TIME * 0.22)) * 0.55
 				+ _macro_tone(vec2(ground.x * 3.3 - TIME * 0.4, ground.y * 3.3 + TIME * 0.3)) * 0.45;
 			float surf_w = clamp(surf_lip * (0.62 + 0.55 * smoothstep(0.25, 0.70, lace_n)) * u_shore_mix * shore_dry, 0.0, 0.92);

@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "landmark_gull_island"
 display_name = "Gull Island"
-description = "The offshore plateau across the Sundered Strait, held by the ferry and reached only by its crossing."
+description = "The offshore plateau across the Sundered Strait, reached only by the ferry's crossing."
 kind = 0
 dir = Vector3(0.866, 0, 0.5)
 world_id = "main"

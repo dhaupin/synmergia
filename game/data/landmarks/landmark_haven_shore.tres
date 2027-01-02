@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "landmark_haven_shore"
 display_name = "Haven Shore"
-description = "The level shore where the village of Haven stands, the first ground every tablet-bearer walks."
+description = "The level landing shore where the village of Haven stands beneath the old hull, the first ground every tablet-bearer walks."
 kind = 0
 dir = Vector3(1, 0, 0)
 world_id = "main"
