@@ -42,6 +42,24 @@ Facts from that log that still shape every round:
   rarity, titles and achievements. `UNCOMMON` is retired.
 - **Admin keys are gated:** `WardGateService` + `data/gates/` hold role 0 and
   the Skywarden token, fail-closed on every leg -- keep that gate closed.
+- **A privileged power has THREE keys, and the BODY is the first one.**
+  `core/admin/admin_rank.gd` is the one ladder: **Guide** (a logged-in GM-class
+  body, role 0) < **GM** (+ the keyring's Skywarden in the mount ledger) <
+  **Admin** (+ an OWNER-level account, `GameConfig.Security.OWNER_LEVEL`, which
+  had no constant while `PermissionManager.Level.OWNER` claimed to match it).
+  `AdminRank.of_player` reads the session book through `WardGateService`
+  (`keys_held`), so the rung is a property of the BODY, never of a client
+  claim; `AdminCommands.admit(cmd, level, rank)` is the one door law every
+  command goes through, and the top rung owns the server-level acts
+  (`shutdown`, `invalidate_sessions` are OWNER-level now). The keyring's
+  `opens` list is WIRING, not a comment: `WardGateService.can_enter(pid,
+  "admin_shell")` resolves the gate that names the door, and
+  `admin_toolbar._open_dashboard` asks it before it builds the panel (the gate
+  had NO caller in the game until T0G2JW, and the toolbar's `_get_admin_id`
+  invented `"admin_test"` when nobody was logged in -- now it fails closed).
+  A harness that drives a privileged door must seat a real keyed body
+  (`GameManager.notify_player_entered_world` + the Skywarden), or the door
+  refuses for having no privileged body at all. `test_admin_rank` is the gate.
 - **Crowd control is flags, not labels.** A skill-authored stun/root/slow only
   works because the builders set `can_move`/`can_cast`/`can_attack`; consumers
   gate by duck-type, so a missing flag is an inert buff-bar icon. A slow is a
