@@ -440,7 +440,7 @@ func _install_interact_prompt() -> void:
 	# The palette's label shadow: this prompt draws over the 3D world.
 	label.add_theme_color_override("font_outline_color", UIStyles.COLORS.shadow)
 	label.add_theme_constant_override("outline_size", 5)
-	UIStyles.apply_accessibility(label, "Interact prompt", "Press E to use the nearby prop", Control.FOCUS_NONE)
+	UIStyles.apply_accessibility(label, "Interact prompt", "Press E to use what is in reach", Control.FOCUS_NONE)
 	add_child(label)
 	_interact_prompt = label
 
@@ -455,6 +455,13 @@ func _sync_interact_prompt() -> void:
 	if _interact_prompt.text != text:
 		_interact_prompt.text = text
 		_interact_prompt.visible = text != ""
+		# WHAT A SCREEN READER HEARS IS THE PROMPT. The accessible name was the
+		# static "Interact prompt", so a blind player heard the label's job and
+		# never its words ("[E] Talk to Village Elder") -- the one place the
+		# HUD answers "how do I talk to this body".
+		UIStyles.apply_accessibility(_interact_prompt,
+			text if text != "" else "Interact prompt",
+			"Press E to use what is in reach", Control.FOCUS_NONE)
 	if _interact_prompt.visible:
 		_place_interact_prompt()
 
