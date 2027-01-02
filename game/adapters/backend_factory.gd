@@ -116,6 +116,10 @@ const DURABLE_STORES := [
 	# counts through the UNNAMED store, so a confirmed cheat left no row that
 	# survived the process -- the same shape as the title colour and the deed.
 	"auto_responses",
+	# T177-SYN-F7N1Y: an escrow trade holds BOTH players' goods until both
+	# confirm, so the row is the record of who is owed what -- a trade that died
+	# with the process would strand two deposits.
+	"parcel_trades",
 ]
 
 # Store name -> which service consumes it. Just a comment map for now;
@@ -161,6 +165,7 @@ const STORE_MANIFEST := {
 	"security_log": "SecurityService",
 	"anticheat_events": "AntiCheatService",
 	"auto_responses": "AutoResponseService",
+    "parcel_trades": "ParcelTradeService (the escrow row: who is owed what)",
 	"transfers": "SameAccountTransferService",
 	"respawn_points": "RespawnService",
 	"death_log": "DeathFeatures",
