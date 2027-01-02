@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2027-01-02T08:15:49.573Z",
+  "lastSyncedAt": "2027-01-02T08:34:04.993Z",
   "counts": {
     "accessories": 54,
     "achievements": 40,
@@ -30,7 +30,7 @@
     "loot_tables": 30,
     "lore_sources": 33,
     "mail_posts": 14,
-    "models": 121,
+    "models": 122,
     "mounts": 11,
     "movement_profiles": 12,
     "mysteries": 5,
@@ -5841,7 +5841,7 @@
       "rarity": 0,
       "equip_slot": 2,
       "weapon_type": 0,
-      "gear_model_id": "gear_harness_canon",
+      "gear_model_id": "gear_armor_leather_chest",
       "attach_bone": "chest",
       "gear_fit": 1,
       "gear_region": "chest",
@@ -32872,6 +32872,21 @@
       "generator": "scripts/gen_gear_models.py",
       "license": "MIT",
       "_sourceFile": "game/data/models/gear/gear_armor_chest_canon.tres",
+      "_scriptClass": "ModelData"
+    },
+    "gear_armor_leather_chest": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gear_armor_leather_chest",
+      "display_name": "Leather Chestpiece",
+      "kind": 1,
+      "asset_path": "res://data/models/gear/gear_armor_leather_chest.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/gear_armor_leather_chest/gear_armor_leather_chest.sculta",
+      "generator": "sculta 0.6.0 (npx -y sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/gear/gear_armor_leather_chest.tres",
       "_scriptClass": "ModelData"
     },
     "gear_axe_canon": {

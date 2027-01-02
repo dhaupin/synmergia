@@ -9,8 +9,8 @@ Section G gained the seven-seat state-aware drift gate, and
 `test_dialogue_quest_states` drives all seven through the real QuestService and
 DialogService (106 checks). Codex graph declares
 `dialogues.nodes.quest_states.quest_id -> quests`. Relations, data mirror,
-baseline doc, Codex pins and receipt hashes updated (62 families, 1795 records,
-8183 edges, 100 orphans). Focused Godot 16/16 PASS, codex graph 18/18,
+baseline doc, Codex pins and receipt hashes updated (62 families, 1796 records
+after merging cairn's new gear model, 8183 edges, 100 orphans). Focused Godot 16/16 PASS, codex graph 18/18,
 verify:codex 19/19, check:data, check:docs-graph, gen_icons --check and tasks
 gate PASS. PR #612.
 
