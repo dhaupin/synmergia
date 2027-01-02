@@ -16,6 +16,28 @@ func _r_gamelog() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("GameLog")) if tree and tree.root else null
 
+func _r_gamemanager() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("GameManager")) if tree and tree.root else null
+
+func _r_permissionmanager() -> Node:
+	if _permission_override != null:
+		return _permission_override
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("PermissionManager")) if tree and tree.root else null
+
+## Test seam: the admin door, forced to a stub.
+func set_permission_override(node: Node) -> void:
+	_permission_override = node
+
+## A log line is never a reason for a detection, a flag or a ban to abort:
+## GameLog is resolved at runtime and may not exist yet (script mode, early
+## boot), and the unguarded calls used to throw inside the violation path.
+func _log(level: String, message: String) -> void:
+	var log = _r_gamelog()
+	if log != null and log.has_method(level):
+		log.call(level, message)
+
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
 
 signal cheat_detected(player_id: String, cheat_type: String, confidence: float, evidence: Dictionary)
@@ -26,7 +48,6 @@ signal player_unbanned(player_id: String)
 ## Detection thresholds
 const PERFECT_TIMING_THRESHOLD: float = 0.02  # Human jitter is ~50ms+
 const MOVEMENT_PREDICTION_WINDOW: float = 5.0  # Seconds of movement to analyze
-const RESPONSE_TIME_VARIANCE_HUMAN: float = 0.3  # Humans have ~30% variance
 const IDLE_CHANCE_HUMAN: float = 0.02  # Humans idle ~2% of time
 const PATH_REPETITION_THRESHOLD: float = 0.8  # 80% same path = suspicious
 
@@ -90,13 +111,15 @@ class PlayerProfile:
 	var is_agent: bool
 	var action_timestamps: Array = []
 	var movement_paths: Array = []  # Array of Vector3 positions
-	var response_times: Array = []  # ms between stimulus and action
 	var idle_periods: Array = []  # Array of {start, end} idle times
 	var session_start: int = 0
 	var last_position: Vector3 = Vector3.ZERO
 	var last_action_time: int = 0
 	## Consecutive frames over a hard movement limit (speedhack streak).
 	var speed_violation_streak: int = 0
+	## Telemetry since the last analysis, and when that analysis ran.
+	var actions_since_analysis: int = 0
+	var last_analysis_ms: int = 0
 
 	func _init(p_id: String, agent: bool):
 		player_id = p_id
@@ -110,17 +133,49 @@ class PlayerProfile:
 ## (3 confirmations -> admin review; auto-ban stays config-gated).
 func _ready() -> void:
 	_load_state()
+	var gm = _r_gamemanager()
+	if gm != null and gm.has_signal("player_entered_world") and not gm.player_entered_world.is_connected(_on_player_entered_world):
+		gm.player_entered_world.connect(_on_player_entered_world)
 	if _r_securityservice() and _r_securityservice().has_method("report_anticheat_finding"):
 		cheat_detected.connect(_r_securityservice().report_anticheat_finding)
 
 
 ## Register a new player
 func register_player(player_id: String, is_agent: bool = false) -> void:
-	if not _player_profiles.has(player_id):
-		_player_profiles[player_id] = PlayerProfile.new(player_id, is_agent)
-		_suspicion_scores[player_id] = 0.0
-		_persist_suspicion(player_id)
-		_r_gamelog().info("AntiCheatService: Monitoring %s (%s)" % [player_id, "Agent" if is_agent else "Human"])
+	if _player_profiles.has(player_id):
+		# Movement telemetry can register a body before the world says what
+		# it is. That implicit seat must not freeze an AGENT as human (its
+		# perfect timing is how it plays, not a cheat), and a GM seat must
+		# still get the exemption that makes its flight legal.
+		var existing: PlayerProfile = _player_profiles[player_id]
+		if is_agent and not existing.is_agent:
+			existing.is_agent = true
+			_log("info", "AntiCheatService: %s re-marked as Agent" % player_id)
+		if _is_admin(player_id):
+			set_movement_exempt(player_id, true)
+		return
+	_player_profiles[player_id] = PlayerProfile.new(player_id, is_agent)
+	_suspicion_scores[player_id] = 0.0
+	_persist_suspicion(player_id)
+	# A GM body flies and teleports by design; the exemption is READ by
+	# validate_movement, so it is set where a seat is born.
+	if _is_admin(player_id):
+		set_movement_exempt(player_id, true)
+	_log("info", "AntiCheatService: Monitoring %s (%s)" % [player_id, "Agent" if is_agent else "Human"])
+
+## The world's own word on a new seat: `controller_type` is what tells an
+## agent body from a human one (the same input FairnessService reads).
+func _on_player_entered_world(player_id: String, character_data = null) -> void:
+	var is_agent := false
+	if character_data != null and "controller_type" in character_data:
+		is_agent = int(character_data.controller_type) != 0
+	register_player(player_id, is_agent)
+
+func _is_admin(player_id: String) -> bool:
+	var pm = _r_permissionmanager()
+	if pm != null and pm.has_method("is_admin"):
+		return bool(pm.is_admin(player_id))
+	return false
 
 ## Unregister player
 func unregister_player(player_id: String) -> void:
@@ -134,6 +189,7 @@ func unregister_player(player_id: String) -> void:
 	_aquatic_limits.erase(player_id)
 	_current_drift.erase(player_id)
 	_dive_grants.erase(player_id)
+	_last_telemetry_ms.erase(player_id)
 
 
 ## == Launch tickets (launcher rides / bout throws) ==========================
@@ -342,10 +398,15 @@ func _limits_from_profile(profile) -> Dictionary:
 ## Streaks report ONCE at SUSTAINED_FRAME_LIMIT frames, then every
 ## further multiple (escalating count for AutoResponseService).
 func validate_movement(player_id: String, position: Vector3, velocity: Vector3, delta: float) -> bool:
-	if delta <= 0.0 or _exempt_players.has(player_id):
+	# true means VIOLATION. A GM body flies and teleports by design, so an
+	# exempt body reports no violation (the exemption's return was already
+	# right; what it lacked was any caller to SET it -- T179 added one at
+	# register_player).
+	if delta <= 0.0 or is_exempt(player_id):
 		return false
 	if not _player_profiles.has(player_id):
 		register_player(player_id)
+	_touch(player_id)
 	var profile: PlayerProfile = _player_profiles[player_id]
 	var limits := get_movement_limits(player_id)
 	# Aquatic stamp overrides the land maxima while the body swims
@@ -360,7 +421,7 @@ func validate_movement(player_id: String, position: Vector3, velocity: Vector3, 
 	# action rates) -- same data, one recorder.
 	if position != Vector3.ZERO:
 		profile.last_position = position
-		profile.movement_paths.append({"pos": position, "time": Time.get_ticks_msec()})
+		profile.movement_paths.append({"pos": position, "time": _now_ms()})
 
 	var horizontal := Vector2(velocity.x, velocity.z).length()
 	# The current exemption: displacement ALONG the stamped current is
@@ -407,7 +468,7 @@ func validate_movement(player_id: String, position: Vector3, velocity: Vector3, 
 				details["vector"] = "absurd_vertical"
 			_suspicion_scores[player_id] = clampf(_suspicion_scores.get(player_id, 0.0) + 0.15, 0.0, 1.0)
 			_persist_suspicion(player_id)
-			_r_gamelog().warn("AntiCheatService: %s movement violation (%s) streak=%d %.1f m/s" % [player_id, details["vector"], profile.speed_violation_streak, horizontal])
+			_log("warn", "AntiCheatService: %s movement violation (%s) streak=%d %.1f m/s" % [player_id, details["vector"], profile.speed_violation_streak, horizontal])
 			cheat_detected.emit(player_id, "speed_hack", 0.6 + 0.1 * float(profile.speed_violation_streak / SUSTAINED_FRAME_LIMIT), details)
 			return true
 	else:
@@ -420,7 +481,43 @@ func validate_movement(player_id: String, position: Vector3, velocity: Vector3, 
 func is_exempt(player_id: String) -> bool:
 	return _exempt_players.has(player_id)
 
+## The one clock the telemetry and the periodic pass read (a test pins it).
+func _now_ms() -> int:
+	if _test_now_ms >= 0:
+		return _test_now_ms
+	return Time.get_ticks_msec()
+
+## Test seams: the idle threshold, the analysis cadence, the clock.
+func set_idle_threshold_ms(ms: int) -> void:
+	_idle_min_ms = maxi(1, ms)
+
+func set_analysis_interval_ms(ms: int) -> void:
+	_analysis_interval_ms = maxi(1, ms)
+
+func set_test_now_ms(now_ms: int) -> void:
+	_test_now_ms = now_ms
+
+## One telemetry heartbeat: a silence of at least the idle threshold is a
+## BREAK (the body stopped sending anything), recorded once when it resumes.
+func _touch(player_id: String) -> void:
+	var now := _now_ms()
+	if _last_telemetry_ms.has(player_id):
+		var gap := now - int(_last_telemetry_ms[player_id])
+		if gap >= _idle_min_ms:
+			record_idle(player_id, gap)
+	_last_telemetry_ms[player_id] = now
+
 var _exempt_players: Dictionary = {}  # player_id -> true (GM bypass)
+## player_id -> last telemetry tick. A silence long enough to be a break is
+## recorded as an idle period when the body speaks again, so the idle check
+## has a producer instead of an empty book.
+var _last_telemetry_ms: Dictionary = {}
+const IDLE_MIN_MS: int = 60000
+var _idle_min_ms: int = IDLE_MIN_MS
+const ANALYSIS_INTERVAL_MS: int = 30000
+var _analysis_interval_ms: int = ANALYSIS_INTERVAL_MS
+var _test_now_ms: int = -1
+var _permission_override: Node = null
 
 func set_movement_exempt(player_id: String, exempt: bool) -> void:
 	if exempt:
@@ -428,15 +525,18 @@ func set_movement_exempt(player_id: String, exempt: bool) -> void:
 	else:
 		_exempt_players.erase(player_id)
 
-## Record an action with timing
-func record_action(player_id: String, action_type: String, position: Vector3 = Vector3.ZERO,
-					response_time_ms: int = -1) -> void:
+## `action_type`/`position` are the telemetry a server-authoritative shard
+## actually has. There is no response-time input: nothing in this game asks a
+## player a question and times the answer, so the check that read one was
+## deleted with the field (T179) rather than fed a number nobody produces.
+func record_action(player_id: String, action_type: String, position: Vector3 = Vector3.ZERO) -> void:
 	if not _player_profiles.has(player_id):
 		register_player(player_id)
 
 	var profile: PlayerProfile = _player_profiles[player_id]
-	var now := Time.get_ticks_msec()
+	var now := _now_ms()
 
+	_touch(player_id)
 	profile.action_timestamps.append(now)
 	profile.last_action_time = now
 
@@ -447,12 +547,9 @@ func record_action(player_id: String, action_type: String, position: Vector3 = V
 			"time": now
 		})
 
-	if response_time_ms >= 0:
-		profile.response_times.append(response_time_ms)
 
 	# Periodic analysis
-	if profile.action_timestamps.size() % 50 == 0:
-		_analyze_player(player_id)
+	profile.actions_since_analysis += 1  # the periodic pass judges it
 
 ## Equipment transitions have their own history book. They are not combat
 ## actions and must not inflate the action-rate bot heuristic; the gate blocks
@@ -544,7 +641,7 @@ func record_gate_violation(subject_id: String, evidence: Dictionary,
 		"evidence": evidence.duplicate(true),
 	}
 	record_gate_event(subject_id, violation)
-	_r_gamelog().warn("AntiCheatService: gate violation %s for %s" % [violation["code"], subject_id])
+	_log("warn", "AntiCheatService: gate violation %s for %s" % [violation["code"], subject_id])
 	cheat_detected.emit(subject_id, cheat_type, clampf(confidence, 0.0, 1.0), evidence)
 
 func get_gate_history(subject_id: String) -> Array:
@@ -587,11 +684,6 @@ func _analyze_player(player_id: String) -> void:
 	suspicion += _check_movement_prediction(profile) * agent_penalty_modifier
 	if suspicion > 0:
 		evidence["predictable_movement"] = true
-
-	# Check 3: Response time variance (humans are inconsistent)
-	suspicion += _check_response_variance(profile) * agent_penalty_modifier
-	if suspicion > 0:
-		evidence["consistent_response"] = true
 
 	# Check 4: Idle patterns (humans take breaks)
 	suspicion += _check_idle_patterns(profile) * agent_penalty_modifier
@@ -672,34 +764,9 @@ func _check_movement_prediction(profile: PlayerProfile) -> float:
 
 	return 0.0
 
-## Check response time variance (bots are consistent)
-func _check_response_variance(profile: PlayerProfile) -> float:
-	if profile.response_times.size() < 10:
-		return 0.0
-
-	var mean := 0.0
-	for t in profile.response_times:
-		mean += t
-	mean /= profile.response_times.size()
-
-	var variance := 0.0
-	for t in profile.response_times:
-		var diff: float = float(t) - float(mean)
-		variance += diff * diff
-	variance /= profile.response_times.size()
-
-	var std_dev := sqrt(variance)
-	var coefficient_of_variation: float = std_dev / mean if mean > 0 else 1.0
-
-	# Humans have high variance, bots have low
-	if coefficient_of_variation < RESPONSE_TIME_VARIANCE_HUMAN:
-		return 0.3
-
-	return 0.0
-
 ## Check idle patterns (humans idle)
 func _check_idle_patterns(profile: PlayerProfile) -> float:
-	var session_duration_ms := Time.get_ticks_msec() - profile.session_start
+	var session_duration_ms := _now_ms() - profile.session_start
 	var session_hours := session_duration_ms / 3600000.0
 
 	# Expected idle: at least one break per hour
@@ -713,7 +780,7 @@ func _check_idle_patterns(profile: PlayerProfile) -> float:
 
 ## Check action rate consistency (bots are mechanical)
 func _check_action_rate(profile: PlayerProfile) -> float:
-	var session_duration_ms := Time.get_ticks_msec() - profile.session_start
+	var session_duration_ms := _now_ms() - profile.session_start
 	if session_duration_ms < 60000:  # Need at least 1 minute
 		return 0.0
 
@@ -729,7 +796,7 @@ func _check_action_rate(profile: PlayerProfile) -> float:
 ## Flag a player for review
 func _flag_player(player_id: String, flag_type: String) -> void:
 	player_flagged.emit(player_id, flag_type)
-	_r_gamelog().warn("AntiCheatService: Player %s flagged: %s" % [player_id, flag_type])
+	_log("warn", "AntiCheatService: Player %s flagged: %s" % [player_id, flag_type])
 
 ## The firewall that owns the ONE ban ledger (AppFirewall). Bans are read
 ## and written there and nowhere else: this service used to keep a second
@@ -749,22 +816,22 @@ func is_banned(player_id: String) -> bool:
 func ban_player(player_id: String, reason: String) -> void:
 	var fw := _r_firewall()
 	if fw == null or not fw.has_method("issue_ban"):
-		_r_gamelog().error("AntiCheatService: no firewall to record the ban for %s" % player_id)
+		_log("error", "AntiCheatService: no firewall to record the ban for %s" % player_id)
 		return
 	fw.call("issue_ban", player_id, reason, "anticheat", -1)
 	player_banned.emit(player_id, reason)
-	_r_gamelog().info("AntiCheatService: Player %s banned: %s" % [player_id, reason])
+	_log("info", "AntiCheatService: Player %s banned: %s" % [player_id, reason])
 
 ## Unban a player: lifts the ACCOUNT row, so every character is free again.
 func unban_player(player_id: String) -> void:
 	var fw := _r_firewall()
 	if fw == null or not fw.has_method("lift_ban"):
-		_r_gamelog().error("AntiCheatService: no firewall to lift the ban for %s" % player_id)
+		_log("error", "AntiCheatService: no firewall to lift the ban for %s" % player_id)
 		return
 	fw.call("lift_ban", player_id)
 	_suspicion_scores[player_id] = 0.0
 	player_unbanned.emit(player_id)
-	_r_gamelog().info("AntiCheatService: Player %s unbanned" % player_id)
+	_log("info", "AntiCheatService: Player %s unbanned" % player_id)
 
 ## Get suspicion score
 func get_suspicion(player_id: String) -> float:
@@ -787,25 +854,33 @@ func get_player_report(player_id: String) -> Dictionary:
 		"equip_events": get_equip_history(player_id).size(),
 		"gate_events": get_gate_history(player_id).size(),
 		"gate_violations": get_gate_violation_count(player_id),
-		"avg_response_time_ms": _calculate_avg_response_time(profile)
+		"breaks_recorded": profile.idle_periods.size()
 	}
-
-func _calculate_avg_response_time(profile: PlayerProfile) -> float:
-	if profile.response_times.is_empty():
-		return -1.0
-	var sum := 0.0
-	for t in profile.response_times:
-		sum += t
-	return sum / profile.response_times.size()
 
 ## Periodic cleanup
 func _process(delta: float) -> void:
 	# Clean up old movement data (keep last 5 minutes)
-	var cutoff := Time.get_ticks_msec() - 300000
+	var cutoff := _now_ms() - 300000
 
 	for player_id in _player_profiles:
 		var profile: PlayerProfile = _player_profiles[player_id]
 		_trim_movement_paths(profile, cutoff)
+	_run_periodic_analysis()
+
+## The analysis pass. A body that goes quiet still has its last batch judged,
+## and a busy one is not re-analyzed every frame: a profile is analyzed when it
+## has taken telemetry since the previous pass and the interval has elapsed.
+func _run_periodic_analysis() -> void:
+	var now := _now_ms()
+	for player_id in _player_profiles.keys():
+		var profile: PlayerProfile = _player_profiles[player_id]
+		if profile.actions_since_analysis <= 0:
+			continue
+		if now - profile.last_analysis_ms < _analysis_interval_ms:
+			continue
+		profile.actions_since_analysis = 0
+		profile.last_analysis_ms = now
+		_analyze_player(player_id)
 
 
 ## Drop the samples at or before `cutoff`. Both writers (validate_movement,

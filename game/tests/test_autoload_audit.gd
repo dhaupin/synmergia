@@ -57,7 +57,11 @@ const ALLOWLIST := {
 # boot closure and gained the per-world landmark anchor fields and their two
 # accessors, with no new file and no UI screen -- AUTOLOAD_CLOSURE_BANNED is
 # clean.
-const AUTOLOAD_CLOSURE_LINE_CEILING := 130660
+# T179-SYN-J4AN7 raised it to 130,720, measured at 130,714: AntiCheatService
+# grew the telemetry heartbeat, the seat signal, the periodic pass and one
+# guarded log writer, and DELETED the response-time check with its field. No
+# UI screen entered the closure.
+const AUTOLOAD_CLOSURE_LINE_CEILING := 130720
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [
