@@ -722,8 +722,15 @@ func _persist_restriction(player_id: String) -> void:
 
 ## Get player permission level
 func get_player_permission_level(player_id: String) -> int:
-	# In a real implementation, this would check a player database or session
-	# For now, return default player level
+	# One owner answers this: the role gate. A GM-class seat is its one admin,
+	# and this door used to answer PLAYER_LEVEL for every id -- so the audit
+	# record it stamps named a GM as a player.
+	if player_id.strip_edges() == "":
+		return GameConfig.Security.PLAYER_LEVEL
+	var tree := Engine.get_main_loop() as SceneTree
+	var pm: Node = tree.root.get_node_or_null(NodePath("PermissionManager")) if tree and tree.root else null
+	if pm != null and pm.has_method("is_gm") and bool(pm.is_gm(player_id)):
+		return GameConfig.Security.ADMIN_LEVEL
 	return GameConfig.Security.PLAYER_LEVEL
 
 ## Get active restrictions for a player
