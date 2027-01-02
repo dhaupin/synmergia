@@ -26,6 +26,12 @@ on:
         description: 'Parallel groups (blank = sized from the test count, <=100 tests per group, max 8)'
         required: false
         default: ''
+      soak:
+        description: 'Run the shard-mesh soak (auto = only where it protects a promote)'
+        required: false
+        default: auto
+        type: choice
+        options: [auto, on, off]
 
 permissions:
   contents: read
@@ -88,6 +94,7 @@ jobs:
           PUSH_BEFORE: ${{ github.event.before }}
           INPUT_SETS: ${{ inputs.sets }}
           INPUT_GROUPS: ${{ inputs.groups }}
+          INPUT_SOAK: ${{ inputs.soak }}
         run: |
           set -eu
           # A CI group costs ~3.4 s/test on a 4-core runner plus ~35 s of
@@ -191,18 +198,26 @@ jobs:
           echo "groups=${groups}" >> "$GITHUB_OUTPUT"
           echo "sets=${sets}" >> "$GITHUB_OUTPUT"
           echo "mode=${mode}" >> "$GITHUB_OUTPUT"
-          # The soak is owed only when the diff can move the shard mesh. It is
-          # a step gate, not a job gate, so the check run still reports: a
-          # path-skipped JOB leaves a required check unreported and blocks the
-          # merge instead of passing it.
+          # THE SOAK IS A PROMOTE'S GATE, NOT A PR'S TAX. The shard-mesh soak
+          # is a 6x100 @ 600 events/s scale benchmark: it measured 292 s in
+          # run 53262079829 and 225 s median / 604 s max on every PR before
+          # T148-SYN-12RGA. It runs ALONGSIDE the groups, so on a PR that owes
+          # one it is the whole wall -- the groups finished 90 s before the soak
+          # did. It is owed where it protects a promote (mode full: a push to
+          # main, a PR into main, the `full-ci` label) and on a dispatch that
+          # asks for it by name; an ordinary PR pays its tests, and
+          # ci-nightly.yml still owns the soak on a schedule. The old rule keyed
+          # it off the diff touching a mesh path, which taxed exactly the PRs
+          # that were already the slowest.
           mesh="false"
-          if [ -n "${base}" ]; then
-            if git diff --name-only "${base}...HEAD" 2>/dev/null \
-              | grep -qE '^(game/core/frame/|game/core/net/|game/core/services/coordinator|game/core/services/agent_coordinator|game/adapters/|srv/|scripts/mesh_|game/tests/support/mesh_|game/tests/support/nm_scale|game/tests/support/scale_guest/)'; then
-              mesh="true"
-            fi
-          else
+          if [ "${mode}" = "full" ]; then
             mesh="true"
+          fi
+          if [ "${EVENT}" = "workflow_dispatch" ]; then
+            case "${INPUT_SOAK}" in
+              on|true|yes) mesh="true" ;;
+              off|false|no) mesh="false" ;;
+            esac
           fi
           echo "[ci] mesh soak owed: ${mesh}"
           echo "mesh=${mesh}" >> "$GITHUB_OUTPUT"
@@ -329,8 +344,11 @@ jobs:
     # IT IS A SCALE BENCHMARK, NOT A PR GATE. It measured 225 s median / 604 s
     # max on every PR while the test groups were the same size, so it bought no
     # wall time and cost a full runner for four minutes on changes that cannot
-    # touch the mesh. It now runs on a PR only when the diff touches the mesh
-    # surface (plan.mesh), and unconditionally in ci-nightly.yml.
+    # touch the mesh. T148-SYN-12RGA gated it on the diff touching the mesh
+    # surface; T0G34J-SYN-CN0NP found that this made the soak the whole wall of
+    # exactly the PRs that owed one (the groups finished 90 s before it), so it
+    # is now owed where it protects a promote -- mode full, or a dispatch that
+    # asks for it (plan.mesh) -- and ci-nightly.yml still owns it on a schedule.
     #
     # The gate is a STEP, not a job `if:`, on purpose: a path-skipped job never
     # posts its check run, and a required check that is never reported blocks
@@ -343,15 +361,15 @@ jobs:
       GODOT_VERSION: '4.7.2'
     steps:
       - uses: actions/checkout@v7
-      - name: Is the soak owed by this diff?
+      - name: Is the soak owed by this run?
         id: owed
         run: |
           if [ "${{ needs.plan.outputs.mesh }}" = "true" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
-            echo "[ci] the diff touches the mesh/scale surface -- running the soak"
+            echo "[ci] this run owes the soak (a promote, or a dispatch asked for it)"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
-            echo "[ci] no mesh/scale surface in this diff -- ci-nightly.yml owns the soak"
+            echo "[ci] no soak on an ordinary PR -- ci-nightly.yml owns it, and a promote pays it"
           fi
       - name: Install runtime libs
         if: steps.owed.outputs.run == 'true'
