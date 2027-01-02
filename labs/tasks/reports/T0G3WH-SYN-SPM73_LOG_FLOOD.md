@@ -133,6 +133,15 @@ RECEIPT busy identity 100000 == 99988 + 0 + 0 + 12 + 0 -> BALANCED
 
 Read honestly:
 
+* **The numbers move, the identity does not.** The burst refill depends on real
+  wall time, so a second run of the same probe gave 503 caller lines / 99,497
+  refused on stage A and 99,992 written / 8 queue drops on stage B -- a few
+  tenths of a percent either way. What did not move is `BALANCED`
+  (`100000 == 503 + 0 + 99497 + 0 + 0` and `100000 == 99992 + 0 + 0 + 8 + 0`).
+  The receipt prints `verdict=PASS/FAIL` per stage and exits non-zero if the
+  books do not balance or the directory leaves its budget -- a receipt with no
+  verdict is exactly what `test_vacuous_guard` refuses.
+
 * **Under the shipped budget the flood is refused, and says so.** 100,000 lines
   in 510 ms is a 196,000/s burst; the authored rate is 200/s with a 400 burst,
   so 501 caller lines got through (400 burst + 101 refilled during the half

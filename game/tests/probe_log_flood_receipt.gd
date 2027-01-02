@@ -20,14 +20,14 @@ const ROOT := "user://logs_receipt"
 const THREADS := 4
 const PER_THREAD := 25000
 
-var _done := false
+var _fails: int = 0
 
 func _init() -> void:
 	_rm_rf(ROOT)
 	_stage("shipped", {}, 4096)
 	_stage("busy", {"lines_per_sec": 200000, "burst_lines": 200000}, 4096)
 	_rm_rf(ROOT)
-	quit(0)
+	quit(0 if _fails == 0 else 1)
 
 func _stage(name: String, overrides: Dictionary, flush_at: int) -> void:
 	var budget := LogBudgetData.new()
@@ -60,6 +60,17 @@ func _stage(name: String, overrides: Dictionary, flush_at: int) -> void:
 	print("RECEIPT %s identity %d == %d + %d + %d + %d + %d -> %s" % [
 		name, int(s["offered"]), int(s["written_caller"]), int(s["pending_caller"]), int(s["rate_dropped"]),
 		int(s["queue_dropped"]), int(s["write_dropped"]), "BALANCED" if bool(s["balanced"]) else "BROKEN"])
+	# A receipt is worth printing only if the numbers hold: the books balance,
+	# the directory stayed inside its budget, and the stage really exercised the
+	# law it names.
+	var inside := int(s["dir_bytes"]) <= int(s["max_total_bytes"]) \
+		and int(s["files"]) <= int(s["max_files"]) + 1
+	var exercised := int(s["rate_dropped"]) > 0 if name == "shipped" else int(s["written"]) > 0
+	var verdict: bool = bool(s["balanced"]) and inside and exercised
+	if not verdict:
+		_fails += 1
+	print("RECEIPT %s verdict=%s balanced=%s inside_budget=%s exercised=%s" % [
+		name, "PASS" if verdict else "FAIL", str(s["balanced"]), str(inside), str(exercised)])
 	sink.close()
 
 func _rm_rf(path: String) -> void:
