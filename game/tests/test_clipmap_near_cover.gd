@@ -124,6 +124,11 @@ func _run() -> void:
 		if mi2.mesh == null or mi2.mesh.get_surface_count() == 0:
 			continue
 		var arr: Array = mi2.mesh.surface_get_arrays(0)
+		# R39: a ring wholly under the sea draws nothing (the round 38 coast
+		# law drops the sea side), so its ground surface has no vertex array.
+		# An empty surface contributes no triangles to the coverage sample.
+		if arr[Mesh.ARRAY_VERTEX] == null:
+			continue
 		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		for ti in range(int(v.size() / 3)):
 			var p0: Vector2 = _tan(v[ti * 3].normalized(), a, R)
@@ -178,6 +183,8 @@ func _run() -> void:
 		if mi3.mesh == null or mi3.mesh.get_surface_count() == 0:
 			continue
 		var arr3: Array = mi3.mesh.surface_get_arrays(0)
+		if arr3[Mesh.ARRAY_VERTEX] == null:
+			continue
 		var v3: PackedVector3Array = arr3[Mesh.ARRAY_VERTEX]
 		for ti in range(int(v3.size() / 3)):
 			var b0: Vector2 = _tan(v3[ti * 3].normalized(), a, R)

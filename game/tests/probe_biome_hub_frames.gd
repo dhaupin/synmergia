@@ -199,7 +199,9 @@ func _render_leg() -> void:
 	cam.name = "BiomeHubReceiptCamera"
 	cam.fov = 65.0
 	cam.near = 0.1
-	cam.far = 4000.0
+	# R39: 4000 m cut the sea shell before the horizon and the sea read pale
+	# (the savanna probe frames); 60000 m reaches the full planet horizon.
+	cam.far = 60000.0
 	root.add_child(cam)
 
 	for site in SITES:
