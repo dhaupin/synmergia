@@ -1,8 +1,7 @@
 # T0G2S8-DATA-HDPCX -- DATA round 20: landmark seats, High Tarn, rendered receipt, next data gap
 
 Task key: `T0G2S8-DATA-HDPCX`. Branch `freebuff/data-r20` off `cairn` at `44c142be`,
-merged with current `cairn` (`babede1f`, merge commit `d11cb4f2`) before merge.
-PR into `cairn`: **#568**.
+merged with current `cairn` (`a49d7a65`) before merge. PR into `cairn`: **#568**.
 Images are under the gitignored `game/captures/agent/landmark_r20/` tree and are
 not in the repo.
 
@@ -100,15 +99,16 @@ changes:
   `test_dead_content_wiring`, `test_title_grant_parity`,
   `test_world_content_builder`, `test_world_quests`, `test_autoload_audit`.
 - `test_autoload_audit`: the boot closure gained 20 lines in `WorldData` (the
-  per-world landmark anchor fields and accessors); the receipt ceiling moved
-  129,870 -> 129,890 with that documented reason. No new file or UI screen in
-  the closure.
+  per-world landmark anchor fields and accessors). On top of T177's 130,638
+  measured lines, the combined tree reads 130,658, so the receipt ceiling is
+  130,660 with both reasons documented. No new file or UI screen in the
+  closure.
 - Data graph: `game/data/relations.json` 153 edges + 5 path + 1 deep = 159;
   `test_data_graph_receipt` PASS; `check:docs-graph` OK.
 - Codex: `test:codex-graph` 18/18; `verify:codex` 19/19; `check:data` sync
   mirror current; `check:leaf-manifest` 100/100.
 - Rendered receipt probe: `LandmarkFrames: 29 passed, 0 failed`.
-- `scripts/tasks_gate.sh`: PASS (64 tasks, 4 open; row `T0G2S8-DATA-HDPCX`
+- `scripts/tasks_gate.sh`: PASS (64 tasks, 2 open; row `T0G2S8-DATA-HDPCX`
   closed with `#568`); `scripts/task_ids.py check --legacy` OK.
 
 Board format note: the one-log-per-round board format landed on `cairn`
