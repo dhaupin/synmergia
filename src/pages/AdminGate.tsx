@@ -1,5 +1,5 @@
 import GateScreen from '../components/GateScreen';
-import { AdminDashboardView } from '../components/admin/AdminDashboardView';
+import { AdminConsole } from '../components/admin/AdminConsole';
 
 // Admin gate (single-operator law): unfriendly-to-robots wrapper
 // around the shared gate machinery in src/lib/gate.ts. The dashboard
@@ -18,7 +18,7 @@ export default function AdminGate() {
       headline="Operator access"
       blurb="Restricted ops tooling. Enter the operator key to proceed."
     >
-      <AdminDashboardView />
+      <AdminConsole />
     </GateScreen>
   );
 }
