@@ -509,13 +509,23 @@ func _dress_card(card: Control, width: float, compact: bool) -> void:
 	card.custom_minimum_size = Vector2(width, STRIP_COMPACT_H if compact else STRIP_NATURAL_H)
 	var desc := card.get_node_or_null("Margin/VBox/Desc") as Label
 	if desc != null:
-		desc.max_lines_visible = STRIP_COMPACT_DESC_LINES if compact else -1
-		# A capped description ends in an ellipsis, so the cut reads as a cut.
-		# A WORD boundary, not a letter one: the compact card cut "of time itself
-		# - slowin..." mid-word, which reads as a broken label rather than a
-		# shortened sentence.
-		desc.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS if compact else TextServer.OVERRUN_NO_TRIMMING
-		# Compact: hold the description at two lines so every card's stat block
+		# THE CUT IS TEXT, NOT AN ENGINE FLAG. `max_lines_visible` + an overrun
+		# behaviour hides the rest of a long sentence behind a line cap, and the
+		# receipt cannot read what the engine decided to keep -- the round-119 frame
+		# was the only witness that the compact card cut "slowin..." mid-word.
+		# The dress now spends the card's own lines and appends the ellipsis itself,
+		# so the label's TEXT is what a reader sees and a leg can grade it.
+		if not desc.has_meta("full_text"):
+			desc.set_meta("full_text", desc.text)
+		var full := str(desc.get_meta("full_text", desc.text))
+		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+		desc.max_lines_visible = -1
+		if compact:
+			desc.text = _desc_clamped(full, desc, _desc_width(card, width), STRIP_COMPACT_DESC_LINES)
+		else:
+			desc.text = full
+		# Compact: hold the description at its lines so every card's stat block
 		# starts on the same baseline. The spare height goes to the Push spacer
 		# under the stats, which keeps every Select button on the card's foot.
 		desc.size_flags_vertical = Control.SIZE_SHRINK_BEGIN if compact else Control.SIZE_EXPAND_FILL
@@ -544,6 +554,43 @@ func _dress_card(card: Control, width: float, compact: bool) -> void:
 			armor.custom_minimum_size.y = 0.0
 
 
+
+## The width the description really has inside a card of `width` (the card's own
+## margin is authored in the scene, so read it rather than guessing a gutter).
+func _desc_width(card: Control, width: float) -> float:
+	var pad := 0.0
+	var margin := card.get_node_or_null("Margin") as MarginContainer
+	if margin != null:
+		pad = float(margin.get_theme_constant("margin_left") + margin.get_theme_constant("margin_right"))
+	return maxf(40.0, width - pad)
+
+
+## `full` cut to at most `lines` lines at `avail` px, at a WORD boundary, with
+## the ellipsis in the text. The whole sentence comes back when it fits, so a
+## card that has room never wears a cut it does not need.
+func _desc_clamped(full: String, label: Label, avail: float, lines: int) -> String:
+	var font: Font = label.get_theme_font("font")
+	var fs: int = label.get_theme_font_size("font_size")
+	if font == null or avail <= 8.0 or lines <= 0:
+		return full
+	var budget: float = font.get_height(fs) * float(lines) + 1.0
+	if font.get_multiline_string_size(full, HORIZONTAL_ALIGNMENT_LEFT, avail, fs).y <= budget:
+		return full
+	var words := full.split(" ", false)
+	var out := ""
+	for i in range(words.size()):
+		var cand: String = (out + " " + words[i]).strip_edges()
+		if font.get_multiline_string_size(cand + "...", HORIZONTAL_ALIGNMENT_LEFT, avail, fs).y > budget:
+			break
+		out = cand
+	# ONE word wider than the card has no word boundary to cut at: a character
+	# trim is the only honest answer left, and it still wears the ellipsis.
+	if out == "":
+		var cut := full
+		while cut.length() > 1 and font.get_multiline_string_size(cut + "...", HORIZONTAL_ALIGNMENT_LEFT, avail, fs).y > budget:
+			cut = cut.substr(0, cut.length() - 1)
+		return cut.strip_edges() + "..."
+	return out + "..."
 ## True when every card's whole rect is inside the scroll's visible rect.
 func _strip_inside(cards: Array, scroll: ScrollContainer) -> bool:
 	var view := scroll.get_global_rect().grow(-1.0)
