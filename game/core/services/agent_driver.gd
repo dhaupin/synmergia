@@ -1938,7 +1938,13 @@ func _verb_party_invite(player: Node, args: Dictionary) -> Dictionary:
 	var ps := get_node_or_null("/root/PartyService")
 	if ps == null or not ps.has_method("invite_player"):
 		return {"ok": false, "reason": "party service missing"}
-	var ok: bool = ps.invite_player(String(player.entity_id), to)
+	var pid := String(player.entity_id)
+	# Same one owner as the pane: the service's refusal table, not a second
+	# sentence invented by this door.
+	var why: String = str(ps.invite_refusal(pid, to)) if ps.has_method("invite_refusal") else ""
+	if why != "":
+		return {"ok": false, "reason": why}
+	var ok: bool = ps.invite_player(pid, to)
 	return {"ok": ok, "reason": "" if ok else "invite refused"}
 
 func _verb_party_leave(player: Node) -> Dictionary:
@@ -1947,8 +1953,14 @@ func _verb_party_leave(player: Node) -> Dictionary:
 	var ps := get_node_or_null("/root/PartyService")
 	if ps == null or not ps.has_method("leave_party"):
 		return {"ok": false, "reason": "party service missing"}
-	var ok: bool = ps.leave_party(String(player.entity_id))
-	return {"ok": ok}
+	var pid := String(player.entity_id)
+	# The refusal is answered by the service's own door, so an agent hears the
+	# same reason a pane states -- never a bare "refused".
+	var why: String = str(ps.leave_refusal(pid)) if ps.has_method("leave_refusal") else ""
+	if why != "":
+		return {"ok": false, "reason": why}
+	var ok: bool = ps.leave_party(pid)
+	return {"ok": ok, "reason": "" if ok else "leave refused"}
 
 ## party_add -- the look lane's party seam, the sibling of `grant` and
 ## `level_to`. A single-client preview cannot invite a second account, so the

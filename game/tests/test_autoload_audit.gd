@@ -76,7 +76,17 @@ const ALLOWLIST := {
 # merges the borrowed band) -- so it compiles before the first frame. No UI screen
 # entered the closure -- AUTOLOAD_CLOSURE_BANNED is clean. Breakdown:
 # labs/tasks/log/2027-01-02/T0G35E-SYN-MSX0S.md
-const AUTOLOAD_CLOSURE_LINE_CEILING := 131545
+# T0G392-SYN-PCQPF re-cuts it to 131,806 (+261) after merging cairn (whose own
+# head was 131,545): the party invite BOOK lives on the boot path. PartyService
+# gained the leader's reader (`party_invites`, the outcome of every invite it
+# sent), the invitee's reader (`invites_for`), `invite_state_label` /
+# `leave_refusal` and the ONE refusal ladder both the service and the pane ask,
+# plus the settle-on-read sweep that stops the ledger leaking; agent_driver's
+# party verbs read the same table and game_config carries the settle window. No
+# new file and no UI screen entered the closure -- party_ui.gd, which draws all
+# of it, is outside it. Breakdown:
+# labs/tasks/log/2027-01-02/T0G392-SYN-PCQPF.md
+const AUTOLOAD_CLOSURE_LINE_CEILING := 131806
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [
