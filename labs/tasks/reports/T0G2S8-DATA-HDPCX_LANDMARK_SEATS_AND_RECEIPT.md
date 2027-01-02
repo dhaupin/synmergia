@@ -90,10 +90,11 @@ changes:
 
 ## 5. Gates
 
-- Focused Godot set (15/15 PASS): `test_content_reachability`,
+- Focused Godot set (16/16 PASS on the merged tree): `test_content_reachability`,
   `test_world_boards_and_lore`, `test_landmark_catalog`,
   `test_map_landmark_wiring`, `probe_biome_landmark`, `test_data_naming_lint`,
-  `test_data_graph_receipt`, `test_world_copy_receipt`,
+  `test_data_graph_receipt`, `test_data_graph_walker` (edge pin moved 157 -> 159
+  for the two new anchor relations), `test_world_copy_receipt`,
   `test_quest_completability`, `test_content_ref_integrity`,
   `test_dead_content_wiring`, `test_title_grant_parity`,
   `test_world_content_builder`, `test_world_quests`, `test_autoload_audit`.
