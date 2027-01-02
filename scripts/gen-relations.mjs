@@ -94,7 +94,7 @@ const CURATED = {
   'quests.objectives.target': { literal: true, note: 'not a reference: enum/display text, judged by hand' },
   // T156: canonical record/place reference for a quest step (enemy, item,
   // zone, biome, NPC or recipe id); optional for legacy authored steps.
-  'quests.objectives.record_id': { target: [...ITEM_FAMILIES, 'enemies', 'zones', 'biomes', 'npc', 'recipes'], kind: 'nested', required: false },
+  'quests.objectives.record_id': { target: [...ITEM_FAMILIES, 'enemies', 'zones', 'biomes', 'npc', 'recipes', 'oceans'], kind: 'nested', required: false },
   // T157: the scalar reputation reward names a faction record; legacy quests
   // leave it empty, so the edge stays optional.
   'quests.faction_reward': { target: 'factions', kind: 'ref', required: false },
@@ -111,6 +111,9 @@ const CURATED = {
   // T0G06T: a quest may grant a title by id (optional; most quests leave it empty).
   'quests.title_reward': { target: 'titles', kind: 'ref', required: false },
   'lore_sources.zone_id': { target: 'zones', kind: 'ref' },
+  // Round 17: a landmark readable names the landmark it stands at (optional;
+  // hub readables leave it empty and stand at the zone bind point).
+  'lore_sources.landmark_id': { target: 'landmarks', kind: 'ref', required: false },
   'lore_sources.quest_id': { target: 'quests', kind: 'ref', required: false },
   'lore_sources.npc_id': { target: 'npc', kind: 'ref', required: false },
   'lore_sources.faction_id': { target: 'factions', kind: 'ref', required: false },
@@ -328,42 +331,6 @@ const LEAVES = [
     round: 5,
   },
   {
-    record: "models/gliders/glider_drift_kite.tres",
-    reason: "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row",
-    reader: { file: "game/entities/glider_visual.gd", symbol: "model_for" },
-    round: 16,
-  },
-  {
-    record: "models/gliders/glider_gullwing_shade.tres",
-    reason: "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row",
-    reader: { file: "game/entities/glider_visual.gd", symbol: "model_for" },
-    round: 16,
-  },
-  {
-    record: "models/gliders/glider_reclaimer_ribs.tres",
-    reason: "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row",
-    reader: { file: "game/entities/glider_visual.gd", symbol: "model_for" },
-    round: 16,
-  },
-  {
-    record: "models/gliders/glider_sewn_swallow.tres",
-    reason: "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row",
-    reader: { file: "game/entities/glider_visual.gd", symbol: "model_for" },
-    round: 16,
-  },
-  {
-    record: "models/gliders/glider_storm_spine.tres",
-    reason: "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row",
-    reader: { file: "game/entities/glider_visual.gd", symbol: "model_for" },
-    round: 16,
-  },
-  {
-    record: "models/gliders/glider_weaver_kite.tres",
-    reason: "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row",
-    reader: { file: "game/entities/glider_visual.gd", symbol: "model_for" },
-    round: 16,
-  },
-  {
     record: "achievements/achievement_first_chat.tres",
     reason: "code-owned: AchievementListeners._on_chat_message tracks target_type 'chat' (achievement_listeners.gd:214); no data record points at it",
     reader: { file: "game/core/services/achievement_listeners.gd", symbol: "_on_chat_message" },
@@ -472,12 +439,6 @@ const LEAVES = [
     round: 6,
   },
   {
-    record: "worlds/world_bench.tres",
-    reason: "DEV_ONLY 100 m test bench: WorldService._bind_registry_seed calls WorldRegistry.load_worlds, which scans data/worlds at boot; GlobeWorld._world_data reads it when a test boots world id 'bench' (content_world points at main and no data record targets it)",
-    reader: { file: "game/core/frame/srv/world_registry.gd", symbol: "load_worlds" },
-    round: 6,
-  },
-  {
     record: "titles/title_guild_founder.tres",
     reason: "code-owned: GuildService.create_guild grants it to the leader through TitleService._do_unlock ('guild_founder', core/services/guild_service.gd); no data record points at it",
     reader: { file: "game/core/services/guild_service.gd", symbol: "create_guild" },
@@ -497,12 +458,6 @@ const LEAVES = [
   },
   {
     record: "oceans/lava_underglow_lake.tres",
-    reason: "code-owned: OceanService scans data/oceans and resolves volumes by id; no data record names it",
-    reader: { file: "game/core/services/ocean_service.gd", symbol: "ensure_loaded" },
-    round: 8,
-  },
-  {
-    record: "oceans/ocean_deep_root_pool.tres",
     reason: "code-owned: OceanService scans data/oceans and resolves volumes by id; no data record names it",
     reader: { file: "game/core/services/ocean_service.gd", symbol: "ensure_loaded" },
     round: 8,
@@ -929,6 +884,16 @@ const PATH_EDGES = [
     pattern: 'res://data/models/mounts/<model>.glb',
     required: true,
   },
+  {
+    // A sewn wing's body model (round 18): every glider MountData names its
+    // own ModelData row by path, and a glider is not a mount directory.
+    family: 'gliders',
+    field: 'model_path',
+    target: 'models',
+    kind: 'virtual',
+    pattern: 'res://data/models/gliders/<model>.glb',
+    required: true,
+  },
 ];
 
 // A path edge pattern's <stem> maps to a declared family.
@@ -985,7 +950,12 @@ for (const [key, rule] of Object.entries(CURATED)) {
       delete existing.target;
       if (rule.required !== undefined) existing.required = rule.required;
     } else {
-      declaration.edges.push({ family, field, kind: 'literal' });
+      const row = { family, field, kind: 'literal' };
+      // A literal the rule stopped reporting still keeps its curated
+      // optionality: `required: false` is the declaration, not a residue
+      // accident of whether an inferred edge happened to exist this run.
+      if (rule.required !== undefined) row.required = rule.required;
+      declaration.edges.push(row);
     }
     continue;
   }

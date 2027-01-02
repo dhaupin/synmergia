@@ -434,60 +434,6 @@
       "round": 6
     },
     {
-      "path": "game/data/models/gliders/glider_drift_kite.tres",
-      "reader": {
-        "file": "game/entities/glider_visual.gd",
-        "symbol": "model_for"
-      },
-      "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row",
-      "round": 16
-    },
-    {
-      "path": "game/data/models/gliders/glider_gullwing_shade.tres",
-      "reader": {
-        "file": "game/entities/glider_visual.gd",
-        "symbol": "model_for"
-      },
-      "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row",
-      "round": 16
-    },
-    {
-      "path": "game/data/models/gliders/glider_reclaimer_ribs.tres",
-      "reader": {
-        "file": "game/entities/glider_visual.gd",
-        "symbol": "model_for"
-      },
-      "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row",
-      "round": 16
-    },
-    {
-      "path": "game/data/models/gliders/glider_sewn_swallow.tres",
-      "reader": {
-        "file": "game/entities/glider_visual.gd",
-        "symbol": "model_for"
-      },
-      "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row",
-      "round": 16
-    },
-    {
-      "path": "game/data/models/gliders/glider_storm_spine.tres",
-      "reader": {
-        "file": "game/entities/glider_visual.gd",
-        "symbol": "model_for"
-      },
-      "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row",
-      "round": 16
-    },
-    {
-      "path": "game/data/models/gliders/glider_weaver_kite.tres",
-      "reader": {
-        "file": "game/entities/glider_visual.gd",
-        "symbol": "model_for"
-      },
-      "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row",
-      "round": 16
-    },
-    {
       "path": "game/data/models/markers/marker_ancient_door.tres",
       "reader": {
         "file": "game/entities/ancient_door.gd",
@@ -579,15 +525,6 @@
     },
     {
       "path": "game/data/oceans/lava_underglow_lake.tres",
-      "reader": {
-        "file": "game/core/services/ocean_service.gd",
-        "symbol": "ensure_loaded"
-      },
-      "reason": "code-owned: OceanService scans data/oceans and resolves volumes by id; no data record names it",
-      "round": 8
-    },
-    {
-      "path": "game/data/oceans/ocean_deep_root_pool.tres",
       "reader": {
         "file": "game/core/services/ocean_service.gd",
         "symbol": "ensure_loaded"
@@ -962,15 +899,6 @@
         "symbol": "_grant_level_titles"
       },
       "reason": "code-owned: PlayerManager.level_up -> TitleService._grant_level_titles grants LEVEL-method titles at unlock_level 50 (core/services/title_service.gd); no data record points at it",
-      "round": 6
-    },
-    {
-      "path": "game/data/worlds/world_bench.tres",
-      "reader": {
-        "file": "game/core/frame/srv/world_registry.gd",
-        "symbol": "load_worlds"
-      },
-      "reason": "DEV_ONLY 100 m test bench: WorldService._bind_registry_seed calls WorldRegistry.load_worlds, which scans data/worlds at boot; GlobeWorld._world_data reads it when a test boots world id 'bench' (content_world points at main and no data record targets it)",
       "round": 6
     }
   ]

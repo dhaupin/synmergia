@@ -25,10 +25,10 @@ const BOOT_TIMEOUT_MS := 90000
 ##
 ## THE WORLD IS NAMED. `world_id` is the record the scene boots
 ## (`data/worlds/world_<id>.tres`), and the globe installs that record's paving
-## in its own boot -- so a probe that wants the bench passes "bench" and one
-## that measures the natural prototype shell passes "" (no world record, the
+## in its own boot -- so a probe that wants the shipped world passes "main" and
+## one that measures the natural prototype shell passes "" (no world record, the
 ## documented natural law). A non-empty id that has no record REFUSES the boot
-## by name: a probe may never measure an unnamed world and report the bench.
+## by name: a probe may never measure an unnamed world and call it a world.
 ##
 ## The meta is set BEFORE the scene enters the tree because `_world_data()`
 ## reads it in `_ready` (the round-32 gap: hand-setting the meta in one probe
@@ -81,7 +81,7 @@ static func natural_flat_m(globe: Node) -> float:
 	return float(Gen.SPAWN_FLAT_FULL_ANG) * float(globe.get("planet_radius"))
 
 
-## Back to the natural law (the documented no-world state). A bench boot after
+## Back to the natural law (the documented no-world state). A named boot after
 ## this must install its own paving again, which is the point.
 static func clear_paving() -> void:
 	load("res://scenes/worlds/terrain_gen.gd").install_plaza_flat(0.0, 0.0)

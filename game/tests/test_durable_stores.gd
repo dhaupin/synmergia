@@ -31,19 +31,40 @@
 ##      one without a decision reds this leg instead of quietly shipping a
 ##      player-writable authority.
 ##
+##      THE ONE NAMED AUTHORITY ROW (T162-SYN-8KHHK): the ban ledger
+##      (`core/utils/app_firewall.gd`, store "bans"). Its pin is deleted on
+##      purpose, and this is the receipt the message above asks for:
+##        * WHAT may be written: one row per banned account -- reason, issuer
+##          and expiry. Nothing that grants a privilege; a ban only refuses one.
+##        * WHO may write it: the OPERATOR's storage. The authoritative server
+##          reads the row before a join and at the identity door, and it is the
+##          server's store that decides. The client carries the same autoload,
+##          so a client-side copy is advisory: corrupting it can lock a player
+##          OUT of their own client, never IN to a server. That asymmetry is
+##          why this one authority row may be named while the eight above may
+##          not -- an RBAC bucket, a trust score or an order book has no
+##          server-side re-derivation, a ban does.
+##        * WHY named: a ban that dies with the process is not a ban. It rode
+##          the unnamed store, which is plain memory on a memory backend, so a
+##          restart forgot every ban (measured across a real process boundary
+##          in `test_ban_source` leg 0).
+##        * Receipt: labs/reports/T162-SYN-8KHHK_SECURITY_BAN_SOURCE.md
+##          ("who may write the row", and the fail-closed rule).
+##
 ## Run: godot --headless --path . --script res://tests/test_durable_stores.gd
 
 extends SceneTree
 
 const FACTORY := "res://adapters/backend_factory.gd"
 
-## Durable names with no consumer in game/ today. "inventories" and "vaults"
-## were wired in T0G06V-SYN-2MJ1T and "equipment" was retired (it is a field of
-## the inventory row, not a store); only the legacy "sessions" door is left.
-const UNCONSUMED_DURABLE_PIN := ["sessions"]
+## Durable names with no consumer in game/ today. Empty: "inventories" and
+## "vaults" were wired in T0G06V-SYN-2MJ1T, "equipment" was retired (it is a
+## field of the inventory row, not a store) and "sessions" was the last one --
+## T170-SYN-12TKW gave it its consumer, the reconnect registry in LoginService.
+const UNCONSUMED_DURABLE_PIN := []
 ## Manifest keys no code names today (a comment map, per the factory's own note).
-## Measured 51 after T0G0F9-SYN-GKV0M wired nine names (59 before).
-const PHANTOM_MANIFEST_MAX := 51
+## Measured 50 after T170-SYN-12TKW consumed "sessions" (51 before it).
+const PHANTOM_MANIFEST_MAX := 50
 ## Files under game/ that still build an unnamed DictStore. Counted when the
 ## round-5 law landed (46 files / 129 sites); T0G0F9-SYN-GKV0M named the five
 ## progress-ledger services and five more player-owned ledgers (death, vendor,
@@ -55,6 +76,7 @@ const UNNAMED_STORE_FILES_MAX := 31
 ## book can carry two services: "trade_history" holds the vendor's once-claimed
 ## rows AND TradeService's history, which the manifest has said all along.
 const NAMED_SERVICES := {
+	"sessions": ["res://core/services/login_service.gd"],
 	"mail": ["res://core/services/mail_service.gd"],
 	"housing": ["res://core/services/housing_service.gd"],
 	"inventories": ["res://core/services/inventory_service.gd"],
@@ -88,6 +110,7 @@ const NAMED_SERVICES := {
 ## once-claimed rows (`vendor:`) and TradeService's own history
 ## (`trade:history:`), which is what the manifest has said all along.
 const STORE_PREFIX := {
+	"sessions": ["session:"],
 	"mail": ["mail:"],
 	"housing": ["housing:"],
 	"inventories": ["inventory:"],
@@ -121,8 +144,6 @@ const AUTHORITY_UNNAMED := {
 		"bans, mutes and restrictions ARE the decision; a banned player who can delete the row is not banned. Needs STORAGE_BACKEND=postgres, not a user:// snapshot.",
 	"core/services/anticheat_service.gd":
 		"suspicion scores and ban records are the decision input; a client-editable score is a cheat. Needs a server-side backend.",
-	"core/utils/app_firewall.gd":
-		"firewall bans. Same law as the ban list: the client cannot own the row that refuses it.",
 	"core/services/auto_response_service.gd":
 		"exploit counters that TRIGGER moderation; a counter the client can reset never fires. Needs a server-side backend.",
 	"core/services/fairness_service.gd":

@@ -67,7 +67,43 @@ func _toggle_dashboard() -> void:
 	else:
 		_open_dashboard()
 
+## The door the keyring names (`gate_warden_keys.opens` lists "admin_shell"):
+## a body that does not hold every key never builds the panel. The gate is the
+## authority here -- this door does not re-resolve roles or mounts.
+func _ward_gate() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("WardGateService")) if tree and tree.root else null
+
+
+func _admin_door_open() -> bool:
+	var admin_id := _get_admin_id()
+	if admin_id == "":
+		return false
+	var gate := _ward_gate()
+	if gate == null or not gate.has_method("can_enter"):
+		return false
+	return bool(gate.can_enter(admin_id, "admin_shell"))
+
+
+func _refuse_dashboard() -> void:
+	if _toggle_btn != null and is_instance_valid(_toggle_btn):
+		_toggle_btn.set_pressed_no_signal(false)
+	GameLog.warn("AdminToolbar: admin_shell refused for %s (the keyring is closed)" % _get_admin_id())
+	var notif := _notification_service()
+	if notif != null and notif.has_method("notify"):
+		notif.notify(0, "The admin shell is sealed: a Warden's body and the keyring open it.",
+			"AdminToolbar", "admin_shell_refused", {})
+
+
+func _notification_service() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("NotificationService")) if tree and tree.root else null
+
+
 func _open_dashboard() -> void:
+	if not _admin_door_open():
+		_refuse_dashboard()
+		return
 	if _toggle_btn != null and is_instance_valid(_toggle_btn):
 		_toggle_btn.set_pressed_no_signal(true)
 	# Build the same script-built UIPanel the MenuManager and the gates use.
@@ -112,4 +148,6 @@ func _get_admin_id() -> String:
 			var id_val: Variant = player.call("get_id")
 			if id_val is String and id_val != "":
 				return id_val
-	return "admin_test"
+	# Fail closed: an invented id ("admin_test") is a client claim, and the
+	# keyring would then be asked about a body that does not exist.
+	return ""

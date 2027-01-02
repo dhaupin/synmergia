@@ -14,6 +14,13 @@ const NotifKind = preload("res://core/notifications/notification_kind.gd").Notif
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
 const KV_PERM_BAN_PREFIX: String = "firewall_ban:"
 const KV_TEMP_BAN_PREFIX: String = "firewall_temp_ban:"
+## T162-SYN-8KHHK: bans ride the NAMED "bans" store (BackendFactory's
+## DURABLE_STORES), not "default" -- "default" is plain memory on the memory
+## backend, so a ban died with the process while an in-process "restart" leg
+## passed (the same defect player_titles, guilds, mail and housing each had).
+## A ban keys off the ACCOUNT: one row covers every character of it, so a
+## second character cannot walk past a ban its sibling earned.
+const BAN_STORE_NAME: String = "bans"
 
 ## Generic gate lookup. AppFirewall is also instantiated in script-mode
 ## receipts where autoloads are absent, so a missing GateService fails open.
@@ -86,6 +93,11 @@ var _permanent_bans: Dictionary = {}
 ## Temporary bans: player_id -> {expires, reason}
 var _temporary_bans: Dictionary = {}
 
+## Ban rows that EXIST in the ledger but cannot be read: key -> why. A row we
+## cannot parse is not "no ban" -- it is a ban we cannot judge, so it refuses
+## entry (fail closed) and is reported to admins.
+var _unreadable_bans: Dictionary = {}
+
 ## Flagged IPs for monitoring: ip -> {flags, last_activity}
 var _flagged_ips: Dictionary = {}
 
@@ -126,6 +138,16 @@ func _ready() -> void:
 	# Initialize RulesEngine
 	_rules_engine = RulesEngineScript.new()
 	_load_bans()
+	# Name the ledger at boot. A process whose 'bans' store is missing still
+	# boots (the client shares this autoload), but it must SAY so here rather
+	# than discover it the first time a ban silently evaporates.
+	var st := ledger_status()
+	if not bool(st.get("ok", false)):
+		var why := str(st.get("reason", "unknown"))
+		GameLog.error("AppFirewall: ban ledger NOT available: %s" % why)
+		push_error("AppFirewall: ban ledger NOT available: %s" % why)
+	else:
+		GameLog.info("AppFirewall: ban ledger ready (%s via %s)" % [st.get("store", ""), st.get("backend", "")])
 
 	# Create scopes root-first: IP_Scope is the ROOT (no parent) and each
 	# following scope is a child of the previous, so WorldScope is the
@@ -413,12 +435,16 @@ func ban_player(player_id: String, reason: String, banned_by: String = "system")
 		GameLog.warn("AppFirewall: Ban denied by policy for %s: %s" % [player_id, result["reason"]])
 		return
 
-	_permanent_bans[player_id] = {
+	var key := ban_key(player_id)
+	_permanent_bans[key] = {
 		"reason": reason,
 		"banned_by": banned_by,
-		"timestamp": Time.get_unix_time_from_system()
+		"timestamp": Time.get_unix_time_from_system(),
+		"account": key,
+		"character": player_id
 	}
-	_persist_ban(player_id)
+	_unreadable_bans.erase(key)
+	_persist_ban(key)
 
 	var ip = _player_ips.get(player_id, "unknown")
 	ban_issued.emit(player_id, ip, reason, -1)
@@ -454,9 +480,12 @@ func issue_ban(player_id: String, reason: String, banned_by: String = "system", 
 ## Issue a temporary ban
 func temp_ban_player(player_id: String, duration_seconds: int, reason: String) -> void:
 	var expires := Time.get_unix_time_from_system() + duration_seconds
-	_temporary_bans[player_id] = {
+	var key := ban_key(player_id)
+	_temporary_bans[key] = {
 		"expires": expires,
-		"reason": reason
+		"reason": reason,
+		"account": key,
+		"character": player_id
 	}
 
 	var context := {
@@ -470,10 +499,11 @@ func temp_ban_player(player_id: String, duration_seconds: int, reason: String) -
 
 	# Policy check: if rule denies, revert and don't ban
 	if not result["allow"]:
-		_temporary_bans.erase(player_id)
+		_temporary_bans.erase(key)
 		GameLog.warn("AppFirewall: Temp ban denied by policy for %s: %s" % [player_id, result["reason"]])
 		return
-	_persist_ban(player_id)
+	_unreadable_bans.erase(key)
+	_persist_ban(key)
 
 	var ip = _player_ips.get(player_id, "unknown")
 	ban_issued.emit(player_id, ip, reason, duration_seconds)
@@ -493,11 +523,13 @@ func temp_ban_player(player_id: String, duration_seconds: int, reason: String) -
 
 ## Lift a ban
 func lift_ban(player_id: String) -> void:
-	var was_banned := _permanent_bans.has(player_id) or _temporary_bans.has(player_id)
+	var key := ban_key(player_id)
+	var was_banned := _permanent_bans.has(key) or _temporary_bans.has(key) or _unreadable_bans.has(key)
 
-	_permanent_bans.erase(player_id)
-	_temporary_bans.erase(player_id)
-	_clear_persisted_ban(player_id)
+	_permanent_bans.erase(key)
+	_temporary_bans.erase(key)
+	_unreadable_bans.erase(key)
+	_clear_persisted_ban(key)
 
 	if was_banned:
 		ban_lifted.emit(player_id)
@@ -516,25 +548,39 @@ func lift_ban(player_id: String) -> void:
 
 ## Check if player is banned
 func is_banned(player_id: String) -> bool:
-	if _permanent_bans.has(player_id):
+	var key := ban_key(player_id)
+	# A row we could not read is a ban we cannot judge: refuse, never admit.
+	if _unreadable_bans.has(key) or _unreadable_bans.has(player_id):
 		return true
-	if _temporary_bans.has(player_id):
-		var ban: Dictionary = _temporary_bans[player_id]
-		return ban["expires"] > Time.get_unix_time_from_system()
+	if _permanent_bans.has(key):
+		return true
+	if _temporary_bans.has(key):
+		var ban: Dictionary = _temporary_bans[key]
+		return float(ban.get("expires", 0.0)) > Time.get_unix_time_from_system()
 	return false
 
 ## Get ban info for a player
 func get_ban_info(player_id: String) -> Dictionary:
-	if _permanent_bans.has(player_id):
+	var key := ban_key(player_id)
+	if _unreadable_bans.has(key) or _unreadable_bans.has(player_id):
 		return {
 			"banned": true,
 			"permanent": true,
-			"reason": _permanent_bans[player_id]["reason"],
-			"banned_by": _permanent_bans[player_id]["banned_by"],
-			"timestamp": _permanent_bans[player_id]["timestamp"]
+			"reason": "the ban ledger holds a row this server cannot read",
+			"banned_by": "unknown",
+			"timestamp": 0.0,
+			"unreadable": true
 		}
-	if _temporary_bans.has(player_id):
-		var ban: Dictionary = _temporary_bans[player_id]
+	if _permanent_bans.has(key):
+		return {
+			"banned": true,
+			"permanent": true,
+			"reason": _permanent_bans[key]["reason"],
+			"banned_by": _permanent_bans[key]["banned_by"],
+			"timestamp": _permanent_bans[key]["timestamp"]
+		}
+	if _temporary_bans.has(key):
+		var ban: Dictionary = _temporary_bans[key]
 		return {
 			"banned": true,
 			"permanent": false,
@@ -603,43 +649,141 @@ func get_ip_players(ip: String) -> Array:
 ## the other kind's row for the same player, so one player has one live ban
 ## row in the store.
 
+## The one ban ledger. Every read and write goes through this helper, so the
+## store NAME is stated once (a second `DictStore.new()` defaulted to
+## "default" would silently be a second, non-durable book).
+func _ban_store() -> DictStore:
+	return DictStore.new(BAN_STORE_NAME)
+
+## The ledger's readiness, stated by name. `DictStore._ensure_store` falls
+## back to a process-local memory store when the named store is not
+## registered -- and even registers that fallback under the name -- so a
+## deployment missing `bans` looks healthy while every ban dies with the
+## process. This asks the registry directly, before that fallback can lie.
+## `registry` is an explicit seam so a receipt can prove the missing case.
+func ledger_status(registry: Variant = null) -> Dictionary:
+	var reg: Variant = registry
+	if reg == null:
+		var loop := Engine.get_main_loop() as SceneTree
+		if loop == null or loop.root == null:
+			return {"ok": false, "store": BAN_STORE_NAME, "reason": "no scene tree to resolve the ban ledger"}
+		reg = loop.root.get_node_or_null(NodePath("AdapterRegistry"))
+	if reg == null:
+		return {"ok": false, "store": BAN_STORE_NAME, "reason": "no AdapterRegistry, so the '%s' store cannot be resolved" % BAN_STORE_NAME}
+	if not reg.has_method("get_persistence"):
+		return {"ok": false, "store": BAN_STORE_NAME, "reason": "AdapterRegistry has no get_persistence door"}
+	var store: Variant = reg.call("get_persistence", BAN_STORE_NAME)
+	if store == null:
+		return {
+			"ok": false,
+			"store": BAN_STORE_NAME,
+			"reason": "the named '%s' store is not registered (BackendFactory STORE_MANIFEST + DURABLE_STORES); bans would fall back to process-local memory and die with the process" % BAN_STORE_NAME
+		}
+	var backend := str(store.get_class())
+	var script = store.get_script() if store is Object else null
+	if script != null and script.resource_path != "":
+		backend = script.resource_path.get_file()
+	return {"ok": true, "store": BAN_STORE_NAME, "backend": backend}
+
+
+## "" when the ledger can hold a ban, else the named refusal. The server door
+## and the character door both read this one function.
+func ledger_refusal() -> String:
+	var st := ledger_status()
+	if bool(st.get("ok", false)):
+		return ""
+	return str(st.get("reason", "the ban ledger is unavailable"))
+
+## The account a ban id belongs to, or "" when it cannot be resolved (script
+## mode, an unknown id, or a ban issued before the account existed). An
+## unresolvable id keys on itself: a ban must never evaporate because a
+## lookup failed.
+func _account_for(id: String) -> String:
+	if id == "":
+		return ""
+	var loop := Engine.get_main_loop() as SceneTree
+	if loop == null:
+		return ""
+	var acct = loop.root.get_node_or_null(NodePath("AccountService"))
+	if acct == null or not acct.has_method("get_account_by_character"):
+		return ""
+	var row: Variant = acct.call("get_account_by_character", id)
+	if row is Dictionary:
+		return str((row as Dictionary).get("id", ""))
+	return ""
+
+## The key a ban is stored and read under: the account when known, else the id
+## itself. ONE key per ban, so a character and its account can never disagree.
+func ban_key(id: String) -> String:
+	var acct := _account_for(id)
+	return acct if acct != "" else id
+
+## Every id that reaches the same ban row (the account and each of its
+## characters are one ban). Used by the session enforcer.
+func ids_sharing_ban(id: String) -> Array:
+	var key := ban_key(id)
+	var out: Array = [id]
+	if key != id:
+		out.append(key)
+	return out
+
 func _load_bans() -> void:
-	var store := DictStore.new()
+	var store := _ban_store()
 	var now: float = Time.get_unix_time_from_system()
+	# A LOAD, not a merge. The store is the source of truth and memory is its
+	# cache, so a row the store no longer holds must leave memory too -- an
+	# unban written by another shard was never seen here, and the sweep kept
+	# dropping the player it had freed.
+	_permanent_bans.clear()
+	_temporary_bans.clear()
+	_unreadable_bans.clear()
 	var permanent: Dictionary = store.load_prefix(KV_PERM_BAN_PREFIX)
 	for key in permanent.keys():
+		var id := str(key).substr(KV_PERM_BAN_PREFIX.length())
 		var row: Variant = permanent[key]
-		if row is Dictionary:
-			_permanent_bans[str(key).substr(KV_PERM_BAN_PREFIX.length())] = row
+		# A row that EXISTS but cannot be read is a ban we cannot judge.
+		# Reading it as "no ban" let a damaged ledger admit the player it
+		# was meant to hold out, so it refuses entry instead.
+		if not (row is Dictionary) or not (row as Dictionary).has("reason"):
+			_unreadable_bans[id] = "unreadable permanent ban row"
+			continue
+		_permanent_bans[id] = row
 	var temporary: Dictionary = store.load_prefix(KV_TEMP_BAN_PREFIX)
 	for key in temporary.keys():
+		var id := str(key).substr(KV_TEMP_BAN_PREFIX.length())
 		var row: Variant = temporary[key]
-		if not (row is Dictionary):
+		if not (row is Dictionary) or not (row as Dictionary).has("expires"):
+			_unreadable_bans[id] = "unreadable temporary ban row"
 			continue
 		if float((row as Dictionary).get("expires", 0.0)) > now:
-			_temporary_bans[str(key).substr(KV_TEMP_BAN_PREFIX.length())] = row
+			_temporary_bans[id] = row
 		else:
 			store.erase(key)
 
 func _persist_ban(player_id: String) -> void:
-	var store := DictStore.new()
-	if _permanent_bans.has(player_id):
-		store.set_value(KV_PERM_BAN_PREFIX + player_id, _permanent_bans[player_id])
-		store.erase(KV_TEMP_BAN_PREFIX + player_id)
-	elif _temporary_bans.has(player_id):
-		store.set_value(KV_TEMP_BAN_PREFIX + player_id, _temporary_bans[player_id])
-		store.erase(KV_PERM_BAN_PREFIX + player_id)
+	var store := _ban_store()
+	var key := ban_key(player_id)
+	if _permanent_bans.has(key):
+		store.set_value(KV_PERM_BAN_PREFIX + key, _permanent_bans[key])
+		store.erase(KV_TEMP_BAN_PREFIX + key)
+	elif _temporary_bans.has(key):
+		store.set_value(KV_TEMP_BAN_PREFIX + key, _temporary_bans[key])
+		store.erase(KV_PERM_BAN_PREFIX + key)
 	else:
-		clear_ban_rows(player_id)
+		clear_ban_rows(key)
 
 func _clear_persisted_ban(player_id: String) -> void:
 	clear_ban_rows(player_id)
 
-## Erase both stored ban rows for a player (lift, expiry, or a denied ban).
+## Erase both stored ban rows for an id (lift, expiry, or a denied ban). The
+## row key is the ACCOUNT when it resolves, so a lift reaches the whole
+## account rather than one character of it.
 func clear_ban_rows(player_id: String) -> void:
-	var store := DictStore.new()
-	store.erase(KV_PERM_BAN_PREFIX + player_id)
-	store.erase(KV_TEMP_BAN_PREFIX + player_id)
+	var store := _ban_store()
+	var key := ban_key(player_id)
+	store.erase(KV_PERM_BAN_PREFIX + key)
+	store.erase(KV_TEMP_BAN_PREFIX + key)
+	_unreadable_bans.erase(key)
 
 ## ============================================================================
 ## CLEANUP

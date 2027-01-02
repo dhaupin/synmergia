@@ -28,4 +28,43 @@ if [ "$ANSWERED" != "$VERSION" ]; then
     exit 2
 fi
 
+# The index (README.md's lane table) is DERIVED from the rows, so the gate
+# regenerates it with the CLI's own writer instead of trusting a hand-updated
+# line. Three consecutive merges left it one row behind and turned `cairn` red
+# for every lane, because a stale index is a bookkeeping miss, not a defect in
+# the PR that trips over it. `fmt` is NOT the door here: through npx it is a
+# silent no-op (the argv guard below), so this uses the resolved CLI and
+# `index`, which is the writer the file itself names.
+#
+# A lane that adds a row should still commit the regenerated index with it --
+# the note says so -- but forgetting it can no longer block someone else.
+index_sum() {
+    [ -f "$STORE/README.md" ] && cksum "$STORE/README.md" | cut -d' ' -f1-2 || echo missing
+}
+BEFORE=$(index_sum)
+if ! OUT=$(node "$CLI" index "$STORE" 2>&1); then
+    echo "tasks gate: the index could not be regenerated -- the ROWS are the problem, not the index:" >&2
+    echo "$OUT" >&2
+    exit 2
+fi
+AFTER=$(index_sum)
+if [ "$BEFORE" != "$AFTER" ]; then
+    echo "tasks gate: index regenerated from the rows -- commit $STORE/README.md with your row" >&2
+fi
+
+# The day indexes are DERIVED from the round files (`log/<date>/<round>.md`), so
+# they are regenerated here rather than hand-merged: the old append-per-date log
+# conflicted on every cross-lane merge (`labs/prd-task-logs.md`). A lane that
+# forgets to regenerate gets a warning, not a blocked merge -- the next run of
+# this gate writes it.
+if [ -f "$STORE/../scripts/tasks_log.py" ] || [ -f scripts/tasks_log.py ]; then
+    if ! python3 scripts/tasks_log.py index --all --check >/dev/null 2>&1; then
+        if python3 scripts/tasks_log.py index --all >/dev/null 2>&1; then
+            echo "tasks gate: log indexes regenerated from the round files -- commit $STORE/log/<date>.md" >&2
+        else
+            echo "tasks gate: the log indexes could not be regenerated" >&2
+        fi
+    fi
+fi
+
 exec node "$CLI" check "$STORE" --strict --reports "$STORE/reports"

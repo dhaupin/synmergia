@@ -35,6 +35,7 @@ import {
   loadDeclaration,
   updateBaselineDoc,
 } from './data_graph_docs.mjs';
+import { unlistedOrphanFailures } from './leaf_manifest_rule.mjs';
 
 const sha256 = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
@@ -273,11 +274,11 @@ test('graph report totals and family counts match the generated declaration', ()
   const decl = loadDeclaration(DECLARATION);
   assert.deepEqual(report.totals, {
     families: 62,
-    records: 1730,
-    edges: 7160,
-    orphans: 108,
+    records: 1742,
+    edges: 7205,
+    orphans: 100,
     checkFirst: 0,
-    leaves: 108,
+    leaves: 100,
     dangling: 0,
     baselined: 0,
     unbaselined: 0,
@@ -296,16 +297,16 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    'ff7e999e391afa1df2680e818fd3f99e4c981f71383a7f05a0f2740a5cbd61d1',
+    'fb0433256a25cd8d4d10cb0c173ad02f758b8aa91c678760075d3939027dbb8a',
   );
 });
 
 test('graph report orphan list is pinned and isolated in both directions', () => {
   const report = graphReport();
-  assert.equal(report.orphans.length, 108);
+  assert.equal(report.orphans.length, 100);
   assert.equal(report.orphans.filter((o) => o.checkFirst).length, 0);
-  assert.equal(report.orphans.filter((o) => o.leaf !== null).length, 108);
-  assert.equal(sha256(report.orphans.map((o) => o.entryId)), '8b2cb3aa78a2d4b6f7252d19506e2a4216658d32c53c131a00bfa0843d1e2287');
+  assert.equal(report.orphans.filter((o) => o.leaf !== null).length, 100);
+  assert.equal(sha256(report.orphans.map((o) => o.entryId)), 'fb0260fe159a7a498ba76e296140bade9946c996c93a31e6dc23f8d1d4f34327');
   assert.equal(
     sha256(report.orphans.filter((o) => o.checkFirst).map((o) => o.entryId)),
     '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945',
@@ -313,7 +314,7 @@ test('graph report orphan list is pinned and isolated in both directions', () =>
   assert.deepEqual(report.orphans.filter((o) => o.checkFirst).map((o) => o.entryId), []);
   assert.equal(
     sha256(report.orphans.filter((o) => o.leaf !== null).map((o) => [o.entryId, o.leaf])),
-    '9f00202618c12cadea0d081da6e18cb6f3614dbccecefdfff1232c76b29bd576',
+    'aa24e40804196f06bf8bd98b221571481960bb07e097878abcd217e1eabc8f6c',
   );
   const entries = new Set(buildCodex().flatMap((c) => c.entries.map((e) => e.id)));
   const index = relatedIndex();
@@ -385,8 +386,8 @@ test('graph report orphan list is pinned and isolated in both directions', () =>
     assert.ok(!decl.leaves.some((l) => l.record === record), `${record} is not declared`);
   }
   const manifest = JSON.parse(readFileSync(new URL('../game/data/leaf_manifest.json', import.meta.url), 'utf-8'));
-  assert.equal(manifest.leaves.length, 108, 'leaf manifest carries all 108 leaves');
-  assert.equal(decl.leaves.length, 108);
+  assert.equal(manifest.leaves.length, 100, 'leaf manifest carries all 100 leaves');
+  assert.equal(decl.leaves.length, 100);
   for (const record of cutRecords) {
     assert.ok(!manifest.leaves.some((l) => l.path === `game/data/${record}`), `${record} is absent from the manifest`);
   }
@@ -395,20 +396,26 @@ test('graph report orphan list is pinned and isolated in both directions', () =>
     assert.ok(leaf.reader && leaf.reader.file && leaf.reader.symbol, `${leaf.path} names its reader`);
     assert.ok(Number.isInteger(leaf.round) && leaf.round >= 5, `${leaf.path} names its round`);
   }
-  // Round 11: the DEV_ONLY bench leaf names its real runtime scanner reader,
-  // not the test-only GlobeBoot helper that merely uses it in probes.
-  const benchLeaf = manifest.leaves.find((l) => l.path === 'game/data/worlds/world_bench.tres');
-  assert.deepEqual(benchLeaf?.reader, {
-    file: 'game/core/frame/srv/world_registry.gd',
-    symbol: 'load_worlds',
-  });
-  assert.match(benchLeaf?.reason || '', /WorldRegistry\.load_worlds/);
   // Every declared leaf is an orphan, so no leaf is silently ignored.
-  assert.equal(decl.leaves.length, 108);
+  assert.equal(decl.leaves.length, 100);
   for (const leaf of decl.leaves) {
     const rel = (o) => String(o.source || '').replace(/^game\/data\//, '');
     assert.ok(report.orphans.some((o) => o.leaf === leaf.reason && rel(o) === leaf.record), `${leaf.record} is an orphan leaf`);
   }
+});
+
+test('leaf manifest gate lists every orphan and refuses an unlisted new orphan (negative control)', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../game/data/leaf_manifest.json', import.meta.url), 'utf-8'));
+  const report = graphReport();
+  assert.deepEqual(unlistedOrphanFailures(manifest.leaves, report.orphans), []);
+  const unlisted = {
+    source: 'game/data/models/props/probe_unlisted.tres',
+    entryId: 'models:probe_unlisted',
+    checkFirst: true,
+  };
+  const failures = unlistedOrphanFailures(manifest.leaves, [...report.orphans, unlisted]);
+  assert.equal(failures.length, 1);
+  assert.match(failures[0], /probe_unlisted.*check-first/);
 });
 
 test('new declared edges close monster skills, model paths, houses, achievements and worlds', () => {
@@ -422,10 +429,6 @@ test('new declared edges close monster skills, model paths, houses, achievements
     assert.ok(!report.orphans.some((o) => o.entryId === id), `${id} is linked, not an orphan`);
   }
   assert.equal(report.orphans.find((o) => o.entryId === 'consumables:tea_kelp_broth'), undefined, 'tea_kelp_broth is linked by the Causeway Reliquary loot table, not a leaf');
-  const bench = report.orphans.find((o) => o.entryId === 'worlds:bench');
-  assert.ok(bench, 'the DEV_ONLY bench world is an orphan leaf');
-  assert.equal(bench.checkFirst, false);
-  assert.match(bench.leaf || '', /DEV_ONLY 100 m test bench/);
   assert.deepEqual(relatedForEntry('worlds:moon').incoming.map((g) => [g.family, g.links.map((l) => [l.entryId, l.fields])]), [
     ['biomes', [
       ['biomes:biome_moon_crater', ['world_id']],
@@ -437,9 +440,13 @@ test('new declared edges close monster skills, model paths, houses, achievements
   assert.deepEqual(relatedForEntry('achievements:ob_first_skill').incoming.map((g) => [g.family, g.links.map((l) => l.entryId)]), [
     ['achievements', ['achievements:ob_first_kill']],
   ]);
-  assert.equal(decl.pathEdges.length, 4);
-  assert.ok(decl.pathEdges.filter((e) => e.family !== 'mounts').every((e) => e.kind === 'virtual' && e.pattern === 'res://data/models/props/<model>.glb'));
+  assert.equal(decl.pathEdges.length, 5);
+  assert.ok(decl.pathEdges.filter((e) => e.family !== 'mounts' && e.family !== 'gliders').every((e) => e.kind === 'virtual' && e.pattern === 'res://data/models/props/<model>.glb'));
   assert.ok(decl.pathEdges.some((e) => e.family === 'mounts' && e.field === 'model_path' && e.target === 'models' && e.kind === 'virtual' && e.pattern === 'res://data/models/mounts/<model>.glb'));
+  assert.ok(decl.pathEdges.some((e) => e.family === 'gliders' && e.field === 'model_path' && e.target === 'models' && e.kind === 'virtual' && e.pattern === 'res://data/models/gliders/<model>.glb'));
+  for (const id of ['models:glider_drift_kite', 'models:glider_weaver_kite', 'oceans:ocean_deep_root_pool']) {
+    assert.ok(!report.orphans.some((o) => o.entryId === id), `${id} is linked, not an orphan`);
+  }
   assert.deepEqual(decl.deepEdges, [
     {
       family: 'dialogues',

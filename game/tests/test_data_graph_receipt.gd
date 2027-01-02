@@ -19,12 +19,16 @@ extends SceneTree
 const Families = preload("res://core/data/relation_families.gd")
 const DECL_PATH := "res://data/relations.json"
 const FAMILY_COUNT := 62
-const EDGE_COUNT := 155
-const LEAF_COUNT := 108
-const FAMILY_HASH := "6c1c43c0880e716c07e69111171c216a4d34ef9bc8e0bb3d3a208218fa1abff7"
+const EDGE_COUNT := 157
+const LEAF_COUNT := 100
+const FAMILY_HASH := "f413a70347c61b4e56236d847bd3e1546c8c0e1ce8be15009d6bb41d62f1fc53"
 ## Round 14 added mail_posts delivery/parcel/quest edges and events.affected_zones;
-## tea_kelp_broth is now linked by the Causeway Reliquary loot table (108 leaves).
-const EDGE_HASH := "84cb0bace3021e23e39c8234fd6a1a8fa821171970e8be94964c9def8940383c"
+## round 16 added titles.unlock_faction; round 17 adds lore_sources.landmark_id
+## and the gliders family schema is GliderData (GliderData extends MountData).
+## Round 18 adds gliders.model_path -> models (cuts the 6 glider model leaves)
+## and quests.objectives.record_id -> oceans (one swim quest names its pool).
+## tea_kelp_broth is linked by the Causeway Reliquary loot table (100 leaves).
+const EDGE_HASH := "dade93ed163d13975e220cf98fc707ac2d14b3fdf5b85224a6e75f7c535c4b4f"
 
 const KEPT_RESIDUE := {
 	"enemies.secondary_loot_table_id": ["ref", "loot_tables"],
@@ -188,8 +192,10 @@ func _run() -> void:
 		edge_map.get("dialogue_variants.last_band", []) == ["ref", "biomes", false])
 	_check("dialogue nodes carry an optional place_id -> zones/biomes nested edge (T151)",
 		edge_map.get("dialogues.nodes.place_id", []) == ["nested", "zones+biomes", false])
-	_check("quest steps carry an optional record_id -> item/enemy/place/recipe families nested edge (T156)",
-		edge_map.get("quests.objectives.record_id", []) == ["nested", "weapons+armors+accessories+resources+items+consumables+gliders+enemies+zones+biomes+npc+recipes", false])
+	_check("quest steps carry an optional record_id -> item/enemy/place/recipe/ocean families nested edge (T156)",
+		edge_map.get("quests.objectives.record_id", []) == ["nested", "weapons+armors+accessories+resources+items+consumables+gliders+enemies+zones+biomes+npc+recipes+oceans", false])
+	_check("gliders carry a model_path -> models path edge (round 18)",
+		edge_map.get("gliders.model_path", []) == ["virtual", "models", true])
 	_check("quest records carry an optional faction_reward -> factions ref (T157)",
 		edge_map.get("quests.faction_reward", []) == ["ref", "factions", false])
 	_check("mail posts carry a literal once-only delivery key (round 14)",

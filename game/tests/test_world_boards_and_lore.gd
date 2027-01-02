@@ -184,7 +184,17 @@ func _run() -> void:
 
 	# --- B. LORE SOURCES: prose, references, ties -----------------------------
 	var sources: Array = ds.get_all_lore_sources()
-	_check(sources.size() == 14, "fourteen hub lore sources are declared (got %d)" % sources.size())
+	var hub_sources: Array = []
+	var landmark_sources: Array = []
+	for src in sources:
+		if src == null:
+			continue
+		if str(src.landmark_id) != "":
+			landmark_sources.append(src)
+		else:
+			hub_sources.append(src)
+	_check(sources.size() == 27 and hub_sources.size() == 14 and landmark_sources.size() == 13,
+		"fourteen hub lore sources and thirteen landmark readables are declared (got %d total / %d hub / %d landmark)" % [sources.size(), hub_sources.size(), landmark_sources.size()])
 	var lore_bad: Array = []
 	var lore_zones := {}
 	var tie_count := 0
@@ -213,9 +223,10 @@ func _run() -> void:
 		else:
 			if (zone.npcs as Array).is_empty():
 				lore_bad.append("%s: zone %s has no NPCs" % [sid, str(src.zone_id)])
-			if lore_zones.has(str(src.zone_id)):
-				lore_bad.append("%s: duplicate lore source in zone %s" % [sid, str(src.zone_id)])
-			lore_zones[str(src.zone_id)] = sid
+			if str(src.landmark_id) == "":
+				if lore_zones.has(str(src.zone_id)):
+					lore_bad.append("%s: duplicate lore source in zone %s" % [sid, str(src.zone_id)])
+				lore_zones[str(src.zone_id)] = sid
 		# At least one real record reference beside the zone: NPC, quest or faction.
 		var refs := 0
 		var name_candidates: Array = []
@@ -262,6 +273,12 @@ func _run() -> void:
 			lore_bad.append("%s: body names none of its referenced records (%s)" % [sid, str(name_candidates)])
 	_check(lore_bad.is_empty(), "every lore source has real 3-8 sentence prose naming a real record, no filler", str(lore_bad))
 	_check(tie_count >= 2, "at least two lore sources tie to an existing quest or faction (got %d)" % tie_count)
+	var landmark_bad: Array = []
+	for src in landmark_sources:
+		var lm = ds.get_landmark(str(src.landmark_id))
+		if lm == null or not lm.has_position() or str(lm.zone_id) != str(src.zone_id) or str(lm.world_id) != "main":
+			landmark_bad.append("%s -> %s" % [str(src.id), str(src.landmark_id)])
+	_check(landmark_bad.is_empty(), "every landmark readable names a placed main-world landmark in its own zone", str(landmark_bad))
 	var missing_lore: Array = []
 	for zid in board_zones.keys():
 		if not lore_zones.has(zid):

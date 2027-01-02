@@ -1991,6 +1991,10 @@ func _build_hub_readables() -> void:
 		for src in ds.get_all_lore_sources():
 			if src == null:
 				continue
+			if "landmark_id" in src and str(src.landmark_id) != "":
+				if _spawn_landmark_lore_prop(VP, ds, src):
+					made += 1
+				continue
 			if _spawn_readable_prop(VP, ds, "lore", str(src.id), str(src.zone_id), \
 					str(src.display_name), str(src.kind), src.world_offset):
 				made += 1
@@ -2028,6 +2032,46 @@ func _spawn_readable_prop(VP: GDScript, ds, kind: String, record_id: String,
 	var dir: Vector3 = pos.normalized()
 	if dir.length_squared() > 0.0001:
 		_align_radial(node, dir)
+	return true
+
+
+## A landmark readable (round 17): a lore source that names a landmark stands
+## at that landmark's own seat, not at the zone bind point. Its world_offset is
+## a tangent-frame offset from the landmark's dir; the node is seated on the
+## drawn ground at that spot, and only a landmark the world actually built can
+## carry one.
+func _spawn_landmark_lore_prop(VP: GDScript, ds, src) -> bool:
+	if ds == null or not ds.has_method("get_landmark"):
+		return false
+	var lm_id := str(src.landmark_id)
+	var lm = ds.get_landmark(lm_id)
+	if lm == null or not lm.has_position():
+		return false
+	if "world_id" in lm and str(lm.world_id) != "" and str(lm.world_id) != "main":
+		return false
+	if not biome_landmarks.has(lm_id):
+		return false
+	var dir: Vector3 = lm.dir_normalized()
+	var BL: GDScript = load("res://entities/biome_landmark.gd")
+	if BL == null:
+		return false
+	var frame: Basis = BL.surface_basis(dir)
+	var offset: Vector3 = src.world_offset
+	var local: Vector3 = frame.x * offset.x + frame.z * offset.z
+	var spot: Vector3 = (dir * planet_radius + local).normalized()
+	var h: float = 0.0
+	if clipmap != null and clipmap.has_method("walk_surface_h"):
+		h = float(clipmap.walk_surface_h(spot))
+	else:
+		h = TerrainGenRef.terrain_height(spot, TerrainGenRef.world_seed_bytes())
+	var node: Node3D = VP.new()
+	node.name = "Readable_" + str(src.id)
+	node.call("setup", "lore", str(src.id), str(src.zone_id), str(src.display_name), str(src.kind))
+	world_root.add_child(node)
+	# world_offset.y lifts a readable onto a raised structure deck (the
+	# Sundered Strait tide beacon); every ground-seat source leaves it 0.
+	node.position = spot * (planet_radius + TILE_LIFT + h + offset.y)
+	_align_radial(node, spot)
 	return true
 ## The village's plaza fill and the law that owns its energy (round 41).
 var _village_fill: OmniLight3D = null

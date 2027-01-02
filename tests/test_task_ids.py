@@ -288,3 +288,35 @@ def test_repository_task_log_is_clean_for_new_keys():
     # The board is a pointer since 2026-12-31; the store holds the work.
     assert state.rows == []
     assert (root / "labs/tasks/tasks.config.json").is_file()
+
+
+def test_a_lane_tag_is_a_lane_segment_not_a_hex_chunk():
+    """`SYN-SCALE` is the lane plus the work; the nonce is still the last 5."""
+    rows = parse_task_rows(
+        "Task key: T001-SYN-SCALE-ABCDE\n"
+        "Task key: T002-SYN-ART\n"
+        "| T003 - SYN-UX-FGHJK | done |\n"
+    )
+    assert [(row.number, row.lane, row.nonce) for row in rows] == [
+        (1, "SYN-SCALE", "ABCDE"),
+        (2, "SYN-ART", None),
+        (3, "SYN-UX", "FGHJK"),
+    ]
+    assert rows[0].key == "T001-SYN-SCALE-ABCDE"
+    assert rows[0].base_key == "T001-SYN-SCALE"
+    assert canonical_lane("syn-scale") == "SYN-SCALE"
+
+
+def test_a_round_log_is_read_from_the_day_directory(tmp_path: Path):
+    """The log is one file per round under `log/<date>/`, so a mention there counts."""
+    (tmp_path / "labs/reports").mkdir(parents=True)
+    (tmp_path / "labs/tasks/log/2026-12-31").mkdir(parents=True)
+    (tmp_path / "labs/TASKS.md").write_text("# retired\n\nSee labs/tasks/.\n")
+    (tmp_path / "labs/reports/T003_SYN_MNPQR_RECEIPT.md").write_text("# r\n")
+    (tmp_path / "labs/tasks/log/2026-12-31/T003-SYN-MNPQR.md").write_text(
+        "# T003-SYN-MNPQR -- round\n\nThe receipt is T003-SYN-MNPQR.\n"
+    )
+
+    state = collect_local(tmp_path)
+
+    assert check_local(state) == []

@@ -136,7 +136,7 @@
     },
     {
       "key": "gliders",
-      "schema": "MountData",
+      "schema": "GliderData",
       "idPrefix": "",
       "category": "mounts",
       "codexCategory": "gliders"
@@ -934,6 +934,13 @@
     },
     {
       "family": "lore_sources",
+      "field": "landmark_id",
+      "target": "landmarks",
+      "kind": "ref",
+      "required": false
+    },
+    {
+      "family": "lore_sources",
       "field": "npc_id",
       "target": "npc",
       "kind": "ref",
@@ -1163,7 +1170,8 @@
         "zones",
         "biomes",
         "npc",
-        "recipes"
+        "recipes",
+        "oceans"
       ],
       "kind": "nested",
       "required": false
@@ -1770,30 +1778,6 @@
       "reason": "code-owned default: playable species resolve 'hitbox_player' through DataService.resolve_player_hitbox_profile (core/services/data_service.gd:1270); no data record names it"
     },
     {
-      "record": "models/gliders/glider_drift_kite.tres",
-      "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
-    },
-    {
-      "record": "models/gliders/glider_gullwing_shade.tres",
-      "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
-    },
-    {
-      "record": "models/gliders/glider_reclaimer_ribs.tres",
-      "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
-    },
-    {
-      "record": "models/gliders/glider_sewn_swallow.tres",
-      "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
-    },
-    {
-      "record": "models/gliders/glider_storm_spine.tres",
-      "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
-    },
-    {
-      "record": "models/gliders/glider_weaver_kite.tres",
-      "reason": "code-only: GliderVisual.model_for resolves the ModelData record named by a glider MountData model_path; no data record points at the model row"
-    },
-    {
       "record": "models/markers/marker_ancient_door.tres",
       "reason": "code-only: entities/ancient_door.gd mounts it through its exported model_id; no data record names it"
     },
@@ -1835,10 +1819,6 @@
     },
     {
       "record": "oceans/lava_underglow_lake.tres",
-      "reason": "code-owned: OceanService scans data/oceans and resolves volumes by id; no data record names it"
-    },
-    {
-      "record": "oceans/ocean_deep_root_pool.tres",
       "reason": "code-owned: OceanService scans data/oceans and resolves volumes by id; no data record names it"
     },
     {
@@ -2004,10 +1984,6 @@
     {
       "record": "titles/title_veteran.tres",
       "reason": "code-owned: PlayerManager.level_up -> TitleService._grant_level_titles grants LEVEL-method titles at unlock_level 50 (core/services/title_service.gd); no data record points at it"
-    },
-    {
-      "record": "worlds/world_bench.tres",
-      "reason": "DEV_ONLY 100 m test bench: WorldService._bind_registry_seed calls WorldRegistry.load_worlds, which scans data/worlds at boot; GlobeWorld._world_data reads it when a test boots world id 'bench' (content_world points at main and no data record targets it)"
     }
   ],
   "virtualFamilies": {
@@ -2020,6 +1996,14 @@
       "target": "models",
       "kind": "virtual",
       "pattern": "res://data/models/props/<model>.glb",
+      "required": true
+    },
+    {
+      "family": "gliders",
+      "field": "model_path",
+      "target": "models",
+      "kind": "virtual",
+      "pattern": "res://data/models/gliders/<model>.glb",
       "required": true
     },
     {

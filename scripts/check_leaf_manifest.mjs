@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { graphReportForData } from '../src/lib/codex.ts';
 import { buildGodotDataPayload } from './sync_godot_data.ts';
 import { buildBootReachability, checkReaderReachability, hasSymbolDefinition } from './leaf_reachability.mjs';
+import { unlistedOrphanFailures } from './leaf_manifest_rule.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const MANIFEST_PATH = join(ROOT, 'game', 'data', 'leaf_manifest.json');
@@ -127,11 +128,8 @@ for (const leaf of leaves) {
 
 // 2. Every graph orphan (including a brand-new check-first leaf) needs an
 //    entry, and every declared leaf must be in the manifest.
-for (const orphan of report.orphans) {
-  const path = normalize(orphan.source);
-  if (!byPath.has(path)) {
-    fail(`new leaf with no manifest entry: ${path}${orphan.checkFirst ? ' (check-first orphan)' : ''}`);
-  }
+for (const message of unlistedOrphanFailures(leaves, report.orphans)) {
+  fail(message);
 }
 for (const declared of declLeaves) {
   const path = `game/data/${normalize(declared.record)}`;

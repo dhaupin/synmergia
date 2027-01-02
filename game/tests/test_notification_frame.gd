@@ -206,10 +206,16 @@ func _initialize() -> void:
 	if ac == null:
 		_fail("AdminCommands autoload missing -- cannot exercise admin dispatch")
 	else:
+		# T162-SYN-8KHHK: /ban and /unban ask BanAuthority first, which
+			# resolves the caller's GM-class character from the account book.
+			# A bare id is refused (correctly), so the audit legs below run as
+			# a REAL staff account -- and the refusal gets its own leg after.
+		_seed_staff("frame_admin_alice", "frame_staff_account")
+		_seed_staff("frame_admin_bob", "frame_staff_account_b")
 		# /ban
 		_notif.reset_dedupe()
 		ac.set("_caller", "frame_admin_alice")
-		ac.call("_cmd_ban", ["frame_ac_ban", "spam"])
+		var ban_res: Dictionary = ac.call("_cmd_ban", ["frame_ac_ban", "spam"])
 		await process_frame
 		var ban_hist: Array = _notif.get_history("admins", 100)
 		var ban_alert: bool = false
@@ -221,7 +227,7 @@ func _initialize() -> void:
 		if ban_alert:
 			_ok("AdminCommands /ban dispatches ADMIN_ALERT")
 		else:
-			_fail("AdminCommands /ban did not produce ADMIN_ALERT")
+			_fail("AdminCommands /ban did not produce ADMIN_ALERT (%s)" % str(ban_res.get("message", "")))
 
 		# /kick -- both player-facing SECURITY_BLOCKED and admin
 		# ADMIN_ALERT must fire (player wants to know they were
@@ -270,7 +276,7 @@ func _initialize() -> void:
 		# /unban
 		_notif.reset_dedupe()
 		ac.set("_caller", "frame_admin_bob")
-		ac.call("_cmd_unban", ["frame_ac_ban"])
+		var unban_res: Dictionary = ac.call("_cmd_unban", ["frame_ac_ban"])
 		await process_frame
 		var unban_hist: Array = _notif.get_history("admins", 100)
 		var unban_alert: bool = false
@@ -282,7 +288,31 @@ func _initialize() -> void:
 		if unban_alert:
 			_ok("AdminCommands /unban dispatches ADMIN_ALERT")
 		else:
-			_fail("AdminCommands /unban did not produce ADMIN_ALERT")
+			_fail("AdminCommands /unban did not produce ADMIN_ALERT (%s)" % str(unban_res.get("message", "")))
+
+		# /ban by a caller with no GM-class character: refused, no ban
+		# written, and NO admin alert -- an unauthorised attempt is not an
+		# admin action, so it must not read as one in the audit feed.
+		_notif.reset_dedupe()
+		ac.set("_caller", "frame_plain_user")
+		var refused: Dictionary = ac.call("_cmd_ban", ["frame_ac_refused", "spam"])
+		await process_frame
+		var refused_alert: bool = false
+		for n in _notif.get_history("admins", 100):
+			var d: Dictionary = n.get("data", {})
+			if d.get("kind", -1) == NotifKind.ADMIN_ALERT and str(d.get("target", "")) == "frame_ac_refused":
+				refused_alert = true
+				break
+		var ban_store_fw = root.get_node_or_null("AppFirewall")
+		var refused_banned: bool = ban_store_fw != null and bool(ban_store_fw.call("is_banned", "frame_ac_refused"))
+		if bool(refused.get("success", true)):
+			_fail("AdminCommands /ban SUCCEEDED for a caller with no GM-class character")
+		elif refused_banned:
+			_fail("AdminCommands /ban wrote a ban for a caller with no GM-class character")
+		elif refused_alert:
+			_fail("AdminCommands /ban raised an ADMIN_ALERT for a refused caller")
+		else:
+			_ok("AdminCommands /ban refuses a caller with no GM-class character, and stays silent")
 
 	# ServerManager.kick_player dispatches SECURITY_BLOCKED to the kicked
 	# player. We don't drive the underlying NetworkManager.kick_player
@@ -625,6 +655,22 @@ func _test_notify_dedupes_identical_calls() -> void:
 		_fail("notify() should dedupe 10 identical calls to 1 (got %d)" % delivered_count)
 		return
 	_ok("notify() collapses 10 identical calls within the dedupe window to 1 delivery")
+
+## A staff caller: an account holding a GM-class character. PermissionManager
+## floors a GM-class character at ADMIN, so this is the one real staff shape
+## the command surface has today.
+func _seed_staff(caller_id: String, account_id: String) -> void:
+	var acct = root.get_node_or_null("AccountService")
+	if acct == null:
+		return
+	if acct.call("get_account", account_id).is_empty():
+		acct.call("create_account", account_id)
+	# The display name may not be the id: "admin" is a reserved word in
+	# SecurityService.validate_player_name, so a fixture named after the
+	# caller id is refused and the staff row never lands.
+	if not bool(acct.call("link_character", caller_id, account_id, {"name": "Warden " + caller_id.right(6), "class_id": "gm_human"})):
+		_fail("staff fixture could not link %s (no GM-class character: every /ban leg below will read as unauthorised)" % caller_id)
+
 
 func _ok(msg: String) -> void:
 	_passed += 1

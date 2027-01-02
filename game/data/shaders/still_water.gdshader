@@ -5,6 +5,7 @@
 // Vertex contract (built by globe_clipmap._add_water / _water_arrays_for):
 //   COLOR  = provider.water_tint(climate + depth)   the climate tint
 //   UV.x   = water depth over the ground at this corner, in metres
+//   UV.y   = water body murk (0 clear/frozen .. 1 dark bog)
 //   NORMAL = the radial up at the sheet
 // Depth drives everything: opacity, colour falloff and the foam line.
 //   * Shallow (0.10 m .. CLEAR_DEPTH): nearly clear so the bed, its stones and
@@ -47,8 +48,18 @@ uniform float u_far_roughness : hint_range(0.1, 1.0) = 1.0;
 uniform float u_far_specular : hint_range(0.0, 1.0) = 0.0;
 uniform float u_specular : hint_range(0.0, 1.0) = 0.45;
 uniform float u_shallow_darken : hint_range(0.2, 1.0) = 0.38;
+uniform float u_clean_shallow_darken : hint_range(0.3, 1.0) = 1.00;
 uniform vec3 u_mud_tint : source_color = vec3(0.10, 0.09, 0.055);
 uniform float u_mud_mix : hint_range(0.0, 1.0) = 0.68;
+uniform float u_clean_mud_mix : hint_range(0.0, 1.0) = 0.04;
+// ROUND 34: clear/frozen lakes hold a richer, clearer blue-green at eye
+// height. The bog values above stay untouched through the murk blend.
+uniform vec3 u_clean_teal_tint : source_color = vec3(0.20, 0.66, 0.74);
+uniform vec3 u_clean_deep_tint : source_color = vec3(0.07, 0.32, 0.56);
+uniform float u_clean_teal_mix : hint_range(0.0, 1.0) = 0.88;
+uniform float u_clean_deep_mix : hint_range(0.0, 1.0) = 0.80;
+uniform float u_clean_saturation : hint_range(1.0, 2.0) = 1.30;
+uniform float u_clean_alpha_lift : hint_range(0.0, 0.4) = 0.16;
 // T149 DEEP LIGHT SHAFTS: bright drifting wedges in the underwater branch,
 // strongest in the deep kelp band, so a deep frame reads as sunlit water
 // with a blue-green falloff instead of one flat teal sheet.
@@ -65,6 +76,7 @@ uniform float u_caustics : hint_range(0.0, 1.0) = 0.60;
 uniform vec3 u_caustic_tint : source_color = vec3(0.80, 0.98, 0.88);
 
 varying float v_depth;
+varying float v_murk;
 varying vec2 v_loc;
 varying vec3 v_up;
 varying float v_cam_dist;
@@ -91,6 +103,7 @@ float _w_fbm(vec2 p) {
 
 void vertex() {
 	v_depth = UV.x;
+	v_murk = UV.y;
 	v_loc = VERTEX.xz;
 	v_up = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	v_cam_dist = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
@@ -98,16 +111,38 @@ void vertex() {
 
 void fragment() {
 	float depth = max(v_depth, 0.0);
+	float murk = clamp(v_murk, 0.0, 1.0);
+	float bog = smoothstep(0.35, 0.95, murk);
+	float clean = 1.0 - bog;
 	vec3 tint = COLOR.rgb;
-	// ROUND 32: shallows hold a darker body colour instead of the bright
-	// climate tint, so transparent water reads as dark bog/bed first.
-	tint *= mix(u_shallow_darken, 1.0, smoothstep(0.0, u_clear_depth, depth));
+	// ROUND 32: shallows hold a darker body colour so bog water reads dark.
+	// ROUND 33: clear/frozen lakes keep most of their climate tint; only murky
+	// bog water takes the strong shallow darkening. ROUND 34: clear water also
+	// lifts its hue saturation so the shallow tint is not a pale grey sheet.
+	float tint_l = dot(tint, vec3(0.2126, 0.7152, 0.0722));
+	tint = mix(tint, clamp(mix(vec3(tint_l), tint, u_clean_saturation), 0.0, 1.0), clean);
+	float shallow_dark = mix(u_clean_shallow_darken, u_shallow_darken, murk);
+	tint *= mix(shallow_dark, 1.0, smoothstep(0.0, u_clear_depth, depth));
 	// Depth colour falloff: clear climate tint -> teal -> deep blue-green.
-	vec3 c = mix(tint, u_teal_tint * 0.82, smoothstep(u_clear_depth * 0.35, u_clear_depth * 1.6, depth) * 0.88);
-	c = mix(c, u_deep_tint, smoothstep(u_deep_depth, u_deep_depth * 1.9, depth));
+	// Clear water holds a richer teal and turns teal sooner (lakes are often
+	// under 1 m over the near bed); bog water keeps the round-32 values.
+	vec3 teal_c = mix(u_clean_teal_tint, u_teal_tint * 0.82, bog);
+	vec3 deep_c = mix(u_clean_deep_tint, u_deep_tint, bog);
+	float teal_amt = mix(u_clean_teal_mix, 0.88, bog);
+	float deep_amt = mix(u_clean_deep_mix, 1.0, bog);
+	float teal_lo = mix(0.06, u_clear_depth * 0.35, bog);
+	float teal_hi = mix(u_clear_depth * 0.95, u_clear_depth * 1.6, bog);
+	float deep_lo = mix(u_deep_depth * 0.55, u_deep_depth, bog);
+	float deep_hi = mix(u_deep_depth * 1.05, u_deep_depth * 1.9, bog);
+	vec3 c = mix(tint, teal_c, smoothstep(teal_lo, teal_hi, depth) * teal_amt);
+	c = mix(c, deep_c, smoothstep(deep_lo, deep_hi, depth) * deep_amt);
 	// Opacity: clear shallow water (bed, stones, weed), thick deep water.
 	float k = clamp((depth - u_min_depth) / max(u_deep_depth - u_min_depth, 0.01), 0.0, 1.0);
 	float a = mix(u_clear_alpha, u_deep_alpha, pow(k, u_alpha_power));
+	// ROUND 34: clear lakes carry a little more of their body colour than the
+	// bog law so the foreground reads blue-green, not just wet lakebed. The
+	// 0.10 m wade line stays transparent.
+	a = mix(a, clamp(a + u_clean_alpha_lift * smoothstep(0.02, 0.25, depth), 0.0, 0.92), clean);
 	if (depth <= u_min_depth) {
 		a = 0.0;
 	}
@@ -138,7 +173,8 @@ void fragment() {
 	// brown-olive mud tone into the shallow and mid water body.
 	float mud_n = texture(weed_tex, v_loc * u_weed_uv + g * u_refract * 6.0).r;
 	float mud_band = (1.0 - smoothstep(u_clear_depth * 0.7, u_deep_depth, depth)) * smoothstep(0.03, 0.28, depth);
-	c = mix(c, u_mud_tint * (0.72 + 0.56 * mud_n), mud_band * u_mud_mix);
+	float mud_mix = mix(u_clean_mud_mix, u_mud_mix, murk);
+	c = mix(c, u_mud_tint * (0.72 + 0.56 * mud_n), mud_band * mud_mix);
 	// Open-water sparkle: fine glints fade in past the shallows.
 	float sp = smoothstep(0.74, 0.97, _w_noise(v_loc * 6.5 + vec2(t * 0.9, t * -0.6)) * 0.6
 		+ _w_noise(v_loc * 17.0 + vec2(t * -1.3, t * 0.7)) * 0.4);

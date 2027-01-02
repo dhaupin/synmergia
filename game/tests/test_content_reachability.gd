@@ -50,6 +50,7 @@ const GatewayDataScript = preload("res://core/schemas/gateway_data.gd")
 const WardGateDataScript = preload("res://core/schemas/ward_gate_data.gd")
 const GateRuleDataScript = preload("res://core/schemas/gate_rule_data.gd")
 const TitleDataScript = preload("res://core/schemas/title_data.gd")
+const LoreSourceDataScript = preload("res://core/schemas/lore_source_data.gd")
 const WorldHazardScript = preload("res://core/schemas/world_hazard.gd")
 const MailPostDataScript = preload("res://core/schemas/mail_post_data.gd")
 const EventDataScript = preload("res://core/schemas/event_data.gd")
@@ -800,6 +801,53 @@ func _gateway_problems(gateways: Array, zones: Dictionary, factions: Dictionary,
 	return out
 
 
+# --- E2. readables ----------------------------------------------------------
+
+func _collect_landmarks(ds) -> Dictionary:
+	var out: Dictionary = {}
+	if ds == null or not ds.has_method("get_all_landmarks"):
+		return out
+	for lm in ds.get_all_landmarks():
+		if lm != null:
+			out[str(lm.id)] = lm
+	return out
+
+
+func _lore_problems(sources: Array, zones: Dictionary, landmarks: Dictionary, bl) -> Array:
+	var out: Array = []
+	for src in sources:
+		if src == null:
+			out.append("null lore source")
+			continue
+		var sid := str(src.get("id"))
+		if sid == "":
+			out.append("lore source with empty id")
+			continue
+		if not ResourceLoader.exists("res://data/lore_sources/%s.tres" % sid):
+			out.append("%s: record file missing" % sid)
+		var zid := str(src.get("zone_id"))
+		var zone = zones.get(zid, null)
+		if zid == "" or zone == null:
+			out.append("%s: zone '%s' missing" % [sid, zid])
+		if str(src.get("display_name")).strip_edges() == "" or str(src.get("kind")).strip_edges() == "":
+			out.append("%s: missing display_name or kind" % sid)
+		if str(src.get("body")).strip_edges() == "":
+			out.append("%s: empty body" % sid)
+		var lid := str(src.get("landmark_id"))
+		if lid != "":
+			var lm = landmarks.get(lid, null)
+			if lm == null:
+				out.append("%s: landmark '%s' missing" % [sid, lid])
+				continue
+			if str(lm.get("world_id")) != "main" or not lm.has_position():
+				out.append("%s: landmark '%s' is not a placed main-world landmark" % [sid, lid])
+			if bl == null or str(bl.kind_for_landmark(lid)) == "":
+				out.append("%s: landmark '%s' has no world structure builder" % [sid, lid])
+			if str(lm.get("zone_id")) != zid:
+				out.append("%s: landmark '%s' stands in zone '%s', not '%s'" % [sid, lid, str(lm.get("zone_id")), zid])
+	return out
+
+
 # --- E. titles -------------------------------------------------------------
 
 func _title_context(ds) -> Dictionary:
@@ -1090,6 +1138,55 @@ func _run() -> void:
 	fake_rank.unlock_rank = 0
 	var trctl0 := _title_problems(rank_titles, tctx)
 	_check(not trctl0.is_empty(), "NEGATIVE title: a FACTION_RANK title with rank 0 is refused", str(trctl0))
+
+	# --- E2. readables: every lore source reaches a readable door -------------
+	var lore_sources: Array = ds.get_all_lore_sources() if ds.has_method("get_all_lore_sources") else []
+	var landmarks := _collect_landmarks(ds)
+	var bl = load("res://entities/biome_landmark.gd")
+	_check(lore_sources.size() >= 14, "lore sources load", str(lore_sources.size()))
+	var lmisses := _lore_problems(lore_sources, zones, landmarks, bl)
+	_check(lmisses.is_empty(), "every lore source reaches a readable door at its zone or its landmark", str(lmisses))
+	var named_landmarks := ["landmark_haven_shore", "landmark_gloamwood_meadow", "landmark_gull_island", "landmark_high_tarn", "landmark_sundered_strait", "landmark_novo_concord", "landmark_nexus_central"]
+	var no_builder: Array = []
+	for nid in named_landmarks:
+		if bl == null or str(bl.kind_for_landmark(str(nid))) == "":
+			no_builder.append(str(nid))
+	_check(no_builder.is_empty(), "the seven placed named landmarks each have a world structure builder", str(no_builder))
+	var dropped_built: Array = []
+	for did in ["landmark_home_ring", "landmark_deep_root"]:
+		if bl != null and str(bl.kind_for_landmark(str(did))) != "":
+			dropped_built.append(str(did))
+	_check(dropped_built.is_empty(), "Home Ring (a band) and Deep Root (whole underworld) stay out of the structure set deliberately", str(dropped_built))
+	var globe_src := FileAccess.get_file_as_string("res://scenes/worlds/globe_world.gd")
+	_check(globe_src.contains("_spawn_landmark_lore_prop") and globe_src.contains("src.landmark_id"),
+		"the globe's readable door seats a landmark lore source at its landmark")
+	var fake_lore = LoreSourceDataScript.new()
+	fake_lore.id = "lore_control_unreachable"
+	fake_lore.zone_id = "zone_nowhere"
+	fake_lore.landmark_id = "landmark_nowhere"
+	fake_lore.display_name = "Control"
+	fake_lore.kind = "note"
+	fake_lore.body = "Control text."
+	var lctl := _lore_problems([fake_lore], zones, landmarks, bl)
+	_check(not lctl.is_empty(), "NEGATIVE lore: an unknown zone and landmark are refused", str(lctl))
+	var wrong_kind = LoreSourceDataScript.new()
+	wrong_kind.id = "lore_control_not_a_site"
+	wrong_kind.zone_id = "zone_gull_island"
+	wrong_kind.landmark_id = "landmark_home_ring"
+	wrong_kind.display_name = "Control"
+	wrong_kind.kind = "note"
+	wrong_kind.body = "Control text."
+	var lctl2 := _lore_problems([wrong_kind], zones, landmarks, bl)
+	_check(not lctl2.is_empty() and str(lctl2).contains("has no world structure builder"), "NEGATIVE lore: a landmark the world does not build cannot carry a readable", str(lctl2))
+	var world_level = LoreSourceDataScript.new()
+	world_level.id = "lore_control_world_level"
+	world_level.zone_id = "zone_deep_root_camp"
+	world_level.landmark_id = "landmark_deep_root"
+	world_level.display_name = "Control"
+	world_level.kind = "note"
+	world_level.body = "Control text."
+	var lctl3 := _lore_problems([world_level], zones, landmarks, bl)
+	_check(not lctl3.is_empty() and str(lctl3).contains("landmark_deep_root"), "NEGATIVE lore: the world-level Deep Root is not a placed readable site", str(lctl3))
 
 	_completed = true
 	_check(_check_count >= 20, "the gate ran enough checks", str(_check_count))

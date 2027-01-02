@@ -3,8 +3,8 @@ extends SceneTree
 ## The session-token law (LoginService). The token is the credential a peer
 ## will bind with (issue #404), so its lifecycle has to be honest even before
 ## a door reads it:
-##   1. LOGIN mints a token and stores it under session:<token> -> account id
-##      with the 24 h TTL.
+##   1. LOGIN mints a token and writes the session ROW to the named
+##      "sessions" store under session:<token> -> {account, ..., last_seen}.
 ##   2. LOGOUT deletes exactly that token.
 ##   3. INVALIDATE-ALL invalidates ALL of them. The old body deleted only the
 ##      one token this process happened to hold, so a second live session for
@@ -16,6 +16,8 @@ extends SceneTree
 ##      issued before the last invalidate-all.
 ## Run:
 ##   godot --headless --path . --script res://tests/test_login_session_tokens.gd
+
+const DictStore = preload("res://adapters/persistence/dict_store.gd")
 
 var _login = null
 var _cache = null
@@ -31,8 +33,20 @@ func _fail(msg: String) -> void:
 func _ok(msg: String) -> void:
 	print("[OK] " + msg)
 
+## The session ROW lives in the named "sessions" store (the reconnect
+## registry), not in the cache: the cache keeps only the epoch counter.
+func _store() -> DictStore:
+	return DictStore.new("sessions")
+
 func _stored(token: String) -> bool:
-	return _cache.fetch("session:" + token) != null
+	return _store().has_key("session:" + token)
+
+func _epoch() -> int:
+	var row = _cache.fetch("session_epoch") if _cache != null else null
+	return int(row) if row != null else 0
+
+func _now() -> int:
+	return int(Time.get_unix_time_from_system())
 
 func _run() -> void:
 	_login = root.get_node_or_null("LoginService")
@@ -53,9 +67,9 @@ func _run() -> void:
 	# 1. LOGIN mints and stores.
 	var token_a := str(_login.get_current_session_token())
 	if token_a.is_empty() or not _stored(token_a):
-		_fail("login did not store its token in the session cache")
+		_fail("login did not store its token in the sessions store")
 		return
-	var row = _cache.fetch("session:" + token_a)
+	var row = _store().get_value("session:" + token_a)
 	if not (row is Dictionary) or str((row as Dictionary).get("account", "")) != _account:
 		_fail("the stored session row does not name the account: " + str(row))
 		return
@@ -70,7 +84,7 @@ func _run() -> void:
 	# 2. LOGOUT deletes exactly that token.
 	_login.logout()
 	if _stored(token_a):
-		_fail("logout left its own token in the session cache")
+		_fail("logout left its own token in the sessions store")
 		return
 	if str(_login.validate_session(token_a)) != "":
 		_fail("validate_session accepted a logged-out token")
@@ -128,20 +142,20 @@ func _run() -> void:
 		return
 	_ok("validate_session refuses an unknown and an empty token")
 
-	# 4c. An EXPIRED token never resolves. Store one with a 1 s TTL and
-	# poll (bounded) until the cache drops it.
+	# 4c. An IDLE token never resolves, and the refusal DELETES its row.
 	var doomed := "expired_probe_token"
-	_cache.store("session:" + doomed, _account, 1)
-	var deadline := Time.get_ticks_msec() + 5000
-	while _stored(doomed) and Time.get_ticks_msec() < deadline:
-		OS.delay_msec(100)
-	if _stored(doomed):
-		_fail("the memory cache did not expire a 1 s session row")
-		return
+	var stale: int = _now() - int(_login.SESSION_TTL_SEC) - 60
+	_store().set_value("session:" + doomed, {
+		"token": doomed, "account": _account, "character": "", "shard": "",
+		"zone": "", "minted_at": stale, "last_seen": stale, "epoch": _epoch(),
+	})
 	if str(_login.validate_session(doomed)) != "":
-		_fail("validate_session accepted an expired token")
+		_fail("validate_session accepted an idle token")
 		return
-	_ok("an expired token is dropped by the cache and refused by validate_session")
+	if _stored(doomed):
+		_fail("validate_session left an idle row in the sessions store")
+		return
+	_ok("an idle token is refused by validate_session and its row is deleted")
 
 	print("LOGIN-SESSION-TOKENS-ALL-OK")
 	quit(0)
