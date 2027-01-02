@@ -112,3 +112,4 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G3WJ-SYN-4CF3X | TOOLING: the CLI's release door cannot release a reservation (note for appstruct) | in progress | SYN-openhands | 2027-01-02 | - |
 | T0G3WJ-SYN-Y3ZCV | TOOLING: task_ids.py next asks the store's mint door, never the retired board | in progress | SYN-openhands | 2027-01-02 | - |
 | T0G3X0-SYN-N13XZ | EXPERIENCES: the E-prompt answers for what the key opens -- the tracker's first instruction ("Talk to Village Elder") had no on-screen how, both authored include shapes resolve, and a screen reader hears the prompt itself | done | - | 2027-01-02 | #645 |
+| T0G3X1-SYN-HHWWW | INSTANCES: leg E measures engagement, not the order of the blow and the tap | in progress | SYN-openhands | 2027-01-02 | - |

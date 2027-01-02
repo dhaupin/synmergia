@@ -276,13 +276,21 @@ func _run() -> void:
 	var blow_before: int = _hp(tank)
 	var blow_frames: int = 0
 	var engaged: bool = false
+	# Engagement is a fact about the boss's HP, so it is read every frame AND
+	# once more after the loop. The first cut assigned it once per frame and
+	# only while `not engaged`, so a boss swing that ended the loop in its
+	# first frame or two left the tap's damage unobserved and leg E red on a
+	# fight that really was engaged (CI g4: blow 190 -> 145 in 0.0 sim s,
+	# mend true). The tap's TIMING is unchanged on purpose: moving it ahead
+	# of the loop engaged the boss earlier and cost the tank the HP leg F needs.
 	while blow_frames < E_BLOW_FRAMES and not _dead(tank) and not _dead(boss) and _hp(tank) >= blow_before:
 		await physics_frame
 		blow_frames += 1
+		engaged = engaged or _hp(boss) < boss_max
 		if not engaged:
-			engaged = _hp(boss) < boss_max
-			if not engaged:
-				_try_basic(tank, boss)
+			_try_basic(tank, boss)
+	engaged = engaged or _hp(boss) < boss_max
+	var boss_hp_at_blow: int = _hp(boss)
 	var blow_after: int = _hp(tank)
 	var blow_landed: bool = blow_after < blow_before
 	var staged_heal: bool = false
@@ -342,8 +350,8 @@ func _run() -> void:
 		and int(tally["heal_targets"].get("party_tank", 0)) > 0
 	_check("E the boss lands a blow on the tank and the healer mends the tank in the real fight",
 		heal_ok,
-		"engage: boss HP %d/%d (tank basic tap); blow: tank HP %d -> %d in %.1f sim s; mend: %s, tank HP %d -> %d; burn: tank damage taken=%d, min HP %d, heal casts=%d, heal targets=%s, tank healed now=%d, taunts=%d" % [
-			boss_start, boss_max, blow_before, blow_after, float(blow_frames) / 60.0,
+		"engage: boss HP %d/%d at the blow (tank basic tap, engaged=%s); blow: tank HP %d -> %d in %.1f sim s; mend: %s, tank HP %d -> %d; burn: tank damage taken=%d, min HP %d, heal casts=%d, heal targets=%s, tank healed now=%d, taunts=%d" % [
+			boss_hp_at_blow, boss_max, str(engaged), blow_before, blow_after, float(blow_frames) / 60.0,
 			str(staged_heal), blow_after, heal_after,
 			tank_hit, int(min_hp["party_tank"]), int(tally["heal_casts"]),
 			str(tally["heal_targets"]), int(tally["heal_restored_tank"]),
