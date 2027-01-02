@@ -69,7 +69,14 @@ const ALLOWLIST := {
 # this head (+36 from the thread-local bypass window helpers and call-site
 # rewrites in scenes/worlds/terrain_gen.gd; no new file and no UI screen
 # entered the closure -- AUTOLOAD_CLOSURE_BANNED is clean).
-const AUTOLOAD_CLOSURE_LINE_CEILING := 131290
+# T0G35E-SYN-MSX0S re-cuts it to 131,545 after merging latest cairn: measured
+# 131,545 on this head (+255). The seam read is boot-path by construction --
+# core/services/seam_band.gd is a NEW file both autoloads use (CoordinatorService's
+# read stage resolves the owner and forwards, TickService's caller asks for and
+# merges the borrowed band) -- so it compiles before the first frame. No UI screen
+# entered the closure -- AUTOLOAD_CLOSURE_BANNED is clean. Breakdown:
+# labs/tasks/log/2027-01-02/T0G35E-SYN-MSX0S.md
+const AUTOLOAD_CLOSURE_LINE_CEILING := 131545
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [
