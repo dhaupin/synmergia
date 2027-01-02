@@ -251,6 +251,19 @@ exit 0
 fi
 
 if [ "${groups_n}" -gt 0 ]; then
+# Longest-first when a cost table exists (scripts/testcosts.conf): a group's
+# wall is its slowest schedule, so dealing by COUNT pays for the worst deal --
+# eight groups of 50 measured 96 s to 208 s on one run. With no table the
+# weights are all 1.0 and this is exactly the round-robin it replaced.
+if command -v python3 >/dev/null 2>&1; then
+costs_file="$(dirname "$0")/testcosts.conf"
+packed="$(python3 "$(dirname "$0")/test_costs.py" pack --n "${groups_n}" --costs "${costs_file}" \
+--tests "$(printf '%s' "${tests_named}" | tr '\n' ' ')" 2>/dev/null)" || packed=""
+if [ -n "${packed}" ]; then
+printf '%s\n' "${packed}"
+exit 0
+fi
+fi
 printf '%s\n' "${tests_named}" | awk -v N="${groups_n}" '
 NF { n++; t[n] = $0 }
 END {
@@ -472,6 +485,7 @@ run_one() {
 t="$1"
 FRAME_REL="${t#frame/}"
 RES_PATH="res://tests/${t}.gd"
+test_t0="$(date +%s)"
 if [ ! -f "${GAME_DIR}/tests/${t}.gd" ] && [ -f "${GAME_DIR}/core/frame/${FRAME_REL}.gd" ]; then
 RES_PATH="res://core/frame/${FRAME_REL}.gd"
 fi
@@ -500,12 +514,12 @@ if ! vacuous_out=$(sh "${ROOT_DIR}/scripts/vacuous_check.sh" "/tmp/syn_${slug}.l
 echo "[runner]    FAIL ${t} (${vacuous_out}; log: /tmp/syn_${slug}.log)"
 echo "vacuous" >"${status_dir}/${slug}"
 else
-echo "[runner]    PASS ${t}"
+echo "[runner]    PASS ${t} $(( $(date +%s) - test_t0 ))s"
 echo "pass" >"${status_dir}/${slug}"
 echo "${t}" >>"${RESUME_APPEND}"
 fi
 else
-echo "[runner]    FAIL ${t} (log: /tmp/syn_${slug}.log)"
+echo "[runner]    FAIL ${t} ($(( $(date +%s) - test_t0 ))s; log: /tmp/syn_${slug}.log)"
 grep -E "FAIL|SCRIPT ERROR|Parse Error" "/tmp/syn_${slug}.log" 2>/dev/null | head -3
 echo "fail" >"${status_dir}/${slug}"
 fi
