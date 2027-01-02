@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "zone_gull_island"
 display_name = "Gull Island"
-description = "A volcanic plateau offshore of the spawn shore. The gulls hold it, the Concord charted it, and the ferry will bring you to it. No main-world law applies: its zone id is all it claims."
+description = "A volcanic plateau offshore of the spawn shore. The gulls keep it, the Concord charted it, and the ferry will bring you to it. No main-world law applies: its zone id is all it claims."
 pvp_mode = 0
 level_requirement = 1
 max_level = 999

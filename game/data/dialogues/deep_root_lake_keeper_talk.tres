@@ -39,7 +39,7 @@ nodes = [
     {
         "speaker": "Lake Keeper",
         "text": "Read the Underglow Lake bank plaque, then come back and tell me whether the Deep Root is the Bloom.",
-        "quest_states": {"quest_id": "quest_deep_root_lake_walk", "before": "Read the Underglow Lake bank plaque, then come back and tell me whether the Deep Root is the Bloom.", "read": "You have read the bank plaque. The lake held this line before the camp was built -- tell me what that says about the Deep Root.", "done": "The roots are older than the conduits and older than the camp. The Deep Root is not the Bloom; it is the thing the Bloom kept, and the lake keeps its count."},
+        "quest_states": {"quest_id": "quest_deep_root_lake_walk", "before": "Read the Underglow Lake bank plaque, then come back and tell me whether the Deep Root is the Bloom.", "read": "You have read the bank plaque. The high marks say the lake held this line -- tell me what that says about the Deep Root.", "done": "The roots are older than the conduits and older than the camp. The Deep Root is not the Bloom; it is the thing the Bloom kept, and the lake keeps its count."},
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

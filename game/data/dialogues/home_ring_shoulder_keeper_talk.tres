@@ -39,7 +39,7 @@ nodes = [
     {
         "speaker": "Shoulder Keeper",
         "text": "Read the High Shoulder Waymark at the Home Ring shoulder, then come back and tell me the cairns still mark the road.",
-        "quest_states": {"quest_id": "quest_home_ring_high_shoulder_walk", "before": "Read the High Shoulder Waymark at the Home Ring shoulder, then come back and tell me the cairns still mark the road.", "read": "You have read the High Shoulder Waymark. The line is a tally, not a road mark -- tell me what the ring was keeping count of.", "done": "The High Tarn and the Home Ring cairns were a count before they were a claim. The water was counted before anyone asked who it belonged to, and the cairns still mark that debt."},
+        "quest_states": {"quest_id": "quest_home_ring_high_shoulder_walk", "before": "Read the High Shoulder Waymark at the Home Ring shoulder, then come back and tell me the cairns still mark the road.", "read": "You have read the High Shoulder Waymark. The line is not only a road mark -- tell me what the ring was keeping count of.", "done": "The High Tarn and the Home Ring cairns were a count before they were a claim. The water was counted before anyone asked who it belonged to, and the cairns still mark that debt."},
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

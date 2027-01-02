@@ -135,7 +135,7 @@ const BEATS := [
 		"place_title": "Meadowhaven", "words": ["village fence", "old roads", "wolf tracks"]},
 	{"tree": "haven_hull_keeper_talk", "speaker": "Haven Hull Keeper", "node": 1, "from": 0,
 		"choice": "What is Haven?", "place_id": "zone_village_center",
-		"place_title": "Haven", "words": ["fallen limb", "doors", "amber windows"]},
+		"place_title": "Haven", "words": ["colossal hull", "doors", "amber windows"]},
 	{"tree": "gloamwood_woodcutter_talk", "speaker": "Gloamwood Woodcutter", "node": 1, "from": 0,
 		"choice": "What is Gloamwood Meadow?", "place_id": "zone_forest_meadow",
 		"place_title": "Gloamwood Meadow", "words": ["misty meadow", "cleared by hand", "grey wolves"]},

@@ -1131,24 +1131,32 @@ func _apply_mesh(kind: String, level: int, arrays: Array, water_arrays: Array = 
 	# add_surface_from_arrays() wants PackedFloat32Array plus the format
 	# flag (ARRAY_CUSTOM_RGBA_FLOAT in the CUSTOM0 slot). Convert once here
 	# so every derive path (parallel, incremental, serial) shares it.
+	# R39: a ring wholly under the sea emits no land triangles (the round 38
+	# shoreline split drops the sea side), so its ground array is empty. Do not
+	# add an empty surface: the engine logs an error for a mesh surface with
+	# no vertex array, and the node simply draws nothing.
+	var has_ground: bool = ga.size() > Mesh.ARRAY_VERTEX and ga[Mesh.ARRAY_VERTEX] != null \
+		and not (ga[Mesh.ARRAY_VERTEX] as PackedVector3Array).is_empty()
 	var flags: int = 0
-	if ga.size() > Mesh.ARRAY_CUSTOM0 and ga[Mesh.ARRAY_CUSTOM0] != null:
-		if not (ga[Mesh.ARRAY_CUSTOM0] is PackedFloat32Array):
-			ga = ga.duplicate()
-			var fl: Array = ga[Mesh.ARRAY_CUSTOM0]
-			var pf := PackedFloat32Array()
-			pf.resize(fl.size())
-			for fi in range(fl.size()):
-				pf[fi] = float(fl[fi])
-			ga[Mesh.ARRAY_CUSTOM0] = pf
-		flags = Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ga, [], {}, flags)
+	if has_ground:
+		if ga.size() > Mesh.ARRAY_CUSTOM0 and ga[Mesh.ARRAY_CUSTOM0] != null:
+			if not (ga[Mesh.ARRAY_CUSTOM0] is PackedFloat32Array):
+				ga = ga.duplicate()
+				var fl: Array = ga[Mesh.ARRAY_CUSTOM0]
+				var pf := PackedFloat32Array()
+				pf.resize(fl.size())
+				for fi in range(fl.size()):
+					pf[fi] = float(fl[fi])
+				ga[Mesh.ARRAY_CUSTOM0] = pf
+			flags = Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ga, [], {}, flags)
 	# Standing water rides a SECOND surface (the retired streamer's surface 2), drawn
 	# only where the tile is fully wet, so the mesh is empty on dry rings.
 	var has_water: bool = false
 	if water_arrays != null and water_arrays.size() > Mesh.ARRAY_VERTEX:
 		var wv = water_arrays[Mesh.ARRAY_VERTEX]
 		has_water = wv != null and wv.size() > 0
+	var water_idx: int = mesh.get_surface_count() if has_water else -1
 	if has_water:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, water_arrays)
 	# T146: the near detail patch also draws the STANDING-WATER sheet (ponds,
@@ -1159,7 +1167,7 @@ func _apply_mesh(kind: String, level: int, arrays: Array, water_arrays: Array = 
 	if kind == "detail" and sheet_arrays != null and sheet_arrays.size() > Mesh.ARRAY_VERTEX:
 		var sv = sheet_arrays[Mesh.ARRAY_VERTEX]
 		has_sheet = sv != null and sv.size() > 0
-	var sheet_idx: int = 1 + (1 if has_water else 0)
+	var sheet_idx: int = mesh.get_surface_count() if has_sheet else -1
 	if has_sheet:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, sheet_arrays)
 	if kind == "detail":
@@ -1170,13 +1178,14 @@ func _apply_mesh(kind: String, level: int, arrays: Array, water_arrays: Array = 
 			_root.add_child(dmi)
 			_detail_meshes[level] = dmi
 		dmi.mesh = mesh
-		dmi.set_surface_override_material(0, _skin_material())
+		if has_ground:
+			dmi.set_surface_override_material(0, _skin_material())
 		if has_water:
-			dmi.set_surface_override_material(1, _sea_surface_material())
-		_detail_sheet_surface[level] = sheet_idx if has_sheet else -1
+			dmi.set_surface_override_material(water_idx, _sea_surface_material())
+		_detail_sheet_surface[level] = sheet_idx
 		if has_sheet:
 			dmi.set_surface_override_material(sheet_idx, _water_material())
-		var dv = arrays[Mesh.ARRAY_VERTEX]
+		var dv = arrays[Mesh.ARRAY_VERTEX] if arrays.size() > Mesh.ARRAY_VERTEX else null
 		var dtris: int = int(dv.size()) / 3 if dv != null else 0
 		if level >= 0 and level < _detail_tri_counts.size():
 			_detail_tri_counts[level] = dtris
@@ -1191,9 +1200,10 @@ func _apply_mesh(kind: String, level: int, arrays: Array, water_arrays: Array = 
 			_cap_mesh.name = "ClipmapCap"
 			_root.add_child(_cap_mesh)
 		_cap_mesh.mesh = mesh
-		_cap_mesh.set_surface_override_material(0, _skin_material())
+		if has_ground:
+			_cap_mesh.set_surface_override_material(0, _skin_material())
 		if has_water:
-			_cap_mesh.set_surface_override_material(1, _water_material())
+			_cap_mesh.set_surface_override_material(water_idx, _water_material())
 		return
 	var mi: MeshInstance3D = _ring_meshes[level]
 	if mi == null:
@@ -1202,13 +1212,15 @@ func _apply_mesh(kind: String, level: int, arrays: Array, water_arrays: Array = 
 		_root.add_child(mi)
 		_ring_meshes[level] = mi
 	mi.mesh = mesh
-	mi.set_surface_override_material(0, _skin_material())
+	if has_ground:
+		mi.set_surface_override_material(0, _skin_material())
 	if has_water:
-		mi.set_surface_override_material(1, _water_material())
+		mi.set_surface_override_material(water_idx, _water_material())
 	# r38: the counted tris are the emitted ground verts (the shoreline split
 	# adds tris near coasts and the sea-side cut drops their underwater part).
+	# r39: an all-sea ring draws nothing, so its count is 0, not the old formula.
 	var gv_count = ga[Mesh.ARRAY_VERTEX] if ga.size() > Mesh.ARRAY_VERTEX else null
-	_ring_tris[level] = int((gv_count as PackedVector3Array).size()) / 3 if gv_count != null else RSUB * SEG * 2
+	_ring_tris[level] = int((gv_count as PackedVector3Array).size()) / 3 if gv_count != null else 0
 	_ring_built[level] = true
 	patch_loaded.emit(level)
 

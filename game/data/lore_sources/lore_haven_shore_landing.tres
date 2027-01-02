@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_haven_shore_landing"
+display_name = "The Landing Record at Haven Shore"
+kind = "plaque"
+zone_id = "zone_village_center"
+landmark_id = "landmark_haven_shore"
+quest_id = ""
+npc_id = "npc_haven_hull_keeper"
+faction_id = ""
+body = "The landing record at Haven Shore was cut into a flat slab beside the First Stone, and Tamsin, the Hull Keeper, keeps the letters clear of salt. It says the great hull did not fall here; it was set down whole as a landing for whoever the old network expected to send. The First Stone faces the water so Haven sees who arrives, and its tablet names no owner. The old network left the door unlocked, and the people of Haven have kept it open ever since. Read the slab after the First Stone, and leave the landing path clear for the next traveller off the strand."
+world_offset = Vector3(-10.0, 0, 6.0)

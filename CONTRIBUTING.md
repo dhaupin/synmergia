@@ -184,11 +184,14 @@ long-form style guide. The short version:
    gameplay or balance change, say what a player will notice.
 5. **Be patient and kind.** This is a small crew; reviews may take a bit.
 
-**New work carries a task key.** Allocate `T###-SYN-<nonce>` with
-`python3 scripts/task_ids.py next --lane SYN` before branching, and put it in
-the branch slug, PR title, commit subject, report or receipt filename, and the
-`Task key:` line of the `labs/TASKS.md` session. `python3
-scripts/task_ids.py check` runs in CI (`.github/workflows/task-ids.yml`).
+**New work carries a task key.** Allocate one before branching with
+`python3 scripts/task_ids.py next --lane SYN`, which asks the store's own door
+(`npx @creadev.org/tasks mint --lane SYN`) and prints its answer -- the number
+belongs to the store, so never compute one by hand or from an old board. Put
+the key in the branch slug, PR title, commit subject, report or receipt
+filename, and the row on the lane board. Add the row with the CLI (`npx
+@creadev.org/tasks add --lane SYN`); `python3 scripts/task_ids.py check` and
+`sh scripts/tasks_gate.sh` run in CI (`.github/workflows/task-ids.yml`).
 
 CI runs the website build and lint, the Godot sets that
 `scripts/test_select.sh` picks from your diff, the web PCK build and the

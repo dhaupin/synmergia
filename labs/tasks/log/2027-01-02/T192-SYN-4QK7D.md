@@ -1,4 +1,4 @@
-# T191-SYN-4QK7D -- the audit seats panes in the box a player gets
+# T192-SYN-4QK7D -- the audit seats panes in the box a player gets
 
 Follow-up to `T181-SYN-XJZ1K` (the pane law). That round taught the audit to
 judge a screen's contents in the screen's own pane. This one is the same

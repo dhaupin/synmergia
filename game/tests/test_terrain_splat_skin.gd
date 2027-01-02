@@ -451,7 +451,7 @@ func _init() -> void:
 		shader_src.contains("uniform float u_sea_radius = -1.0;")
 			and shader_src.contains("if (u_sea_radius > 0.0 && u_shore_mix > 0.001) {")
 			and shader_src.contains("float above = length(ppos) - u_sea_radius;")
-			and shader_src.contains("float wet_band = (1.0 - smoothstep(0.0, band_top, above)) * smoothstep(-0.06, 0.10, above) * u_shore_mix * shore_dry;")
+			and shader_src.contains("float wet_band = (1.0 - smoothstep(0.0, band_top, shore_m)) * smoothstep(-0.06, 0.10, above) * u_shore_mix * shore_dry;")
 			and shader_src.contains("albedo.rgb = mix(albedo.rgb, u_foam_color, foam_w);")
 			and shader_src.contains("float shallow = (1.0 - smoothstep(-2.2, 0.05, above)) * u_shore_mix * shore_dry;")
 			and shader_src.contains("uniform float u_puddle : hint_range(0.0, 1.0) = 0.0;")
