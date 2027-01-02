@@ -6,6 +6,7 @@ on:
     paths:
       - '**/*.md'
       - 'scripts/check_docs_links.py'
+      - 'scripts/check_skills.py'
       - 'scripts/check_data_graph_docs.mjs'
       - 'scripts/data_graph_docs.mjs'
       - 'game/data/relations.json'
@@ -15,6 +16,7 @@ on:
     paths:
       - '**/*.md'
       - 'scripts/check_docs_links.py'
+      - 'scripts/check_skills.py'
       - 'scripts/check_data_graph_docs.mjs'
       - 'scripts/data_graph_docs.mjs'
       - 'game/data/relations.json'
@@ -38,6 +40,8 @@ jobs:
           python-version: '3.12'
       - name: Check relative Markdown links
         run: python3 scripts/check_docs_links.py
+      - name: Repo skills are loadable
+        run: python3 scripts/check_skills.py
       - uses: actions/setup-node@v7
         with:
           node-version: '22'

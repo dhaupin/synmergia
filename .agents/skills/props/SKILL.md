@@ -1,14 +1,14 @@
 ---
-name: props
-description: Place, make solid and wire interactable world props in Synmergia: VillageProps prop batches around the Haven plaza, PropCollider bodies, structure clearance, and the Concord loop's E-interact pattern (Ancient Door, Concord Stone, Haven Waystone). Use when adding or changing a prop or an interactable near a settlement.
+name: "props"
+description: "Place, make solid and wire interactable world props in Synmergia: VillageProps prop batches around the Haven plaza, PropCollider bodies, structure clearance, and the Concord loop's E-interact pattern (Ancient Door, Concord Stone, Haven Waystone). Use when adding or changing a prop or an interactable near a settlement."
 ---
 
 # Props (placement, colliders, interactables)
 
 Law docs: `labs/prd-models.md` (ModelData), `labs/prd-psy.md` sec 6-9
 (Skyward Concord loop), `game/data/models/README.md`.
-Related skills: `skills/models/` (model import and probe),
-`skills/art-tooling/` (sculta recipe).
+Related skills: `.agents/skills/models/` (model import and probe),
+`.agents/skills/art-tooling/` (sculta recipe).
 
 ## Files
 
@@ -124,4 +124,4 @@ sh scripts/godot_test_runner.sh test_globe_concord_loop test_structure_clearance
 ```
 
 Diagnostic receipt style: `game/tools/diagnostics/receipts/concord_shrine_probe.gd`.
-Live look check: `skills/models/SKILL.md` sec 5 (web frame).
+Live look check: `.agents/skills/models/SKILL.md` sec 5 (web frame).
