@@ -17,6 +17,17 @@ extends RefCounted
 
 const GLOBE_SCENE := "res://scenes/worlds/globe_world.tscn"
 const RADIUS_SETTING: String = "synmergia/world/planet_radius"
+## The SHIPPED world: `data/worlds/world_main.tres` on the 20 km planet. A test
+## that grades CONTENT (bodies, loot, onboarding, respawn) stages HERE, because
+## a law proved on a shell no player boots is a law about nothing (AGENTS: "a
+## small-globe boot is a fine stage for the HERO but NOT for content bodies").
+const SHIPPED_RADIUS: float = 20000.0
+const SHIPPED_WORLD: String = "main"
+## The HERO stage: the natural 100 m shell, no world record. The hero's own seat
+## and camera laws are radial maths, so they read the same at any radius, and a
+## small shell boots in a fraction of the time. A test that names this constant
+## is saying "this law is about the BODY, not about the world's content".
+const HERO_STAGE_M: float = 100.0
 const WORLD_RECORD_DIR := "res://data/worlds/"
 const BOOT_TIMEOUT_MS := 90000
 
@@ -34,7 +45,18 @@ const BOOT_TIMEOUT_MS := 90000
 ## reads it in `_ready` (the round-32 gap: hand-setting the meta in one probe
 ## was the only way to get the paving, so every other 100 m boot silently ran
 ## the natural ground).
-static func boot(tree: SceneTree, radius: float = 100.0, world_id: String = "") -> Node:
+## The shipped world, in one call: `await boot.boot_shipped(self)`.
+static func boot_shipped(tree: SceneTree) -> Node:
+	return await boot(tree, SHIPPED_RADIUS, SHIPPED_WORLD)
+
+
+## THE STAGE IS NAMED, ALWAYS. There is no default radius and no default world:
+## the old `boot(tree)` defaulted to a 100 m shell with NO world record, so
+## eighteen tests silently graded laws on a stage no player ever boots. A caller
+## passes `boot_shipped(...)` for content, `boot(..., HERO_STAGE_M, "")` for the
+## hero's own body laws, or a measured radius for a scale fixture -- and says
+## which in a comment.
+static func boot(tree: SceneTree, radius: float, world_id: String) -> Node:
 	ProjectSettings.set_setting(RADIUS_SETTING, radius)
 	if world_id != "":
 		var record_path: String = WORLD_RECORD_DIR + "world_%s.tres" % world_id

@@ -1,0 +1,83 @@
+# gear_sword_longsword.sculta -- a straight double-edged longsword (canon gear).
+#
+# The first gear asset in the library built to prove the IMAGE -> 3D door end
+# to end: the reference is a single-object crop of the Warrior's blade on the
+# human class sheet (28_human_classes.webp), the shape is authored here, and
+# the shipped path is
+#   sculta -> .glb -> scripts/model_import.sh -> ModelData -> probe -> item.
+#
+# Built for the Synmergia model registry (labs/prd-models.md):
+#   res://data/models/gear/gear_sword_longsword.glb   runtime asset (Y-up)
+#   res://data/models/gear/gear_sword_longsword.tres  ModelData (kind = PROP)
+#
+# Same canon fit law as the rest of the gear library: the ORIGIN IS THE GRIP
+# (z -0.085..0.085, inside the leather wrap), the blade runs along sculta +Z
+# (Godot +Y up), width X, thickness Y. Sculta is Z-up; the GLB export maps
+# sculta (x, y, z) -> Godot (x, z, -y). Palette: steel / brass / leather.
+#
+# Parts stack face to face along Z (lint clean: 5 parts, 4 flush contacts):
+# a unioned pommel+cap, leather grip, a unioned crossguard+two tips, steel
+# collar, one unioned blade (a parallel ricasso
+# box plus a four-sided taper whose diamond section puts the edges on +/-X, so
+# the silhouette is a real blade and not a bar). Total 1.06 m tall
+# (z -0.113..0.945), 0.24 m across the guard, blade 0.82 m.
+#
+# Eval:
+#   npx -y sculta-3d eval --scene --critique --json \
+#     -o game/data/models/gear/gear_sword_longsword.glb \
+#     --render gear_sword_longsword.png --size 512 gear_sword_longsword.sculta
+
+# --- pommel and grip (origin at the grip) ----------------------------------
+_pommel = cyl(0.033, 0.030, segs=12)
+        | mat("steel", color=(0.62, 0.66, 0.72), roughness=0.35)
+        | move(0.0, 0.0, -0.100)
+
+# The cap sits inside the wheel, so the two are ONE part: a union is how the
+# lint allows parts to share volume (same rule the mace's flanged head uses).
+_pommel_cap = box(0.040, 0.040, 0.012)
+        | rot(0.0, 0.0, 45.0)
+        | mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+        | move(0.0, 0.0, -0.089)
+
+hilt_end = union([_pommel, _pommel_cap])
+
+grip = cyl(0.021, 0.166, segs=12)
+        | mat("leather", color=(0.26, 0.18, 0.12), roughness=0.9)
+        | move(0.0, 0.0, 0.0)
+
+# --- guard and collar ------------------------------------------------------
+_guard = box(0.240, 0.034, 0.026)
+        | bevel(edges="all", w=0.006, segs=1)
+        | mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+        | move(0.0, 0.0, 0.096)
+
+_guard_tip_l = cone(0.020, 0.008, 0.030, segs=8)
+        | rot(0.0, 90.0, 0.0)
+        | mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+        | move(-0.133, 0.0, 0.096)
+
+_guard_tip_r = cone(0.020, 0.008, 0.030, segs=8)
+        | rot(0.0, -90.0, 0.0)
+        | mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+        | move(0.133, 0.0, 0.096)
+
+# The tips are forged into the guard bar, so the three are one part.
+crossguard = union([_guard, _guard_tip_l, _guard_tip_r])
+
+collar = box(0.052, 0.024, 0.018)
+        | mat("steel", color=(0.58, 0.62, 0.68), roughness=0.4)
+        | move(0.0, 0.0, 0.118)
+
+# --- blade: ricasso box unioned to a diamond-section taper -----------------
+_ricasso = box(0.058, 0.014, 0.300)
+        | mat("steel", color=(0.66, 0.70, 0.76), roughness=0.3)
+        | move(0.0, 0.0, 0.277)
+
+# Four sides make the cross-section a diamond: its vertices land on +/-X, i.e.
+# the two cutting edges, and the taper carries them to the point.
+_taper = cone(0.030, 0.0035, 0.520, segs=4)
+        | rot(0.0, 0.0, 45.0)
+        | mat("steel", color=(0.66, 0.70, 0.76), roughness=0.3)
+        | move(0.0, 0.0, 0.687)
+
+blade = union([_ricasso, _taper])

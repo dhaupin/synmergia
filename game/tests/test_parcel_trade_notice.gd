@@ -1,4 +1,4 @@
-## The parcel-trade NOTE (T183-SYN-E43R5).
+## The parcel-trade NOTE (T184-SYN-E43R5).
 ##
 ## The escrow could move goods and gold between two players and tell the other
 ## side only through a TOAST -- which is a live body's courtesy and nothing

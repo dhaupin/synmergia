@@ -339,11 +339,14 @@ func _audit_shop_offer(screen: String, node: Control) -> void:
 	var footer := node.find_child("Footer", true, false) as Control
 	var grid := node.find_child("ItemGrid", true, false) as Control
 	var info := node.find_child("InfoLabel", true, false) as Label
-	var buy: Button = null
-	if footer != null:
+	# BY NAME, not by label: a greyed stop now reads "Need N more", and a
+	# reader that looks for the word "Buy" would lose the button exactly in the
+	# state this audit is about.
+	var buy: Button = node.find_child("BuyButton", true, false) as Button
+	if buy == null and footer != null:
 		for child in footer.get_children():
 			var b := child as Button
-			if b != null and b.text == "Buy":
+			if b != null and (b.text == "Buy" or b.text.begins_with("Need ")):
 				buy = b
 	var gold_label: Label = null
 	if gold_row != null:
@@ -356,6 +359,9 @@ func _audit_shop_offer(screen: String, node: Control) -> void:
 	var have := int(gold_label.text) if gold_label.text.is_valid_int() else 0
 	var lit := 0
 	var walked := 0
+	var greyed_said := 0
+	var greyed_unsaid := 0
+	var fired := 0
 	for i in range(grid.get_child_count()):
 		if not node.has_method("_select_slot"):
 			break
@@ -375,9 +381,29 @@ func _audit_shop_offer(screen: String, node: Control) -> void:
 			_add_finding("unpayable-offer", screen,
 				"row %d lights a Buy for a %d-gold trade on a %d-gold purse ('%s')"
 				% [i, total, have, info.text])
+		elif buy.disabled and total > have:
+			# The greyed stop must name the number, and a press must not move the
+			# purse: the handler refuses on the same shortfall the label states.
+			if buy.text.contains(str(total - have)):
+				greyed_said += 1
+			else:
+				greyed_unsaid += 1
+			var purse_before: int = int(node.call("_wallet_balance", ""))
+			node.call("_on_buy_pressed")
+			await _wait_frames(1)
+			if int(node.call("_wallet_balance", "")) != purse_before:
+				fired += 1
 		stepper.value = 1
 		await _wait_frames(1)
-	print("  %s: purse=%d rows=%d buyable-at-one=%d" % [screen, have, walked, lit])
+	print("  %s: purse=%d rows=%d buyable-at-one=%d greyed-said=%d" % [screen, have, walked, lit, greyed_said])
+	# THE GREYED STOP MUST SAY THE NUMBER AND MUST NOT FIRE. A disabled Buy with no
+	# reason reads as a broken button, and a press that reaches the handler must not
+	# move the purse -- the shortfall is refused at the press, not only at the till.
+	_check("%s: the thin purse meets a ware it cannot pay" % screen, greyed_said + greyed_unsaid > 0,
+		"said=%d unsaid=%d" % [greyed_said, greyed_unsaid])
+	_check("%s: a greyed Buy states the shortfall's number" % screen, greyed_unsaid == 0,
+		"said=%d unsaid=%d" % [greyed_said, greyed_unsaid])
+	_check("%s: a greyed Buy does not fire" % screen, fired == 0, "purse moved on %d press(es)" % fired)
 
 
 ## THE EMPTY CARD MUST FILL ITS COLUMN. A CenterContainer sizes a child to the
@@ -544,6 +570,26 @@ func _run() -> void:
 			print("  02b_class_strip  %dx%d ink=%.2f colours=%d" % [strip_st.get("w", 0),
 				strip_st.get("h", 0), strip_st.get("ink", 0.0), strip_st.get("colours", 0)])
 			_audit("02b_class_strip", node)
+			# THE SUMMARY READS IN TWO LINES once a class is chosen: who the hero is,
+			# then what the choice unlocks. The band grew to hold both, so a second
+			# line that clips is a defect the first line cannot show.
+			var strip_cards: Array = node.call("_class_cards") if node.has_method("_class_cards") else []
+			if not strip_cards.is_empty() and node.has_method("_on_class_selected"):
+				var first_cls = strip_cards[0].get("cls")
+				if first_cls != null:
+					node.call("_on_class_selected", String(first_cls.id))
+					await _wait_frames(4)
+					var summary := node.get_node_or_null("SelectionSummary") as Label
+					var lines: PackedStringArray = summary.text.split("\n") if summary != null else PackedStringArray()
+					_check("02b_class_strip: a chosen class reads in two lines", lines.size() == 2,
+						"text='%s'" % (summary.text.replace("\n", " | ") if summary != null else "none"))
+					_check("02b_class_strip: the second line names the role and its lane",
+						lines.size() == 2 and lines[1].to_lower().contains("role:") and lines[1].to_lower().contains("lane"),
+						"second='%s'" % (lines[1] if lines.size() > 1 else ""))
+					_check("02b_class_strip: the summary's band holds both lines",
+						summary != null and summary.size.y + 0.5 >= summary.get_minimum_size().y,
+						"band=%.1f needs=%.1f" % [summary.size.y if summary != null else 0.0,
+							summary.get_minimum_size().y if summary != null else 0.0])
 		_drop(node)
 		await _wait_frames(2)
 

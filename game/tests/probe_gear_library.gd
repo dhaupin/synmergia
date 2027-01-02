@@ -7,7 +7,7 @@
 ##
 ##   A. records: all 14 new ModelData records resolve through DataService,
 ##      validate, name their own GLB, and carry the sculta provenance; the gear
-##      folder holds 26 records (12 canon + 14 new)
+##      folder holds 27 records (12 canon + 14 sculta + the longsword door proof)
 ##   B. meshes: every new GLB loads as a PackedScene, has volume, holds the
 ##      origin inside its bounds (the attach point law), and measures the
 ##      authored size
@@ -40,6 +40,7 @@ const SIZE_TOLERANCE_M: float = 0.05
 ## (x width, y height, z depth), measured from the exported GLB.
 const NEW_SIZES := {
 	"gear_mace": Vector3(0.24, 0.925, 0.225),
+	"gear_sword_longsword": Vector3(0.296, 1.062, 0.066),
 	"gear_spear": Vector3(0.144, 2.315, 0.079),
 	"gear_lance": Vector3(0.286, 2.46, 0.286),
 	"gear_scythe": Vector3(0.088, 1.775, 0.76),
@@ -57,7 +58,8 @@ const NEW_SIZES := {
 
 ## Per-model item counts across data/weapons + data/armors + data/accessories.
 const EXPECTED_COUNTS := {
-	"gear_sword_canon": 16,
+	"gear_sword_canon": 15,
+	"gear_sword_longsword": 1,
 	"gear_axe_canon": 6,
 	"gear_mace": 8,
 	"gear_dagger_canon": 11,
@@ -224,7 +226,7 @@ func _run() -> void:
 
 	# --- A. records --------------------------------------------------------
 	var gear_files := _tres_files(GEAR_DIR)
-	_check(gear_files.size() == 26, "the gear model folder holds 26 records (got %d)" % gear_files.size())
+	_check(gear_files.size() == 27, "the gear model folder holds 27 records (got %d)" % gear_files.size())
 	for model_id in NEW_SIZES.keys():
 		var mid := str(model_id)
 		var model: ModelData = _ds.get_model(mid)

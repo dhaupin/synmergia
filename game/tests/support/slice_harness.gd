@@ -114,7 +114,9 @@ func _run() -> void:
 ## (there is no `_check` label for it: the label set belongs to the slices).
 func boot_world() -> void:
 	var boot = load("res://tests/support/globe_boot.gd")
-	_globe = await boot.boot(self)
+	# A play slice exercises the LOOP on the small shell (a slice is a speed
+	# fixture, not a content-seat law); a content test calls boot_shipped.
+	_globe = await boot.boot(self, boot.HERO_STAGE_M, "")
 	if _globe == null:
 		_fails.append("boot -- globe_world.tscn would not load")
 		print("FAIL: boot -- globe_world.tscn would not load")

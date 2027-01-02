@@ -417,7 +417,7 @@ func _leg_bout_join(zm, svc, ds, board, pm) -> void:
 	if not ready_ok:
 		return
 	zm.register_zone(load("res://data/zones/%s.tres" % ARENA))
-	var globe: Node = await boot.boot(self, OPEN_WORLD_M)
+	var globe: Node = await boot.boot(self, OPEN_WORLD_M, "")
 	if globe == null:
 		_gate("A0b the globe boots (the bout body was NOT measured)", false,
 			"res://scenes/worlds/globe_world.tscn at %.0f m" % OPEN_WORLD_M)

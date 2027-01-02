@@ -80,7 +80,7 @@ func _run() -> void:
 	var boot = load("res://tests/support/globe_boot.gd")
 	var globe: Node = null
 	if boot != null:
-		globe = await boot.boot(self, OPEN_WORLD_M)
+		globe = await boot.boot(self, OPEN_WORLD_M, "")
 	for desc in ROOMS:
 		await _leg_room(desc, globe, boot)
 	if globe != null and boot != null:

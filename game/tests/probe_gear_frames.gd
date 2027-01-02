@@ -5,7 +5,7 @@
 ##   melee  -- mace, legs, bracers (pair), amulet + canon cloak/helm/boots
 ##   ranged -- crossbow, breather, bracelet (pair), tablet + canon chest/legs
 ##   bow    -- longbow, legs, amulet + canon chest/boots
-##   lineup -- the eight new weapon GLBs side by side, bare meshes
+##   lineup -- the nine new weapon GLBs side by side, bare meshes
 ## Every frame is an A/B pair: the gear is hidden for the baseline capture and
 ## shown for the second, so the ink delta proves the gear is really drawn.
 ##
@@ -63,6 +63,7 @@ const KITS := [
 const LINEUP := [
 	"gear_mace", "gear_spear", "gear_lance", "gear_scythe",
 	"gear_bow", "gear_crossbow", "gear_wand", "gear_relic",
+	"gear_sword_longsword",
 ]
 const FOV_BODY := 45.0
 const FOV_LINEUP := 55.0
@@ -243,7 +244,10 @@ func _shoot_lineup() -> void:
 		if packed == null:
 			continue
 		var inst := packed.instantiate() as Node3D
-		inst.position = Vector3((float(i) - 3.5) * 0.62, 0.72, 0.0)
+		# The row is centred on the LIST, so the eight-model receipt keeps the
+		# exact geometry it had and a ninth model joins it in frame.
+		var stride: float = float(LINEUP.size() - 1) * 0.62
+		inst.position = Vector3(-stride * 0.5 + float(i) * 0.62, 0.72, 0.0)
 		inst.rotation.y = deg_to_rad(-28.0)
 		group.add_child(inst)
 		mounted += 1
@@ -251,7 +255,7 @@ func _shoot_lineup() -> void:
 	await process_frame
 	_assert(mounted == LINEUP.size(), "lineup: %d of %d weapon models instantiate" % [mounted, LINEUP.size()])
 	_cam.fov = FOV_LINEUP
-	_cam.global_position = Vector3(0.0, 1.18, 4.0)
+	_cam.global_position = Vector3(0.0, 1.18, 4.0 * float(LINEUP.size()) / 8.0)
 	_cam.look_at(Vector3(0.0, 1.02, 0.0), Vector3.UP)
 	group.visible = false
 	await process_frame

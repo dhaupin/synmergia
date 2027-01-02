@@ -68,7 +68,7 @@ const ALLOWLIST := {
 # NetworkManager, which is an autoload, so it is in the boot closure by
 # construction. No new file and no UI screen entered the closure --
 # AUTOLOAD_CLOSURE_BANNED is clean.
-# T183-SYN-E43R5 raised it to 131,159, measured at 131,159 on this head
+# T184-SYN-E43R5 raised it to 131,159, measured at 131,159 on this head
 # (+62 over cairn's 131,097): the away-note half of the parcel trade is a
 # REAL feature in two autoloads, not drift. MailService gains `system_note`
 # (a service writes a letter into a mailbox -- the only note that survives a

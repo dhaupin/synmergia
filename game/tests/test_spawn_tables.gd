@@ -152,7 +152,7 @@ func _test_live_globe() -> void:
         print("- live globe wiring")
         var boot = load("res://tests/support/globe_boot.gd")
         # Full planet scale so the rung's metres-arc rings behave as in prod.
-        var globe = await boot.boot(self, 20000.0)
+        var globe = await boot.boot(self, 20000.0, "")
         if globe == null:
                 _ok("globe boots", false)
                 return
