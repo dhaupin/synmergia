@@ -1,7 +1,7 @@
 # T0G39A-SYN-R39SD -- world lane round 39: the wet shore band is metres along the ground
 
 Task key: `T0G39A-SYN-R39SD`. Branch `freebuff/r39` off `cairn` at `717a64d9`.
-PR into `cairn`, merged with a merge commit when the checks are green.
+PR #643 into `cairn`, merged with a merge commit when the checks are green.
 
 ## 1. Round 38 close-out (unverified items)
 

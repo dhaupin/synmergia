@@ -1,6 +1,6 @@
 # T0G39A-SYN-R39SD -- world lane round 39
 
-Branch `freebuff/r39` off latest `cairn` at `717a64d9`. PR into `cairn`,
+Branch `freebuff/r39` off latest `cairn` at `717a64d9`. PR #643 into `cairn`,
 merged with a merge commit when the checks are green.
 
 ## What landed
