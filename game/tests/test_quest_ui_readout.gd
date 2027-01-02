@@ -327,10 +327,27 @@ func _run() -> void:
 	var empty_rows: Array = _texts(_ui._quest_list, [])
 	_check("an empty tab says so",
 		_any_contains(empty_rows, "No quests"), "lines=%s" % str(empty_rows))
+	# ONE empty state at a time. The detail's card says "pick a quest on the
+	# left", so it is only true while the list has something to pick: with an
+	# empty tab the journal drew both cards at once and the detail pointed at a
+	# column with nothing in it (1280x720 frame, no hero / no quests).
 	_ui._show_empty_detail()
 	await process_frame
 	var empty_detail: Array = _texts(_ui._quest_detail, [])
-	_check("an unselected detail says so",
-		_any_contains(empty_detail, "Select a quest"), "lines=%s" % str(empty_detail))
+	_check("an empty list draws NO detail card (one empty state at a time)",
+		not _any_contains(empty_detail, "Select a quest"), "lines=%s" % str(empty_detail))
+
+	# ...and the card returns the moment there IS something to select, so the
+	# suppression above is about the LIST being empty, not about the card dying.
+	var re_accepted: bool = bool(_qs.accept_quest(PLAYER, QUEST_ID))
+	_check("the quest is accepted again for the unselected-detail leg", re_accepted)
+	_ui._current_tab = ui_script.Tab.ACTIVE
+	_ui.refresh_quest_list()
+	await process_frame
+	_ui._show_empty_detail()
+	await process_frame
+	var back_detail: Array = _texts(_ui._quest_detail, [])
+	_check("an unselected detail says so while the list has a quest",
+		_any_contains(back_detail, "Select a quest"), "lines=%s" % str(back_detail))
 
 	_finish()
