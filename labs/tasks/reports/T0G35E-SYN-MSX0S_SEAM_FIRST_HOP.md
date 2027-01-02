@@ -51,21 +51,51 @@ ENet transport is already receipted by `scripts/mesh_scale_harness.sh`.
 ```
 LEG on  (COORD_ROUTE_READ_MAX_US=6000)
 [seam] leg=on seat_foreign=3 owner_rows_served=3 coord_band_rows=3
-       coord_band_forwarded=53 coord_band_refused=0 seat_requests=53
+       coord_band_forwarded=80 coord_band_refused=0 seat_requests=80
        seat_refusals=0 last_refusal=-
 SEAM HARNESS PASS leg=on
 
 LEG off (COORD_ROUTE_READ_MAX_US=0 -- the fails-first door)
 [seam] leg=off seat_foreign=0 owner_rows_served=0 coord_band_rows=0
-       coord_band_forwarded=0 coord_band_refused=121 seat_requests=121
-       seat_refusals=120 last_refusal=read_budget_spent
+       coord_band_forwarded=0 coord_band_refused=160 seat_requests=160
+       seat_refusals=159 last_refusal=read_budget_spent
 SEAM HARNESS PASS leg=off
 ```
 
-Read the numbers: at a zero budget the seat asked 121 times, held ZERO foreign
-rows, and both sides counted the refusal. 53 forwarded requests carried only 3
-rows because the world was static after the first borrow -- 50 of them were
-empty deltas, which is the delta law working.
+Read the numbers: at a zero budget the seat asked 160 times, held ZERO foreign
+rows, and both sides counted the refusal. 80 forwarded requests carried only 3
+rows because the world was static after the first borrow -- the owner's own
+counter says `fulls=1, deltas=79`, which is the delta law working, and the seat
+reports `coalesced=162`: a refresh asked for while one was in flight was folded,
+never queued.
+
+### What the read COSTS, against its cap (the number the design asked for)
+
+`COORD_ROUTE_READ_MAX_US` is 6000 us of the coordinator's 50 ms tick, charged
+to the read stage alone (never to the route budget). The stage reports
+`band_us_max` -- its worst single tick over the whole run:
+
+| leg | cap (`band_budget_us`) | worst stage tick (`band_us_max`) | share of cap | share of the 50 ms tick | requests | refused |
+|---|---|---|---|---|---|---|
+| on  | 6000 us | **109 us** | 1.8% | 0.22% | 80 | 0 |
+| off | 0 us    | **107 us** | -- (nothing is bought) | 0.21% | 160 | 160 |
+
+Two things fall out of that pair:
+
+1. **The rows are nearly free; the STAGE is the cost.** With the cap at zero the
+   stage still spent 107 us a tick to refuse -- resume the request, publish the
+   refusal, charge it -- so the fixed per-tick overhead of the door is ~107 us
+   and the 3 rows / 348 B it carried cost ~2 us on top. At 20 Hz with one
+   boundary client the coordinator's whole tick stayed at p99 300 us / max 437
+   us, 0 of 599 ticks over budget.
+2. **The cap therefore prices REQUESTS, not bytes.** 6000 us buys ~56 ticks of
+   that overhead, i.e. ~56 boundary clients asking in the same tick -- not the
+   500 a 50 x 100 fleet would put on one seam. That is the number that scopes
+   the next hop (below).
+
+Owner side, same run: `served=80, fulls=1, deltas=79, rows_served=3,
+bytes_served=348, refusals=0` -- a static band costs one full answer and then
+empty deltas, and its tree hash is a cached root read, not a walk.
 
 **Proven before the change.** With `_read_band_stage` removed from
 `coordinator_tick` (a pre-change coordinator), the ON leg fails on exactly the
@@ -116,6 +146,19 @@ own name first).
   so it is boot-path by construction. No UI screen entered the closure.
 * `--lint-sets` OK; `gen_fleet_packs.mjs` regenerated (the unfiled pack moved
   with the two new tests).
+
+## The next hop (scoped, NOT started)
+
+The cost table says the seam read is bounded by its **per-tick stage overhead**
+(~107 us), not by rows: 6000 us of cap buys ~56 boundary clients asking in one
+tick. A 50 x 100 fleet puts up to 500 clients on a single seam, so the next hop
+is to make one request pay for many clients -- **one message per PAIR per tick
+carrying a box list** (the owner answers a band per box, or one band for the
+union), which turns 56 into ~thousands at the same cap and needs no wire change
+beyond the payload shape. After that the honest next questions are, in order:
+narrow the owner's first-borrow snapshot to the box (the `scope` slot is
+already on the wire and unused), then a second stream to the CLIENT so a
+borrowed band is pushed rather than pulled. Neither is built here.
 
 ## What this round does NOT do
 

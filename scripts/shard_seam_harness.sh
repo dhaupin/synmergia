@@ -53,7 +53,12 @@ echo "[seam] logs: $LOG_DIR"
 refuse() { echo "SEAM HARNESS REFUSED: $*" >&2; exit 2; }
 
 # --- ports ---------------------------------------------------------------
-PORTS=$(python3 - <<'PY'
+# A FRESH port per LEG. Both legs run their own broker, and a broker's listening
+# socket outlives its process for a moment, so a port allocated once and reused
+# makes leg 2 die on EADDRINUSE ("broker never became ready") -- a harness
+# failure that reads like a red receipt. MESH_BROKER_PORT overrides both legs.
+alloc_broker_port() {
+    PORTS=$(python3 - <<'PY'
 import socket
 socks = []
 ports = []
@@ -66,9 +71,12 @@ for s in socks:
     s.close()
 print(" ".join(str(p) for p in ports))
 PY
-) || refuse "could not allocate loopback ports"
-BROKER_PORT=$(echo "$PORTS" | cut -d' ' -f1)
-case "$BROKER_PORT" in ''|*[!0-9]*) refuse "bad broker port '$BROKER_PORT'" ;; esac
+    ) || refuse "could not allocate loopback ports"
+    BROKER_PORT=$(echo "$PORTS" | cut -d' ' -f1)
+    case "$BROKER_PORT" in ''|*[!0-9]*) refuse "bad broker port '$BROKER_PORT'" ;; esac
+}
+BROKER_PORT_ENV=${MESH_BROKER_PORT:-}
+case "$BROKER_PORT_ENV" in ''|*[!0-9]*) BROKER_PORT_ENV="" ;; esac
 
 wait_line() {
     file=$1; pid=$2; pattern=$3; tries=$4
@@ -99,6 +107,7 @@ run_leg() {
         on) CAP=6000 ;;
         off) CAP=0 ;;
     esac
+    if [ -n "$BROKER_PORT_ENV" ]; then BROKER_PORT=$BROKER_PORT_ENV; else alloc_broker_port; fi
     echo "[seam] === LEG $leg (COORD_ROUTE_READ_MAX_US=$CAP) ==="
     SEAT_OUT="$LOG_DIR/seat.$leg.json"
     OWNER_OUT="$LOG_DIR/owner.$leg.json"
