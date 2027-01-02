@@ -3,7 +3,7 @@
 Round 27 DATA lane. PR #649 into `cairn`.
 
 Base: started from `cairn` at `77bb72ab` (after #643), then merged latest
-`cairn` `31f87668` (after #648) into the lane. Branch
+`cairn` heads through `118629d6` (after #650) into the lane. Branch
 `freebuff/story-round27-mysteries`, implementation commit `a5c6c41a`.
 
 This round places clue text for the five open mysteries at named regions,
