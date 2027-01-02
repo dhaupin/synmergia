@@ -7,7 +7,7 @@
 ##
 ##   A. records: all 14 new ModelData records resolve through DataService,
 ##      validate, name their own GLB, and carry the sculta provenance; the gear
-##      folder holds 30 records (12 canon + 14 sculta + the longsword door proof
+##      folder holds 31 records (12 canon + 14 sculta + the longsword door proof
 ##      + the leather chestpiece, legguards and boots, the armour half of that door)
 ##   B. meshes: every new GLB loads as a PackedScene, has volume, holds the
 ##      origin inside its bounds (the attach point law), and measures the
@@ -58,12 +58,18 @@ const NEW_SIZES := {
 	"gear_armor_leather_chest": Vector3(0.438, 0.505, 0.34),
 	"gear_armor_leather_legs": Vector3(0.432, 0.36, 0.334),
 	"gear_armor_leather_boots": Vector3(0.165, 0.42, 0.305),
+	# A pauldron rides the CLAVICLE, whose local Y runs outboard: this asset
+	# measures 0.400 across the shoulder, 0.400 front to back, 0.300 tall. The
+	# brief's "0.86 m across the pair" is 2 x (0.06 m between the clavicle heads
+	# + 0.37 m of shell).
+	"gear_armor_bulwark_pauldrons": Vector3(0.4, 0.4, 0.3),
 }
 
 ## Per-model item counts across data/weapons + data/armors + data/accessories.
 const EXPECTED_COUNTS := {
 	"gear_sword_canon": 15,
 	"gear_sword_longsword": 1,
+	"gear_armor_bulwark_pauldrons": 1,
 	"gear_axe_canon": 6,
 	"gear_mace": 8,
 	"gear_dagger_canon": 11,
@@ -79,7 +85,7 @@ const EXPECTED_COUNTS := {
 	"gear_legs": 11,
 	"gear_bracers": 11,
 	"gear_boots_canon": 8,
-	"gear_pauldrons_canon": 7,
+	"gear_pauldrons_canon": 6,
 	"gear_armor_chest_canon": 14,
 	"gear_harness_canon": 11,
 	"gear_girdle_canon": 7,
@@ -219,6 +225,24 @@ func _mounts_of(n: Node) -> int:
 		count += _mounts_of(c)
 	return count
 
+## A mounted piece's box in WORLD space. A BoneAttachment's transform comes from
+## the skeleton pose, so a walk over LOCAL transforms reports the piece at the
+## origin -- the worn span is a measurement, not a file property.
+func _world_aabb(n: Node) -> AABB:
+	var out := AABB()
+	var first := true
+	if n is MeshInstance3D and (n as MeshInstance3D).mesh != null:
+		out = (n as MeshInstance3D).global_transform * (n as MeshInstance3D).get_aabb()
+		first = false
+	for c in n.get_children():
+		var b: AABB = _world_aabb(c)
+		if b.size == Vector3.ZERO:
+			continue
+		out = b if first else out.merge(b)
+		first = false
+	return out
+
+
 
 func _run() -> void:
 	print("--- GEAR LIBRARY PROBE (T102-SYN-PG07M) ---")
@@ -233,7 +257,7 @@ func _run() -> void:
 
 	# --- A. records --------------------------------------------------------
 	var gear_files := _tres_files(GEAR_DIR)
-	_check(gear_files.size() == 30, "the gear model folder holds 30 records (got %d)" % gear_files.size())
+	_check(gear_files.size() == 31, "the gear model folder holds 31 records (got %d)" % gear_files.size())
 	for model_id in NEW_SIZES.keys():
 		var mid := str(model_id)
 		var model: ModelData = _ds.get_model(mid)
@@ -400,6 +424,29 @@ func _run() -> void:
 				var att = (n as Node).get_parent()
 				if att != null:
 					att.queue_free()
+		# The brief authors the pauldrons as "0.86 m across the pair", and no single
+		# asset can show that: the pair is the ITEM's gear_pair mounting the SAME
+		# asset on both clavicles. So measure what is WORN, not what is filed.
+		var bulwark_item: ItemSchema = first_item_by_model.get("gear_armor_bulwark_pauldrons", null)
+		if host.body_model != null and bulwark_item != null:
+			var worn_res: Dictionary = GearMount.mount(host.body_model, bulwark_item, profile, _ds)
+			await process_frame
+			await process_frame
+			var worn := AABB()
+			var worn_first := true
+			for n in worn_res.get("nodes", []):
+				var wb: AABB = _world_aabb(n)
+				if wb.size == Vector3.ZERO:
+					continue
+				worn = wb if worn_first else worn.merge(wb)
+				worn_first = false
+			_check(absf(worn.size.x - 0.86) <= 0.05,
+				"the bulwark pair spans the brief's 0.86 m across the shoulders (got %.3f m)" % worn.size.x)
+			for n in worn_res.get("nodes", []):
+				var worn_att = (n as Node).get_parent()
+				if worn_att != null:
+					worn_att.queue_free()
+			await process_frame
 		await process_frame
 	host.queue_free()
 	await process_frame

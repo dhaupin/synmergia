@@ -86,7 +86,17 @@ const ALLOWLIST := {
 # new file and no UI screen entered the closure -- party_ui.gd, which draws all
 # of it, is outside it. Breakdown:
 # labs/tasks/log/2027-01-02/T0G392-SYN-PCQPF.md
-const AUTOLOAD_CLOSURE_LINE_CEILING := 131806
+# T0G3AM-SYN-C347A re-cuts it to 131,846 (+40 on that head): the box list is the
+# SAME filed work one layer up --
+# TickService._seam_merge records a client's box instead of sending one,
+# _seam_pump sends ONE request for the whole list, and CoordinatorService counts
+# the boxes a forwarded request carries. No NEW file entered the closure -- the
+# +40 lines are caller code in two autoloads that are boot-path by construction,
+# and seam_band.gd's own explanation was trimmed (-17 lines) so the re-cut
+# carries the shortest form of the law. No UI screen entered the closure --
+# AUTOLOAD_CLOSURE_BANNED is clean.
+# labs/tasks/log/2027-01-02/T0G3AM-SYN-C347A.md
+const AUTOLOAD_CLOSURE_LINE_CEILING := 131846
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [

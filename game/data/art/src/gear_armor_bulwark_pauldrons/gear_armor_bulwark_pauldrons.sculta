@@ -1,0 +1,195 @@
+# gear_armor_bulwark_pauldrons.sculta -- Bulwark Anchor Plate, the akkan
+# shoulder plate. The FIRST plate piece of the gear pipe.
+#
+# Built for the Synmergia model registry (labs/prd-models.md):
+#   res://data/models/gear/gear_armor_bulwark_pauldrons.glb   runtime asset (Y-up)
+#   res://data/models/gear/gear_armor_bulwark_pauldrons.tres  ModelData record
+#
+# The item it dresses is arm_bulwark_pauldrons (level 10, armor_type plate),
+# which a player OBTAINS: Dagr, the Highlands Quartermaster
+# (npc_highlands_quartermaster) names it on the Highlands Horde Stores shelf
+# (data/npc_offerings/vendor_quartermaster_akkan.tres) at min_rank 2 --
+# Gate-Warden, reputation 250 with faction_akkan. The source round is
+# T190-DATA-99PKF; the receipt is section I of test_gear_obtainable.
+#
+# MOUNT LAW (unchanged -- the canon gear_pauldrons_canon law, not a new one):
+#   ONE asset, mounted on attach_bone "clavicle_l" with gear_fit BONE (the
+#   bone's own length ratio), and gear_pair true mirrors it onto the other
+#   shoulder. So this file authors a SINGLE pauldron; the pair is the item
+#   record's business.
+#
+# THE CLAVICLE FRAME IS NOT THE TORSO FRAME, and this file is authored in it.
+# A BoneAttachment3D inherits the BONE's basis, so the asset's local axes are
+# the clavicle's, not the chest's. Measured on the real human/male body
+# (get_bone_global_pose):
+#   clavicle_l origin (0.060, 1.467, -0.052)
+#   local X -> world (0.01, 0.25, 0.97)   ~ world +Z   = the body's FRONT
+#   local Y -> world (0.99, -0.11, 0.02)  ~ world +X   = OUTBOARD, along the arm
+#   local Z -> world (0.11, 0.96, -0.25)  ~ world +Y   = UP
+# Sculta is Z-up and the GLB export maps sculta (x, y, z) -> Godot (x, z, -y),
+# so in THIS file:
+#   sculta +x = front      sculta +z = OUTBOARD      sculta +y = DOWN
+# The chest (gear_armor_leather_chest) is authored on the identity chest bone,
+# where sculta x is width and sculta z is height. Read the bone before you
+# author a piece; a pauldron authored in the torso frame runs its height along
+# the arm.
+#
+# THE ORIGIN IS THE CLAVICLE HEAD, and the shell hangs OUTBOARD of it. The
+# canon pauldron is centred on the origin (0.20 wide at a bone 0.06 m off the
+# spine), so it sits over the collarbone rather than on the shoulder. A plate
+# pauldron belongs ON the shoulder, so this piece starts 0.03 m inboard of the
+# origin and runs to 0.37 m outboard: the origin stays INSIDE the bounds (the
+# attach point is real, which the probe asserts) while the shell rides the
+# deltoid. Worn on both clavicles (0.12 m apart) the pair spans
+# 2 x (0.06 + 0.37) = 0.86 m -- the brief's own "0.86 m across the pair".
+#
+# AUTHORED WORLD SIZE (the pauldrons row of the eight-piece brief, the row that
+# names arm_bulwark_pauldrons as its shape): 0.86 m across the pair, 0.30 m
+# tall, 0.40 m deep. ONE pauldron is therefore 0.40 across the shoulder (the
+# pair span minus the 0.12 m between the clavicle heads), 0.30 tall and 0.40
+# front to back -- which is what the probe measures in the asset's own frame.
+#
+# Every part is a butt joint (faces meet flush, no shared volume), which is what
+# the sculta lint allows without a union: the cap, a raised crest along its top,
+# three gold rims (outer edge, front edge, back edge), two lames below it, four
+# scalloped teeth under the lower lame, an inner neck lip, a strap across the
+# inner face with its buckle, and five rivets.
+#
+# Identity features that must survive (brief section 6): THE GOLD RIMS and THE
+# SCALLOPED LOWER LAME. At any distance the read is "dark plate, gold edge".
+#
+# Eval:
+#   npx -y sculta-3d eval --scene --critique --json \
+#     -o game/data/models/gear/gear_armor_bulwark_pauldrons.glb \
+#     --render gear_armor_bulwark_pauldrons.png --size 512 \
+#     game/data/art/src/gear_armor_bulwark_pauldrons/gear_armor_bulwark_pauldrons.sculta
+
+# --- the inner lip: sculta z -0.03..0.01 ----------------------------------
+# The collar-side edge. This is the part that keeps the attach point inside the
+# piece: the clavicle head is at z 0 and the lip wraps 0.03 m inboard of it.
+neck_lip = box(0.12, 0.14, 0.04)
+        | mat("steel_dark", color=(0.20, 0.21, 0.23), metallic=0.85, roughness=0.45)
+        | move(0.0, -0.05, -0.01)
+
+# --- the cap: sculta z 0.01..0.31, y -0.12..0.02 --------------------------
+cap_main = box(0.36, 0.14, 0.33)
+        | bevel(edges="all", w=0.008, segs=1)
+        | mat("steel_dark", color=(0.18, 0.19, 0.21), metallic=0.85, roughness=0.4)
+        | move(0.0, -0.05, 0.175)
+
+# The crest runs front to back along the top of the cap: the raised spine that
+# makes the silhouette read as a plate and not a box.
+cap_crest = box(0.20, 0.03, 0.16)
+        | bevel(edges="all", w=0.004, segs=1)
+        | mat("steel_dark", color=(0.22, 0.23, 0.25), metallic=0.85, roughness=0.35)
+        | move(0.0, -0.135, 0.16)
+
+# --- the gold rims: the kit's read at any distance ------------------------
+# The arm-side edge is a gold FRAME, not a gold end cap: three bars around the
+# outboard face with the dark plate showing through the middle. A solid gold
+# slab there reads as a gold box from directly outboard, which is the one angle
+# a player standing beside the wearer gets.
+rim_outer_top = box(0.30, 0.02, 0.03)
+        | mat("gold", color=(0.72, 0.58, 0.28), metallic=0.85, roughness=0.3)
+        | move(0.0, -0.10, 0.355)
+
+rim_outer_bottom = box(0.30, 0.02, 0.03)
+        | mat("gold", color=(0.72, 0.58, 0.28), metallic=0.85, roughness=0.3)
+        | move(0.0, 0.01, 0.355)
+
+rim_outer_front = box(0.03, 0.13, 0.03)
+        | mat("gold", color=(0.72, 0.58, 0.28), metallic=0.85, roughness=0.3)
+        | move(0.165, -0.045, 0.355)
+
+rim_outer_back = box(0.03, 0.13, 0.03)
+        | mat("gold", color=(0.72, 0.58, 0.28), metallic=0.85, roughness=0.3)
+        | move(-0.165, -0.045, 0.355)
+
+# Front and back rims: the same gold, wrapping the cap's leading and trailing
+# edges, so the plate is gold from every quarter a player sees it from.
+rim_front_gold = box(0.02, 0.12, 0.33)
+        | bevel(edges="all", w=0.004, segs=1)
+        | mat("gold", color=(0.72, 0.58, 0.28), metallic=0.85, roughness=0.3)
+        | move(0.19, -0.05, 0.175)
+
+rim_back_gold = box(0.02, 0.12, 0.33)
+        | bevel(edges="all", w=0.004, segs=1)
+        | mat("gold", color=(0.72, 0.58, 0.28), metallic=0.85, roughness=0.3)
+        | move(-0.19, -0.05, 0.175)
+
+# --- the two lames: sculta y 0.02..0.13 ----------------------------------
+# Layered plate below the cap. Each lame is narrower and shorter than the one
+# above it, so the stack tapers down the arm the way real articulated plate does.
+lame_upper = box(0.30, 0.07, 0.26)
+        | bevel(edges="all", w=0.006, segs=1)
+        | mat("steel_dark", color=(0.19, 0.20, 0.22), metallic=0.85, roughness=0.45)
+        | move(0.0, 0.055, 0.14)
+
+lame_lower = box(0.26, 0.04, 0.22)
+        | bevel(edges="all", w=0.005, segs=1)
+        | mat("steel_dark", color=(0.21, 0.22, 0.24), metallic=0.85, roughness=0.45)
+        | move(0.0, 0.11, 0.12)
+
+# A gold band down the lower lame's leading edge: the rim law carried into the
+# stack, so the gold does not stop at the cap.
+lame_gold_band = box(0.02, 0.04, 0.22)
+        | mat("gold", color=(0.72, 0.58, 0.28), metallic=0.85, roughness=0.3)
+        | move(0.14, 0.11, 0.12)
+
+# --- the scalloped lower lame: sculta y 0.13..0.15 -----------------------
+# Four teeth hanging under the lower lame. This is the second identity feature:
+# the bottom edge is scalloped, not straight, and it is the outline a player
+# reads against the sky.
+scallop_1 = box(0.05, 0.02, 0.18)
+        | bevel(edges="all", w=0.003, segs=1)
+        | mat("steel_dark", color=(0.20, 0.21, 0.23), metallic=0.85, roughness=0.5)
+        | move(-0.09, 0.14, 0.11)
+
+scallop_2 = box(0.05, 0.02, 0.18)
+        | bevel(edges="all", w=0.003, segs=1)
+        | mat("steel_dark", color=(0.20, 0.21, 0.23), metallic=0.85, roughness=0.5)
+        | move(-0.03, 0.14, 0.11)
+
+scallop_3 = box(0.05, 0.02, 0.18)
+        | bevel(edges="all", w=0.003, segs=1)
+        | mat("steel_dark", color=(0.20, 0.21, 0.23), metallic=0.85, roughness=0.5)
+        | move(0.03, 0.14, 0.11)
+
+scallop_4 = box(0.05, 0.02, 0.18)
+        | bevel(edges="all", w=0.003, segs=1)
+        | mat("steel_dark", color=(0.20, 0.21, 0.23), metallic=0.85, roughness=0.5)
+        | move(0.09, 0.14, 0.11)
+
+# --- the harness: what holds the plate on the shoulder -------------------
+# A strap across the inner lip's top face, with its buckle at the chest end.
+# A pauldron that floats is a statue; this is the part that says it is strapped
+# to a body.
+strap = box(0.12, 0.02, 0.04)
+        | mat("leather_dark", color=(0.14, 0.10, 0.07), roughness=0.9)
+        | move(0.0, -0.13, -0.01)
+
+buckle = box(0.02, 0.02, 0.04)
+        | mat("gold", color=(0.72, 0.58, 0.28), metallic=0.85, roughness=0.35)
+        | move(0.07, -0.13, -0.01)
+
+# --- the rivets ---------------------------------------------------------
+# Three on the crest's trailing face, two on the upper lame's edges.
+rivet_cap_front = box(0.016, 0.016, 0.016)
+        | mat("gold", color=(0.72, 0.58, 0.28), metallic=0.85, roughness=0.35)
+        | move(-0.108, -0.135, 0.12)
+
+rivet_cap_mid = box(0.016, 0.016, 0.016)
+        | mat("gold", color=(0.72, 0.58, 0.28), metallic=0.85, roughness=0.35)
+        | move(-0.108, -0.135, 0.16)
+
+rivet_cap_back = box(0.016, 0.016, 0.016)
+        | mat("gold", color=(0.72, 0.58, 0.28), metallic=0.85, roughness=0.35)
+        | move(-0.108, -0.135, 0.20)
+
+rivet_lame_front = box(0.014, 0.014, 0.014)
+        | mat("gold", color=(0.72, 0.58, 0.28), metallic=0.85, roughness=0.35)
+        | move(0.157, 0.055, 0.14)
+
+rivet_lame_back = box(0.014, 0.014, 0.014)
+        | mat("gold", color=(0.72, 0.58, 0.28), metallic=0.85, roughness=0.35)
+        | move(-0.157, 0.055, 0.14)
