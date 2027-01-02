@@ -42,7 +42,8 @@ and if a row cannot be started as written, fix the ROW
 (`set <KEY> --title ...`), never a brief somewhere else.
 
 **3. The claim rule, in AGENTS.md.** One row at a time; claim before work; close
-with the PR link (`close <KEY> --link <PR URL>`); run the focused gate sets for
+with the PR link (`close <KEY> --link '#565'` -- a REF, not a URL; the CLI
+refuses a full URL by name); run the focused gate sets for
 the touched files before merging (`scripts/test_select.sh` names them, JOBS=2,
 one set at a time, the full sweep is CI's).
 

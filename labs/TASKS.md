@@ -33,7 +33,7 @@ its title states the goal, its links carry the context, its id is the key.
 
 ```sh
 creadev-tasks next labs/tasks --claim SYN-SCALE   # claimable rows, claimed in one call
-creadev-tasks close <KEY> --link <PR URL>         # close with the PR that shipped it
+creadev-tasks close <KEY> --link '#565'           # close with the PR that shipped it
 ```
 
 Four rules, and they are the whole process: **one row at a time**, **claim

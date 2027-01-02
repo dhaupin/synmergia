@@ -1228,7 +1228,7 @@ title), the context (its links) and the key (its id).
 ```bash
 creadev-tasks next labs/tasks --claim SYN-SCALE   # what can start now, claimed in one call
 creadev-tasks next labs/tasks                     # just look, claim nothing
-creadev-tasks close <KEY> --link <PR URL>         # close it with the PR that shipped it
+creadev-tasks close <KEY> --link '#565'           # close it with the PR that shipped it
 ```
 
 `next` lists the rows that can start NOW (open, prerequisites met) with their
@@ -1244,9 +1244,11 @@ script.
 2. **Claim before work.** `next --claim` first, so the board says who is on
    what before the first edit. A row with no owner is unclaimed work, not work
    in progress.
-3. **Close with the PR link.** `close <KEY> --link <PR URL>` when the PR is
-   open. A row that ships without its link is a row nobody can trace back to
-   the change; `set <KEY> --link` adds a second ref (an issue, a receipt).
+3. **Close with the PR link.** `close <KEY> --link '#565'` when the PR is
+   open. The link is a REF, not a URL (`#565`, `dhaupin/appstruct#141`,
+   `T052-PAY-EJ2DK`): the CLI refuses a full URL by name. A row that ships
+   without its ref is a row nobody can trace back to the change;
+   `set <KEY> --link` adds a second one.
 4. **Run the focused gate sets for the touched files before merging.**
    `scripts/test_select.sh` maps a diff to the sets that can see it; run those
    (JOBS=2, one set at a time), plus any gate the change could move. The full
