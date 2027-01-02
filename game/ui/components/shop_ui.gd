@@ -789,8 +789,17 @@ func _refresh_info() -> void:
 		_set_note(trade_why if trade_why != "" else discount_reason)
 	else:
 		var owned: int = int(entry.get("quantity", 1)) if entry.has("quantity") else 1
-		_info_label.text = "%s -- %d gold each (you have %d, total: %d)" % [name, price, owned, total]
-		_set_note(_sell_refusal(entry))
+		var sell_why := _sell_refusal(entry)
+		# A REFUSED SALE QUOTES NO PRICE. The shelf stamps a soulbound ware with the
+		# price the ladder would pay, but `sell_item` will never pay it -- so the line
+		# promised coin the transaction refuses to fetch. The line says WHAT (no sale,
+		# and how many you hold); the note says WHY, in the law's own words. A ware the
+		# merchant will take keeps the price it really pays.
+		if sell_why != "":
+			_info_label.text = "%s -- the merchant will not buy this ware (you have %d)" % [name, owned]
+		else:
+			_info_label.text = "%s -- %d gold each (you have %d, total: %d)" % [name, price, owned, total]
+		_set_note(sell_why)
 	_apply_buy_state(entry)
 	# The line and the note just changed the body's height, so the whole-row cut
 	# runs again AFTER this frame's layout -- a cut measured before the note

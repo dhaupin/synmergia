@@ -1,4 +1,4 @@
-## test_party_invite_door - a party invite can be ANSWERED (T186-SYN-NCKZQ).
+## test_party_invite_door - a party invite can be ANSWERED (T187-SYN-NCKZQ).
 ##
 ## The Party pane had an inviter's half and no invitee's half: the pending
 ## section read `get_pending_invites(party_id)` -- the PARTY's sent rows -- and

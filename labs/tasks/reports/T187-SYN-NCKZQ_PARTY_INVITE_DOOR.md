@@ -1,4 +1,4 @@
-# T186-SYN-NCKZQ -- a party invite can be answered
+# T187-SYN-NCKZQ -- a party invite can be answered
 
 Receipt for the row. Everything below was measured on this branch.
 
@@ -42,4 +42,4 @@ Receipt for the row. Everything below was measured on this branch.
 
 ## Autoload closure
 
-**131,216**, measured on the rebased tree. `PartyService` is an autoload, so `invites_for` (+24) and `_name_of` (+14) are boot code; the `decline_invite` door adds the rest. `AUTOLOAD_CLOSURE_LINE_CEILING` moved to 131,216 with its receipt comment, and `test_autoload_audit` passes (314 files, 131,216 lines). `party_ui.gd` is outside the closure.
+**131,219**, measured on the rebased tree. `PartyService` is an autoload, so `invites_for` (+24) and `_name_of` (+14) are boot code; the `decline_invite` door adds the rest. `AUTOLOAD_CLOSURE_LINE_CEILING` moved to 131,219 with its receipt comment, and `test_autoload_audit` passes (314 files, 131,219 lines). `party_ui.gd` is outside the closure.

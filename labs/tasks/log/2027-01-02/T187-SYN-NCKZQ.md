@@ -1,4 +1,4 @@
-# T186-SYN-NCKZQ -- a party invite can be answered
+# T187-SYN-NCKZQ -- a party invite can be answered
 
 The Party pane had one half of the invite loop. The Invite button started a party and sent the invite; `NotificationService` toasted the invitee; and then the loop stopped dead. The pending section read `get_pending_invites(party_id)` -- the PARTY's sent rows, the leader's view -- and `_refresh_all` hid the whole section unless you were already in a party, which is exactly the state an invitee is not in. The only accept door in the repo was `PartyService.accept_invite`, and every call site of it was a test or a probe. A player could be invited and had no way, anywhere in the client, to say yes.
 
@@ -12,4 +12,4 @@ The pane now draws one list with two kinds of row: `From <name>` (yours to answe
 
 The gate is filed in `[ui]` beside `test_party_panel`, `--lint-sets` is green, and the fleet packs are regenerated.
 
-The autoload closure moved: `PartyService` is an autoload, so `invites_for` and `_name_of` are boot code and the measured closure went **131,216** measured on the rebased tree (cairn's base was 131,170 when this row started). The ceiling moved with it and carries its own receipt line, the way T184-SYN-E43R5's +62 did. The pane that draws the rows (`party_ui.gd`) is outside the closure, so no UI screen entered it.
+The autoload closure moved: `PartyService` is an autoload, so `invites_for` and `_name_of` are boot code and the measured closure went **131,219** measured on the rebased tree (cairn's base was 131,170 when this row started). The ceiling moved with it and carries its own receipt line, the way T184-SYN-E43R5's +62 did. The pane that draws the rows (`party_ui.gd`) is outside the closure, so no UI screen entered it.
