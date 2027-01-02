@@ -2058,6 +2058,13 @@
       "target": "quests",
       "kind": "nested",
       "required": false
+    },
+    {
+      "family": "dialogues",
+      "field": "nodes.quest_states.quest_id",
+      "target": "quests",
+      "kind": "nested",
+      "required": false
     }
   ]
 }

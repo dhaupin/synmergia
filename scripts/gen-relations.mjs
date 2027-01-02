@@ -922,6 +922,15 @@ const DEEP_EDGES = [
     kind: 'nested',
     required: false,
   },
+  // Round 24: a dialogue node's quest_states hand-off line names the quest
+  // whose state selects before/read/done.
+  {
+    family: 'dialogues',
+    field: 'nodes.quest_states.quest_id',
+    target: 'quests',
+    kind: 'nested',
+    required: false,
+  },
 ];
 
 // The acknowledged breaks. A baseline names the code, the record, a non-empty

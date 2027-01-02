@@ -25,5 +25,5 @@ has_weather = true
 weather_type = "clear"
 spawn_points = [Vector3(0.000, 0, 11.459)]
 bind_point = Vector3(0, 0, 11.459156)
-npcs = ["npc_sundered_wreck_diver", "npc_ferryman_sundered", "npc_salvor_wreck"]
+npcs = ["npc_sundered_wreck_diver", "npc_ferryman_sundered", "npc_salvor_wreck", "npc_sundered_tide_keeper"]
 world_id = "main"

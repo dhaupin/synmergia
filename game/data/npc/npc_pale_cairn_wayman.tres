@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="NPCData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "npc_pale_cairn_wayman"
+role_title = "Cairn Wayman"
+faction_id = "faction_neutral"
+model_id = "npc_merchant_general"
+icon_path = "res://icons/npcs/merchant_general.png"
+display_name = "Dain, the Cairn Wayman"
+description = "He keeps the traveller's plaque at the Pale Cairn and adds one stone each season so the waymark stays true above the treeline."
+level = 1
+faction = "friendly"
+scene_path = "res://scenes/npcs/merchant_general.tscn"
+greeting = "The wind lives up here, and the stacked stones stand against it. I am Dain, and I keep the traveller's plaque at the Pale Cairn."
+farewell = "Add a stone, keep the ribbon in sight, and do not sleep on the open plateau."
+location_type = 1
+buy_multiplier = 0.5
+sell_multiplier = 1.0
+spawn_offset = Vector3(1, 0, 10)
+zone_id = "zone_biome_tundra_cairn"
+includes = [
+  {"type": "dialogue", "dialogue_id": "pale_cairn_wayman_talk"},
+  {"type": "quest", "quest_ids": ["quest_hook_pale_cairn"]}
+]

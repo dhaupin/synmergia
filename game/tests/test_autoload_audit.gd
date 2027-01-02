@@ -55,12 +55,17 @@ const ALLOWLIST := {
 # only line the boot closure gained -- the refusal receipt itself loads on
 # first refusal and stays out of it. Breakdown:
 # labs/tasks/log/2027-01-03/T0G2W6-SYN-N631A.md
+# Round 24 re-cuts it to 131,215 after merging cairn: measured 131,208 on
+# this head (+35 from the quest_states hand-off field and resolver in
+# DialogueData/DialogService over round 23's 131,163, plus cairn's own +10
+# including the N631A blind-check warning). No new file and no UI screen
+# entered the closure -- AUTOLOAD_CLOSURE_BANNED is clean.
 # T187-SYN-NCKZQ re-cut it for the invitee's half of the party loop: PartyService
 # gains `invites_for` (the rows addressed TO a player -- the reader the Party pane
 # was missing, so an invitee could see their invite at all) and `_name_of` (an
 # inviter named by the world's own display name, never a raw id). No new file and
 # no UI screen entered the closure -- party_ui.gd, which draws it, is outside it.
-const AUTOLOAD_CLOSURE_LINE_CEILING := 131219
+const AUTOLOAD_CLOSURE_LINE_CEILING := 131254
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [

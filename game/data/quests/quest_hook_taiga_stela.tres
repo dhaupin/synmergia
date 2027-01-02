@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_hook_taiga_stela"
+display_name = "The Stela Rune Plaque"
+description = "Anya, the Stela Warden, keeps the rune plaque at the Frostpine Stela and wants it read after the last frost. Walk to the stela and read the rune plaque."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_taiga_stela_warden"
+turn_in_npc_id = "npc_taiga_stela_warden"
+next_quest_id = ""
+previous_quest_id = ""
+min_level = 1
+max_level = 100
+required_quests = []
+objectives = [{"id": "read_stela_rune", "type": 4, "target": "lore_taiga_stela_rune", "record_id": "lore_taiga_stela_rune", "count": 1, "description": "Read the rune plaque at the Frostpine Stela"}]
+rewards = [{"type": "gold", "id": "", "quantity": 55}, {"type": "experience", "id": "", "quantity": 130}]
+gold_reward = 55
+xp_reward = 130
+completion_reaction = "The rune plaque is read, and the stela still marks the boundary road."
+icon_path = "res://icons/quests/waypoint.png"
+map_marker = "explore"

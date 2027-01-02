@@ -1,0 +1,48 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "taiga_stela_warden_talk"
+npc_id = "npc_taiga_stela_warden"
+display_name = "Anya, the Stela Warden"
+nodes = [
+    {
+        "speaker": "Stela Warden",
+        "text": "The pines thin and the cold stone keeps its mark. I am Anya, and I tend the rune plaque at the Frostpine Stela.",
+        "choices": [
+            {"text": "Why does the Frostpine Stela matter?", "next_node": 1},
+            {"text": "What should I look for on the rune plaque?", "next_node": 2},
+            {"text": "What do you need of me?", "next_node": 3},
+            {"text": "I will read the Frostpine Stela rune plaque. (Accept)", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_hook_taiga_stela"}}, {"text": "I have read it. (Complete)", "next_node": 3, "action_type": 2, "action_data": {"quest_id": "quest_hook_taiga_stela"}}, {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Stela Warden",
+        "text": "The Frostpine Stela is a carved standing stone on the cold taiga shoulder of the Home Ring, where the pines grow thin against the snowline. The rune plaque low on its face marks the old boundary road between taiga and tundra. I clear the frost from the cuts after each cold night and watch that the pebbles at the foot stay in place.",
+        "place_id": "zone_biome_taiga_stela",
+        "choices": [
+            {"text": "What should I look for on the rune plaque?", "next_node": 2},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Stela Warden",
+        "text": "Look for the rune plaque low on the windward face of the stela, where the frost leaves the cut dark. Read the top line first, then the four strokes below it.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Stela Warden",
+        "text": "Read the rune plaque at the Frostpine Stela, then come back and tell me the old marks still face the boundary road.",
+        "quest_states": {"quest_id": "quest_hook_taiga_stela", "before": "Read the rune plaque at the Frostpine Stela, then come back and tell me the old marks still face the boundary road.", "read": "You have read the rune plaque at the Frostpine Stela. Tell me where the cut still shows, and I will set the winter count beside it.", "done": "The rune plaque is read and the count is set. The road between taiga and tundra keeps its mark, and the frost has nothing new to say."},
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

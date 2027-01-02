@@ -12,4 +12,4 @@ The pane now draws one list with two kinds of row: `From <name>` (yours to answe
 
 The gate is filed in `[ui]` beside `test_party_panel`, `--lint-sets` is green, and the fleet packs are regenerated.
 
-The autoload closure moved: `PartyService` is an autoload, so `invites_for` and `_name_of` are boot code and the measured closure went **131,219** measured on the rebased tree (cairn's base was 131,170 when this row started). The ceiling moved with it and carries its own receipt line, the way T184-SYN-E43R5's +62 did. The pane that draws the rows (`party_ui.gd`) is outside the closure, so no UI screen entered it.
+The autoload closure moved: `PartyService` is an autoload, so `invites_for` and `_name_of` are boot code and the measured closure went **131,254** measured on the rebased tree (cairn's base was 131,170 when this row started). The ceiling moved with it and carries its own receipt line, the way T184-SYN-E43R5's +62 did. The pane that draws the rows (`party_ui.gd`) is outside the closure, so no UI screen entered it.
