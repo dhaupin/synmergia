@@ -81,3 +81,4 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G2YR-SYN-Y55BE | WORLD: the 100 m bench stage is retired -- every test names the ground it stands on; content stages on world_main, the hero on HERO_STAGE_M, and the arity is gated | in progress | SYN-openhands | 2027-01-01 | - |
 | T0G2YX-SYN-7KPCZ | NET: a tick's bytes ride as base64, and the client decodes them so apply_diff works (path interning retired on its own 2% measurement) | done | SYN-openhands | 2027-01-01 | #587 |
 | T0G311-SYN-WZFEF | NET: the tick ladder re-run at 100 peers in the production row shape, with the codec before/after and the second-host readiness note | done | SYN-openhands | 2027-01-02 | #594 |
+| T0G32F-SYN-SXYAR | CI: a fast run's wall is its slowest group -- the narrow tier splits at 50 tests a group (PER_GROUP_FAST), and a group's setup share is priced from a real log | done | SYN-openhands | 2027-01-02 | #599 |
