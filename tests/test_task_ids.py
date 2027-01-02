@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from scripts import task_ids
 from scripts.task_ids import (
     GitHubScan,
     LocalState,
@@ -11,7 +12,7 @@ from scripts.task_ids import (
     check_local,
     collect_local,
     legacy_duplicates,
-    next_key,
+    main,
     parse_task_rows,
 )
 
@@ -134,39 +135,85 @@ def test_check_local_rejects_duplicate_base_with_distinct_nonces():
     assert any("duplicate task base T001-SYN" in error for error in errors)
 
 
-def test_next_key_starts_at_t001():
-    state = LocalState()
+def test_next_asks_the_mint_door_and_prints_its_answer(monkeypatch, capsys):
+    """Allocation is the store CLI's, not this script's."""
+    monkeypatch.setattr(
+        task_ids, "MINT_RUNNER", lambda lane, root: "T0G3ZZ-SYN-ABCDE"
+    )
 
-    assert next_key(state, "SYN", nonce_factory=lambda: "ABCDE") == (
-        "T001-SYN-ABCDE"
+    assert main(["next", "--lane", "syn"]) == 0
+    captured = capsys.readouterr()
+    assert captured.out.strip() == "T0G3ZZ-SYN-ABCDE"
+
+
+def test_next_calls_the_sanctioned_door(monkeypatch):
+    seen = []
+
+    def runner(lane, root):
+        seen.append((lane, root))
+        return "T0G3ZZ-SYN-ABCDE"
+
+    monkeypatch.setattr(task_ids, "MINT_RUNNER", runner)
+    assert task_ids.mint_key("syn", Path("/tmp")) == "T0G3ZZ-SYN-ABCDE"
+    assert seen == [("SYN", Path("/tmp"))]
+    assert task_ids.MINT_COMMAND == (
+        "npx",
+        "--yes",
+        "@creadev.org/tasks",
+        "mint",
+        "--lane",
     )
 
 
-def test_next_key_skips_used_bases():
-    state = LocalState(
-        ids={1, 2},
-        rows=[TaskRow(1, "SYN", 1, "ABCDE")],
+def test_next_never_numbers_from_the_retired_board(monkeypatch, tmp_path, capsys):
+    """A board that still held T900 must not steer allocation (the defect)."""
+    (tmp_path / "labs").mkdir(parents=True)
+    (tmp_path / "labs/TASKS.md").write_text("| T900 | done |\n")
+    monkeypatch.setattr(
+        task_ids, "MINT_RUNNER", lambda lane, root: "T0G3ZZ-SYN-ABCDE"
     )
 
-    assert next_key(state, "SYN", nonce_factory=lambda: "FGHJK") == (
-        "T003-SYN-FGHJK"
+    assert main(["--root", str(tmp_path), "next", "--lane", "SYN"]) == 0
+    captured = capsys.readouterr()
+    assert captured.out.strip() == "T0G3ZZ-SYN-ABCDE"
+
+
+def test_next_refuses_a_key_the_board_already_claims(monkeypatch, tmp_path, capsys):
+    """The guard: `next` fails rather than print an id the board already spends."""
+    (tmp_path / "labs/tasks").mkdir(parents=True)
+    (tmp_path / "labs/tasks/SYN.md").write_text(
+        "| T0G3ZZ-SYN-ABCDE | a row | done | me | 2027-01-02 | #1 |\n"
+    )
+    monkeypatch.setattr(
+        task_ids, "MINT_RUNNER", lambda lane, root: "T0G3ZZ-SYN-ABCDE"
     )
 
-    state.rows.append(TaskRow(3, "SYN", 2, "FGHJK"))
-    assert next_key(state, "SYN", nonce_factory=lambda: "MNPQR") == (
-        "T004-SYN-MNPQR"
-    )
+    assert main(["--root", str(tmp_path), "next", "--lane", "SYN"]) == 2
+    captured = capsys.readouterr()
+    assert "already spends" in captured.err
+    assert captured.out.strip() == ""
 
 
-def test_next_key_rejects_an_invalid_nonce():
-    state = LocalState(ids={1})
+def test_next_refuses_when_the_door_answers_garbage(monkeypatch, capsys):
+    monkeypatch.setattr(task_ids, "MINT_RUNNER", lambda lane, root: "not-a-key")
 
+    assert main(["next", "--lane", "SYN"]) == 2
+    captured = capsys.readouterr()
+    assert "not a task key" in captured.err
+    assert captured.out.strip() == ""
+
+
+def test_the_mint_door_reports_a_missing_npx(monkeypatch):
+    def missing(*_args, **_kwargs):
+        raise FileNotFoundError("npx")
+
+    monkeypatch.setattr(task_ids.subprocess, "run", missing)
     try:
-        next_key(state, "SYN", nonce_factory=lambda: "ABCD")
-    except ValueError as error:
-        assert "Crockford Base32" in str(error)
+        task_ids._run_mint("SYN", Path("/tmp"))
+    except task_ids.MintError as error:
+        assert "npx is not on PATH" in str(error)
     else:
-        raise AssertionError("invalid nonce was accepted")
+        raise AssertionError("a missing door was accepted")
 
 
 def test_legacy_duplicates_reports_sessions_and_rounds():
