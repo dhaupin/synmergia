@@ -36,8 +36,12 @@ fi
 # silent no-op (the argv guard below), so this uses the resolved CLI and
 # `index`, which is the writer the file itself names.
 #
-# A lane that adds a row should still commit the regenerated index with it --
-# the note says so -- but forgetting it can no longer block someone else.
+# A lane that adds a row does not commit the index at all: it is generated and
+# gitignored (T0G360-SYN-J5Z58). It used to be tracked, and the lane counts are
+# ONE line per lane, so every row's status change rewrote the same line: 75 of
+# 327 merges in five days carried the file and every open PR conflicted on it.
+# Nothing is lost by dropping it from the tree -- this gate writes it before
+# `check --strict` reads it, so a stale copy could never fail anyone.
 index_sum() {
     [ -f "$STORE/README.md" ] && cksum "$STORE/README.md" | cut -d' ' -f1-2 || echo missing
 }
@@ -49,7 +53,7 @@ if ! OUT=$(node "$CLI" index "$STORE" 2>&1); then
 fi
 AFTER=$(index_sum)
 if [ "$BEFORE" != "$AFTER" ]; then
-    echo "tasks gate: index regenerated from the rows -- commit $STORE/README.md with your row" >&2
+    echo "tasks gate: index regenerated from the rows (it is generated, not tracked)" >&2
 fi
 
 # The day indexes are DERIVED from the round files (`log/<date>/<round>.md`), so
@@ -60,7 +64,7 @@ fi
 if [ -f "$STORE/../scripts/tasks_log.py" ] || [ -f scripts/tasks_log.py ]; then
     if ! python3 scripts/tasks_log.py index --all --check >/dev/null 2>&1; then
         if python3 scripts/tasks_log.py index --all >/dev/null 2>&1; then
-            echo "tasks gate: log indexes regenerated from the round files -- commit $STORE/log/<date>.md" >&2
+            echo "tasks gate: log indexes regenerated from the round files (they are generated, not tracked)" >&2
         else
             echo "tasks gate: the log indexes could not be regenerated" >&2
         fi
