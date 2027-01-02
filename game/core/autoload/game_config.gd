@@ -1375,7 +1375,10 @@ class Security:
 
 	const ADMIN_LEVEL: int = 100
 
-
+	## The owner rung. PermissionManager.Level.OWNER (200) claimed to
+	## "match GameConfig.Security" while no constant existed here, so the
+	## top of the ladder had no single home. This is it.
+	const OWNER_LEVEL: int = 200
 
 	## ============================================================================
 
