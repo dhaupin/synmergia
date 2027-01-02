@@ -49,7 +49,11 @@ const ALLOWLIST := {
 # `_confirmations_required` sit in the boot closure), and the four lines in
 # BackendFactory name the store it rides. No new file entered the closure and
 # no UI screen did -- AUTOLOAD_CLOSURE_BANNED is clean.
-const AUTOLOAD_CLOSURE_LINE_CEILING := 129870
+# T177-SYN-F7N1Y raised it by 770, measured at 130,638: ParcelTradeService is
+# a NEW autoload (a held trade must be reachable from chat, so the service
+# is boot-registered), and the escrow doors it composes are four thin
+# wrappers on MailService. No UI screen entered the closure.
+const AUTOLOAD_CLOSURE_LINE_CEILING := 130640
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [

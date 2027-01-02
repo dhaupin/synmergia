@@ -128,6 +128,7 @@ const NAMED_SERVICES := {
 	# name the store so a server backend CAN hold it, not to leave it in a store
 	# that dies with the process. The receipt is in this file's header.
 	"auto_responses": ["res://core/services/auto_response_service.gd"],
+	"parcel_trades": ["res://core/services/parcel_trade_service.gd"],
 }
 ## The key prefixes each named store owns, for leg D. A LIST because one book
 ## can carry two services' prefixes: "trade_history" holds the vendor's
@@ -154,6 +155,7 @@ const STORE_PREFIX := {
 	"premium_orders": ["premium:order:"],
 	"territories": ["territory:state:"],
 	"auto_responses": ["auto_response:"],
+	"parcel_trades": ["parcel_trade:"],
 }
 
 ## Files whose rows are AUTHORITY rows: they stay unnamed on purpose, and this
