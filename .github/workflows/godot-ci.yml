@@ -244,9 +244,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Install runtime libs
+        # `apt-get update` is ~5 s and every group pays it before it can boot
+        # the engine. Both packages are already in the ubuntu-24.04 image on
+        # most boots, so ask the package database first and fall back to the
+        # full install when either is missing -- a group's wall is its setup
+        # plus its tests, and this is setup.
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends unzip libfontconfig1
+          if dpkg -s libfontconfig1 unzip >/dev/null 2>&1; then
+            echo "[ci] runtime libs already present: no apt"
+          else
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends unzip libfontconfig1
+          fi
       - name: Cache the Godot binary
         # The engine is a fixed download per version; re-fetching it in every
         # matrix job is ~20 s of pure setup.
