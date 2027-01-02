@@ -75,7 +75,14 @@ const ALLOWLIST := {
 # logout, committed with the row set) and ParcelTradeService's ONE `_notify`
 # helper now answers an absent player with that letter instead of dropping
 # the toast on the floor. No new file and no UI screen entered the closure.
-const AUTOLOAD_CLOSURE_LINE_CEILING := 131159
+# T185-SYN-NCKZQ raised it to 131,205, measured at 131,205 on this head
+# (+46 over 131,159): the invitee's half of the party loop is a real feature
+# in an autoload, not drift. PartyService gains `invites_for` (the rows
+# addressed TO a player -- the reader the Party pane was missing, so an
+# invitee could see their invite at all) and `_name_of` (an inviter named by
+# the world's own display name, never a raw id). No new file and no UI screen
+# entered the closure -- the pane that draws it is party_ui.gd, outside it.
+const AUTOLOAD_CLOSURE_LINE_CEILING := 131205
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [
