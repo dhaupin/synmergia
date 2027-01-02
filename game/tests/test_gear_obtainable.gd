@@ -36,6 +36,9 @@ const SMITHY_SHELF := "vendor_smithy_iron"
 const HUMAN_SHELF := "vendor_quartermaster_human"
 const HUMAN_NPC := "npc_haven_quartermaster"
 const ARMOR_CHEST := "arm_guardian_chest"
+const AKKAN_SHELF := "vendor_quartermaster_akkan"
+const AKKAN_NPC := "npc_highlands_quartermaster"
+const ARMOR_PAULDRONS := "arm_bulwark_pauldrons"
 const HUNT := "quest_wolves_hunt"
 ## Six pieces ride the dungeon tables; 400 rolls at their authored rates make a
 ## miss astronomically unlikely (the worst is 0.08 -> p(no hit) ~ 1e-15).
@@ -364,5 +367,53 @@ func _run() -> void:
 		inv_svc.unregister_inventory(pid)
 		inv_svc.persist_inventory(pid)
 		bag.queue_free()
+
+	# --- I. the Bulwark Anchor Plate has a named shelf door, and the till delivers it.
+	var akkan_shelf = load("res://data/npc_offerings/%s.tres" % AKKAN_SHELF)
+	var akkan_npc = load("res://data/npc/%s.tres" % AKKAN_NPC)
+	var has_pauldron_row := false
+	var pauldron_rank := -1
+	if akkan_shelf != null:
+		for entry in akkan_shelf.catalog_items:
+			if entry is Dictionary and str(entry.get("item_id", "")) == ARMOR_PAULDRONS:
+				has_pauldron_row = true
+				pauldron_rank = int(entry.get("min_rank", 0))
+	_check(akkan_shelf != null and akkan_npc != null and has_pauldron_row and pauldron_rank == 2,
+		"the Bulwark Anchor Plate is named on the Highlands Horde Stores shelf at Gate-Warden",
+		"row=%s rank=%d" % [str(has_pauldron_row), pauldron_rank])
+	if has_pauldron_row and akkan_shelf != null and akkan_npc != null:
+		var ppid := "arm_bulwark_source_buyer"
+		var pbag := InventoryComponent.new()
+		pbag.set_owner_id(ppid)
+		root.add_child(pbag)
+		inv_svc.register_inventory(ppid, pbag)
+		pbag.add_gold(5000)
+		var pes: Node = root.get_node_or_null("EntityService")
+		var PE: GDScript = load("res://core/entities/entity.gd")
+		var phero = PE.new()
+		phero.entity_id = ppid
+		phero.display_name = ppid
+		phero.level = 10
+		phero.entity_type = PE.EntityType.PLAYER
+		root.add_child(phero)
+		if pes != null and pes.has_method("register_entity"):
+			pes.register_entity(phero, null, ppid)
+		elif pes != null:
+			pes._entities[ppid] = phero
+		var pfsvc: Node = root.get_node_or_null("FactionManager")
+		if pfsvc != null:
+			pfsvc.set_reputation(ppid, "faction_akkan", 250)
+		var pvendor = load("res://core/services/vendor_service.gd").singleton()
+		var pgold_before: int = pbag.get_gold()
+		var pr: Dictionary = pvendor.buy_item(ppid, akkan_shelf, akkan_npc, ARMOR_PAULDRONS, 1)
+		_check(bool(pr.get("success", false)), "a Gate-Warden level-10 hero buys the Bulwark Anchor Plate from Dagr",
+			str(pr.get("message", "")))
+		_check(_count(pbag, ARMOR_PAULDRONS) == 1, "the purchased Bulwark Anchor Plate is in the bag",
+			"count=%d" % _count(pbag, ARMOR_PAULDRONS))
+		_check(pbag.get_gold() < pgold_before, "the pauldron purchase charged gold",
+			"%d -> %d" % [pgold_before, pbag.get_gold()])
+		inv_svc.unregister_inventory(ppid)
+		inv_svc.persist_inventory(ppid)
+		pbag.queue_free()
 
 	_finish()

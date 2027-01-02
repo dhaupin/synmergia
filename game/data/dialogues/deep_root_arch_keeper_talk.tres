@@ -1,0 +1,48 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "deep_root_arch_keeper_talk"
+npc_id = "npc_deep_root_arch_keeper"
+display_name = "Vasha, the Arch Keeper"
+nodes = [
+    {
+        "speaker": "Arch Keeper",
+        "text": "The arch is the standing seat of the Deep Root, and I keep its plaque clear. I am Vasha.",
+        "choices": [
+            {"text": "Why does the Root Arch matter?", "next_node": 1},
+            {"text": "What should I look for at the Root Arch?", "next_node": 2},
+            {"text": "What do you need of me?", "next_node": 3},
+            {"text": "I will read the Root Arch plaque. (Accept)", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_deep_root_arch_walk"}}, {"text": "I have read it. (Complete)", "next_node": 3, "action_type": 2, "action_data": {"quest_id": "quest_deep_root_arch_walk"}}, {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Arch Keeper",
+        "text": "The Root Arch is the standing seat of the Deep Root, where the first root broke through the shell. I have always said the Deep Root is the Bloom -- that the arch is its doorway.",
+        "place_id": "zone_deep_root_camp",
+        "choices": [
+            {"text": "What should I look for at the Root Arch?", "next_node": 2},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Arch Keeper",
+        "text": "Look for the plaque at the Root Arch. Read the old wardens' cut on the inner face.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Arch Keeper",
+        "text": "Read the plaque at the Root Arch, then come back and tell me if the Deep Root is the Bloom.",
+        "quest_states": {"quest_id": "quest_deep_root_arch_walk", "before": "Read the plaque at the Root Arch, then come back and tell me if the Deep Root is the Bloom.", "read": "You have read the Root Arch plaque. The first root broke the shell before any conduit was laid -- tell me what that makes the Deep Root.", "done": "The network grew into the ground before it ever ran. The roots are older than the conduits, and the Deep Root is the thing the Bloom kept, not the Bloom."},
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

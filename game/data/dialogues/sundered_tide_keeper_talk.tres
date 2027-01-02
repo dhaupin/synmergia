@@ -20,7 +20,7 @@ nodes = [
     },
     {
         "speaker": "Tide Keeper",
-        "text": "The Sundered Strait is the channel where the deep water cuts between the mainland and Gull Island and the barque run crosses on its schedule. The tide beacon chart on the raised deck reads the lamp over the ford and the teal panel for the channel, and a crew needs both when the fog comes down. I keep the chart dry and call the shoal open when the low tide shows the wreck ribs.",
+        "text": "The Sundered Strait is the channel where the deep water cuts between the mainland and Gull Island. The barque run stopped coming long ago, but the tide beacon chart on the raised deck still reads the lamp over the ford and the teal panel for the channel. I keep the chart dry and call the shoal open when the low tide shows the wreck ribs.",
         "place_id": "zone_sundered_sea",
         "choices": [
             {"text": "What should I look for on the tide beacon chart?", "next_node": 2},
@@ -39,7 +39,7 @@ nodes = [
     {
         "speaker": "Tide Keeper",
         "text": "Read the tide beacon chart at the Sundered Strait, then come back and tell me the channel still shows clean.",
-        "quest_states": {"quest_id": "quest_hook_sundered_strait", "before": "Read the tide beacon chart at the Sundered Strait, then come back and tell me the channel still shows clean.", "read": "You have read the tide beacon chart. Tell me what the lamp and the panel say, and I will call the crossing.", "done": "The chart is read and the channel is called. The barque run has its answer, and you need not walk the wet deck again."},
+        "quest_states": {"quest_id": "quest_hook_sundered_strait", "before": "Read the tide beacon chart at the Sundered Strait, then come back and tell me the channel still shows clean.", "read": "You have read the tide beacon chart. The crossing is not waiting for boats that stopped coming -- tell me what the schedule still says.", "done": "The route outlived the people who ran it. The schedule is still posted, and the barque run keeps its hour at the ford."},
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

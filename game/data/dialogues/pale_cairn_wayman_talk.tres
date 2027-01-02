@@ -20,7 +20,7 @@ nodes = [
     },
     {
         "speaker": "Cairn Wayman",
-        "text": "The Pale Cairn is a stacked stone waymark on the high frozen tundra plateau above the treeline, built so travellers can find the road over the Home Ring. The traveller's plaque sits under a flat stone at its base and keeps the old rules for crossing the snows. I add a stone each season and brush the chalk dust from the plaque so the next climber reads it clean.",
+        "text": "The Pale Cairn is a stacked stone waymark on the high frozen tundra plateau above the treeline, and the Akkan Horde keeps the road over the Home Ring. The traveller's plaque sits under a flat stone at its base and keeps the old rules for crossing the snows. I add a stone each season and brush the chalk dust from the plaque so the next climber reads it clean.",
         "place_id": "zone_biome_tundra_cairn",
         "choices": [
             {"text": "What should I look for at the traveller's plaque?", "next_node": 2},
@@ -39,7 +39,7 @@ nodes = [
     {
         "speaker": "Cairn Wayman",
         "text": "Read the traveller's plaque at the Pale Cairn, then come back and tell me the waymark stands clear above the treeline.",
-        "quest_states": {"quest_id": "quest_hook_pale_cairn", "before": "Read the traveller's plaque at the Pale Cairn, then come back and tell me the waymark stands clear above the treeline.", "read": "You have read the traveller's plaque at the Pale Cairn. Tell me what the flat stone says, and I will add your stone to the count.", "done": "The traveller's plaque is read and the waymark is counted. The next snow can come; the road over the plateau is kept."},
+        "quest_states": {"quest_id": "quest_hook_pale_cairn", "before": "Read the traveller's plaque at the Pale Cairn, then come back and tell me the waymark stands clear above the treeline.", "read": "You have read the traveller's plaque. The Horde does not keep this road alone -- tell me who else the plaque says keeps it.", "done": "The road is kept by everyone who walks it and by no one who owns it. The Horde holds the stones, but every traveller keeps the way."},
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

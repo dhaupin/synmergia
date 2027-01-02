@@ -20,6 +20,6 @@ objectives = [{"id": "read_waymark_plaque", "type": 4, "target": "lore_tundra_ca
 rewards = [{"type": "gold", "id": "", "quantity": 60}, {"type": "experience", "id": "", "quantity": 150}]
 gold_reward = 60
 xp_reward = 150
-completion_reaction = "The traveller's plaque is read, and the waymark stands clear above the treeline."
+completion_reaction = "The traveller's plaque is read. The road is kept by everyone who walks it and by no one who owns it."
 icon_path = "res://icons/quests/waypoint.png"
 map_marker = "explore"

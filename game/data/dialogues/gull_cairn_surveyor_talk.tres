@@ -20,7 +20,7 @@ nodes = [
     },
     {
         "speaker": "Cairn Surveyor",
-        "text": "Gull Island is a volcanic plateau offshore of the spawn shore, and its survey cairn is the only fixed mark the charting parties left above the black sand. The survey plaque faces the strait so a returning barque can read the line before it lands. I walk the cairn after the cliff light shifts and keep the gulls off the cut face.",
+        "text": "Gull Island is a volcanic plateau offshore of the spawn shore, and nobody owns it. Its survey cairn is the only fixed mark the charting parties left above the black sand, and the survey plaque faces the strait so a returning barque can read the line before it lands. I walk the cairn after the cliff light shifts and keep the gulls off the cut face.",
         "place_id": "zone_gull_island",
         "choices": [
             {"text": "What should I look for on the survey cairn plaque?", "next_node": 2},
@@ -39,7 +39,7 @@ nodes = [
     {
         "speaker": "Cairn Surveyor",
         "text": "Climb the plateau and read the survey cairn plaque on Gull Island, then come back and tell me the survey line still faces the strait.",
-        "quest_states": {"quest_id": "quest_hook_gull_island", "before": "Climb the plateau and read the survey cairn plaque on Gull Island, then come back and tell me the survey line still faces the strait.", "read": "You have read the survey cairn plaque. Tell me where the old line still shows, and I will log the climb before the gulls settle again.", "done": "The survey cairn is read and logged. The plateau watch has its line, and the gulls can have the cliff back."},
+        "quest_states": {"quest_id": "quest_hook_gull_island", "before": "Climb the plateau and read the survey cairn plaque on Gull Island, then come back and tell me the survey line still faces the strait.", "read": "You have read the survey cairn plaque. The island belongs to no clan, but the marks were kept -- tell me who still remembers them.", "done": "Nobody owns the island. The survey was an act of care for boats that had not yet arrived, and the Concord still remembers who kept its marks."},
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

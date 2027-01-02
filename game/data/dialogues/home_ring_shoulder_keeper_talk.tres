@@ -1,0 +1,48 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "home_ring_shoulder_keeper_talk"
+npc_id = "npc_home_ring_shoulder_keeper"
+display_name = "Skar, the Shoulder Keeper"
+nodes = [
+    {
+        "speaker": "Shoulder Keeper",
+        "text": "The high shelf is thin air and long sight. I am Skar, and I keep the High Shoulder Waymark on the Home Ring.",
+        "choices": [
+            {"text": "Why does the High Shoulder Waymark matter?", "next_node": 1},
+            {"text": "What should I look for at the High Shoulder Waymark?", "next_node": 2},
+            {"text": "What do you need of me?", "next_node": 3},
+            {"text": "I will read the High Shoulder Waymark. (Accept)", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_home_ring_high_shoulder_walk"}}, {"text": "I have read it. (Complete)", "next_node": 3, "action_type": 2, "action_data": {"quest_id": "quest_home_ring_high_shoulder_walk"}}, {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Shoulder Keeper",
+        "text": "The High Shoulder Waymark stands on the highest shelf of the Home Ring, where a traveller can look across to the High Tarn. We climb here to keep the cairns marking the road.",
+        "place_id": "zone_dark_highlands",
+        "choices": [
+            {"text": "What should I look for at the High Shoulder Waymark?", "next_node": 2},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Shoulder Keeper",
+        "text": "Look for the High Shoulder Waymark on the highest shelf. The ridge wind has scoured the face, so read the deeper line first.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Shoulder Keeper",
+        "text": "Read the High Shoulder Waymark at the Home Ring shoulder, then come back and tell me the cairns still mark the road.",
+        "quest_states": {"quest_id": "quest_home_ring_high_shoulder_walk", "before": "Read the High Shoulder Waymark at the Home Ring shoulder, then come back and tell me the cairns still mark the road.", "read": "You have read the High Shoulder Waymark. The line is a tally, not a road mark -- tell me what the ring was keeping count of.", "done": "The High Tarn and the Home Ring cairns were a count before they were a claim. The water was counted before anyone asked who it belonged to, and the cairns still mark that debt."},
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

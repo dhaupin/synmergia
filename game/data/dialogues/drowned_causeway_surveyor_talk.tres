@@ -14,12 +14,13 @@ nodes = [
         "choices": [
             {"text": "Why does the Drowned Causeway matter?", "next_node": 1},
             {"text": "What should I look for at the fen marker?", "next_node": 2},
-            {"text": "I will check the Drowned Causeway fen marker. (Accept)", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_hook_drowned_causeway"}}, {"text": "I have checked it. (Complete)", "next_node": 0, "action_type": 2, "action_data": {"quest_id": "quest_hook_drowned_causeway"}}, {"text": "Farewell.", "next_node": -1}
+            {"text": "What do you need of me?", "next_node": 3},
+            {"text": "I will check the Drowned Causeway fen marker. (Accept)", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_hook_drowned_causeway"}}, {"text": "I have checked it. (Complete)", "next_node": 3, "action_type": 2, "action_data": {"quest_id": "quest_hook_drowned_causeway"}}, {"text": "Farewell.", "next_node": -1}
         ]
     },
     {
         "speaker": "Fen Surveyor",
-        "text": "The fen cutters drove oak piles into the marsh when the old road still crossed here, and they left the leaning marker at the bank when the middle span gave way. That marker tells every traveller where the safe ground ends. A Fen Warden mends the planks, and I keep the count of what the water has taken.",
+        "text": "The fen cutters drove oak piles into the marsh when the old road still crossed here, and the flood took the middle span in a wet spring. That marker tells every traveller where the safe ground ends. A Fen Warden mends the planks, and I keep the count of what the water has taken.",
         "place_id": "zone_biome_swamp_causeway",
         "choices": [
             {"text": "What should I look for at the fen marker?", "next_node": 2},
@@ -38,6 +39,7 @@ nodes = [
     {
         "speaker": "Fen Surveyor",
         "text": "Read the fen marker at the Drowned Causeway, then come back and tell me it still stands clear of the reeds.",
+        "quest_states": {"quest_id": "quest_hook_drowned_causeway", "before": "Read the fen marker at the Drowned Causeway, then come back and tell me it still stands clear of the reeds.", "read": "You have read the fen marker. The middle span was not lost to a flood, was it -- tell me what the fen cutters chose.", "done": "The fen cutters chose to leave the middle span broken. Not every loss was an accident, and the marker still stands where they set it."},
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

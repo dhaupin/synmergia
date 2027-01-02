@@ -14,12 +14,13 @@ nodes = [
         "choices": [
             {"text": "Why does the Golden Veldt Totem matter?", "next_node": 1},
             {"text": "What should I look for on the painted plaque?", "next_node": 2},
-            {"text": "I will read the Golden Veldt Totem painted plaque. (Accept)", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_hook_veldt_totem"}}, {"text": "I have read it. (Complete)", "next_node": 0, "action_type": 2, "action_data": {"quest_id": "quest_hook_veldt_totem"}}, {"text": "Farewell.", "next_node": -1}
+            {"text": "What do you need of me?", "next_node": 3},
+            {"text": "I will read the Golden Veldt Totem painted plaque. (Accept)", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_hook_veldt_totem"}}, {"text": "I have read it. (Complete)", "next_node": 3, "action_type": 2, "action_data": {"quest_id": "quest_hook_veldt_totem"}}, {"text": "Farewell.", "next_node": -1}
         ]
     },
     {
         "speaker": "Totem Keeper",
-        "text": "The Golden Veldt Totem was carved from one trunk before the Concord drew its first rate book, and its rings count the years the grass has not failed. The herders of the veldt hold the ground in common, so the totem answers to no flag. Its painted plaque records each repainting, and fresh paint means a herder has been at the foot of the pole.",
+        "text": "The Golden Veldt Totem was carved from one trunk before the Concord drew its first rate book, and its rings count the years the grass has not failed. The totem is ours -- our herders' own, and no flag over the veldt. Its painted plaque records each repainting, and fresh paint means a herder has been at the foot of the pole.",
         "place_id": "zone_biome_savanna_totem",
         "choices": [
             {"text": "What should I look for on the painted plaque?", "next_node": 2},
@@ -38,6 +39,7 @@ nodes = [
     {
         "speaker": "Totem Keeper",
         "text": "Read the painted plaque at the Golden Veldt Totem, then come back and tell me who renewed the paint.",
+        "quest_states": {"quest_id": "quest_hook_veldt_totem", "before": "Read the painted plaque at the Golden Veldt Totem, then come back and tell me who renewed the paint.", "read": "You have read the painted plaque. The paint belongs to the herders, but the ground does not -- tell me what the plaque says the totem answers to.", "done": "The totem is ours only in trust: it answers to no flag. The Convergence drew no border here, and the herders have kept that promise longer than any faction."},
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

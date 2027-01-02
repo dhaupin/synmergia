@@ -14,12 +14,13 @@ nodes = [
         "choices": [
             {"text": "Why does the Emberreach Arch matter?", "next_node": 1},
             {"text": "What should I look for at the boundary stone?", "next_node": 2},
-            {"text": "I will check the Emberreach Arch boundary stone. (Accept)", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_hook_emberreach_arch"}}, {"text": "I have checked it. (Complete)", "next_node": 0, "action_type": 2, "action_data": {"quest_id": "quest_hook_emberreach_arch"}}, {"text": "Farewell.", "next_node": -1}
+            {"text": "What do you need of me?", "next_node": 3},
+            {"text": "I will check the Emberreach Arch boundary stone. (Accept)", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_hook_emberreach_arch"}}, {"text": "I have checked it. (Complete)", "next_node": 3, "action_type": 2, "action_data": {"quest_id": "quest_hook_emberreach_arch"}}, {"text": "Farewell.", "next_node": -1}
         ]
     },
     {
         "speaker": "Arch Surveyor",
-        "text": "The Emberreach Arch is where the red road climbs out of the plains and the old survey set the edge of the far country. The sandstone span gives the last sure shade before the salt, and every cart to the Sun Pans still measures from this stone. If the wind has shifted the marker, the road loses its line.",
+        "text": "The Emberreach Arch is where the red road climbs out of the plains, and the old road survey raised the span to set the edge of the far country. The sandstone gives the last sure shade before the salt, and every cart to the Sun Pans still measures from this stone. If the wind has shifted the marker, the road loses its line.",
         "place_id": "zone_biome_badlands_arch",
         "choices": [
             {"text": "What should I look for at the boundary stone?", "next_node": 2},
@@ -38,6 +39,7 @@ nodes = [
     {
         "speaker": "Arch Surveyor",
         "text": "Read the boundary stone at the Emberreach Arch, then come back and tell me the red road still knows its edge.",
+        "quest_states": {"quest_id": "quest_hook_emberreach_arch", "before": "Read the boundary stone at the Emberreach Arch, then come back and tell me the red road still knows its edge.", "read": "You have read the boundary stone. None of the old cut names a builder -- tell me how the arch really came to stand.", "done": "Nobody raised the arch; the wind cut it long before the survey. People drew lines on a world they did not build, and the lines still hold."},
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

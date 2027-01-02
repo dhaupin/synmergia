@@ -20,6 +20,6 @@ objectives = [{"id": "read_fen_marker", "type": 4, "target": "lore_drowned_cause
 rewards = [{"type": "gold", "id": "", "quantity": 60}, {"type": "experience", "id": "", "quantity": 150}]
 gold_reward = 60
 xp_reward = 150
-completion_reaction = "The fen marker still stands, and the causeway planks are safe to count."
+completion_reaction = "The fen marker still stands. The fen cutters chose to leave the middle span broken; not every loss was an accident."
 icon_path = "res://icons/quests/waypoint.png"
 map_marker = "explore"
