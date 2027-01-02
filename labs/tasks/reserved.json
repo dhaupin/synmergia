@@ -48,6 +48,14 @@
       "at": "2027-01-02",
       "seq": 6,
       "state": "released"
+    },
+    {
+      "id": "T0G392-SYN-PCQPF",
+      "lane": "SYN",
+      "owner": "openhands-synmergia-experiences",
+      "at": "2027-01-02",
+      "seq": 7,
+      "state": "released"
     }
   ]
 }
