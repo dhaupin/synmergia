@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "glider_storm_spine"
 display_name = "Storm Spine"
-description = "A steel sail over a ventral spine of four storm-forged struts, arced with teal lightning. Base at the grip bar, wing skin 0.60 m above it."
+description = "A steel sail over a dorsal spine of five storm-forged blades, arced with teal lightning. Base at the grip bar, sail 0.64 m and the dorsal blades 0.86 m above it. A 4.67 plan: the narrowest chord, the fastest wing."
 kind = 1
 asset_path = "res://data/models/gliders/glider_storm_spine.glb"
 scale = 1.0
