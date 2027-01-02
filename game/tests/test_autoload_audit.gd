@@ -65,7 +65,11 @@ const ALLOWLIST := {
 # was missing, so an invitee could see their invite at all) and `_name_of` (an
 # inviter named by the world's own display name, never a raw id). No new file and
 # no UI screen entered the closure -- party_ui.gd, which draws it, is outside it.
-const AUTOLOAD_CLOSURE_LINE_CEILING := 131254
+# Round 37 re-cuts it to 131,290 after merging latest cairn: measured 131,290 on
+# this head (+36 from the thread-local bypass window helpers and call-site
+# rewrites in scenes/worlds/terrain_gen.gd; no new file and no UI screen
+# entered the closure -- AUTOLOAD_CLOSURE_BANNED is clean).
+const AUTOLOAD_CLOSURE_LINE_CEILING := 131290
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [
