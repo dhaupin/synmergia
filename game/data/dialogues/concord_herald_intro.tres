@@ -26,7 +26,7 @@ nodes = [
         "text": "A ledger that happens to be made of stone. Steed deeds and degree stakes are sealed at this pillar - proof you did the thing, not a promise that you will. The sigils the webhook armor delivers go out from here. Never bartered. Never buried.",
         "choices": [
             {"text": "So you only record. You do not judge.", "next_node": 2},
-            {"text": "I will check the Novo Concord waterfront plaque. (Accept)", "next_node": 0, "action_type": 1, "action_data": {"quest_id": "quest_hook_novo_concord"}}, {"text": "I have done that. (Complete)", "next_node": 0, "action_type": 2, "action_data": {"quest_id": "quest_hook_novo_concord"}}, {"text": "Farewell.", "next_node": -1}
+            {"text": "Farewell.", "next_node": -1}
         ]
     },
     {

@@ -6,11 +6,11 @@
 script = ExtResource("1")
 id = "quest_hook_sundered_strait"
 display_name = "The Tide Beacon Chart"
-description = "Corwin has sighted a change in the tide beacon at the Sundered Strait and asks you to check the chart. Walk the strait moor and read the tide beacon chart."
+description = "Tobin, the Tide Keeper, has sighted a change in the tide beacon at the Sundered Strait and asks you to check the chart. Walk the strait moor and read the tide beacon chart."
 quest_type = 1
 difficulty = 1
-giver_npc_id = "npc_sundered_wreck_diver"
-turn_in_npc_id = "npc_sundered_wreck_diver"
+giver_npc_id = "npc_sundered_tide_keeper"
+turn_in_npc_id = "npc_sundered_tide_keeper"
 next_quest_id = ""
 previous_quest_id = ""
 min_level = 1

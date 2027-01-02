@@ -55,7 +55,12 @@ const ALLOWLIST := {
 # only line the boot closure gained -- the refusal receipt itself loads on
 # first refusal and stays out of it. Breakdown:
 # labs/tasks/log/2027-01-03/T0G2W6-SYN-N631A.md
-const AUTOLOAD_CLOSURE_LINE_CEILING := 131173
+# Round 24 re-cuts it to 131,215 after merging cairn: measured 131,208 on
+# this head (+35 from the quest_states hand-off field and resolver in
+# DialogueData/DialogService over round 23's 131,163, plus cairn's own +10
+# including the N631A blind-check warning). No new file and no UI screen
+# entered the closure -- AUTOLOAD_CLOSURE_BANNED is clean.
+const AUTOLOAD_CLOSURE_LINE_CEILING := 131215
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [
