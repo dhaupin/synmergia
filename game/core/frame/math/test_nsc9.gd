@@ -87,3 +87,5 @@ func _test_year_encoding() -> bool:
 	assert(parsed["axis"] == 200)
 	assert(parsed["sequence"] == 2026)
 	return true
+
+# T0G33M-SYN-0YQ22 measurement probe (throwaway)
