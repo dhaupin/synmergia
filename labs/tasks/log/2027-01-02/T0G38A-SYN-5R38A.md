@@ -1,7 +1,8 @@
 # T0G38A-SYN-5R38A -- world lane round 38
 
-Branch `freebuff/r38` off latest `cairn` at `f101630c`. PR into `cairn`,
-merged with a merge commit when the checks are green.
+Branch `freebuff/r38` off `cairn` at `f101630c`, brought up to latest `cairn`
+(`40f931a3`) before the PR checks. PR #635 into `cairn`, merged with a merge
+commit when the checks are green.
 
 ## What landed
 

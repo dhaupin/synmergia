@@ -1,8 +1,9 @@
 # T0G38A-SYN-5R38A -- world lane round 38: the far waterline follows the true coast
 
-Task key: `T0G38A-SYN-5R38A`. Branch `freebuff/r38` off latest `cairn` at
-`f101630c`. PR into `cairn`, merged with a merge commit when the checks are
-green.
+Task key: `T0G38A-SYN-5R38A`. Branch `freebuff/r38` off `cairn` at `f101630c`,
+merged with the latest `cairn` at `40f931a3` (board row, README and day index
+conflicts resolved; gate and index re-run) before the PR checks. PR #635 into
+`cairn`, merged with a merge commit when the checks are green.
 
 ## The seam picked, and why
 
@@ -104,3 +105,7 @@ No reference images or assets were copied.
 - `python3 scripts/check_docs_links.py`: Markdown links OK (1160 files).
 - `sh scripts/tasks_gate.sh`: PASS; `python3 scripts/tasks_log.py index --all`
   regenerated the day index.
+- After merging `cairn` at `40f931a3`: `test_shore_split_r38`,
+  `test_terrain_splat_skin`, `test_terrain_shape_t149`, `test_sea_water`,
+  `test_autoload_audit`, `test_road_deck_conform` **6 passed, 0 failed**
+  (`r38_merged_focused.log`); `--lint-sets` OK (`r38_merged_lintsets.log`).
