@@ -17,6 +17,20 @@
 ##     holds what came back) and `Owner` (the neighbour answers, as a DELTA
 ##     after the first borrow).
 ##
+## THE BOX LIST (T0G3AM-SYN-C347A). A request carries EVERY crossing client's
+## box, `[[client_id, [min_cx, max_cx, min_cz, max_cz]], ...]`, and ONE union
+## box. That is what makes N boundary clients cost one message instead of N:
+##   * the owner reads the UNION once -- one tree diff, one hash_subtree, one
+##     encode -- and answers ONE band, because boxes on a seam overlap (clients
+##     stand metres apart inside 250 m boxes) and a per-box answer re-sends the
+##     shared rows;
+##   * the seat SPLITS the answer back per client box in memory
+##     (`Reader.rows_for_box`), which costs no message and no tree read.
+## The batch also makes the DELTA law sound: the owner keeps one baseline root
+## per REQUESTER, so N per-client requests in one tick stole each other's
+## baseline (only the first got a full band, the rest got deltas that did not
+## contain their rows). One request per pair per tick, one baseline.
+##
 ## It is a HELPER, not a service: no autoload, no _ready, no tree dependency.
 ## Statics plus two inner classes, so a script-mode harness process builds the
 ## same objects the game does.
@@ -179,36 +193,90 @@ static func decode_rows(rows: Array) -> Dictionary:
 	return {"ok": true, "rows": out if out is Array else []}
 
 
-## === The seat's half: ask, and hold what came back ===
+## === The BOX LIST: one request per PAIR per tick ===
+## An entry is `[client_id, box]`; a bare box is also accepted (a caller with a
+## single client passes `[[id, box]]`), so a box list has one reader.
+
+## The box an entry carries, as `[min_cx, max_cx, min_cz, max_cz]`, or [] when
+## the entry carries no usable box.
+static func box_of(entry: Variant) -> Array:
+	if not (entry is Array):
+		return []
+	var arr: Array = entry
+	if arr.size() == 2 and arr[1] is Array:
+		var inner: Array = arr[1]
+		if inner.size() >= 4:
+			return [int(inner[0]), int(inner[1]), int(inner[2]), int(inner[3])]
+		return []
+	if arr.size() >= 4:
+		return [int(arr[0]), int(arr[1]), int(arr[2]), int(arr[3])]
+	return []
+
+
+## The client a box-list entry belongs to, or "" for a bare box.
+static func client_of(entry: Variant) -> String:
+	if entry is Array:
+		var arr: Array = entry
+		if arr.size() == 2 and arr[1] is Array:
+			return str(arr[0])
+	return ""
+
+
+## The UNION of every box in the list: the one box the owner selects against.
+static func union_boxes(boxes: Array) -> Array:
+	var out: Array = []
+	for entry in boxes:
+		var box: Array = box_of(entry)
+		if box.is_empty():
+			continue
+		if out.is_empty():
+			out = [box[0], box[1], box[2], box[3]]
+			continue
+		out[0] = mini(int(out[0]), int(box[0]))
+		out[1] = maxi(int(out[1]), int(box[1]))
+		out[2] = mini(int(out[2]), int(box[2]))
+		out[3] = maxi(int(out[3]), int(box[3]))
+	return out
+
+
+## === The seat's half: ask with a BOX LIST, and hold what came back ===
 class Reader:
 	var requests: int = 0
 	var coalesced: int = 0
 	var replies: int = 0
 	var refusals: int = 0
 	var last_refusal: String = ""
-	var rows_borrowed: int = 0
+	## The batch receipt: client boxes asked for, and the messages it took.
+	## `boxes_carried / requests` is the number this hop exists to raise.
+	var boxes_carried: int = 0
+	var rows_received: int = 0
 	var bytes_borrowed: int = 0
-	## Rows dropped because the answer was a refusal (or undecodable): a seat
-	## that kept the last foreign band through a refused read would make the
-	## fails-first leg vacuous.
+	var deltas_applied: int = 0
+	var fulls_applied: int = 0
+	## Rows thrown away: a refusal (or an undecodable answer) drops the band the
+	## seat held, because a stale band would make the fails-first leg vacuous.
 	var dropped: int = 0
-	var _rows_by_peer: Dictionary = {}
+	## pair -> {rows: {path: row}, full: bool}. A FULL answer replaces the set, a
+	## DELTA merges into it -- a band does not vanish on the first unchanged tick.
+	var _held: Dictionary = {}
 	var _inflight: Dictionary = {}
 	var _seq: int = 0
 
-	## Ask the partner for the foreign band. Returns `{ok, req_id, coalesced}`;
-	## a coalesced ask is a no-op, not a failure.
-	func request(bus, from_shard: String, owner_shard: String, scope: String, chunk_box: Array, peer: String) -> Dictionary:
+	## Ask the partner for the foreign band of EVERY crossing client at once.
+	## Returns {ok, req_id, boxes, chunk_box}; a coalesced ask is a no-op, not a
+	## failure.
+	func request(bus, from_shard: String, owner_shard: String, scope: String, boxes: Array, pair: String) -> Dictionary:
 		if bus == null:
 			return {"ok": false, "reason": SeamBand.REFUSE_NO_OWNER}
 		if owner_shard.is_empty():
 			return {"ok": false, "reason": SeamBand.REFUSE_NO_OWNER}
 		if owner_shard == from_shard:
 			return {"ok": false, "reason": SeamBand.REFUSE_SELF}
-		if chunk_box.size() < 4:
+		var union: Array = SeamBand.union_boxes(boxes)
+		if union.is_empty():
 			return {"ok": false, "reason": SeamBand.REFUSE_BAD_BOX}
 		var now: int = Time.get_ticks_msec()
-		var pending: Variant = _inflight.get(peer)
+		var pending: Variant = _inflight.get(pair)
 		if pending is Dictionary:
 			var p: Dictionary = pending
 			if now - int(p.get("at_ms", 0)) < SeamBand.INFLIGHT_MS:
@@ -216,51 +284,116 @@ class Reader:
 				return {"ok": true, "coalesced": true}
 		_seq += 1
 		var req_id := "%s:%d" % [from_shard, _seq]
-		_inflight[peer] = {"req_id": req_id, "at_ms": now}
+		_inflight[pair] = {"req_id": req_id, "at_ms": now}
 		var sent: int = bus.publish(SeamBand.TOPIC_BAND, {
 			"kind": SeamBand.MSG_REQUEST,
 			"req_id": req_id,
 			"from_shard": from_shard,
 			"owner_shard": owner_shard,
 			"scope": scope,
-			"chunk_box": chunk_box,
-			"peer": peer,
+			"chunk_box": union,
+			"boxes": boxes,
+			"peer": pair,
 		})
 		requests += 1
-		return {"ok": sent > 0, "req_id": req_id, "sent": sent}
+		boxes_carried += boxes.size()
+		return {"ok": sent > 0, "req_id": req_id, "sent": sent, "boxes": boxes.size(), "chunk_box": union}
 
 	## Apply one inbound message (a reply or a refusal) for this shard.
 	func apply(msg: Dictionary) -> bool:
-		var peer := str(msg.get("peer", ""))
+		var pair := str(msg.get("peer", ""))
 		match str(msg.get("kind", "")):
 			SeamBand.MSG_REPLY:
 				var decoded: Dictionary = SeamBand.decode_rows(msg.get("diff", []))
 				if not bool(decoded.get("ok", false)):
 					refusals += 1
 					last_refusal = SeamBand.REFUSE_NO_CODEC
-					if _rows_by_peer.erase(peer):
-						dropped += 1
-					_inflight.erase(peer)
+					dropped += _clear(pair)
+					_inflight.erase(pair)
 					return false
 				var rows: Array = decoded.get("rows", [])
-				_rows_by_peer[peer] = rows
-				rows_borrowed += rows.size()
+				var held: Dictionary = _held.get(pair, {})
+				if bool(msg.get("delta", false)) and bool(held.get("full", false)):
+					_merge_delta(pair, rows)
+					deltas_applied += 1
+				else:
+					_replace(pair, rows)
+					fulls_applied += 1
+				rows_received += rows.size()
 				bytes_borrowed += int(msg.get("bytes", 0))
 				replies += 1
-				_inflight.erase(peer)
+				_inflight.erase(pair)
 				return true
 			SeamBand.MSG_REFUSED:
 				refusals += 1
 				last_refusal = str(msg.get("reason", ""))
-				if _rows_by_peer.erase(peer):
-					dropped += 1
-				_inflight.erase(peer)
+				dropped += _clear(pair)
+				_inflight.erase(pair)
 				return false
 		return false
 
-	func borrowed_rows(peer: String) -> Array:
-		var rows: Variant = _rows_by_peer.get(peer, [])
-		return rows if rows is Array else []
+	## A DELTA says what CHANGED, so it merges by PATH. A row whose new_hash is
+	## null was deleted on the owner, so it leaves the band.
+	func _merge_delta(pair: String, rows: Array) -> void:
+		var held: Dictionary = _held.get(pair, {})
+		var by_path: Dictionary = held.get("rows", {})
+		for entry in rows:
+			if not (entry is Array) or (entry as Array).size() < 4:
+				continue
+			var row: Array = entry
+			var path := str(row[0])
+			if row[2] == null:
+				by_path.erase(path)
+			else:
+				by_path[path] = row
+		_held[pair] = {"rows": by_path, "full": true}
+
+	func _replace(pair: String, rows: Array) -> void:
+		var by_path: Dictionary = {}
+		for entry in rows:
+			if not (entry is Array) or (entry as Array).size() < 4:
+				continue
+			by_path[str((entry as Array)[0])] = entry
+		_held[pair] = {"rows": by_path, "full": true}
+
+	## Drop a pair's band; returns how many rows that threw away.
+	func _clear(pair: String) -> int:
+		var held: Variant = _held.get(pair)
+		if not (held is Dictionary):
+			return 0
+		var by_path: Dictionary = (held as Dictionary).get("rows", {})
+		var n: int = by_path.size()
+		_held.erase(pair)
+		return n
+
+	## Everything held for a pair, in path order so a receipt is deterministic.
+	func borrowed_rows(pair: String) -> Array:
+		var held: Variant = _held.get(pair)
+		if not (held is Dictionary):
+			return []
+		var by_path: Dictionary = (held as Dictionary).get("rows", {})
+		var paths: Array = by_path.keys()
+		paths.sort()
+		var out: Array = []
+		for path in paths:
+			out.append(by_path[path])
+		return out
+
+	func held_count(pair: String) -> int:
+		var held: Variant = _held.get(pair)
+		if not (held is Dictionary):
+			return 0
+		var by_path: Dictionary = (held as Dictionary).get("rows", {})
+		return by_path.size()
+
+	## The seat's HALF of the batch: the union band the owner answered, split to
+	## one client's box. No message and no tree read -- a filter over rows already
+	## in hand.
+	func rows_for_box(pair: String, chunk_box: Array, chunk_size: int) -> Array:
+		var rows: Array = borrowed_rows(pair)
+		if rows.is_empty() or chunk_box.size() < 4:
+			return []
+		return SeamBand.rows_in_box(rows, chunk_box, chunk_size)
 
 	func in_flight() -> int:
 		return _inflight.size()
@@ -272,44 +405,63 @@ class Reader:
 			"replies": replies,
 			"refusals": refusals,
 			"last_refusal": last_refusal,
-			"rows_borrowed": rows_borrowed,
+			"boxes_carried": boxes_carried,
+			"rows_received": rows_received,
 			"bytes_borrowed": bytes_borrowed,
+			"deltas_applied": deltas_applied,
+			"fulls_applied": fulls_applied,
 			"dropped": dropped,
 			"in_flight": _inflight.size(),
 		}
 
 
-## === The neighbour's half: answer, as a DELTA after the first borrow ===
+## === The neighbour's half: answer ONE band for the UNION, a DELTA after the first ===
 class Owner:
 	var served: int = 0
+	var boxes_served: int = 0
 	var rows_served: int = 0
 	var bytes_served: int = 0
+	## What the SAME answer would have cost one box at a time: boxes on a seam
+	## overlap, so a per-box answer re-sends the shared rows. This is the union's
+	## saving, counted in row payload bytes.
+	var bytes_per_box: int = 0
 	var refusals: int = 0
 	var last_refusal: String = ""
 	var deltas: int = 0
 	var fulls: int = 0
-	## requester shard -> the root it was last answered at, so the next answer
-	## is the rows that CHANGED, not the band again.
+	var tombstone_rows: int = 0
+	## The rows this owner last TOLD a requester, by path. A DELETED row carries no
+	## position, so the box test cannot place it from the diff alone: it is placed
+	## by where the band said it was, without which a deleted row would linger in
+	## the seat's band forever (one band per pair means the delta is the only
+	## update path).
+	var _last_sent: Dictionary = {}
+	## requester shard -> the root it was last answered at, so the next answer is
+	## the rows that CHANGED, not the band again. ONE baseline per request: a batch
+	## request is what makes that sound.
 	var _last_root: Dictionary = {}
 
 	## Answer one request. `tree` is the local T3, `owner_shard` this shard's id.
 	func serve(bus, msg: Dictionary, tree, chunk_size: int, owner_shard: String) -> Dictionary:
 		var from_shard := str(msg.get("from_shard", ""))
 		var req_id := str(msg.get("req_id", ""))
-		var box: Variant = msg.get("chunk_box", [])
-		var chunk_box: Array = box if box is Array else []
+		var boxes_value: Variant = msg.get("boxes", [])
+		var boxes: Array = boxes_value if boxes_value is Array else []
+		var union_value: Variant = msg.get("chunk_box", [])
+		var union: Array = union_value if union_value is Array else []
+		if union.size() < 4:
+			union = SeamBand.union_boxes(boxes)
 		var scope := str(msg.get("scope", ""))
 		var refuse := ""
 		if tree == null:
 			refuse = SeamBand.REFUSE_NO_TREE
-		elif chunk_box.size() < 4:
+		elif union.size() < 4:
 			refuse = SeamBand.REFUSE_BAD_BOX
 		if refuse != "":
 			refusals += 1
 			last_refusal = refuse
 			_refuse(bus, from_shard, req_id, refuse, str(msg.get("peer", "")))
 			return {"ok": false, "reason": refuse}
-
 		var current: PackedByteArray = tree.hash_subtree("")
 		var delta: bool = _last_root.has(from_shard)
 		var source: Array = []
@@ -320,27 +472,71 @@ class Owner:
 			source = tree.get_full_scope_snapshot(scope)
 			fulls += 1
 		_last_root[from_shard] = current
-
-		var picked: Array = SeamBand.rows_in_box(source, chunk_box, chunk_size)
+		## ONE selection against the UNION and ONE encode for every client inside it.
+		## A tombstone keeps no position, so it rides when the LAST SENT band had it
+		## inside the union -- that is the only way a deleted row leaves the seat.
+		var sent: Dictionary = _last_sent.get(from_shard, {})
+		var picked: Array = []
+		for entry in source:
+			if not (entry is Array) or (entry as Array).size() < 4:
+				continue
+			var row: Array = entry
+			if row[2] == null:
+				var prev: Variant = sent.get(str(row[0]))
+				if prev is Array and SeamBand.row_in_box(prev, union, chunk_size):
+					picked.append(row)
+					tombstone_rows += 1
+				continue
+			if SeamBand.row_in_box(row, union, chunk_size):
+				picked.append(row)
+		## What the seat now holds, kept exactly as the seat keeps it.
+		var now_sent: Dictionary = {}
+		if delta:
+			now_sent = (sent as Dictionary).duplicate()
+		for entry in picked:
+			var r: Array = entry
+			if r[2] == null:
+				now_sent.erase(str(r[0]))
+			else:
+				now_sent[str(r[0])] = r
+		_last_sent[from_shard] = now_sent
 		var encoded: Array = SeamBand.encode_rows(picked)
 		var nbytes: int = SeamBand.rows_bytes(picked)
+		var per_box_bytes: int = 0
+		for entry in boxes:
+			var box: Array = SeamBand.box_of(entry)
+			if box.is_empty():
+				continue
+			per_box_bytes += SeamBand.rows_bytes(SeamBand.rows_in_box(picked, box, chunk_size))
 		served += 1
+		boxes_served += boxes.size()
 		rows_served += picked.size()
 		bytes_served += nbytes
+		bytes_per_box += per_box_bytes
 		var envelope := {
 			"kind": SeamBand.MSG_REPLY,
 			"req_id": req_id,
 			"from_shard": owner_shard,
 			"to_shard": from_shard,
 			"peer": str(msg.get("peer", "")),
+			"boxes": boxes,
 			"rows": picked.size(),
 			"bytes": nbytes,
+			"bytes_per_box": per_box_bytes,
 			"delta": delta,
 			"diff": encoded,
 		}
 		if bus != null:
 			bus.publish(SeamBand.TOPIC_BAND, envelope)
-		return {"ok": true, "rows": picked.size(), "bytes": nbytes, "delta": delta, "envelope": envelope}
+		return {
+			"ok": true,
+			"rows": picked.size(),
+			"bytes": nbytes,
+			"bytes_per_box": per_box_bytes,
+			"boxes": boxes.size(),
+			"delta": delta,
+			"envelope": envelope,
+		}
 
 	## Forget a requester's root (it restarted, or the pair changed): the next
 	## borrow is a full band instead of a delta against a tree it no longer has.
@@ -361,10 +557,13 @@ class Owner:
 	func counters() -> Dictionary:
 		return {
 			"served": served,
+			"boxes_served": boxes_served,
 			"rows_served": rows_served,
 			"bytes_served": bytes_served,
+			"bytes_per_box": bytes_per_box,
 			"refusals": refusals,
 			"last_refusal": last_refusal,
 			"deltas": deltas,
 			"fulls": fulls,
+			"tombstone_rows": tombstone_rows,
 		}

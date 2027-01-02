@@ -171,6 +171,11 @@ var _coord_deferred_ticks: int = 0
 var _coord_read_budget_us: int = COORD_ROUTE_READ_MAX_US
 var _coord_band_requests: int = 0
 var _coord_band_forwarded: int = 0
+## Client boxes carried (T0G3AM-SYN-C347A): one request can speak for many
+## boundary clients, so the cost is per MESSAGE and the reach is per BOX LIST.
+## `boxes / forwarded` is the ratio this hop exists to raise.
+var _coord_band_boxes: int = 0
+var _coord_band_boxes_max: int = 0
 var _coord_band_replies: int = 0
 var _coord_band_rows: int = 0
 var _coord_band_bytes: int = 0
@@ -1342,6 +1347,8 @@ func coordinator_tick(budget_us: int = COORDINATOR_TICK_BUDGET_US) -> Dictionary
 		"band_requests": _coord_band_requests,
 		"band_forwarded": _coord_band_forwarded,
 		"band_replies": _coord_band_replies,
+		"band_boxes": _coord_band_boxes,
+		"band_boxes_max": _coord_band_boxes_max,
 		"band_rows": _coord_band_rows,
 		"band_bytes": _coord_band_bytes,
 		"band_refused": _coord_band_refused,
@@ -1401,6 +1408,11 @@ func _read_band_stage(deadline: int, active) -> bool:
 					})
 					continue
 				_coord_band_forwarded += 1
+				var boxes_value: Variant = msg.get("boxes", [])
+				var nboxes: int = (boxes_value as Array).size() if boxes_value is Array else 0
+				_coord_band_boxes += nboxes
+				if nboxes > _coord_band_boxes_max:
+					_coord_band_boxes_max = nboxes
 				_publish_to_shard(active, owner_shard, msg)
 			SeamBand.MSG_REPLY:
 				_coord_band_replies += 1
@@ -1466,6 +1478,8 @@ func get_coordinator_stats() -> Dictionary:
 		"band_requests": _coord_band_requests,
 		"band_forwarded": _coord_band_forwarded,
 		"band_replies": _coord_band_replies,
+		"band_boxes": _coord_band_boxes,
+		"band_boxes_max": _coord_band_boxes_max,
 		"band_rows": _coord_band_rows,
 		"band_bytes": _coord_band_bytes,
 		"band_refused": _coord_band_refused,
