@@ -824,7 +824,20 @@ static func _cove_window(d: Vector3) -> float:
 	var ang_spawn: float = d.angle_to(SPAWN_CENTER)
 	var reach: float = 1.0 - smoothstep(COVE_BAY_REACH_IN, \
 		COVE_BAY_REACH_OUT, ang_spawn)
-	return (1.0 - smoothstep(COVE_HALF_WIDTH, COVE_HALF_WIDTH * 2.0, dev)) * reach
+	var bearing: float = 1.0 - smoothstep(COVE_HALF_WIDTH, COVE_HALF_WIDTH * 2.0, dev)
+	var new_w: float = bearing * reach
+	# ROUND 35 ANCHOR: the Drowned Causeway marsh (round 31) sits on the old
+	# cove shelf at 0.384 rad; shortening the bay reach for the Pac-Man fix
+	# would have lifted its basin to the natural field. Keep the OLD reach
+	# only in a small neighbourhood of the marsh seat (fading out by 0.022
+	# rad), so the bay mouth stays closed elsewhere and the marsh keeps its
+	# dry pad + pond.
+	var old_reach: float = 1.0 - smoothstep(HOMELAND_ANGULAR_REACH - 0.04, \
+		HOMELAND_ANGULAR_REACH, ang_spawn)
+	var swamp_keep: float = 1.0 - smoothstep(0.012, 0.022, d.angle_to(SWAMP_SITE_DIR))
+	if swamp_keep > 0.0:
+		return new_w + (bearing * old_reach - new_w) * swamp_keep
+	return new_w
 
 
 ## THE GROUND LAW (v2 core, renamed at v3). Height (meters) of the
@@ -918,9 +931,9 @@ static func terrain_backend_installed() -> bool:
 
 static func _terrain_height_base(dir: Vector3, world_seed: PackedByteArray) -> float:
 	dir = dir.normalized()
-	if _shape_bypass > 0:
-		# T149: river tracing reads the pre-shape land field and never touches
-		# the shared sector cache (no pre-shape answer can leak into it).
+	if _shape_bypass > 0 or _coast_bypass > 0:
+		# T149 / round 35: tracing and prop dry redraws read the pre-shape /
+		# pre-coast land field and never touch the shared sector cache.
 		return clampf(_terrain_height_base_nowrap(dir, world_seed), -TERRAIN_MAX, TERRAIN_MAX)
 	var cached = _height_cache.get_value(dir, world_seed)
 	if cached != null:
@@ -965,7 +978,7 @@ static func _terrain_height_base_nowrap(dir: Vector3, world_seed: PackedByteArra
 	# T149 hydrology/road tracing (the _shape_bypass legs) keeps reading the
 	# pre-shape, pre-coast natural landfield, so the river network and the
 	# cartway stay bit-identical to the pre-round hydrology.
-	var raw_h: float = _natural_raw(d, world_seed) if _shape_bypass > 0 else coastline_raw(d, world_seed)
+	var raw_h: float = _natural_raw(d, world_seed) if (_shape_bypass > 0 or _coast_bypass > 0) else coastline_raw(d, world_seed)
 	# T149: the terrain-shape detail rides the analytic raw field before the
 	# shared sculpt + spawn tail (the Julia oracle pins _natural_raw itself).
 	if _shape_bypass == 0 and raw_h > sea + 0.45:
@@ -1443,6 +1456,13 @@ static func waterfall_ribbon_arrays(site: Dictionary, radius: float = ROCK_FIELD
 ## High inland land stays untouched (the layer fades out by land 0.92), so the
 ## ring range crests and snow interior keep their mass.
 const COAST_LAND_AMP: float = 0.55
+## The Sundered Sea's authored deep-garden beds (same chart coords as
+## TerrainProvider.DEEP_BED_CHART). The coast layer stays zero around each
+## so the gardens keep their measured water columns under the home law too.
+const DEEP_BED_COAST_GUARD: Array = [
+	[0.40, -0.07], [0.45, 0.00], [0.50, 0.07],
+	[0.58, -0.04], [0.64, 0.00], [0.70, 0.04],
+]
 
 ## The signed coastline push/pull at one direction, clamped to [-2.2, 2.8].
 ## Positive pushes the coast seaward (peninsulas, headlands, islets);
@@ -1480,6 +1500,9 @@ static func coastline_offset(d: Vector3, world_seed: PackedByteArray) -> float:
 
 ## The anchor shield: zero on the authored seats and their dry/water anchors.
 static var _coast_valley_busy: bool = false
+## Round 35: rock/boulder dry redraws stay on the pre-coast field so the
+## Julia prop-scatter parity (seed + face only) is unchanged by the coast law.
+static var _coast_bypass: int = 0
 static func _coastline_gate(d: Vector3, world_seed: PackedByteArray = PackedByteArray()) -> float:
 	var gate: float = 1.0
 	var ang_spawn: float = d.angle_to(SPAWN_CENTER)
@@ -1515,6 +1538,16 @@ static func _coastline_gate(d: Vector3, world_seed: PackedByteArray = PackedByte
 	gate *= smoothstep(0.32, 0.40, ang_strait)
 	if gate <= 0.0:
 		return 0.0
+	var coast_swamp: Vector3 = SWAMP_SITE_DIR.normalized()
+	gate *= smoothstep(0.008, 0.016, d.angle_to(coast_swamp))
+	if gate <= 0.0:
+		return 0.0
+	var CoastBackend = preload("res://scenes/worlds/backend_sundered.gd")
+	for bed in DEEP_BED_COAST_GUARD:
+		var bed_dir: Vector3 = CoastBackend.from_chart(float(bed[0]), float(bed[1]))
+		gate *= smoothstep(0.022, 0.040, d.angle_to(bed_dir))
+		if gate <= 0.0:
+			return 0.0
 	if world_seed.size() > 0 and not _coast_valley_busy:
 		# T149 stone valley + waterfall: keep the seeded major-drop river's
 		# valley corridor off the coastline layer so its dry banks and cliff
@@ -1555,10 +1588,13 @@ static func coastline_land_delta(d: Vector3, world_seed: PackedByteArray) -> flo
 ## authored strait is cut into the same coast the walking law sees.
 static func coastline_raw(d: Vector3, world_seed: PackedByteArray) -> float:
 	var dn: Vector3 = d.normalized()
+	var delta: float = coastline_land_delta(dn, world_seed)
+	if delta == 0.0:
+		return clampf(_natural_raw(d, world_seed), -TERRAIN_MAX, TERRAIN_MAX)
 	var sea: float = sea_level(world_seed)
 	var salt: int = _seed_salt(world_seed, "terrain")
 	var land0: float = _land_mass_seeded(dn, world_seed)
-	var land1: float = clampf(land0 + coastline_land_delta(dn, world_seed), 0.0, 1.0)
+	var land1: float = clampf(land0 + delta, 0.0, 1.0)
 	return clampf(_raw_height_from_land(dn, sea, salt, land1), -TERRAIN_MAX, TERRAIN_MAX)
 
 
@@ -1772,12 +1808,14 @@ static func rock_specs(world_seed: PackedByteArray, face: int) -> Array:
 		# pass still water-skips it, but a wet-side face never loses its
 		# stones to the bay).
 		var sea_rock: float = sea_level(world_seed)
+		_coast_bypass += 1
 		for _try in range(6):
 			if terrain_height(dir, world_seed) >= sea_rock - 0.6:
 				break
 			v = Icosahedral.VERTICES[verts[rng.randi_range(0, 2)]].normalized()
 			v2 = Icosahedral.VERTICES[verts[rng.randi_range(0, 2)]].normalized()
 			dir = (center * 0.25 + v * 0.35 + v2 * 0.40).normalized()
+		_coast_bypass -= 1
 		var spec := RockSpec.new()
 		spec.dir = dir
 		spec.scale = rng.randf_range(1.0, 2.2)
@@ -1827,12 +1865,14 @@ static func boulder_specs(world_seed: PackedByteArray, face: int) -> Array:
 		# draw landing in the water keeps its climbable count on dry
 		# ground wherever the face holds any.
 		var sea_b: float = sea_level(world_seed)
+		_coast_bypass += 1
 		for _try in range(6):
 			if terrain_height(dir, world_seed) >= sea_b - 0.6:
 				break
 			v = Icosahedral.VERTICES[verts[rng.randi_range(0, 2)]].normalized()
 			v2b = Icosahedral.VERTICES[verts[rng.randi_range(0, 2)]].normalized()
 			dir = (center * 0.25 + v * 0.35 + v2b * 0.40).normalized()
+		_coast_bypass -= 1
 
 		var spec := BoulderSpec.new()
 		spec.dir = dir
@@ -3420,7 +3460,7 @@ static func terrain_height_carved(d: Vector3, world_seed: PackedByteArray, mode:
 	# LANE-H2: the default mode is a pure per-(dir sector, seed) law, so
 	# the whole carved result memoizes (not just the base field). Non-
 	# default modes keep the original uncached path below.
-	if mode == "":
+	if mode == "" and _shape_bypass == 0 and _coast_bypass == 0:
 		var ckey_dir: Vector3 = d.normalized()
 		var cchit = _carved_cache.get_value(ckey_dir, world_seed)
 		if cchit != null:
