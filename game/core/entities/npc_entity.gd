@@ -522,16 +522,56 @@ func primary_include() -> Dictionary:
 
 
 ## Build interaction prompt from the ONE include a press opens.
+##
+## BOTH authored shapes resolve here. The canonical data/npc records write an
+## INLINE entry (`{"type": "dialogue", "dialogue_id": ...}`); the other shape
+## points at a `data/npc_offerings` record ("offering"). The read only
+## understood the ref shape, so the elder -- the first body a new player is
+## told to talk to -- answered the generic "[E] Interact". A generic verb also
+## names the BODY now: the tracker says "Talk to Village Elder", so the prompt
+## says who it means instead of a bare "[E] Talk".
 func get_interaction_prompt() -> String:
 	var first := primary_include()
 	if first.is_empty():
-		return "[E] Talk"
-	match first.get("type", ""):
-		"offering":
-			var offering := _load_offering(first.get("ref_id", ""))
-			if offering:
-				return _prompt_for_offering(offering)
-	return "[E] Interact"
+		return _named_prompt("[E] Talk")
+	var kind := str(first.get("type", ""))
+	var service := str(first.get("service_id", ""))
+	if kind == "offering":
+		var offering := _load_offering(str(first.get("ref_id", "")))
+		if offering == null:
+			return _named_prompt("[E] Interact")
+		kind = str(offering.get("type"))
+		service = str(offering.get("service_id")) if "service_id" in offering else ""
+	return _prompt_words(kind, service)
+
+
+## The verb a body of this kind opens, in words a player can act on. A venue
+## verb ("Open Shop", "Access Bank") already says what the press does; a
+## generic one ("Talk") takes the body's own name.
+func _prompt_words(kind: String, service_id: String) -> String:
+	match kind:
+		"dialogue": return _named_prompt("[E] Talk")
+		"quest": return "[E] View Quests"
+		"vendor": return "[E] Open Shop"
+		"bank": return "[E] Access Bank"
+		"service":
+			match service_id:
+				"BlacksmithService": return "[E] Talk to Blacksmith"
+				"SkillAcademyService": return "[E] Open Skill Academy"
+				"PremiumShopService": return "[E] Open Sigil Vault"
+				"BankService": return "[E] Access Bank"
+				"TavernService": return "[E] Enter Tavern"
+				"CraftingService": return "[E] Use the Bench"
+				"ReforgeService": return "[E] Open Reforge"
+				"EnchantService": return "[E] Open Enchant"
+				_: return "[E] Use Service"
+	return _named_prompt("[E] Interact")
+
+
+## A generic verb plus this body's name ("[E] Talk to Village Elder").
+func _named_prompt(words: String) -> String:
+	var who: String = str(display_name).strip_edges() if "display_name" in self else ""
+	return "%s to %s" % [words, who] if who != "" else words
 
 
 ## Load an offering resource from data/npc_offerings/<ref_id>.tres.
@@ -564,30 +604,6 @@ func is_vendor() -> bool:
 			if offering != null and str(offering.get("type")) == "vendor":
 				return true
 	return false
-
-
-## Derive a human-readable prompt from the offering type.
-func _prompt_for_offering(offering: Resource) -> String:
-	if offering.type == "vendor":
-		return "[E] Open Shop"
-	if offering.type == "service":
-		match offering.service_id:
-			"BlacksmithService":    return "[E] Talk to Blacksmith"
-			"SkillAcademyService":   return "[E] Open Skill Academy"
-			"PremiumShopService":    return "[E] Open Sigil Vault"
-			"BankService":           return "[E] Access Bank"
-			"TavernService":         return "[E] Enter Tavern"
-			"CraftingService":       return "[E] Use the Bench"
-			"ReforgeService":        return "[E] Open Reforge"
-			"EnchantService":        return "[E] Open Enchant"
-			_:                      return "[E] Use Service"
-	if offering.type == "quest":
-		return "[E] View Quests"
-	if offering.type == "dialogue":
-		return "[E] Talk"
-	if offering.type == "bank":
-		return "[E] Access Bank"
-	return "[E] Interact"
 
 
 ## Called when player presses E on this NPC.

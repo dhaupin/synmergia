@@ -418,8 +418,13 @@ func report_offense(player_id: String, trigger: int, source_desc: String = "") -
 
 ## Interact: offenders get attacked on approach, everyone else gets the
 ## friendly NPC dialog path (base Entity interaction handles menus).
+##
+## The words are the ONE prompt shape every body speaks: the key hint the chord
+## listener answers, then this body's own name. It answered a bare "Talk", so
+## the HUD named neither the key nor the body standing in the plaza.
 func get_interaction_prompt() -> String:
-	return "Talk"
+	var who := str(display_name).strip_edges()
+	return "[E] Talk to %s" % who if who != "" else "[E] Talk"
 
 
 ## ---------------------------------------------------------------------------

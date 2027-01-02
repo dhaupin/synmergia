@@ -112,3 +112,4 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G3W0-SYN-YTKTP | ART: the Bulwark Anchor Plate, the first plate piece -- 0.400 x 0.400 x 0.300 m asset, pair spans 0.884 m worn, 23 parts, 596 tris, bought from Dagr at Gate-Warden | done | SYN-openhands | 2027-01-02 | #638 |
 | T0G3WJ-SYN-4CF3X | TOOLING: the CLI's release door cannot release a reservation (note for appstruct) | in progress | SYN-openhands | 2027-01-02 | - |
 | T0G3WJ-SYN-Y3ZCV | TOOLING: task_ids.py next asks the store's mint door, never the retired board | in progress | SYN-openhands | 2027-01-02 | - |
+| T0G3X0-SYN-N13XZ | EXPERIENCES: the E-prompt answers for what the key opens -- the tracker's first instruction ("Talk to Village Elder") had no on-screen how, both authored include shapes resolve, and a screen reader hears the prompt itself | in progress | openhands-synmergia-experiences | 2027-01-02 | - |
