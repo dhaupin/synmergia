@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2027-01-02T11:21:15.988Z",
+  "lastSyncedAt": "2027-01-02T20:34:09.026Z",
   "counts": {
     "accessories": 54,
     "achievements": 40,
@@ -28,7 +28,7 @@
     "items": 36,
     "landmarks": 15,
     "loot_tables": 30,
-    "lore_sources": 33,
+    "lore_sources": 42,
     "mail_posts": 14,
     "models": 124,
     "mounts": 11,
@@ -15380,7 +15380,7 @@
         },
         {
           "speaker": "Concord Herald",
-          "text": "Nexus Central is the dormant machine capital, where the old machine's ribs arch over the roofscape and conduit lines still hum beneath ancient plazas. This was the Convergence's own city before the Silence, and the people who woke here during the Long Sleep chose to stay and build a workshop that outlived its owner. Synthetic salvagers trade beside human crafters now, and the Skill Academy, armory, vault, fixer stall and this Herald's pillar all crowd the plaza.",
+          "text": "Nexus Central is the dormant Convergence city, where the old machine's ribs arch over the roofscape and conduit lines still hum beneath ancient plazas. This was the Convergence's own city before the Silence, and the people who woke here during the Long Sleep chose to stay and build a workshop that outlived its owner. Synthetic salvagers trade beside human crafters now, and the Skill Academy, armory, vault, fixer stall and this Herald's pillar all crowd the plaza.",
           "place_id": "zone_nexus_central",
           "choices": [
             {
@@ -15674,7 +15674,7 @@
           "quest_states": {
             "quest_id": "quest_deep_root_arch_walk",
             "before": "Read the plaque at the Root Arch, then come back and tell me if the Deep Root is the Bloom.",
-            "read": "You have read the Root Arch plaque. The first root broke the shell before any conduit was laid -- tell me what that makes the Deep Root.",
+            "read": "You have read the Root Arch plaque. The first root broke the shell before the camp -- tell me what that makes the Deep Root.",
             "done": "The network grew into the ground before it ever ran. The roots are older than the conduits, and the Deep Root is the thing the Bloom kept, not the Bloom."
           },
           "choices": [
@@ -15880,7 +15880,7 @@
           "quest_states": {
             "quest_id": "quest_deep_root_hearth_walk",
             "before": "Read the note by the Root Camp hearth, then come back and tell me whether the Deep Root is the Bloom.",
-            "read": "You have read the hearth note. It says the Deep Root breathes, not that it is the Bloom -- tell me what the note says the roots did first.",
+            "read": "You have read the hearth note. It says the Deep Root breathes, not that it is the Bloom -- tell me what that makes the Deep Root.",
             "done": "The roots broke into the ground before the old network ever ran. The Deep Root is not the Bloom; it is the thing the Bloom kept, and the hearth is older than the conduits."
           },
           "choices": [
@@ -15983,7 +15983,7 @@
           "quest_states": {
             "quest_id": "quest_deep_root_lake_walk",
             "before": "Read the Underglow Lake bank plaque, then come back and tell me whether the Deep Root is the Bloom.",
-            "read": "You have read the bank plaque. The lake held this line before the camp was built -- tell me what that says about the Deep Root.",
+            "read": "You have read the bank plaque. The high marks say the lake held this line -- tell me what that says about the Deep Root.",
             "done": "The roots are older than the conduits and older than the camp. The Deep Root is not the Bloom; it is the thing the Bloom kept, and the lake keeps its count."
           },
           "choices": [
@@ -17439,7 +17439,7 @@
       "nodes": [
         {
           "speaker": "Haven Hull Keeper",
-          "text": "Mind the step at the rib line. Half this village lives inside a fallen machine limb, and I keep the shutters and amber windows tight against the weather. Ask what you came to ask.",
+          "text": "Mind the step at the rib line. Half this village lives inside the old machine hull that was set down here, and I keep the shutters and amber windows tight against the weather. Ask what you came to ask.",
           "choices": [
             {
               "text": "What is Haven?",
@@ -17469,7 +17469,7 @@
         },
         {
           "speaker": "Haven Hull Keeper",
-          "text": "Haven is a village built inside the colossal fallen limb of an old machine, its metal ribs overgrown with moss and fitted with wooden shutters and amber windows. The limb fell in the age before the Silence, and the first settlers cut their doors into it rather than clear it away, so every house here is part home and part shelter. I tend the rib line and the windows, and from the square you can see two Aether-Conduits glowing teal and laundry strung between the ribs.",
+          "text": "Haven is a village built inside the colossal hull of an old machine that was set down here as a landing, its metal ribs overgrown with moss and fitted with wooden shutters and amber windows. The hull was set down whole in the age before the Silence, and the first settlers cut their doors into it rather than clear it away, so every house here is part home and part shelter. I tend the rib line and the windows, and from the square you can see two Aether-Conduits glowing teal and laundry strung between the ribs.",
           "place_id": "zone_village_center",
           "choices": [
             {
@@ -17959,7 +17959,7 @@
           "quest_states": {
             "quest_id": "quest_hook_high_tarn",
             "before": "Climb the stair to the High Tarn and read the spill weir plaque, then come back and tell me the weir still holds.",
-            "read": "You have read the spill weir plaque. The stair cairns are a tally, not a road mark -- tell me what the weir was counting.",
+            "read": "You have read the spill weir plaque. The stair cairns are not only road marks -- tell me what the weir was counting.",
             "done": "The water was counted at the High Tarn before anyone asked who it belonged to. The weir measures snowmelt down to the plains, and the cairns mark a debt of water."
           },
           "choices": [
@@ -18463,7 +18463,7 @@
           "quest_states": {
             "quest_id": "quest_home_ring_pass_walk",
             "before": "Read the Pass Cairn at the Home Ring pass, then come back and tell me the road still has its mark.",
-            "read": "You have read the Pass Cairn. It does not measure the road, does it -- tell me what the stones were set to count.",
+            "read": "You have read the Pass Cairn. The road is not all it was set to mark -- tell me what the stones were set to count.",
             "done": "The water was counted before anyone asked who it belonged to. The cairns at the pass were set to mark that debt, not the road."
           },
           "choices": [
@@ -18566,7 +18566,7 @@
           "quest_states": {
             "quest_id": "quest_home_ring_saddle_walk",
             "before": "Read the Saddle Stone at the Home Ring saddle, then come back and tell me the cairns still mark the road.",
-            "read": "You have read the Saddle Stone. The marks are a tally, not a road sign -- tell me what the ring was keeping count of.",
+            "read": "You have read the Saddle Stone. The road is not the whole count -- tell me what the ring was keeping count of.",
             "done": "The water was counted at the Home Ring before anyone asked whose it was. The cairns do not mark a road; they mark a debt of water, and you have read it true."
           },
           "choices": [
@@ -18669,7 +18669,7 @@
           "quest_states": {
             "quest_id": "quest_home_ring_high_shoulder_walk",
             "before": "Read the High Shoulder Waymark at the Home Ring shoulder, then come back and tell me the cairns still mark the road.",
-            "read": "You have read the High Shoulder Waymark. The line is a tally, not a road mark -- tell me what the ring was keeping count of.",
+            "read": "You have read the High Shoulder Waymark. The line is not only a road mark -- tell me what the ring was keeping count of.",
             "done": "The High Tarn and the Home Ring cairns were a count before they were a claim. The water was counted before anyone asked who it belonged to, and the cairns still mark that debt."
           },
           "choices": [
@@ -21697,7 +21697,7 @@
         },
         {
           "speaker": "Fen Warden",
-          "text": "The Drowned Causeway is a broken timber causeway running out into the low marsh, with reed beds closed in on both sides and still water beyond the fallen planks. The causeway was laid when the old road still ran this way, and when the middle span gave way, the fen people kept the ends and the waymarker standing. I keep the planks clear for reed cutters and travellers who cross in the dry weeks.",
+          "text": "The Drowned Causeway is a broken timber causeway running out into the low marsh, with reed beds closed in on both sides and still water beyond the fallen planks. The causeway was laid when the old road still ran this way, and when the fen cutters chose to leave the middle span broken, they kept the ends and the waymarker standing. I keep the planks clear for reed cutters and travellers who cross in the dry weeks.",
           "place_id": "zone_biome_swamp_causeway",
           "choices": [
             {
@@ -22215,7 +22215,7 @@
           "quest_states": {
             "quest_id": "quest_hook_taiga_stela",
             "before": "Read the rune plaque at the Frostpine Stela, then come back and tell me the old marks still face the boundary road.",
-            "read": "You have read the rune plaque. The boundary marks a water debt, not only a road -- tell me what the old cut counts.",
+            "read": "You have read the rune plaque. The boundary marks more than a road -- tell me what the old cut counts.",
             "done": "The water was counted before anyone asked who it belonged to. The stela marks the old boundary, and the boundary follows the water debt."
           },
           "choices": [
@@ -22997,7 +22997,7 @@
           "quest_states": {
             "quest_id": "quest_hook_verdant_shrine",
             "before": "Read the foundation plaque at the Verdant Shrine, then come back and tell me the old cut stones are counted.",
-            "read": "You have read the foundation plaque. The first setting was never finished -- tell me who kept adding stones after the Silence.",
+            "read": "You have read the foundation plaque. No single hand finished this shrine -- tell me who kept adding stones after the old world went quiet.",
             "done": "The Convergence never finished a temple here. Someone kept building after the Silence, and the old stones are newer work than the stories say."
           },
           "choices": [
@@ -25898,7 +25898,7 @@
       },
       "id": "faction_human",
       "display_name": "Human Alliance",
-      "description": "Survivors of the eastern plains, builders and menders who raise their halls against fallen machine limbs. The Alliance means to wake the old network and set it turning again.",
+      "description": "Survivors of the eastern plains, builders and menders who raise their halls against sleeping machine limbs. The Alliance means to wake the old network and set it turning again.",
       "purpose": "The Human Alliance exists to mend what the old machine left broken: to wake the old network and set it turning for the living again.",
       "ranks": [
         {
@@ -29007,7 +29007,7 @@
       },
       "id": "landmark_gull_island",
       "display_name": "Gull Island",
-      "description": "The offshore plateau across the Sundered Strait, held by the ferry and reached only by its crossing.",
+      "description": "The offshore plateau across the Sundered Strait, reached only by the ferry's crossing.",
       "kind": 0,
       "dir": {
         "x": 0.866,
@@ -29030,7 +29030,7 @@
       },
       "id": "landmark_haven_shore",
       "display_name": "Haven Shore",
-      "description": "The level shore where the village of Haven stands, the first ground every tablet-bearer walks.",
+      "description": "The level landing shore where the village of Haven stands beneath the old hull, the first ground every tablet-bearer walks.",
       "kind": 0,
       "dir": {
         "x": 1,
@@ -29137,7 +29137,7 @@
       },
       "id": "landmark_nexus_central",
       "display_name": "Nexus Central",
-      "description": "The dormant machine capital on the cove strand; the Concord monolith and the Skill Academy crown it.",
+      "description": "The dormant Convergence city on the cove strand; the Concord monolith and the Skill Academy crown it.",
       "kind": 0,
       "dir": {
         "x": 0.99879974,
@@ -29183,7 +29183,7 @@
       },
       "id": "landmark_sundered_strait",
       "display_name": "The Sundered Strait",
-      "description": "The channel the barque run crosses between the mainland and Gull Island, where the deep water cuts the crossing.",
+      "description": "The channel between the mainland and Gull Island where the old barque route still keeps its posted schedule.",
       "kind": 3,
       "dir": {
         "x": -0.2545,
@@ -31995,6 +31995,28 @@
       "_sourceFile": "game/data/lore_sources/lore_deep_root_cistern_rim.tres",
       "_scriptClass": "LoreSourceData"
     },
+    "lore_deep_root_first_root_stone": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_deep_root_first_root_stone",
+      "display_name": "The First Root Stone of the Deep Root",
+      "kind": "plaque",
+      "zone_id": "zone_deep_root_camp",
+      "landmark_id": "landmark_deep_root",
+      "landmark_anchor_id": "root_camp",
+      "quest_id": "",
+      "npc_id": "npc_deep_warden",
+      "faction_id": "",
+      "body": "The first root stone stands where the root arch meets the camp shelf, and the Deep Warden keeps its face clear for travellers who wake in The Root Camp. Its cut says the roots went into the ground before the old network ever ran, and that they are older than the conduits that now hum beside them. The Deep Root is not the Bloom; it is the thing the Bloom kept, and the first root broke the shell before the camp had a name. The glow tide still breathes through the stone, and the count of hearth days runs on beneath the arch. Read the stone after the Root Arch plaque, and listen once before you speak.",
+      "world_offset": {
+        "x": 8,
+        "y": 0,
+        "z": -8
+      },
+      "_sourceFile": "game/data/lore_sources/lore_deep_root_first_root_stone.tres",
+      "_scriptClass": "LoreSourceData"
+    },
     "lore_deep_root_lake_bank": {
       "script": {
         "_extResource": "1"
@@ -32051,7 +32073,7 @@
       "quest_id": "",
       "npc_id": "npc_swamp_causeway_warden",
       "faction_id": "",
-      "body": "The fen cutters laid this causeway when the old road still crossed the low marsh, driving oak piles into the bed at every span and planking the walk a cart's width wide. When the middle span gave way in a wet spring, the fen people did not try to raise it again. They kept the two ends sound and set the leaning waymarker at the bank, so no traveller would trust a broken crossing in the dark. That is why the planks split in the middle and the fallen beam still lies half-sunk in the water, while the reeds have closed in on both sides and the pilings lean with the soft ground. A Fen Warden walks the planks in the dry weeks and mends what can be mended. Read the marker at the Drowned Causeway and keep to the planks; the still water gives no second chance.",
+      "body": "The fen cutters laid this causeway when the old road still crossed the low marsh, driving oak piles into the bed at every span and planking the walk a cart's width wide. When the middle span broke, the fen cutters chose to leave it broken. They kept the two ends sound and set the leaning waymarker at the bank, so no traveller would trust a crossing in the dark. That is why the planks split in the middle and the fallen beam still lies half-sunk in the water, while the reeds have closed in on both sides and the pilings lean with the soft ground. A Fen Warden walks the planks in the dry weeks and mends what can be mended. Read the marker at the Drowned Causeway and keep to the planks; the still water gives no second chance.",
       "world_offset": {
         "x": -5.6,
         "y": 0,
@@ -32079,6 +32101,27 @@
         "z": 5.8
       },
       "_sourceFile": "game/data/lore_sources/lore_emberreach_arch_boundary.tres",
+      "_scriptClass": "LoreSourceData"
+    },
+    "lore_gloamwood_garden_stone": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_gloamwood_garden_stone",
+      "display_name": "The Garden Stone at Gloamwood Meadow",
+      "kind": "plaque",
+      "zone_id": "zone_forest_meadow",
+      "landmark_id": "landmark_gloamwood_meadow",
+      "quest_id": "",
+      "npc_id": "npc_gloamwood_meadow_warden",
+      "faction_id": "",
+      "body": "The garden stone at Gloamwood Meadow sits where the hand-cut grass meets the violet treeline, and Hesper, the Meadow Warden, keeps the moss off its letters. It says the Bloom is a garden-tender with no gardener, still working at the edge of the wood. The forest is not sick; it is unmanaged, and the violet growth is its steady work, not a blight. When warm rain falls, the treeline moves faster than any axe because nothing has told the Bloom to stop. Read the stone beside the boundary marker, and stay on the path after dusk.",
+      "world_offset": {
+        "x": -3.2,
+        "y": 0,
+        "z": 2
+      },
+      "_sourceFile": "game/data/lore_sources/lore_gloamwood_garden_stone.tres",
       "_scriptClass": "LoreSourceData"
     },
     "lore_gloamwood_meadow_stile": {
@@ -32163,6 +32206,27 @@
       "_sourceFile": "game/data/lore_sources/lore_gull_island_survey_cairn.tres",
       "_scriptClass": "LoreSourceData"
     },
+    "lore_gull_island_waiting_boats_plaque": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_gull_island_waiting_boats_plaque",
+      "display_name": "The Waiting-Boats Plaque on Gull Island",
+      "kind": "plaque",
+      "zone_id": "zone_gull_island",
+      "landmark_id": "landmark_gull_island",
+      "quest_id": "",
+      "npc_id": "npc_gull_cairn_watcher",
+      "faction_id": "",
+      "body": "The waiting-boats plaque stands on the lee side of the survey cairn on Gull Island, where Nessa, the Cairn Watcher, reads the shoals each season. It says the survey was never a claim on the rock: the cairns and the moor pin were set as an act of care for boats that had not yet arrived. Nobody owns the island, and the Concord still remembers who kept its marks. The cliff gulls take the bright tokens, and the watcher climbs back to set them true before the next crew comes in. Read the plaque before you leave the plateau, and leave the moor pin standing.",
+      "world_offset": {
+        "x": -4.8,
+        "y": 0,
+        "z": 3.6
+      },
+      "_sourceFile": "game/data/lore_sources/lore_gull_island_waiting_boats_plaque.tres",
+      "_scriptClass": "LoreSourceData"
+    },
     "lore_haven_hull_notice": {
       "script": {
         "_extResource": "1"
@@ -32195,13 +32259,34 @@
       "quest_id": "",
       "npc_id": "npc_haven_hull_keeper",
       "faction_id": "",
-      "body": "The first stone of Haven marks the level shore where every tablet-bearer lands, and its tablet faces the water so the village sees who walks up from the strand. Tamsin, the Hull Keeper, keeps the stone swept and relights the brazier on its landing when the bay wind tears the flame sideways. The great fallen limb over the plaza still shifts with the weather, and the posts beside the stone carry the same rope the harbor crew uses to steady a load. The Human Alliance counts this shore as its starting ground, and the tablet names no owner, only the duty to mend what the old machine left broken. Read the stone before you climb into the square, and give the hull a wide berth while the rib timber dries.",
+      "body": "The first stone of Haven marks the level shore where every tablet-bearer lands, and its tablet faces the water so the village sees who walks up from the strand. Tamsin, the Hull Keeper, keeps the stone swept and relights the brazier on its landing when the bay wind tears the flame sideways. The great hull over the plaza still shifts with the weather, and the posts beside the stone carry the same rope the harbor crew uses to steady a load. The Human Alliance counts this shore as its starting ground, and the tablet names no owner, only the duty to mend what the old machine left broken. Read the stone before you climb into the square, and give the hull a wide berth while the rib timber dries.",
       "world_offset": {
         "x": 14.2,
         "y": 0,
         "z": 20.4
       },
       "_sourceFile": "game/data/lore_sources/lore_haven_shore_first_stone.tres",
+      "_scriptClass": "LoreSourceData"
+    },
+    "lore_haven_shore_landing": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_haven_shore_landing",
+      "display_name": "The Landing Record at Haven Shore",
+      "kind": "plaque",
+      "zone_id": "zone_village_center",
+      "landmark_id": "landmark_haven_shore",
+      "quest_id": "",
+      "npc_id": "npc_haven_hull_keeper",
+      "faction_id": "",
+      "body": "The landing record at Haven Shore was cut into a flat slab beside the First Stone, and Tamsin, the Hull Keeper, keeps the letters clear of salt. It says the great hull did not fall here; it was set down whole as a landing for whoever the old network expected to send. The First Stone faces the water so Haven sees who arrives, and its tablet names no owner. The old network left the door unlocked, and the people of Haven have kept it open ever since. Read the slab after the First Stone, and leave the landing path clear for the next traveller off the strand.",
+      "world_offset": {
+        "x": -10,
+        "y": 0,
+        "z": 6
+      },
+      "_sourceFile": "game/data/lore_sources/lore_haven_shore_landing.tres",
       "_scriptClass": "LoreSourceData"
     },
     "lore_high_tarn_spill_weir": {
@@ -32225,6 +32310,27 @@
       "_sourceFile": "game/data/lore_sources/lore_high_tarn_spill_weir.tres",
       "_scriptClass": "LoreSourceData"
     },
+    "lore_high_tarn_water_tally_stone": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_high_tarn_water_tally_stone",
+      "display_name": "The Water Tally Stone at the High Tarn",
+      "kind": "plaque",
+      "zone_id": "zone_dark_highlands",
+      "landmark_id": "landmark_high_tarn",
+      "quest_id": "",
+      "npc_id": "npc_high_tarn_warden",
+      "faction_id": "",
+      "body": "The water tally stone at the High Tarn stands beside the spill weir, and Eir, the Tarn Warden, keeps its numbers clear of frost. The oldest cuts are a count of snowmelt running down to the plains, set before anyone asked who the water belonged to. The cairns along the stair and the Home Ring were set to mark that debt of water, not only the road over the pass. The weir still measures the melt, and the count still runs downhill to the fields below. Read the tally stone after the spill weir plaque, and keep the melt channel clear.",
+      "world_offset": {
+        "x": -3,
+        "y": 0,
+        "z": 4
+      },
+      "_sourceFile": "game/data/lore_sources/lore_high_tarn_water_tally_stone.tres",
+      "_scriptClass": "LoreSourceData"
+    },
     "lore_home_ring_high_shoulder_waymark": {
       "script": {
         "_extResource": "1"
@@ -32238,7 +32344,7 @@
       "quest_id": "quest_highlands_cairn_count",
       "npc_id": "npc_highlands_gateward",
       "faction_id": "faction_akkan",
-      "body": "The High Shoulder Waymark stands on the highest shelf of the Home Ring, where the ridge lifts into ash and snow and the wind carries grit down from the peaks. From this shoulder a traveller can look across to the High Tarn and follow the cairn line back west to the saddle. Ysolde, the Stair Keeper, watches the tarn spill and sends word to Bran when the ridge stones lean out of true. The Akkan clans climb to this shoulder to leave ash offerings, though the wolves have learned to dig beneath the slabs before the wind clears them. Read the waymark, reset any stone the pack has pulled down, and keep the high ground on the way back to Haven.",
+      "body": "The High Shoulder Waymark stands on the highest shelf of the Home Ring, where the ridge lifts into ash and snow and the wind carries grit down from the peaks. From this shoulder a traveller can look across to the High Tarn and follow the cairn line back west to the saddle. Ysolde, the Stair Keeper, watches the tarn spill and sends word to Bran when the ridge stones lean out of true. The Akkan clans climb to this shoulder to leave ash offerings, though the wolves have learned to dig beneath the slabs before the wind clears them. The older marks count the snowmelt owed down the stair, a debt of water before it was a road. Read the waymark, reset any stone the pack has pulled down, and keep the high ground on the way back to Haven.",
       "world_offset": {
         "x": -2.5,
         "y": 0,
@@ -32260,7 +32366,7 @@
       "quest_id": "quest_highlands_cairn_count",
       "npc_id": "npc_highlands_gateward",
       "faction_id": "faction_akkan",
-      "body": "The Pass Cairn marks the eastern notch of the Home Ring, where the stacked stones turn from the saddle and begin the climb down windward toward the Dark Highlands road. Bran, the Gateward, walks this notch at first light to count wolf tracks and set the fallen slabs back in order. The wolves come for the offerings left beneath the stones, and the same pack has been pulling down cairns on the saddle all season. The Akkan clans expect the pass to stand straight before they trust the road again. Read the cairn, leave the stones as you found them, and drive off the wolves that would scatter them.",
+      "body": "The Pass Cairn marks the eastern notch of the Home Ring, where the stacked stones turn from the saddle and begin the climb down windward toward the Dark Highlands road. Bran, the Gateward, walks this notch at first light to count wolf tracks and set the fallen slabs back in order. The wolves come for the offerings left beneath the stones, and the same pack has been pulling down cairns on the saddle all season. The Akkan clans expect the pass to stand straight before they trust the road again. The oldest cuts at the base count the snowmelt that the High Tarn owes down, not only the road. Read the cairn, leave the stones as you found them, and drive off the wolves that would scatter them.",
       "world_offset": {
         "x": 2.5,
         "y": 0,
@@ -32282,7 +32388,7 @@
       "quest_id": "quest_highlands_cairn_count",
       "npc_id": "npc_highlands_gateward",
       "faction_id": "",
-      "body": "The Saddle Stone stands at the low neck of the Home Ring, where the near ridge dips between two higher shoulders and the old road crosses the Dark Highlands. Bran, the Gateward, keeps the stone's face clear of ash so the clan marks stay legible to every traveller climbing from Haven. The wolves that pull down the cairns along this saddle come for the offerings left beneath the slabs, and Bran counts their tracks on the dark rock each morning. A path of stacked cairns runs east to the pass and west to the high shoulder, tying the three named points of the ring into one road. Read the stone before you cross the saddle, and keep to the high ground when the wind carries ash down from the peaks.",
+      "body": "The Saddle Stone stands at the low neck of the Home Ring, where the near ridge dips between two higher shoulders and the old road crosses the Dark Highlands. Bran, the Gateward, keeps the stone's face clear of ash so the clan marks stay legible to every traveller climbing from Haven. The wolves that pull down the cairns along this saddle come for the offerings left beneath the slabs, and Bran counts their tracks on the dark rock each morning. A path of stacked cairns runs east to the pass and west to the high shoulder, tying the three named points of the ring into one road. The oldest marks underneath are a tally of snowmelt owed downhill, older than the road. Read the stone before you cross the saddle, and keep to the high ground when the wind carries ash down from the peaks.",
       "world_offset": {
         "x": 3,
         "y": 0,
@@ -32371,6 +32477,27 @@
         "z": 21.2
       },
       "_sourceFile": "game/data/lore_sources/lore_nexus_central_gate_plaque.tres",
+      "_scriptClass": "LoreSourceData"
+    },
+    "lore_nexus_central_ledger_stone": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_nexus_central_ledger_stone",
+      "display_name": "The Ledger Stone of Nexus Central",
+      "kind": "plaque",
+      "zone_id": "zone_nexus_central",
+      "landmark_id": "landmark_nexus_central",
+      "quest_id": "",
+      "npc_id": "npc_nexus_gate_warden",
+      "faction_id": "",
+      "body": "The ledger stone at Nexus Central stands on the plaza edge where the old gate lamps fall, and Vey, the Gate Warden, keeps its face wiped of ash. It records that the plaza was laid out to write bargains down, not to rule from, and that the first entries were cut before any law was set at the gate. The Convergence kept accounts here; the seat and the chain of command came later, and the stone does not name a ruler. The old conduits still hum under the paving, and the ledger line runs on beneath the stalls. Read the stone beside the gate plaque, and add no line to it that you did not witness.",
+      "world_offset": {
+        "x": 22,
+        "y": 0,
+        "z": 14
+      },
+      "_sourceFile": "game/data/lore_sources/lore_nexus_central_ledger_stone.tres",
       "_scriptClass": "LoreSourceData"
     },
     "lore_nexus_central_pillar": {
@@ -32507,7 +32634,7 @@
       "quest_id": "",
       "npc_id": "npc_sundered_wreck_diver",
       "faction_id": "",
-      "body": "The tide beacon on the Sundered Strait marks the channel where the deep water cuts between the mainland and Gull Island and the barque run crosses on its schedule. Corwin, the Wreck Diver, reads the water from this deck each low tide, when the ribs of the Broken Keel show through the shoal. The tidecursed swimmers circle the wreck below, and Mag the Salvor will not book another dive until the shoal is called open. The beacon lamp burns amber over the ford and the teal channel panel turns with the barque's mark, so a crew can find the wet crossing in fog. Read the chart, keep your footing on the wet boards, and never swim the shoal alone.",
+      "body": "The tide beacon on the Sundered Strait marks the channel where the deep water cuts between the mainland and Gull Island. The barque route outlived the people who ran it, but its schedule is still posted and the run still keeps its hour at the ford. Corwin, the Wreck Diver, reads the water from this deck each low tide, when the ribs of the Broken Keel show through the shoal. The tidecursed swimmers circle the wreck below, and Mag the Salvor will not book another dive until the shoal is called open. The beacon lamp burns amber over the ford and the teal channel panel turns with the barque's mark, so a crew can still find the wet crossing in fog. Read the chart, keep your footing on the wet boards, and never swim the shoal alone.",
       "world_offset": {
         "x": 1.4,
         "y": 6.85,
@@ -32568,7 +32695,7 @@
       "quest_id": "",
       "npc_id": "npc_taiga_stela_trapper",
       "faction_id": "",
-      "body": "The Frostpine Stela was raised when the snowline sat lower on the Home Ring, and its carved face has marked the old boundary between taiga and tundra ever since. The runes were cut by hands whose names no keeper now remembers, and the frost has deepened their grooves until the pale lines read clearly in the low light. Torv, the Stela Trapper, clears the pebbles from the footing after the first snow so the stone stands square against the cold blue-green shoulder. A ring of leaning stones lies at its base, set there by travellers who climbed this way before the pines grew thin. Moss takes the shaded side each summer, and the wind scours the rest clean again. Read the plaque, leave the pebbles where they keep the footing true, and follow the stone's shadow back down to the lower stands.",
+      "body": "The Frostpine Stela was raised when the snowline sat lower on the Home Ring, and its carved face has marked the old boundary between taiga and tundra ever since. The runes were cut by hands whose names no keeper now remembers, and the frost has deepened their grooves until the pale lines read clearly in the low light. Torv, the Stela Trapper, clears the pebbles from the footing after the first snow so the stone stands square against the cold blue-green shoulder. A ring of leaning stones lies at its base, set there by travellers who climbed this way before the pines grew thin. The first cut was a tally of water owed downhill before it ever marked the boundary road. Moss takes the shaded side each summer, and the wind scours the rest clean again. Read the plaque, leave the pebbles where they keep the footing true, and follow the stone's shadow back down to the lower stands.",
       "world_offset": {
         "x": -5.6,
         "y": 0,
@@ -32597,6 +32724,27 @@
       "_sourceFile": "game/data/lore_sources/lore_tundra_cairn_note.tres",
       "_scriptClass": "LoreSourceData"
     },
+    "lore_tundra_cairn_open_waymark_stone": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_tundra_cairn_open_waymark_stone",
+      "display_name": "The Open Waymark Stone at the Pale Cairn",
+      "kind": "plaque",
+      "zone_id": "zone_biome_tundra_cairn",
+      "landmark_id": "landmark_biome_tundra_cairn",
+      "quest_id": "",
+      "npc_id": "npc_tundra_cairn_keeper",
+      "faction_id": "",
+      "body": "The open waymark stone at the Pale Cairn stands beside the traveller's plaque, and Sela, the Cairn Keeper, brushes the chalk dust from its face. Its cut says the road is kept by everyone who walks it and owned by no one, least of all a clan or a hall. The Horde holds the stones in trust, not by right, and every traveller who adds one keeps the way open for the next. The wind carries chalk dust across the plateau, and the dark ribbon at the top still points down toward the holds. Read the stone before you add your own, and leave the cairn as you found it.",
+      "world_offset": {
+        "x": 4.2,
+        "y": 0,
+        "z": 3.6
+      },
+      "_sourceFile": "game/data/lore_sources/lore_tundra_cairn_open_waymark_stone.tres",
+      "_scriptClass": "LoreSourceData"
+    },
     "lore_tundra_cairn_traveller": {
       "script": {
         "_extResource": "1"
@@ -32616,6 +32764,48 @@
         "z": -4
       },
       "_sourceFile": "game/data/lore_sources/lore_tundra_cairn_traveller.tres",
+      "_scriptClass": "LoreSourceData"
+    },
+    "lore_veldt_no_border_stone": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_veldt_no_border_stone",
+      "display_name": "The No-Border Stone at the Golden Veldt",
+      "kind": "plaque",
+      "zone_id": "zone_biome_savanna_totem",
+      "landmark_id": "landmark_biome_savanna_totem",
+      "quest_id": "",
+      "npc_id": "npc_savanna_veldt_herder",
+      "faction_id": "",
+      "body": "The no-border stone at the Golden Veldt stands where the grass meets the jungle path, and Sefa, the Veldt Herder, keeps it clear of thorn and ash. The old cut says the Convergence drew no border across this grass and set no flag over the totem. The herders of the veldt have kept that promise longer than any faction, bringing their animals to the high grass in the dry months and leaving the middle ground open to all. The totem's rings count the years the grass has not failed, and no clan has ever been asked to own them. Read the stone before you pass around the totem, and leave the path open as the herders have.",
+      "world_offset": {
+        "x": -4.8,
+        "y": 0,
+        "z": 3.8
+      },
+      "_sourceFile": "game/data/lore_sources/lore_veldt_no_border_stone.tres",
+      "_scriptClass": "LoreSourceData"
+    },
+    "lore_verdant_shrine_unfinished_stone": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_verdant_shrine_unfinished_stone",
+      "display_name": "The Unfinished Stone at the Verdant Shrine",
+      "kind": "plaque",
+      "zone_id": "zone_biome_jungle_shrine",
+      "landmark_id": "landmark_biome_jungle_shrine",
+      "quest_id": "",
+      "npc_id": "npc_verdant_shrine_warden",
+      "faction_id": "",
+      "body": "The unfinished stone at the Verdant Shrine lies half-set in the outer court, and Ilyra, the Shrine Warden, keeps the leaves off its face. Its cut says the Convergence never finished a temple here, and that the first setting stopped before the roof could close. When the old world went quiet, someone kept building: each generation of keepers added its own cut stones to the court and let the older ones weather. The shrine is newer work than the stories say, and no single hand is credited with finishing it. Read the stone beside the foundation plaque, and leave the growth where it is.",
+      "world_offset": {
+        "x": 4.2,
+        "y": 0,
+        "z": 2.8
+      },
+      "_sourceFile": "game/data/lore_sources/lore_verdant_shrine_unfinished_stone.tres",
       "_scriptClass": "LoreSourceData"
     }
   },
@@ -38209,11 +38399,11 @@
       "model_id": "npc_jeweler_haven",
       "icon_path": "res://icons/npcs/jeweler_haven.png",
       "display_name": "Tamsin, the Hull Keeper",
-      "description": "She keeps the fallen limb's shutters and amber windows in repair and walks the rib line of Haven.",
+      "description": "She keeps the old hull's shutters and amber windows in repair and walks the rib line of Haven.",
       "level": 1,
       "faction": "friendly",
       "scene_path": "res://scenes/npcs/merchant_general.tscn",
-      "greeting": "Mind the step at the rib line. Half this village lives inside a fallen machine limb, and I keep the shutters and amber windows tight against the weather. Ask what you came to ask.",
+      "greeting": "Mind the step at the rib line. Half this village lives inside the old machine hull that was set down here, and I keep the shutters and amber windows tight against the weather. Ask what you came to ask.",
       "farewell": "Mind the wet stone on your way down from the ribs.",
       "location_type": 1,
       "buy_multiplier": 0.5,
@@ -66124,17 +66314,17 @@
         },
         {
           "first_sight": "A traveller walks in from the bright shore and sees the great limb curve overhead, two Aether-Conduits glowing teal in the square and laundry strung between the ribs.",
-          "history": "The limb fell in the age before the Silence and the first settlers cut their doors into it rather than clear it away, so every house here is part home and part shelter.",
+          "history": "The hull was set down in the age before the Silence as a landing, not wrecked here, and the first settlers cut their doors into it rather than clear it away, so every house here is part home and part shelter.",
           "hook": "Ask at the smithy about the warm seam in the hull, or take the lane out toward the old Concord road.",
           "id": "lore_zone_village_center",
-          "overview": "A village built inside the colossal fallen limb of an old machine, its metal ribs overgrown with moss and fitted with wooden shutters and amber windows.",
+          "overview": "A village built inside the colossal hull of an old machine, set down on the shore as a landing, its metal ribs overgrown with moss and fitted with wooden shutters and amber windows.",
           "people": "Smiths, merchants, herbalists, a jeweler and a tidewright keep the stalls and forges running, while the elder settles disputes beside the fire pit.",
           "title": "Haven",
           "zone_id": "zone_village_center"
         },
         {
           "first_sight": "Mist lies along the ground in long bands, and whisp-moths drift above the thistle while pale eyes watch from the shade without blinking.",
-          "history": "The meadow was cleared by hand generations ago and the forest has been trying to take it back ever since; when the Bloom stirs in warm rain, the treeline moves faster than any axe.",
+          "history": "The meadow was cleared by hand generations ago and the forest has been growing back ever since with no gardener to tend it; when the Bloom stirs in warm rain, the treeline moves faster than any axe.",
           "hook": "Walk the old cutting path under the canopy toward the dark roots of the Gloamwood.",
           "id": "lore_zone_forest_meadow",
           "overview": "A misty meadow pressed against the edge of Gloamwood Forest, soft underfoot and quiet except for the wind turning in the high branches.",
@@ -66168,7 +66358,7 @@
           "hook": "Walk the headland path to the old ferry moor, and look down at the wreck that never came home.",
           "id": "lore_zone_sundered_sea",
           "overview": "The strait the sundered world remembers, held between two headlands that pinch the ferry moat into one channel with a wreck shoal across its middle.",
-          "people": "Ferrymen, divers and salvage crews work the channel, and the last barques still route through when the tide and the weather allow.",
+          "people": "Ferrymen, divers and salvage crews work the channel, and the barque route still keeps its posted schedule, though the crews who ran it are long gone.",
           "title": "Sundered Sea",
           "zone_id": "zone_sundered_sea"
         },
@@ -66178,7 +66368,7 @@
           "hook": "Climb the plateau to the highest cairn and see the whole strait laid out below -- and the smoke of something on the far shore.",
           "id": "lore_zone_gull_island",
           "overview": "A volcanic plateau offshore of the spawn shore, ringed by black basalt and loud with gulls that treat every ledge as their own.",
-          "people": "No one farms it; the gulls hold the rock, and the Concord's charting parties left only a few markers and a moor pin.",
+          "people": "No one farms it; the gulls keep the rock, and the Concord's charting parties left only a few markers and a moor pin.",
           "title": "Gull Island",
           "zone_id": "zone_gull_island"
         },
@@ -66187,7 +66377,7 @@
           "history": "This was the Convergence's own city before the Silence; the people who woke here during the Long Sleep chose to stay and build a workshop that outlived its owner.",
           "hook": "Descend the stair below the plaza toward the old vault, or follow the baywalk to the pillar where the Concord keeps its stone ledger.",
           "id": "lore_zone_nexus_central",
-          "overview": "The dormant machine capital, where timber and tarp stack against hull walls the size of hills and conduit lines still hum beneath ancient plazas.",
+          "overview": "The dormant Convergence city, where timber and tarp stack against hull walls the size of hills and conduit lines still hum beneath ancient plazas.",
           "people": "Synthetic salvagers trade beside human crafters, the Skill Academy keeps its halls here, and the Concord's armory, vault, fixer stall and Herald all crowd the plaza.",
           "title": "Nexus Central",
           "zone_id": "zone_nexus_central"
@@ -66254,7 +66444,7 @@
         },
         {
           "first_sight": "The planks give a little underfoot and the air turns cool and green, with still water shining on both sides of the broken causeway.",
-          "history": "The causeway was laid as a crossing over the low marsh when the old road still ran this way, and when the middle span gave way, the fen people kept the ends and the waymarker standing.",
+          "history": "The causeway was laid as a crossing over the low marsh when the old road still ran this way, and when the fen cutters chose to leave the middle span broken, they kept the ends and the waymarker standing.",
           "hook": "Walk the planks to the leaning waymarker and read the note a Fen Warden leaves under the post for travellers who come early.",
           "id": "lore_zone_biome_swamp_causeway",
           "overview": "A broken timber causeway runs out into the low marsh, where reed beds close around a leaning waymarker post and the water stands still on either side.",
@@ -67627,7 +67817,7 @@
       },
       "id": "zone_gull_island",
       "display_name": "Gull Island",
-      "description": "A volcanic plateau offshore of the spawn shore. The gulls hold it, the Concord charted it, and the ferry will bring you to it. No main-world law applies: its zone id is all it claims.",
+      "description": "A volcanic plateau offshore of the spawn shore. The gulls keep it, the Concord charted it, and the ferry will bring you to it. No main-world law applies: its zone id is all it claims.",
       "pvp_mode": 0,
       "level_requirement": 1,
       "max_level": 999,
@@ -67699,7 +67889,7 @@
       },
       "id": "zone_nexus_central",
       "display_name": "Nexus Central",
-      "description": "The dormant machine capital. Timber and tarp stack against hull walls the size of hills, conduit lines still hum under ancient plazas, and agent-borne traders salvage the old world beside human crafters. The Skill Academy keeps its halls here.",
+      "description": "The dormant Convergence city. Timber and tarp stack against hull walls the size of hills, conduit lines still hum under ancient plazas, and agent-borne traders salvage the old world beside human crafters. The Skill Academy keeps its halls here.",
       "pvp_mode": 0,
       "level_requirement": 1,
       "max_level": 999,
@@ -67999,7 +68189,7 @@
       },
       "id": "zone_sundered_sea",
       "display_name": "Sundered Sea",
-      "description": "The strait the sundered world remembers. Two headlands pin the ferry moat into a channel, a wreck shoal crosses it, and the last barques still route through. Sail or ford at low tide.",
+      "description": "The strait the sundered world remembers. Two headlands pin the ferry moat into a channel, a wreck shoal crosses it, and the barque route still keeps its posted schedule. Sail or ford at low tide.",
       "pvp_mode": 0,
       "level_requirement": 1,
       "max_level": 999,
@@ -68059,7 +68249,7 @@
       },
       "id": "zone_village_center",
       "display_name": "Haven",
-      "description": "A village built inside the colossal fallen machine limb, its metal overgrown with moss and windowed with new wooden shutters. The one warm place on the starter continent: amber window-light, the fire pit, laundry lines, smoke. Two Aether-Conduits stand lit in the square, teal tracery still climbing the great limb overhead. Home to the village blacksmith and merchant, and safe from PvP.",
+      "description": "A village built inside the colossal hull of an old machine, set down on the shore as a landing, its metal overgrown with moss and windowed with new wooden shutters. The one warm place on the starter continent: amber window-light, the fire pit, laundry lines, smoke. Two Aether-Conduits stand lit in the square, teal tracery still climbing the great limb overhead. Home to the village blacksmith and merchant, and safe from PvP.",
       "pvp_mode": 0,
       "level_requirement": 1,
       "max_level": 999,

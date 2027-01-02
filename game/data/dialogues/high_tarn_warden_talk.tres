@@ -39,7 +39,7 @@ nodes = [
     {
         "speaker": "Tarn Warden",
         "text": "Climb the stair to the High Tarn and read the spill weir plaque, then come back and tell me the weir still holds.",
-        "quest_states": {"quest_id": "quest_hook_high_tarn", "before": "Climb the stair to the High Tarn and read the spill weir plaque, then come back and tell me the weir still holds.", "read": "You have read the spill weir plaque. The stair cairns are a tally, not a road mark -- tell me what the weir was counting.", "done": "The water was counted at the High Tarn before anyone asked who it belonged to. The weir measures snowmelt down to the plains, and the cairns mark a debt of water."},
+        "quest_states": {"quest_id": "quest_hook_high_tarn", "before": "Climb the stair to the High Tarn and read the spill weir plaque, then come back and tell me the weir still holds.", "read": "You have read the spill weir plaque. The stair cairns are not only road marks -- tell me what the weir was counting.", "done": "The water was counted at the High Tarn before anyone asked who it belonged to. The weir measures snowmelt down to the plains, and the cairns mark a debt of water."},
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

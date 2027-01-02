@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_high_tarn_water_tally_stone"
+display_name = "The Water Tally Stone at the High Tarn"
+kind = "plaque"
+zone_id = "zone_dark_highlands"
+landmark_id = "landmark_high_tarn"
+quest_id = ""
+npc_id = "npc_high_tarn_warden"
+faction_id = ""
+body = "The water tally stone at the High Tarn stands beside the spill weir, and Eir, the Tarn Warden, keeps its numbers clear of frost. The oldest cuts are a count of snowmelt running down to the plains, set before anyone asked who the water belonged to. The cairns along the stair and the Home Ring were set to mark that debt of water, not only the road over the pass. The weir still measures the melt, and the count still runs downhill to the fields below. Read the tally stone after the spill weir plaque, and keep the melt channel clear."
+world_offset = Vector3(-3.0, 0, 4.0)

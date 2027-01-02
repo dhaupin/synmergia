@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_gloamwood_garden_stone"
+display_name = "The Garden Stone at Gloamwood Meadow"
+kind = "plaque"
+zone_id = "zone_forest_meadow"
+landmark_id = "landmark_gloamwood_meadow"
+quest_id = ""
+npc_id = "npc_gloamwood_meadow_warden"
+faction_id = ""
+body = "The garden stone at Gloamwood Meadow sits where the hand-cut grass meets the violet treeline, and Hesper, the Meadow Warden, keeps the moss off its letters. It says the Bloom is a garden-tender with no gardener, still working at the edge of the wood. The forest is not sick; it is unmanaged, and the violet growth is its steady work, not a blight. When warm rain falls, the treeline moves faster than any axe because nothing has told the Bloom to stop. Read the stone beside the boundary marker, and stay on the path after dusk."
+world_offset = Vector3(-3.2, 0, 2.0)
