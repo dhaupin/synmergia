@@ -8,6 +8,14 @@
       "at": "2027-01-01",
       "seq": 1,
       "state": "released"
+    },
+    {
+      "id": "T0G2YT-DATA-T4VAV",
+      "lane": "DATA",
+      "owner": "data-buffy",
+      "at": "2027-01-02",
+      "seq": 2,
+      "state": "released"
     }
   ]
 }
