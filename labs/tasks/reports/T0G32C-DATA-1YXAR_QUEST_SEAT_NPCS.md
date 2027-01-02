@@ -56,13 +56,14 @@ Each frame shows the named NPC, its nameplate and the landmark behind it.
 
 ## 4. Checks
 
-- Focused Godot tests PASS (12): `test_landmark_catalog`,
+- Focused Godot tests PASS (13): `test_landmark_catalog`,
   `test_data_naming_lint`, `test_content_reachability`,
   `test_world_place_stories`, `test_world_quests`,
   `test_world_boards_and_lore`, `test_dialogue_weather_variants`,
   `test_world_factions`, `test_quest_completability`,
   `test_world_quest_finding`, `test_data_graph_receipt`,
-  `test_data_graph_walker`.
+  `test_data_graph_walker`, `test_npc_anim_roots` (NPC registry
+  count updated from 43 to 49).
 - `npm run test:codex-graph`: 18/18 PASS. Totals updated: 62 families, 1777
   records, 7833 edges, 100 orphans/leaves; family-count hash updated.
 - `npm run verify:codex`: 19/19 PASS.
