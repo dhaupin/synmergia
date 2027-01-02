@@ -147,7 +147,7 @@ def main(argv: list[str]) -> int:
     p.add_argument("--loads", action="store_true", help="report each group's weight on stderr")
 
     f = sub.add_parser("from-log")
-    f.add_argument("log")
+    f.add_argument("logs", nargs="+", help="one or more runner logs; repeated tests are AVERAGED")
     f.add_argument("--out", default="")
     f.add_argument("--merge", action="store_true", help="keep entries the log does not mention")
 
@@ -166,20 +166,29 @@ def main(argv: list[str]) -> int:
         print(json.dumps(groups))
         return 0
 
-    log = pathlib.Path(a.log)
-    if not log.is_file():
-        print(f"test_costs: no such log: {log}", file=sys.stderr)
-        return 2
-    seen = from_log(log)
+    seen: dict[str, float] = {}
+    samples: dict[str, list[float]] = {}
+    for name in a.logs:
+        log = pathlib.Path(name)
+        if not log.is_file():
+            print(f"test_costs: no such log: {log}", file=sys.stderr)
+            return 2
+        for test, secs in from_log(log).items():
+            samples.setdefault(test, []).append(secs)
+    # More than one sample is a MEDIAN, not a mean: one run's contention spike
+    # (a group that happened to seat three world boots together) must not
+    # decide a test's weight.
+    seen = {t: statistics.median(v) for t, v in samples.items()}
     if not seen:
-        print("test_costs: no per-test timings in the log (does the runner print them?)", file=sys.stderr)
+        print("test_costs: no per-test timings in the logs (does the runner print them?)", file=sys.stderr)
         return 2
     if a.merge and a.out:
         merged = read_costs(pathlib.Path(a.out))
         merged.update(seen)
         seen = merged
     body = ["# Measured test costs (seconds, one CI runner). Generated -- do not hand-edit.",
-            "# `python3 scripts/test_costs.py from-log <log> --out scripts/testcosts.conf`",
+            "# `python3 scripts/test_costs.py from-log <log> [more logs...] --out scripts/testcosts.conf`",
+            "# Repeated tests are the MEDIAN of their samples.",
             "# A test with no entry costs the table's median, and a stale entry only",
             "# mis-balances a group: this is a weight list, never a gate."]
     body += [f"{name} {seen[name]:g}" for name in sorted(seen)]
