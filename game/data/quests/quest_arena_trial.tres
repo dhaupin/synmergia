@@ -17,5 +17,6 @@ objectives = [{"id": "win_trial", "type": 0, "target": "marshal's dummies", "cou
 rewards = [{"type": "gold", "id": "", "quantity": 50}, {"type": "experience", "id": "", "quantity": 60}]
 gold_reward = 50
 xp_reward = 60
+completion_reaction = "Marshal Thane's nod is earned, not given. The dummies were part of the old drill yard before the Silence took it, and they have stood in their positions ever since."
 icon_path = "res://icons/quests/arena_trial.png"
 map_marker = "kill"

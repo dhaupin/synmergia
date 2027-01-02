@@ -18,6 +18,7 @@ previous_quest_id = "quest_meadow_moth_swarm"
 objectives = [{"id": "walk_the_edge", "type": 4, "target": "zone_forest_meadow", "count": 1}]
 rewards = [{"type": "experience", "id": "", "quantity": 300}]
 xp_reward = 300
+completion_reaction = "The moths were gathering on the first violet of the gloam. The treeline is not sick. It is working, the way a garden works when nobody comes to tend it."
 next_quest_id = ""
 icon_path = "res://icons/quests/wolf_hunt.png"
 map_marker = "explore"

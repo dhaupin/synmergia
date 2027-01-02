@@ -22,6 +22,6 @@ gold_reward = 100
 xp_reward = 250
 faction_reward = "faction_human"
 faction_amount = 25
-completion_reaction = "The salt road will hear the Emberreach Arch is kept. The Human Alliance will remember the hand."
+completion_reaction = "The salt road will hear the Emberreach Arch is kept. The Alliance pays its debts, and yours is written."
 icon_path = "res://icons/quests/tide_salvage.png"
 map_marker = "talk"

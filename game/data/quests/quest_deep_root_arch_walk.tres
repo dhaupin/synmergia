@@ -20,6 +20,6 @@ objectives = [{"id": "read_root_arch", "type": 4, "target": "lore_deep_root_root
 rewards = [{"type": "gold", "id": "", "quantity": 60}, {"type": "experience", "id": "", "quantity": 120}]
 gold_reward = 60
 xp_reward = 120
-completion_reaction = "The Root Arch plaque is read, and the rootway is clear for the count."
+completion_reaction = "You stood under the Root Arch. The rootstone is warm even with the tide asleep, and the hearth count has one more day on it."
 icon_path = "res://icons/quests/waypoint.png"
 map_marker = "explore"

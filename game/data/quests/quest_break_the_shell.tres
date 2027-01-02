@@ -22,6 +22,7 @@ rewards = [{"type": "gold", "id": "", "quantity": 800}, {"type": "experience", "
 reward_choice_count = 0
 gold_reward = 800
 xp_reward = 2200
+completion_reaction = "The fence line holds. Whatever walked the posts shed its shell and went back to the gloam. The posts were cut from the old rib seam, so the yard is fenced with a dead world's bones, and it still works."
 next_quest_id = "quest_the_silent_stoop"
 previous_quest_id = "quest_the_runoff_line"
 icon_path = "res://icons/quests/gloamwood_ledger.png"

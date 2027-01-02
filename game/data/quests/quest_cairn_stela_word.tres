@@ -22,6 +22,6 @@ gold_reward = 100
 xp_reward = 250
 faction_reward = "faction_human"
 faction_amount = 25
-completion_reaction = "The Pale Cairn road will hear the plateau is kept. The Human Alliance will remember the hand."
+completion_reaction = "The Pale Cairn road will hear the plateau is kept. The Alliance has long arms, and it remembers who walked them."
 icon_path = "res://icons/quests/tide_salvage.png"
 map_marker = "talk"

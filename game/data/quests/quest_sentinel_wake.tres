@@ -20,6 +20,7 @@ rewards = [{"type": "gold", "id": "", "quantity": 3000}, {"type": "experience", 
 reward_choice_count = 0
 gold_reward = 3000
 xp_reward = 10000
+completion_reaction = "The Sentinel stops on the standing tide and its drag goes slack. Its pearl sits where the garden kept it. Fenwick pays the toll. \"It was hauling debris for a garden that had no keeper. It never knew the gardener was gone.\""
 next_quest_id = "quest_gloamwood_ledger"
 previous_quest_id = "quest_tide_salvage"
 icon_path = "res://icons/quests/sentinel_wake.png"

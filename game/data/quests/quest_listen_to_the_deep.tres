@@ -17,6 +17,7 @@ objectives = [{"id": "hear_the_deep", "type": 4, "target": "zone_deep_root_camp"
 rewards = [{"type": "gold", "id": "", "quantity": 60}, {"type": "experience", "id": "", "quantity": 120}]
 gold_reward = 60
 xp_reward = 120
+completion_reaction = "You stand at the shelf's edge and listen. The glow is not a fire. It rises and falls like a slow breath, counting. The Warden says the roots ask the stone a question, and the stone still answers."
 next_quest_id = "quest_cross_the_cistern"
 icon_path = "res://icons/quests/listen_to_the_deep.png"
 map_marker = "explore"

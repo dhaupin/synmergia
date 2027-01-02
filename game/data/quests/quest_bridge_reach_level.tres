@@ -17,5 +17,6 @@ objectives = [{"id": "reach_level_2", "type": 9, "target": "2", "count": 1}]
 rewards = [{"type": "gold", "id": "", "quantity": 40}, {"type": "experience", "id": "", "quantity": 60}]
 gold_reward = 40
 xp_reward = 60
+completion_reaction = "Elder Sela watches you set down the pack. \"The second rank suits you. The tablet does not wake for a tired hand.\""
 icon_path = "res://icons/quests/arena_trial.png"
 map_marker = "kill"

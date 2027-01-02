@@ -20,6 +20,6 @@ objectives = [{"id": "read_cistern_rim", "type": 4, "target": "lore_deep_root_ci
 rewards = [{"type": "gold", "id": "", "quantity": 75}, {"type": "experience", "id": "", "quantity": 175}]
 gold_reward = 75
 xp_reward = 175
-completion_reaction = "The cistern rim marker is read, and the glow tide is logged."
+completion_reaction = "The rim is swept and the glow tide is written against the stone. The rim carries no owner's name, only the count of fills."
 icon_path = "res://icons/quests/waypoint.png"
 map_marker = "explore"

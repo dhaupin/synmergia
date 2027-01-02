@@ -17,6 +17,7 @@ objectives = [{"id": "swim_the_pool", "type": 12, "target": "ocean_deep_root_poo
 rewards = [{"type": "gold", "id": "", "quantity": 80}, {"type": "experience", "id": "", "quantity": 150}]
 gold_reward = 80
 xp_reward = 150
+completion_reaction = "You cross dish to dish and climb out shaking. The Warden marks it down. \"The pool remembers one more swimmer. It has been keeping count since before the camp.\""
 previous_quest_id = "quest_listen_to_the_deep"
 icon_path = "res://icons/quests/cross_the_cistern.png"
 map_marker = "explore"
