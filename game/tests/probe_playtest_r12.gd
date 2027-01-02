@@ -107,8 +107,8 @@ func _run() -> void:
 		# longitudes and keep every pair whose law differs north vs south.
 		for lon in [-180.0, -135.0, -90.0, -45.0, 0.0, 45.0, 90.0, 135.0]:
 			for la in [75.0, 60.0, 45.0, 30.0, 15.0, -15.0, -30.0, -45.0, -60.0, -75.0]:
-				var cn: Color = _canvas_expected(map, Gen, Sph, seed_b, sea, la, lon)
-				var cm: Color = _canvas_expected(map, Gen, Sph, seed_b, sea, -la, lon)
+				var cn: Color = _canvas_expected(Gen, Sph, seed_b, sea, la, lon)
+				var cm: Color = _canvas_expected(Gen, Sph, seed_b, sea, -la, lon)
 				if _color_near(cn, cm):
 					continue  # law is symmetric here -- cannot discriminate
 				discrim += 1
@@ -119,7 +119,7 @@ func _run() -> void:
 				# its own centre instead of a half-pixel boundary point.
 				var c_lat: float = 90.0 - 180.0 * (float(row) + 0.5) / float(ih)
 				var c_lon: float = -180.0 + 360.0 * (float(col) + 0.5) / float(iw)
-				var cn_px: Color = _canvas_expected(map, Gen, Sph, seed_b, sea, c_lat, c_lon)
+				var cn_px: Color = _canvas_expected(Gen, Sph, seed_b, sea, c_lat, c_lon)
 				if _color_near(img.get_pixel(col, row), cn_px):
 					matches += 1
 	ok = _check("A11 canvas is north-up, not mirrored (%d/%d discriminating samples match the law)" % [matches, discrim], \
@@ -175,11 +175,15 @@ func _run() -> void:
 	quit(0 if ok else 1)
 
 
-## The canvas color the terrain law dictates at a lat/lon (same call the
-## generator makes), for the map-orientation check.
-func _canvas_expected(map, Gen, Sph, seed_b: PackedByteArray, sea: float, lat: float, lon: float) -> Color:
+## The colour the chart PAINTS at a lat/lon: `WorldChart.build`'s own law
+## (`TerrainGen.land_map_color` -- the climate biome base plus snow cover,
+## with `map_color`'s depth bands under the shoreline). This used to be a
+## second copy of the painter reading `map_color(terrain_height(d))`; when the
+## chart moved to the land palette the copy went stale and the leg graded a law
+## the map no longer paints (6/14). Read the owner, never re-inline it.
+func _canvas_expected(Gen, Sph, seed_b: PackedByteArray, sea: float, lat: float, lon: float) -> Color:
 	var d: Vector3 = Sph.spherical_to_cartesian(lat, lon, 1.0, 20000.0).normalized()
-	return map._canvas_color(Gen.terrain_height(d, seed_b), sea)
+	return Gen.land_map_color(d, seed_b, sea)
 
 
 
