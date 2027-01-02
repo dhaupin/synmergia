@@ -60,7 +60,12 @@ const ALLOWLIST := {
 # DialogueData/DialogService over round 23's 131,163, plus cairn's own +10
 # including the N631A blind-check warning). No new file and no UI screen
 # entered the closure -- AUTOLOAD_CLOSURE_BANNED is clean.
-const AUTOLOAD_CLOSURE_LINE_CEILING := 131215
+# T187-SYN-NCKZQ re-cut it for the invitee's half of the party loop: PartyService
+# gains `invites_for` (the rows addressed TO a player -- the reader the Party pane
+# was missing, so an invitee could see their invite at all) and `_name_of` (an
+# inviter named by the world's own display name, never a raw id). No new file and
+# no UI screen entered the closure -- party_ui.gd, which draws it, is outside it.
+const AUTOLOAD_CLOSURE_LINE_CEILING := 131254
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [
