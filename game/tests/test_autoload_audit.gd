@@ -51,6 +51,15 @@ const ALLOWLIST := {
 # not the lesson. When the budget trips, the failure prints the measured value
 # and the exact line to write; the per-file breakdown of the growth is in
 # labs/tasks/log/2027-01-02/T0G354-SYN-271XY.md.
+# T0G392-SYN-PCQPF re-cuts it to 131515 (+261): the party invite BOOK lives on
+# the boot path. PartyService gained the leader's reader (`party_invites`, the
+# outcome of every invite it sent), the invitee's reader (`invites_for`),
+# `invite_state_label` / `leave_refusal` and the ONE refusal ladder both the
+# service and the pane ask, plus the settle-on-read sweep that stops the
+# ledger leaking; agent_driver's party verbs read the same table and
+# game_config carries the settle window. No new file and no UI screen entered
+# the closure -- party_ui.gd, which draws all of it, is outside it.
+# Breakdown: labs/tasks/log/2027-01-02/T0G392-SYN-PCQPF.md
 # T0G2W6-SYN-N631A re-cut it to 131,173 (+3): the blind-check warning is the
 # only line the boot closure gained -- the refusal receipt itself loads on
 # first refusal and stays out of it. Breakdown:
@@ -65,7 +74,7 @@ const ALLOWLIST := {
 # was missing, so an invitee could see their invite at all) and `_name_of` (an
 # inviter named by the world's own display name, never a raw id). No new file and
 # no UI screen entered the closure -- party_ui.gd, which draws it, is outside it.
-const AUTOLOAD_CLOSURE_LINE_CEILING := 131254
+const AUTOLOAD_CLOSURE_LINE_CEILING := 131515
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [

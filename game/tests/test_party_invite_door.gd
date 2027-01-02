@@ -168,7 +168,13 @@ func _leg_accept_joins() -> void:
 	_check("D3: Accept puts the invitee in the inviter's party",
 			mate_party != "" and mate_party == lead_party,
 			"%s vs %s" % [mate_party, lead_party])
-	_check("D3: the answered invite is gone from the list", _rows().is_empty(), str(_rows()))
+	# T0G392-SYN-PCQPF changed this law on purpose: an answered invite is not
+	# ERASED from the inviter's book, it reads its OUTCOME. The invitee's side is
+	# still empty -- there is nothing left for them to answer.
+	_check("D3: the answered invite reads its outcome on the leader's side",
+			_rows().size() == 1 and str(_rows()[0]).ends_with(" - Accepted"), str(_rows()))
+	_check("D3: and nothing waits for the invitee to answer",
+			(_ps.invites_for(MATE) as Array).is_empty(), str(_ps.invites_for(MATE)))
 	_check("D3: the answer row hides once nothing waits",
 			not _answer_row().visible)
 

@@ -430,20 +430,23 @@ func _refresh_pending() -> void:
 	if ps != null:
 		if ps.has_method("invites_for"):
 			for inv in ps.invites_for(_player_id):
-				if not (inv is Dictionary) or bool((inv as Dictionary).get("expired", false)):
+				if not (inv is Dictionary):
 					continue
 				_pending_rows.append({"kind": "in", "id": str(inv.get("id", "")),
 						"name": str(inv.get("from_name", ""))})
 				_pending_list.add_item("From %s" % str(inv.get("from_name", "?")))
 				received += 1
 		var party_id: String = str(ps.get_player_party(_player_id).get("id", ""))
-		if party_id != "" and ps.has_method("get_pending_invites"):
-			for row in ps.get_pending_invites(party_id):
+		# The leader's side reads the WHOLE book -- open rows and the outcomes they
+		# reached -- so "did they say no?" has an answer on the surface that asked.
+		if party_id != "" and ps.has_method("party_invites"):
+			for row in ps.party_invites(party_id):
 				if not (row is Dictionary):
 					continue
 				_pending_rows.append({"kind": "out", "id": str(row.get("id", "")),
-						"name": str(row.get("player_name", ""))})
-				_pending_list.add_item("Sent to %s" % str(row.get("player_name", "?")))
+						"name": str(row.get("player_name", "")),
+						"state": str(row.get("state", ""))})
+				_pending_list.add_item(_sent_row_text(row))
 	var in_party: bool = _in_party()
 	var has_rows: bool = not _pending_rows.is_empty()
 	_pending_label.visible = has_rows or in_party
@@ -456,6 +459,23 @@ func _refresh_pending() -> void:
 	if _party_empty != null:
 		_party_empty.visible = not in_party and received == 0
 	_update_answer_buttons()
+
+
+## A sent row's words: the target, and the OUTCOME once there is one. A row that
+## still read "Sent to X" after X declined was the defect -- the leader had no
+## way to tell a refusal from an invite still waiting.
+func _sent_row_text(row: Dictionary) -> String:
+	var text := "Sent to %s" % str(row.get("player_name", "?"))
+	var state := str(row.get("state", ""))
+	if state == "" or state == "open":
+		return text
+	# The outcome WORD is the label. The note only explains a closure that has no
+	# word of its own ("joined another party", "the party disbanded"); an expiry
+	# says "Expired", not "timed out".
+	var tail := str(row.get("state_label", "Closed"))
+	if state == "closed" and str(row.get("note", "")) != "":
+		tail = str(row.get("note", ""))
+	return "%s - %s" % [text, tail]
 
 
 ## The received invite the list's selection names, or {} when nothing is
@@ -540,19 +560,38 @@ func _invite_named(target_name: String) -> void:
 			show_notification("Could not start a party.", false)
 			_refresh_all()
 			return
+	# The reason a target is NOT offered, in the service's own words: an invite
+	# to a current member is refused by name instead of pressed into the void.
+	var why: String = str(ps.invite_refusal(_player_id, target_name)) if ps.has_method("invite_refusal") else ""
+	if why != "":
+		_set_status(why, false)
+		show_notification(why, false)
+		_refresh_all()
+		return
 	var ok: bool = ps.invite_player(_player_id, target_name)
 	_set_status(("Invite sent to %s." % target_name) if ok else ("Could not invite %s." % target_name), ok)
 	show_notification("Invite sent." if ok else "Failed to send invite.", ok)
 	_refresh_all()
 
 func _on_leave() -> void:
-	if _partyservice():
-		var ok: bool = _partyservice().leave_party(_player_id)
-		_set_status("Left the party." if ok else "Could not leave the party.", ok)
-		show_notification("Left the party." if ok else "Failed to leave the party.", ok)
-		# Full refresh, not just the roster rows: leaving swaps the whole body
-		# to the "No party yet" card even if no signal arrives.
+	var ps := _partyservice()
+	if ps == null:
+		return
+	# The refusal is stated BEFORE the press: a Leave that quietly did nothing
+	# (or, worse, left the member inside a run whose party they no longer belong
+	# to) is the defect this names.
+	var why: String = str(ps.leave_refusal(_player_id)) if ps.has_method("leave_refusal") else ""
+	if why != "":
+		_set_status(why, false)
+		show_notification(why, false)
 		_refresh_all()
+		return
+	var ok: bool = ps.leave_party(_player_id)
+	_set_status("Left the party." if ok else "Could not leave the party.", ok)
+	show_notification("Left the party." if ok else "Failed to leave the party.", ok)
+	# Full refresh, not just the roster rows: leaving swaps the whole body
+	# to the "No party yet" card even if no signal arrives.
+	_refresh_all()
 
 func _on_disband() -> void:
 	if not _partyservice():
