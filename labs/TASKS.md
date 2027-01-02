@@ -1,16 +1,29 @@
 # Synmergia task board - retired
 
 This board is closed. Work is tracked in the task store at
-[`labs/tasks/`](./tasks/README.md), and the session notes that used to live
+[`labs/tasks/`](./tasks/SYN.md), and the session notes that used to live
 here were carried into `labs/tasks/log/<date>/<round>.md`, one file per round
 (each day's `log/<date>.md` is the generated index of its rounds).
 
-- The store's generated index: [`labs/tasks/README.md`](./tasks/README.md)
 - The lane: [`labs/tasks/SYN.md`](./tasks/SYN.md)
 - The id config: [`labs/tasks/tasks.config.json`](./tasks/tasks.config.json)
 - Before the store: [`labs/TASKS_ARCHIVE.md`](./TASKS_ARCHIVE.md), plus every
   section of this board carried verbatim into the log. Git history is the
   record either way.
+
+The store's index (`labs/tasks/README.md`) and each day's log index
+(`labs/tasks/log/<date>.md`) are GENERATED and no longer tracked: they are
+derived from the rows and the round files, `scripts/tasks_gate.sh` rewrites
+them before it checks, and as tracked files they put a one-line-per-lane
+summary in every PR's diff -- so every merge rewrote them and every open PR
+conflicted (T0G360-SYN-J5Z58). Write them locally with the gate:
+
+```sh
+sh scripts/tasks_gate.sh        # regenerates both indexes, then checks --strict
+```
+
+(`npx @creadev.org/tasks index` is the silent no-op AGENTS.md warns about; the
+gate resolves the real CLI and is the only honest door.)
 
 ## Filing work
 

@@ -275,9 +275,13 @@ func accept_invite(to_id: String, only_invite_id: String = "") -> bool:
 
 	return false
 
-## Decline a party invite
-func decline_invite(to_id: String) -> bool:
+## Decline a party invite. `only_invite_id` names WHICH pending invite when
+## a pane answers a selected row -- "" keeps the oldest-invite law, so a
+## caller that names a row can never decline a different, older invite.
+func decline_invite(to_id: String, only_invite_id: String = "") -> bool:
 	for invite_id in _pending_invites:
+		if only_invite_id != "" and invite_id != only_invite_id:
+			continue
 		var invite: Dictionary = _pending_invites[invite_id]
 		if invite["to"] == to_id:
 			var from_id: String = invite["from"]
@@ -483,6 +487,48 @@ func get_pending_invites(party_id: String) -> Array:
 			"player_name": to_id,
 		})
 	return rows
+
+## Pending invites ADDRESSED TO this player, oldest first -- the INVITEE's side
+## of the book. `get_pending_invites` above answers the PARTY's side (whom this
+## party has invited), which is the leader's view and the opposite of what an
+## invitee can act on: the Party pane showed only the leader's rows, so an
+## invitee could neither see nor answer their own invite, and `accept_invite`
+## had no live caller at all.
+func invites_for(player_id: String) -> Array:
+	if player_id == "":
+		return []
+	var rows: Array = []
+	for invite_id in _pending_invites:
+		var inv = _pending_invites[invite_id]
+		if not (inv is Dictionary):
+			continue
+		if str(inv.get("to", "")) != player_id:
+			continue
+		var age: float = Time.get_unix_time_from_system() - float(inv.get("timestamp", 0))
+		rows.append({
+			"id": str(invite_id),
+			"from_id": str(inv.get("from", "")),
+			"from_name": _name_of(str(inv.get("from", ""))),
+			"party_id": str(inv.get("party_id", "")),
+			"age_s": int(age),
+			"expired": age > INVITE_TIMEOUT_SECONDS,
+		})
+	rows.sort_custom(func(a, b): return int(a.get("age_s", 0)) > int(b.get("age_s", 0)))
+	return rows
+
+## A body's display name when the world has one, the id otherwise. The pane
+## names an inviter by the name a player knows them by, never a raw id.
+func _name_of(player_id: String) -> String:
+	if player_id == "":
+		return ""
+	var es = get_node_or_null(NodePath("/root/EntityService"))
+	if es != null and es.has_method("get_entity"):
+		var body = es.get_entity(player_id)
+		if body != null and is_instance_valid(body) and "display_name" in body:
+			var shown := str(body.display_name)
+			if shown != "":
+				return shown
+	return player_id
 
 ## Check if player is in a party
 func is_in_party(player_id: String) -> bool:

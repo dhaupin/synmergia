@@ -73,5 +73,52 @@ func _run() -> void:
 	_check("D3 the capitol approach carries deck planks (within 120 m: %d verts)" % near_plaza,
 		near_plaza > 0)
 
+	# D4: ANOTHER THREAD'S BYPASS WINDOW MUST NOT CHANGE THE DECK LAW.
+	# The waterfall/tracing workers run terrain bypass windows on their own
+	# threads; the old process-wide counter made the main thread build the
+	# deck on the pre-shape law while a non-bypass walk reads the shaped law.
+	var ready := Semaphore.new()
+	var release := Semaphore.new()
+	var t := Thread.new()
+	t.start(Callable(self, "_hold_bypass").bind(ready, release))
+	ready.wait()
+	var world2 := Node3D.new()
+	root.add_child(world2)
+	var cm2 = Clipmap.new()
+	cm2.configure(R, 7.0, world2)
+	cm2.terrain_on = true
+	cm2.update(cap * (R + 30.0))
+	release.post()
+	t.wait_to_finish()
+	var deck2: MeshInstance3D = cm2._deck_mesh
+	var worst2: float = 0.0
+	var deck_dirs: Array[Vector3] = []
+	var normal_hs: Array[float] = []
+	if deck2 != null and deck2.mesh != null:
+		for v in deck2.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			var dir2: Vector3 = v.normalized()
+			var drawn2: float = v.length() - R - float(cm2.draw_lift) - float(Clipmap.DECK_LIFT)
+			var nh2: float = float(cm2.walk_surface_h(dir2))
+			worst2 = maxf(worst2, absf(drawn2 - nh2))
+			deck_dirs.append(dir2)
+			normal_hs.append(nh2)
+	_check("D4 a bypass window on another thread does not change the deck law (worst %.3f m)" % worst2,
+		deck2 != null and deck2.mesh != null and worst2 <= 0.02)
+	var max_law_diff: float = 0.0
+	TerrainGen.push_shape_bypass()
+	for i in range(deck_dirs.size()):
+		max_law_diff = maxf(max_law_diff, absf(float(cm2.walk_surface_h(deck_dirs[i])) - normal_hs[i]))
+	TerrainGen.pop_shape_bypass()
+	_check("D4b the bypass law is a different law on the deck corners (%.3f m)" % max_law_diff,
+		max_law_diff > 0.05)
+
 	print("test_road_deck_conform: %d passed, %d failed" % [_pass, _fail])
 	quit(0 if _fail == 0 else 1)
+
+
+func _hold_bypass(ready: Semaphore, release: Semaphore) -> void:
+	var TerrainGen = load("res://scenes/worlds/terrain_gen.gd")
+	TerrainGen.push_shape_bypass()
+	ready.post()
+	release.wait()
+	TerrainGen.pop_shape_bypass()

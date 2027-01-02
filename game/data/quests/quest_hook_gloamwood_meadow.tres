@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_hook_gloamwood_meadow"
+display_name = "The Meadow Boundary Stone"
+description = "Hesper, the Meadow Warden, keeps the boundary stone at Gloamwood Meadow and wants its face read after the warm rain. Walk the treeline and read the boundary stone."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_gloamwood_meadow_warden"
+turn_in_npc_id = "npc_gloamwood_meadow_warden"
+next_quest_id = ""
+previous_quest_id = ""
+min_level = 1
+max_level = 100
+required_quests = []
+objectives = [{"id": "read_meadow_boundary", "type": 4, "target": "lore_gloamwood_meadow_stile", "record_id": "lore_gloamwood_meadow_stile", "count": 1, "description": "Read the boundary stone at Gloamwood Meadow"}]
+rewards = [{"type": "gold", "id": "", "quantity": 35}, {"type": "experience", "id": "", "quantity": 80}]
+gold_reward = 35
+xp_reward = 80
+completion_reaction = "The boundary stone is read, and the meadow still holds its line against the treeline."
+icon_path = "res://icons/quests/waypoint.png"
+map_marker = "explore"

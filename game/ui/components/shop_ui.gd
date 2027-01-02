@@ -341,6 +341,7 @@ func _setup_tabs() -> void:
 	_footer.add_child(_buy_btn)
 
 	_sell_btn = Button.new()
+	_sell_btn.name = "SellButton"
 	_sell_btn.text = "Sell"
 	_sell_btn.theme_type_variation = "GoldButton"
 	_sell_btn.custom_minimum_size = Vector2(90, _footer_height())
@@ -673,8 +674,34 @@ func _apply_buy_state(entry: Dictionary) -> void:
 		UIStyles.apply_accessibility(_buy_btn, label,
 			why if why != "" else "Buy one trade of the selected ware")
 	if _sell_btn != null:
-		_sell_btn.disabled = (_current_tab == Tab.SELL) and _sellable.is_empty()
+		# THE STOP SAYS WHY, the way Buy does. A merchant that will not take a ware
+		# used to be a lit Sell that failed at the till with a sentence the pane had
+		# no room to show before the press.
+		var sell_why := _sell_refusal(entry) if _current_tab == Tab.SELL else ""
+		_sell_btn.disabled = (_current_tab == Tab.SELL) and (_sellable.is_empty() or sell_why != "")
+		if _current_tab == Tab.SELL:
+			var sell_label: String = "Won't buy" if sell_why != "" else "Sell"
+			if _sell_btn.text != sell_label:
+				_sell_btn.text = sell_label
+			_sell_btn.custom_minimum_size.x = 120.0 if sell_why != "" else 90.0
+			_sell_btn.tooltip_text = sell_why
+			UIStyles.apply_accessibility(_sell_btn, sell_label,
+				sell_why if sell_why != "" else "Sell the selected ware")
 
+## WHY the merchant will not take this trade back: the service's own sentence
+## (`VendorService.sell_refusal`) at the stepper's quantity, or "" when the sale
+## would go through. A pane with no purse or no player claims nothing.
+func _sell_refusal(entry: Dictionary) -> String:
+	if entry.is_empty() or _player_id.is_empty() or _offering == null:
+		return ""
+	var svc = VendorService.singleton()
+	if svc == null or not svc.has_method("sell_refusal"):
+		return ""
+	var item: Resource = entry.get("item")
+	if item == null:
+		return ""
+	var qty: int = _qty_stepper.value if _qty_stepper else 1
+	return str(svc.sell_refusal(_player_id, _offering, _npc_data, item, qty))
 
 ## The refusal line: the till's sentence, or nothing.
 func _set_note(text: String) -> void:
@@ -762,9 +789,18 @@ func _refresh_info() -> void:
 		_set_note(trade_why if trade_why != "" else discount_reason)
 	else:
 		var owned: int = int(entry.get("quantity", 1)) if entry.has("quantity") else 1
-		_info_label.text = "%s -- %d gold each (you have %d, total: %d)" % [name, price, owned, total]
-		_set_note("")
-	_apply_buy_state(entry if _selected_type == Tab.BUY else {})
+		var sell_why := _sell_refusal(entry)
+		# A REFUSED SALE QUOTES NO PRICE. The shelf stamps a soulbound ware with the
+		# price the ladder would pay, but `sell_item` will never pay it -- so the line
+		# promised coin the transaction refuses to fetch. The line says WHAT (no sale,
+		# and how many you hold); the note says WHY, in the law's own words. A ware the
+		# merchant will take keeps the price it really pays.
+		if sell_why != "":
+			_info_label.text = "%s -- the merchant will not buy this ware (you have %d)" % [name, owned]
+		else:
+			_info_label.text = "%s -- %d gold each (you have %d, total: %d)" % [name, price, owned, total]
+		_set_note(sell_why)
+	_apply_buy_state(entry)
 	# The line and the note just changed the body's height, so the whole-row cut
 	# runs again AFTER this frame's layout -- a cut measured before the note
 	# appeared leaves the body a note taller than a whole number of rows.
@@ -1189,6 +1225,15 @@ func _on_sell_pressed() -> void:
 	var entry: Dictionary = _sellable[_selected_index]
 	var item: Resource = entry.get("item")
 	if item == null:
+		return
+
+	# REFUSED AT THE PRESS, not only at the till: the stop is greyed on the same
+	# sentence, so this door is the keyboard/scripted path and it must say the same
+	# words rather than a generic "Sale failed".
+	var refuse := _sell_refusal(entry)
+	if refuse != "":
+		show_notification(refuse, false)
+		_refresh_info()
 		return
 
 	var qty: int = _qty_stepper.value if _qty_stepper else 1

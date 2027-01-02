@@ -6,11 +6,11 @@
 script = ExtResource("1")
 id = "quest_hook_high_tarn"
 display_name = "The Spill Weir Plaque"
-description = "Ysolde has had word that the stair cairn plaque at the High Tarn is buried under spill. Climb the stair and read the High Tarn plaque to confirm the weir still holds."
+description = "Eir, the Tarn Warden, has had word that the stair cairn plaque at the High Tarn is buried under spill. Climb the stair and read the High Tarn plaque to confirm the weir still holds."
 quest_type = 1
 difficulty = 1
-giver_npc_id = "npc_highlands_stair_keeper"
-turn_in_npc_id = "npc_highlands_stair_keeper"
+giver_npc_id = "npc_high_tarn_warden"
+turn_in_npc_id = "npc_high_tarn_warden"
 next_quest_id = ""
 previous_quest_id = ""
 min_level = 1

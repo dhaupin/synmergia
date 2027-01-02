@@ -6,11 +6,11 @@
 script = ExtResource("1")
 id = "quest_hook_gull_island"
 display_name = "The Survey Cairn"
-description = "Corin, the Moor Keeper, wants a sighting confirmed: the survey plaque on the Gull Island cairn has caught the cliff light. Climb the plateau and read the survey cairn plaque."
+description = "Rill, the Cairn Surveyor, wants the survey plaque on the Gull Island cairn checked after the cliff light shifted. Climb the plateau and read the survey cairn plaque."
 quest_type = 1
 difficulty = 1
-giver_npc_id = "npc_gull_moor_keeper"
-turn_in_npc_id = "npc_gull_moor_keeper"
+giver_npc_id = "npc_gull_cairn_surveyor"
+turn_in_npc_id = "npc_gull_cairn_surveyor"
 next_quest_id = ""
 previous_quest_id = ""
 min_level = 1

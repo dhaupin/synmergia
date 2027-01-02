@@ -125,3 +125,14 @@ ux-shots/
 # Art scratch (renders, crops, contact sheets). The RECEIPT is the numbers in
 # labs/tasks/reports; generated images never enter the tree.
 artifacts/art_work/
+
+# The task store's GENERATED indexes (T0G360-SYN-J5Z58). Both are derived --
+# README.md from the rows, log/<date>.md from the round files -- and
+# `scripts/tasks_gate.sh` regenerates them before it checks, so a committed
+# copy bought the gate nothing. What it cost: the lane counts are ONE line per
+# lane, so every row's status change rewrote the same line, every merge
+# rewrote the file (75 of 327 merges in five days) and every open PR conflicted
+# on it. Generated files are not tracked; run the gate (or `creadev-tasks
+# index`) to write them locally.
+labs/tasks/README.md
+labs/tasks/log/*.md

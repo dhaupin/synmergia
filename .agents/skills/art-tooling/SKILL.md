@@ -209,13 +209,20 @@ plain field; the engine wants a record. Four steps, each with its own tool:
    every box still lands (10-95 % ink) without writing anything. Add a row to
    `CROPS` when a sheet gets a new object.
 2. **Prompt** -- the per-item image prompt (style lock + "single object, white
-   field, no hands") lives in the round's briefs report,
-   e.g. `labs/tasks/reports/T0G2WA-SYN-9PF5E_GEAR_BRIEFS.md`. View the contact
+   field, no hands") lives in the round's briefs report: weapons and the two
+   armour kits as whole objects in
+   `labs/tasks/reports/T0G2WA-SYN-9PF5E_GEAR_BRIEFS.md`, the same kits split into
+   the PIECES a player wears (with world sizes) in
+   `labs/tasks/reports/T0G337-SYN-A69JD_ARMOUR_BRIEFS.md`. View the contact
    sheet BEFORE prompting: a prompt that describes the wrong object is a mesh
-   nobody wants.
+   nobody wants -- and check the sheet against the brief, because the Bulwark
+   brief described a helm the Akkan sheet does not have.
 3. **Mesh** -- either author the Sculta source (no image service needed at all;
-   the longsword round did) or run the cropped reference through the image-to-3D
-   service. Then the door:
+   the longsword did that for a weapon and `gear_armor_leather_chest` for a
+   WEARABLE) or run the cropped reference through the image-to-3D service. A
+   painted SURFACE -- plate lames, gold banding, a glyph -- is the key-gated half:
+   Sculta gets a silhouette, not a surface, so a hand-authored plate piece is
+   honest at a distance and wrong up close. Then the door:
    `scripts/model_import.sh <glb> <id> gear --kind 1 --display ... --source ...
    --generator ...` -> `game/data/models/gear/<id>.glb` + `.tres`.
 4. **Gate** -- `probe_gear_library` measures every gear model (size, origin
@@ -224,7 +231,38 @@ plain field; the engine wants a record. Four steps, each with its own tool:
    it (`gear_model_id` in `game/data/weapons/*.tres`): a model no item wears is
    a placeholder nobody lost.
 
-**Gear fit law** (`game/data/models/README.md`): origin at the grip, the object
-runs up its own +Z in the Sculta source, and the GLB maps Z-up to Godot's +Y --
-so a weapon's LENGTH is its Y size once imported, and `scale = 1.0` means real
-metres.
+### What a weapon needs to look right in hand
+
+Four numbers decide whether a mesh reads as HELD or as floating beside a hand.
+They are the longsword's (`gear_sword_longsword`), the round that proved the door,
+and every later weapon copies them rather than re-deciding:
+
+| what | value | why |
+|---|---|---|
+| scale | `1.0`, authored at world size | a record's `scale` is the ONE place size lives (`Enemy._body_scale` reads it), so a mesh scaled later is a mesh that measures wrong in `probe_gear_library` and sits wrong on the body |
+| grip pivot | the ORIGIN, at the point the hand closes | not the weapon's centre and not its tip: the mount rotates the mesh about its origin, so an origin at the centre swings the blade through the wrist |
+| orientation | the object runs up its own **+Z** in Sculta; the GLB maps sculta (x, y, z) -> Godot (x, z, -y) | so after import a weapon's LENGTH is its **Y** size, its width is **X**, its thickness **Z** |
+| edges | on **+/-X** | a 4-sided `cone` rotated 45 deg puts the diamond's vertices on +/-X, which is what makes a blade a blade instead of a bar |
+
+The longsword's own measurements, as the receipt for each:
+
+- grip cylinder **0.166 m** long, centred on the origin (z -0.083 .. +0.083) -- a
+  hand's width, so the fist lands on leather and nothing else;
+- **~0.11 m of hilt BELOW the origin** (pommel to z -0.113) and the crossguard at
+  **z +0.096**: about a hand's width under the fist and a finger's above it;
+- blade to **z +0.945**, so **1.062 m overall**, **0.296 m across the guard**,
+  **0.066 m thick** -- and those are exactly the `NEW_SIZES` numbers
+  `probe_gear_library` re-measures from the GLB, so a mesh that disagrees fails;
+- the record names the wearer side: `attach_bone = "hand_r"`, `gear_fit = 0`.
+
+**Armour is the same law with the pivot moved.** A worn piece is CENTRED on its
+attach point (the origin sits inside the piece, not at a hem or a shoulder) and its
+FRONT faces sculta **-Y** (Godot **+Z**), with `gear_fit = 1` and `gear_region`
+naming the slot. The leather chestpiece (`gear_armor_leather_chest`, 0.420 x 0.505
+x 0.340 m measured) is the worked example: a closed ring of panels, because a body
+is wider than it is deep and a solid block would put leather inside the wearer.
+
+Both halves go through the same door (`scripts/model_import.sh --kind 1`), and both
+are pinned by `probe_gear_library` on three things: the measured size, an origin
+INSIDE the bounds, and a real mount on the real body through a real item. A mesh
+that misses any of the three is not landed, however good the render looks.

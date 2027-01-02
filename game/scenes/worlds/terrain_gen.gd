@@ -931,7 +931,8 @@ static func terrain_backend_installed() -> bool:
 
 static func _terrain_height_base(dir: Vector3, world_seed: PackedByteArray) -> float:
 	dir = dir.normalized()
-	if _shape_bypass > 0 or _coast_bypass > 0:
+	var bp: Vector2i = _bypass_state()
+	if bp.x > 0 or bp.y > 0:
 		# T149 / round 35: tracing and prop dry redraws read the pre-shape /
 		# pre-coast land field and never touch the shared sector cache.
 		return clampf(_terrain_height_base_nowrap(dir, world_seed), -TERRAIN_MAX, TERRAIN_MAX)
@@ -958,6 +959,7 @@ static func _terrain_height_base(dir: Vector3, world_seed: PackedByteArray) -> f
 static func _terrain_height_base_nowrap(dir: Vector3, world_seed: PackedByteArray) -> float:
 	var d: Vector3 = dir.normalized()
 	var sea: float = sea_level(world_seed)
+	var bp: Vector2i = _bypass_state()
 	if _height_backend.is_valid():
 		# Backend contract: (unit_dir, seed_bytes) -> meters (may be
 		# negative). Sector memoization is owned by _terrain_height_base
@@ -969,7 +971,7 @@ static func _terrain_height_base_nowrap(dir: Vector3, world_seed: PackedByteArra
 		# T149: the shape detail rides the backend field too, so a backend that
 		# serves the natural field composes to the law-native height (the
 		# sundered compose law: spawn dome, poles and home unchanged).
-		if _shape_bypass == 0 and bh > sea + 0.45:
+		if bp.x == 0 and bh > sea + 0.45:
 			bh = minf(bh + shape_delta(d, world_seed, bh, sea), TERRAIN_MAX)
 		# The island's lower ramp reads a shelf-floor number; under a
 		# backend the analytic seafloor noise is not ours to read, so
@@ -978,10 +980,10 @@ static func _terrain_height_base_nowrap(dir: Vector3, world_seed: PackedByteArra
 	# T149 hydrology/road tracing (the _shape_bypass legs) keeps reading the
 	# pre-shape, pre-coast natural landfield, so the river network and the
 	# cartway stay bit-identical to the pre-round hydrology.
-	var raw_h: float = _natural_raw(d, world_seed) if (_shape_bypass > 0 or _coast_bypass > 0) else coastline_raw(d, world_seed)
+	var raw_h: float = _natural_raw(d, world_seed) if (bp.x > 0 or bp.y > 0) else coastline_raw(d, world_seed)
 	# T149: the terrain-shape detail rides the analytic raw field before the
 	# shared sculpt + spawn tail (the Julia oracle pins _natural_raw itself).
-	if _shape_bypass == 0 and raw_h > sea + 0.45:
+	if bp.x == 0 and raw_h > sea + 0.45:
 		raw_h = minf(raw_h + shape_delta(d, world_seed, raw_h, sea), TERRAIN_MAX)
 	# The island skirt's floor: JUST ABOVE the strait line (the ramp
 	# rises from the coastal shelf, and the W2 cap sweep reads dry
@@ -1023,9 +1025,42 @@ const SHAPE_RIVER_CLEAR_M: float = 220.0
 ## the shape detail is back at full strength.
 const SHAPE_ROAD_FADE_M: float = 200.0
 const SHAPE_ROAD_CLEAR_M: float = 420.0
-## Depth of the river-tracing bypass (river_springs runs with the shape delta
-## off so the river network is traced on the pre-shape land field).
-static var _shape_bypass: int = 0
+## Bypass windows (axis 0 shape, axis 1 coast) are PER THREAD: a tracing or
+## dry-redraw window on a worker must never change the law another thread
+## reads (round 37: the deck was built inside a waterfall worker's window).
+static var _bypass_mutex := Mutex.new()
+static var _bypass_axes: Dictionary = {}
+
+
+static func _bypass_state() -> Vector2i:
+	var tid: int = OS.get_thread_caller_id()
+	_bypass_mutex.lock()
+	var v: Vector2i = _bypass_axes.get(tid, Vector2i.ZERO)
+	_bypass_mutex.unlock()
+	return v
+
+
+static func _bypass_add(axis: int, delta: int) -> void:
+	var tid: int = OS.get_thread_caller_id()
+	_bypass_mutex.lock()
+	var v: Vector2i = _bypass_axes.get(tid, Vector2i.ZERO)
+	if axis == 0:
+		v.x = maxi(0, v.x + delta)
+	else:
+		v.y = maxi(0, v.y + delta)
+	if v == Vector2i.ZERO:
+		_bypass_axes.erase(tid)
+	else:
+		_bypass_axes[tid] = v
+	_bypass_mutex.unlock()
+
+
+static func push_shape_bypass() -> void:
+	_bypass_add(0, 1)
+
+
+static func pop_shape_bypass() -> void:
+	_bypass_add(0, -1)
 static var _river_fade_cache = SECTOR_CACHE.new()
 
 
@@ -1502,7 +1537,6 @@ static func coastline_offset(d: Vector3, world_seed: PackedByteArray) -> float:
 static var _coast_valley_busy: bool = false
 ## Round 35: rock/boulder dry redraws stay on the pre-coast field so the
 ## Julia prop-scatter parity (seed + face only) is unchanged by the coast law.
-static var _coast_bypass: int = 0
 static func _coastline_gate(d: Vector3, world_seed: PackedByteArray = PackedByteArray()) -> float:
 	var gate: float = 1.0
 	var ang_spawn: float = d.angle_to(SPAWN_CENTER)
@@ -1808,14 +1842,14 @@ static func rock_specs(world_seed: PackedByteArray, face: int) -> Array:
 		# pass still water-skips it, but a wet-side face never loses its
 		# stones to the bay).
 		var sea_rock: float = sea_level(world_seed)
-		_coast_bypass += 1
+		_bypass_add(1, 1)
 		for _try in range(6):
 			if terrain_height(dir, world_seed) >= sea_rock - 0.6:
 				break
 			v = Icosahedral.VERTICES[verts[rng.randi_range(0, 2)]].normalized()
 			v2 = Icosahedral.VERTICES[verts[rng.randi_range(0, 2)]].normalized()
 			dir = (center * 0.25 + v * 0.35 + v2 * 0.40).normalized()
-		_coast_bypass -= 1
+		_bypass_add(1, -1)
 		var spec := RockSpec.new()
 		spec.dir = dir
 		spec.scale = rng.randf_range(1.0, 2.2)
@@ -1865,14 +1899,14 @@ static func boulder_specs(world_seed: PackedByteArray, face: int) -> Array:
 		# draw landing in the water keeps its climbable count on dry
 		# ground wherever the face holds any.
 		var sea_b: float = sea_level(world_seed)
-		_coast_bypass += 1
+		_bypass_add(1, 1)
 		for _try in range(6):
 			if terrain_height(dir, world_seed) >= sea_b - 0.6:
 				break
 			v = Icosahedral.VERTICES[verts[rng.randi_range(0, 2)]].normalized()
 			v2b = Icosahedral.VERTICES[verts[rng.randi_range(0, 2)]].normalized()
 			dir = (center * 0.25 + v * 0.35 + v2b * 0.40).normalized()
-		_coast_bypass -= 1
+		_bypass_add(1, -1)
 
 		var spec := BoulderSpec.new()
 		spec.dir = dir
@@ -2091,12 +2125,18 @@ static func snow_cover(d: Vector3, temperature: float) -> float:
 	if d.normalized().angle_to(SPAWN_CENTER) <= SPAWN_APRON_OUTER_ANG:
 		return 0.0
 	return clampf((SNOWLINE_T + 0.04 - temperature) / 0.08, 0.0, 1.0)
+static func snowline_shift(d: Vector3, world_seed: PackedByteArray) -> float:
+	var dn: Vector3 = d.normalized()
+	var sw: Vector3 = shape_weights(dn, world_seed)
+	var tongue: float = pow(clampf(1.0 - absf(2.0 * _vnoise(dn, _seed_salt(world_seed, "snowline"), 24.0) - 1.0), 0.0, 1.0), 2.0)
+	return -0.100 * smoothstep(0.12, 0.80, sw.x) - 0.045 * smoothstep(0.45, 0.90, tongue) + 0.110 * smoothstep(0.08, 0.55, sw.y) + 0.050 * (_vnoise(dn, _seed_salt(world_seed, "snowline") + 1, 7.0) - 0.5)
 
+static func snow_cover_shaped(d: Vector3, temperature: float, world_seed: PackedByteArray) -> float:
+	return snow_cover(d.normalized(), temperature + snowline_shift(d.normalized(), world_seed))
 
 ## The snow cover at a direction (the temperature read is cached).
 static func snow_cover_at(d: Vector3, world_seed: PackedByteArray) -> float:
-	return snow_cover(d, climate_temperature(d, world_seed))
-
+	return snow_cover_shaped(d, climate_temperature(d, world_seed), world_seed)
 
 ## TEMPERATURE: latitude in [0, 1] heat (1 at the equator, 0 at the
 ## poles, smoothstep), plus altitude lapse, plus seeded noise jitter.
@@ -2643,7 +2683,7 @@ static func vertex_color(d: Vector3, world_seed: PackedByteArray, lift: float, s
 		c = c.darkened(fracture * 0.30)
 	# Snowline via temperature: below the freeze band, snow takes over
 	# (spawn apron excepted -- the boot stays dry-green).
-	var snow: float = snow_cover(d, gs.temperature)
+	var snow: float = snow_cover_shaped(d, gs.temperature, world_seed)
 	if snow > 0.0:
 		c = c.lerp(Color(0.88, 0.90, 0.93), snow * 0.85)
 	# Wet dimming below the waterline (the ocean shell paints the water
@@ -2756,8 +2796,8 @@ static func _skin_from(weights: Dictionary) -> Color:
 			BiomeId.TUNDRA:
 				w_grass += w
 			BiomeId.SAVANNA:
-				w_grass += w * 0.6
-				w_sand += w * 0.4
+				w_grass += w * 0.70
+				w_sand += w * 0.30
 			BiomeId.ALPINE, BiomeId.BADLANDS:
 				w_rock += w
 			BiomeId.SWAMP:
@@ -2945,7 +2985,8 @@ static func splat_skin_from(gs: GroundSample, world_seed: PackedByteArray, lift:
 	if alt_h > 1.0 and d.angle_to(SPAWN_CENTER) > SPAWN_APRON_OUTER_ANG:
 		var shp: Vector3 = shape_weights(d, world_seed)
 		if shp.z > 0.001:
-			f_out = clampf(shp.z * maxf(smoothstep(0.26, 0.58, steep), smoothstep(22.0, 70.0, alt_h) * 0.85), 0.0, 1.0)
+			var core: float = smoothstep(0.78, 0.94, _vnoise(d, _seed_salt(world_seed, "terrain_shape") + 19, 1275.0))
+			f_out = clampf(shp.z * maxf(smoothstep(0.26, 0.58, steep), smoothstep(22.0, 70.0, alt_h) * 0.85 * core), 0.0, 1.0)
 			var keep_o: float = 1.0 - f_out * 0.88
 			w_grass *= keep_o
 			w_dirt *= keep_o
@@ -2977,7 +3018,7 @@ static func splat_skin_from(gs: GroundSample, world_seed: PackedByteArray, lift:
 		w_rock = w_rock + (1.0 - w_rock) * st_valley * 0.55
 	var aux: Vector2 = Vector2(0.0, 1.0)
 	# THE SNOWLINE (same law: temperature, spawn apron dry-green).
-	aux.x = snow_cover(d, gs.temperature) * 0.85
+	aux.x = snow_cover_shaped(d, gs.temperature, world_seed) * 0.85
 	# THE DIMMING STACK (post-blend leg), folded into aux.y:
 	var cn: Vector4 = gs.crag
 	if lift < sea - 0.2:
@@ -3146,7 +3187,8 @@ static func water_table(d: Vector3, world_seed: PackedByteArray) -> float:
 static var _water_table_cache = SECTOR_CACHE.new()
 static func water_table_raw(d: Vector3, world_seed: PackedByteArray) -> float:
 	d = d.normalized()
-	if _shape_bypass == 0:
+	var bp: Vector2i = _bypass_state()
+	if bp.x == 0:
 		var cached0 = _water_table_cache.get_value(d, world_seed)
 		if cached0 != null:
 			return float(cached0)
@@ -3160,7 +3202,7 @@ static func water_table_raw(d: Vector3, world_seed: PackedByteArray) -> float:
 	var perch: float = smoothstep(SWAMP_T - 0.2, SWAMP_T + 0.1, moist) \
 		* Hydro.TABLE_PERCH * maxf(_terrain_height_base(d, world_seed) - sea, 0.0)
 	var out: float = sea - 4.0 + raw * 14.0 + lift * moist + perch
-	if _shape_bypass == 0:
+	if bp.x == 0:
 		_water_table_cache.set_value(d, world_seed, out)
 	return out
 
@@ -3460,7 +3502,8 @@ static func terrain_height_carved(d: Vector3, world_seed: PackedByteArray, mode:
 	# LANE-H2: the default mode is a pure per-(dir sector, seed) law, so
 	# the whole carved result memoizes (not just the base field). Non-
 	# default modes keep the original uncached path below.
-	if mode == "" and _shape_bypass == 0 and _coast_bypass == 0:
+	var bp: Vector2i = _bypass_state()
+	if mode == "" and bp.x == 0 and bp.y == 0:
 		var ckey_dir: Vector3 = d.normalized()
 		var cchit = _carved_cache.get_value(ckey_dir, world_seed)
 		if cchit != null:
@@ -3568,7 +3611,7 @@ static func land_map_color(d: Vector3, world_seed: PackedByteArray, sea: float) 
 	if gs.height < sea + 1.5:
 		return map_color(gs.height, sea)
 	var c: Color = biome_base_color(gs.biome_id)
-	var snow: float = snow_cover(dn, gs.temperature)
+	var snow: float = snow_cover_shaped(dn, gs.temperature, world_seed)
 	if snow > 0.0:
 		c = c.lerp(Color(0.88, 0.90, 0.93), clampf(snow, 0.0, 1.0) * 0.85)
 	return c
@@ -3604,7 +3647,7 @@ static func river_springs(world_seed: PackedByteArray) -> Array:
 	# T149: the river network is traced on the PRE-SHAPE land field (the shape
 	# delta fades out along the river corridors), so the specs, their drops and
 	# the carved beds stay identical to the pre-shape hydrology.
-	_shape_bypass += 1
+	push_shape_bypass()
 	var salt: int = _seed_salt(world_seed, "hydro_springs")
 	var out: Array = []
 	for i in range(24):
@@ -3664,7 +3707,7 @@ static func river_springs(world_seed: PackedByteArray) -> Array:
 		spec.seam_bound_ang = half_spread + 2.0 * max_seg + 1e-3
 		spec.bound_ang = max_rad + 0.02 * max_rad + 1e-4
 		out.append(spec)
-	_shape_bypass -= 1
+	pop_shape_bypass()
 	return out
 
 
@@ -4504,9 +4547,9 @@ static func road_specs_cached(world_seed: PackedByteArray) -> Array:
 	# fades the shape detail out: _road_shape_fade), so the authored road
 	# path, beds, decks and the walk surface stay bit-identical to the
 	# pre-shape law. The bypass never reads or writes the shared caches.
-	_shape_bypass += 1
+	push_shape_bypass()
 	var specs: Array = _road_build(world_seed)
-	_shape_bypass -= 1
+	pop_shape_bypass()
 	_road_spec_cache.set_value(key, specs)
 	return specs
 

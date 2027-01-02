@@ -883,6 +883,46 @@ next to a styled one. The audit and the migration ladder live in
   ever lie. The wear law is `Item.wear_refusal(body)`; the class declares no
   equip predicate, and `test_gear_equip_path` fails if one grows back. Same test
   for a helper: no caller plus no truth is a deletion, not a TODO.
+- **A door that REFUSES leaves ONE receipt an admin can see, addressed to the
+  admins.** `SecurityService._receipt_refusal` writes `GameLog.warn("ADMIN: ")`
+  AND one `ADMIN_ALERT` per admin (`PermissionManager.is_admin` over the live
+  player list). Never `notify(..., recipient "")`: that is
+  `AlertScope.server_wide()`, i.e. EVERY player, and a security refusal must
+  not tell a cheater (or anyone else) that they were caught.
+  `test_security_check_polarity` L2b asserts the receipt reaches the admin and
+  names the player and the item.
+
+- **A check that FIRES is the violation, and a check that CANNOT RUN says so.**
+  `SecurityService` registered four check rules as `TOP_WINS, default_allow =
+  false` while every door read `if result.allow == true: report a violation`.
+  Both halves were inverted, and `RulesEngine.evaluate` answers `allow: false`
+  for an UNKNOWN action too, so a door could not tell "denied" from "there is
+  no rule": `check_item_duplication` answered "clean" for every input, on the
+  item-pickup path of every body (`InventoryComponent.add_item`), while the
+  AutoResponse handler for `item_duplication` waited for a finding that could
+  never come. The law is a three-state verdict --
+  `{violation, evaluated, code}` with `cheat` / `clean` / `not_applicable` /
+  `exempt` / `unevaluated` -- and a rule that MEASURES is `PREDICATE_GATED`
+  with the arithmetic in the predicate and `default_allow = true` (a fired
+  check denies the rule). The same defect in the opposite direction was
+  `permission_check` (BOTTOM_WINS, `default_allow = true`, no predicate): it
+  answered "yes" for every pair, so `can_admin(0)` was true -- an escalation
+  door waiting for its first caller. Wire a threshold-reader to its real door
+  (the rate check reads `GameConfig.Security.MAX_ITEMS_PER_MINUTE`, the
+  permission rule the two levels in the context) and read who may bypass from
+  the ONE exemption list (`AntiCheatService.is_exempt`), never a second one:
+  a GM's admin catalog adds through `add_item`, so a rate check without the
+  exemption refuses an admin at work. `test_security_check_polarity` is the
+  gate (9 legs: the bound, the live door, the blind check, the deleted doors,
+  the permission polarity, the exemption).
+  Three doors were DELETED rather than wired, because each was a second copy
+  of a live law or had no door to read it: `check_movement_speed` duplicates
+  `AntiCheatService.validate_movement` (streaks, launch/dive tickets, sea
+  current), `check_teleport` and `check_input_anomaly` have no caller and no
+  exemption surface (fast travel, respawn, `go_to` and the zone/dungeon seat
+  doors move a body by design, so a naive distance check would flag honest
+  travel). The thresholds they read stay authored in `GameConfig.Security` as
+  reserved doors, and the test fails if either door grows back unwired.
 
 - **An offering record is worth the door behind it.** Four
   `data/npc_offerings` records named an id that nothing opened: a second General
@@ -1193,6 +1233,21 @@ cross-shard handoff law (#548, a base red that blocked every open PR), then
 small on purpose; a screen tree slipping into boot costs thousands of lines,
 not tens.
 
+**The ceiling is a BUDGET, and it is not the lesson.** Measured on 2027-01-02:
+the constant moved **16 times in five days** (129,000 -> 131,170) and **9 of the
+last 40 PRs into cairn carried a re-pin (22.5%)**, typically for ~50 lines,
+because it is one shared scalar compared against each branch's own measurement
+-- so two closure-growing PRs always conflict on that line, and the value ended
+one day at whatever the last rebase wrote (it went DOWN once, 131,159 ->
+131,110). The growth behind it is diffuse: the largest file in the closure is
+3.8% of it and the top three are 6.3%, so **splitting files would not stop the
+pin moving** (T0G354-SYN-271XY, `labs/tasks/log/2027-01-02/T0G354-SYN-271XY.md`).
+What the round DID do: the failure now prints the measured value, the delta and
+the exact line to write (`RE-PIN: const AUTOLOAD_CLOSURE_LINE_CEILING := N`),
+and a pass that sits more than 1,000 lines above the tree prints a note to lower
+it. The rule is still `AUTOLOAD_CLOSURE_BANNED` (a UI screen may never enter the
+closure); a re-cut is normal bookkeeping, not a design decision.
+
 Corollary, and the reason #548 was needed at all: **a merged round that leaves
 a gate red leaves it red for every PR behind it.** `cairn` was failing
 `test_autoload_audit` and `[stale-index]` at the same time, and each looked like
@@ -1259,20 +1314,18 @@ no-op, and an `index` that never rewrote `labs/tasks/README.md` (CI's `check`
 job then reds on `[stale-index]`). `fmt` is the same no-op through `npx` and
 works through the resolved CLI -- but neither is the door the gate uses now.
 
-**The gate regenerates the index itself.** `labs/tasks/README.md` is DERIVED
-from the rows, so `scripts/tasks_gate.sh` runs `node "$CLI" index labs/tasks`
-before `check --strict`: a lane that adds a row and forgets the index can no
-longer turn `cairn` red for the next lane (three consecutive merges did exactly
-that). When the regeneration changed something the gate says so -- commit the
-file with your row -- and when the ROWS are the problem (a bad status, a
-duplicate key) it prints the CLI's own error and exits 2 rather than blaming
-the index. To write it yourself:
-
-```bash
-CLI=$(npm exec --yes --package=@creadev.org/tasks@0.5.0 -- \
-  sh -c 'readlink -f "$(command -v creadev-tasks)"' | tail -n 1)
-node "$CLI" index labs/tasks && sh scripts/tasks_gate.sh
-```
+**The gate regenerates the index itself, and the index is NOT tracked.**
+`labs/tasks/README.md` is DERIVED from the rows, so `scripts/tasks_gate.sh` runs
+`node "$CLI" index labs/tasks` before `check --strict`. A committed copy bought
+the gate nothing (it regenerates before it looks) and cost every PR: the counts
+are ONE line per lane, so every row's status change rewrote the same line, **75
+of 327 merges in five days rewrote the file**, and every open PR conflicted on
+it -- two rebases in one round touched that file and nothing else. Both indexes
+are gitignored now (`labs/tasks/README.md`, `labs/tasks/log/<date>.md`) and the
+gate writes them locally; the lane files and the round files are the only
+tracked members of the store (T0G360-SYN-J5Z58). When the rows are the problem
+(a bad status, a duplicate key) the gate prints the CLI's own error and exits 2
+rather than blaming the index.
 
 ## Task keys (new work)
 
@@ -2396,8 +2449,12 @@ set that grows fans out instead of becoming the critical path. An unclassified
 path under `game/` selects `all` on purpose -- guessing narrow on code nobody
 filed is how a regression ships untested. The heavy tier (the mesh soak, the
 full wasm export, `[all-heavy]`) lives in `ci-nightly.yml` on a schedule and
-`workflow_dispatch`; a PR runs the soak or the export only when its diff
-touches what they cover.
+`workflow_dispatch`. The soak is owed where it protects a promote -- mode
+`full` (a push to main, a PR into main, the `full-ci` label) -- or on a
+dispatch that asks for it by name (`soak: on`); an ordinary PR never pays it.
+It used to key off the diff touching a mesh path, and because the groups and
+the soak run in parallel that made the soak the WHOLE wall of exactly the PRs
+that owed one (292 s against a 202 s slowest group, T0G34J-SYN-CN0NP).
 
 **Two tiers: a push pays the fast sets, a promote pays the matrix.**
 `scripts/testtiers.conf` is the ONE place that says which set is which, and

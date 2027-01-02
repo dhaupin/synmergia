@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="NPCData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "npc_high_tarn_warden"
+role_title = "Tarn Warden"
+faction_id = "faction_akkan"
+model_id = "npc_merchant_general"
+icon_path = "res://icons/npcs/merchant_general.png"
+display_name = "Eir, the Tarn Warden"
+description = "She keeps the spill weir plaque at the High Tarn and watches the snowmelt that feeds the lowland springs."
+level = 1
+faction = "friendly"
+scene_path = "res://scenes/npcs/merchant_general.tscn"
+greeting = "The stair is a cold climb and the tarn holds what the snow leaves. I am Eir, and I keep the spill weir plaque at the High Tarn."
+farewell = "Take the stair steady and leave the weir stones where the melt set them."
+location_type = 1
+buy_multiplier = 0.5
+sell_multiplier = 1.0
+spawn_offset = Vector3(18, 0, 8)
+zone_id = "zone_dark_highlands"
+includes = [
+  {"type": "dialogue", "dialogue_id": "high_tarn_warden_talk"},
+  {"type": "quest", "quest_ids": ["quest_hook_high_tarn"]}
+]

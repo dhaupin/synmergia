@@ -47,6 +47,16 @@ uniform float u_scatter = 1.0;
 uniform vec3 u_moon_dir = vec3(0.0);
 uniform float u_moon_glow = 0.0;
 uniform vec4 u_moon_color : source_color = vec4(0.62, 0.72, 0.95, 1.0);
+// THE LOCAL SKY FRAME (round 36): the shader's canonical frame has +Y at the
+// viewer's local up, so the horizon, atmosphere and cloud deck follow the
+// planet instead of the world Y axis. The world's Y axis is the planet's pole;
+// on the sphere an eye looking along the tangent otherwise sees the horizon
+// band as a vertical wedge and the ground half as flat slabs on one side.
+// These three rows map a world view direction into the local frame: x=east,
+// y=up, z=south. The identity default keeps a bare or flat-world sky unchanged.
+uniform vec3 u_sky_x = vec3(1.0, 0.0, 0.0);
+uniform vec3 u_sky_y = vec3(0.0, 1.0, 0.0);
+uniform vec3 u_sky_z = vec3(0.0, 0.0, 1.0);
 
 float _hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -135,7 +145,8 @@ vec3 _atmo_radiance(vec3 d, vec3 s) {
 }
 
 void sky() {
-	vec3 d = normalize(EYEDIR);
+	vec3 raw = normalize(EYEDIR);
+	vec3 d = normalize(vec3(dot(raw, u_sky_x), dot(raw, u_sky_y), dot(raw, u_sky_z)));
 	float h = d.y;
 	// Vertical gradient: horizon -> zenith above, a dim lift below the line so
 	// the far clipmap ring ends against air, not a hard edge.
