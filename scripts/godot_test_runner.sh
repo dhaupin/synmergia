@@ -13,7 +13,8 @@
 # The sets are DATA (scripts/testsets.conf), not a list in this file. To make
 # a test run in CI, file it under a set there. --list-sets lists them,
 # --dry-run prints what a selection resolves to without booting Godot, and
-# --groups N prints a JSON matrix plan (round-robin, N groups) for CI.
+# --groups N prints a JSON matrix plan (N groups, longest-first when a cost
+# table exists) for CI.
 # --lint-sets is the coverage gate: every runnable test on disk must be in a
 # set or pinned in [untriaged], and every name a set declares must resolve.
 #
@@ -178,7 +179,8 @@ lint_sets=1
 shift
 ;;
 --groups)
-# Plan only: split the selection into N round-robin groups and print a JSON
+# Plan only: split the selection into N groups (longest-first by cost when
+# scripts/testcosts.conf exists, else round-robin) and print a JSON
 # array for a GitHub Actions matrix. Needs no Godot (the plan job has none).
 groups_n="${2:-4}"
 shift 2

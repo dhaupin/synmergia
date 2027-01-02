@@ -83,6 +83,12 @@ jobs:
         # nobody registers is a test nobody runs -- the exact drift that left
         # 183 tests out of CI. Plan-only, no Godot, fails in seconds.
         run: sh ./scripts/godot_test_runner.sh --lint-sets
+      - name: Group splitter laws
+        # The deal decides a run's wall (a group's wall is its slowest
+        # schedule), so the splitter's laws are pinned: even dealing, a monster
+        # test alone, an unknown test costing the median, determinism, and no
+        # empty group. Plan-only, no Godot, milliseconds.
+        run: python3 scripts/test_costs.py --self-test
       - name: Choose the sets, and fan them out
         id: plan
         env:

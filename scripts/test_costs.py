@@ -32,7 +32,7 @@ import re
 import statistics
 import sys
 
-PASS_RE = re.compile(r"^\[runner\]\s+PASS (\S+) (\d+)s\s*$")
+PASS_RE = re.compile(r"\[runner\]\s+PASS (\S+) (\d+)s\s*$")
 
 
 def read_costs(path: pathlib.Path) -> dict[str, float]:
@@ -72,13 +72,71 @@ def pack(tests: list[str], n: int, costs: dict[str, float]) -> list[dict[str, st
 def from_log(log: pathlib.Path) -> dict[str, float]:
     seen: dict[str, float] = {}
     for line in log.read_text(errors="replace").splitlines():
-        m = PASS_RE.match(line.rstrip())
+        m = PASS_RE.search(line.rstrip())
         if m:
             seen[m.group(1)] = float(m.group(2))
     return seen
 
 
+def self_test() -> int:
+    """The splitter's laws. A deal that cannot be shown to balance is a guess."""
+    bad = 0
+
+    def leg(name: str, ok: bool, detail: str = "") -> None:
+        nonlocal bad
+        print(f"  {'PASS' if ok else 'FAIL'} {name}{'' if ok else ' -- ' + detail}")
+        if not ok:
+            bad += 1
+
+    def load_of(groups: list[dict[str, str]], costs: dict[str, float], default: float) -> list[float]:
+        return [sum(costs.get(t, default) for t in g["tests"].split()) for g in groups]
+
+    # Equal costs deal evenly: six 10 s tests over two groups is 30 s each.
+    costs = {f"t{i}": 10.0 for i in range(6)}
+    groups = pack(list(costs), 2, costs)
+    loads = load_of(groups, costs, 10.0)
+    leg("equal costs deal evenly", loads == [30.0, 30.0], f"loads={loads}")
+
+    # A monster is unavoidable, but it must not drag a second test with it:
+    # 100 s + eight 1 s tests over three groups -> the monster stands alone and
+    # the other two groups split the rest evenly.
+    costs = {"monster": 100.0, **{f"t{i}": 1.0 for i in range(8)}}
+    groups = pack(list(costs), 3, costs)
+    monster = [g for g in groups if "monster" in g["tests"].split()][0]
+    others = sorted(load_of([g for g in groups if g is not monster], costs, 1.0))
+    leg("the monster is alone", monster["tests"].split() == ["monster"] and others[-1] - others[0] <= 1.0,
+        f"monster={monster['tests']} others={others}")
+
+    # An unknown test costs the MEDIAN of the table, not zero: a new test is
+    # treated as typical, so it cannot be piled into one group for free.
+    costs = {"a": 10.0, "b": 20.0}
+    groups = pack(["u1", "u2", "u3", "u4"], 2, costs)
+    loads = load_of(groups, costs, statistics.median(costs.values()))
+    leg("unknown tests cost the median", loads == [30.0, 30.0], f"loads={loads}")
+
+    # Every test exactly once, no empty group, names g1..gN, and the same input
+    # twice is the same plan (a splitter that shuffles cannot be reproduced).
+    costs = {"a": 5.0, "b": 2.0, "c": 9.0, "d": 1.0, "e": 4.0}
+    first = pack(list(costs), 6, costs)
+    second = pack(list(costs), 6, costs)
+    members = sorted(t for g in first for t in g["tests"].split())
+    leg("every test once, in every group", members == sorted(costs), f"{members}")
+    leg("no empty group", all(g["tests"] for g in first), f"{first}")
+    leg("deterministic", first == second, f"{first} != {second}")
+    leg("names are g1..gN", [g["name"] for g in first] == [f"g{i}" for i in range(1, len(first) + 1)])
+
+    # An empty selection is an empty plan, and more groups than tests is capped.
+    leg("empty selection", pack([], 4, {}) == [])
+    leg("groups capped at the test count", len(pack(["x", "y"], 8, {})) == 2)
+
+    print(f"test_costs: {'FAIL' if bad else 'PASS'} ({bad} leg(s) red)")
+    return 1 if bad else 0
+
+
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["--self-test"]:
+        return self_test()
+
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
 

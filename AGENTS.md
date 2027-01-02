@@ -2476,12 +2476,29 @@ whole ratchet. Run a pin by name when you are working on it.
 The docs promised this knob for months while the script hard-required `godot`
 on PATH, so a host that followed the docs got "godot not on PATH".
 
-**CI fans out only the full sweep.** The workflow has a `plan` job that
-resolves the selection and emits `--groups 4` (`godot_test_runner.sh
---groups N` prints a JSON matrix, split round-robin); a `test` matrix job
-then runs one group per runner. There is no timing table and no cost model.
+**How CI fans out.** The workflow has a `plan` job that resolves the selection
+and emits `--groups N` (`godot_test_runner.sh --groups N` prints a JSON
+matrix); a `test` matrix job then runs one group per runner. The matrix is
+sized from the COUNT -- `PER_GROUP_FAST=50` on a PR or push,
+`PER_GROUP_FULL=100` on a promote, capped at `MAX_GROUPS=8` -- so the narrow
+tier buys wall time with runner minutes (free on a public repo).
+
+**The DEAL is by measured cost, because a run's wall is its slowest group.**
+Round-robin by count is only fair when every test costs the same: eight
+50-test groups measured 96 s to 208 s on one run, so the run paid 255 s for a
+205 s average. `scripts/testcosts.conf` is a measured weight list (868
+entries, whole seconds, built by `python3 scripts/test_costs.py from-log
+<log>` from a real runner log -- the runner prints `PASS <name> <n>s`), and
+`--groups` deals longest-first (each test to the lightest group). A test with
+no entry costs the table's median, so a new test is typical, not free. It is a
+WEIGHT LIST, never a gate: a stale entry mis-balances a group and never fails
+a run, no per-PR edit is owed, and with no table or no `python3` the splitter
+falls back to round-robin. `python3 scripts/test_costs.py --self-test` pins
+its laws in the plan job (even dealing, a monster test standing alone, the
+median default, every test exactly once, determinism).
+
 `smoke` + one area stays a SINGLE job -- setup (checkout, Godot download,
-warm import) is ~90 s per job, so splitting a short run costs more than it
+warm import) is ~47 s per job, so splitting a short run costs more than it
 saves. `workflow_dispatch` takes `sets` and `groups` inputs for a manual
 full or partial run.
 
