@@ -1,8 +1,9 @@
-# T192-DATA-R27MY -- The five open mysteries in play
+# T193-DATA-R27MY -- The five open mysteries in play
 
 Round 27 DATA lane. PR #649 into `cairn`.
 
-Base: started from `cairn` at `77bb72ab` (after #643). Branch
+Base: started from `cairn` at `77bb72ab` (after #643), then merged latest
+`cairn` `31f87668` (after #648) into the lane. Branch
 `freebuff/story-round27-mysteries`, implementation commit `a5c6c41a`.
 
 This round places clue text for the five open mysteries at named regions,
@@ -166,8 +167,8 @@ habit). Those are the four added clues above.
 - `game/data/lore_sources/lore_gloamwood_garden_stone.tres`
 - `game/data/lore_sources/lore_deep_root_root_arch.tres`
 - `src/data/godot_data.json` (mirror refreshed)
-- `labs/tasks/reports/T192-DATA-R27MY_FIVE_MYSTERIES_IN_PLAY.md`
-- `labs/tasks/log/2027-01-02/T192-DATA-R27MY.md`
+- `labs/tasks/reports/T193-DATA-R27MY_FIVE_MYSTERIES_IN_PLAY.md`
+- `labs/tasks/log/2027-01-02/T193-DATA-R27MY.md`
 - `labs/tasks/DATA.md` (board row)
 - generated task indexes: `labs/tasks/README.md`, `labs/tasks/log/2027-01-02.md`
 

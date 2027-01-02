@@ -1,4 +1,4 @@
-# T192-DATA-R27MY -- The five open mysteries in play
+# T193-DATA-R27MY -- The five open mysteries in play
 
 Round 27 DATA lane. Listed the five open mysteries from `labs/prd-story.md`
 sec 9 and placed a reachable clue chain for each at named regions, landmarks
@@ -17,7 +17,7 @@ families, 1822 records, 8524 edges, 100 orphans/leaves, hash
 `83bb71c7690f33421a102fabeed1d72628e6d812be324f22a688c1ab7a915616`). Focused
 Godot tests (10 files), check:data, codex graph 18/18, verify:codex 19/19,
 check:docs-graph, gen_icons --check and the task gates PASS. Branch
-`freebuff/story-round27-mysteries` from `cairn` `77bb72ab`, implementation
-commit `a5c6c41a`. PR #649.
+`freebuff/story-round27-mysteries` from `cairn` `77bb72ab`, merged latest
+`cairn` `31f87668`, implementation commit `a5c6c41a`. PR #649.
 
-Report: [T192-DATA-R27MY_FIVE_MYSTERIES_IN_PLAY.md](../../reports/T192-DATA-R27MY_FIVE_MYSTERIES_IN_PLAY.md)
+Report: [T193-DATA-R27MY_FIVE_MYSTERIES_IN_PLAY.md](../../reports/T193-DATA-R27MY_FIVE_MYSTERIES_IN_PLAY.md)
