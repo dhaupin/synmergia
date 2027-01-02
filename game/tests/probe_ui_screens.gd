@@ -115,13 +115,82 @@ func _text_of(n: Control) -> String:
 	return ""
 
 
+## THE PANE, NOT THE STAGED RECT. Every staged panel is stretched FULL_RECT so a
+## player's canvas can hold it, but a UIPanel builds its body into ONE inner
+## `Panel` box at its authored size (the journal's is 500x450). Measuring against
+## the full rect judges a 500 px pane by a 1280 px frame -- and a card that fills
+## its column then reads as "100% of a wide pane" that no player ever sees. The
+## pane is the board; a screen with no pane (a full-screen menu, the HUD) keeps
+## its own rect.
+func _pane_of(node: Node) -> Control:
+	var panel := node.get_node_or_null("Panel")
+	if panel is Control:
+		var rect := (panel as Control).get_global_rect()
+		if rect.size.x > 0.0 and rect.size.y > 0.0:
+			return panel as Control
+	return null
+
+
+## A negative control for `_pane_of` + the outside-board class, run every pass: it
+## builds the shape that used to read clean and asserts the audit names it.
+func _self_check_pane_law() -> void:
+	var host := Control.new()
+	host.name = "SelfCheckHost"
+	host.position = Vector2.ZERO
+	host.size = Vector2(1280, 720)
+	root.add_child(host)
+	var pane := PanelContainer.new()
+	pane.name = "Panel"
+	pane.custom_minimum_size = Vector2(200, 200)
+	pane.size = Vector2(200, 200)
+	host.add_child(pane)
+	var stray := Label.new()
+	stray.name = "Stray"
+	stray.text = "stray"
+	stray.position = Vector2(260, 20)
+	stray.size = Vector2(80, 20)
+	host.add_child(stray)
+	await _wait_frames(3)
+	var before := _findings.size()
+	var seen_pane := _pane_of(host) == pane
+	_audit("selftest", host)
+	var fired := false
+	for i in range(before, _findings.size()):
+		if _findings[i].contains("selftest") and _findings[i].contains("outside-board"):
+			fired = true
+	var named := _findings.size() - before
+	_findings.resize(before)
+	host.queue_free()
+	await _wait_frames(1)
+	_check("the pane law reads the pane, not the host", seen_pane, "pane=200x200 host=1280x720")
+	_check("the pane law names a stray outside its pane", fired, "%d finding(s)" % named)
+
 func _audit(screen: String, node: Node) -> void:
+	var pane := _pane_of(node)
 	var board_rect := Rect2(Vector2.ZERO, Vector2.ZERO)
-	if node is Control and (node as Control).is_visible_in_tree():
+	if pane != null:
+		board_rect = pane.get_global_rect()
+	elif node is Control and (node as Control).is_visible_in_tree():
 		board_rect = (node as Control).get_global_rect()
+	print("  %s: pane=%s board=%s" % [screen,
+		("%.0fx%.0f" % [board_rect.size.x, board_rect.size.y]) if pane != null else "full-screen",
+		str(board_rect)])
+	var host_rect := Rect2(Vector2.ZERO, Vector2.ZERO)
+	if node is Control:
+		host_rect = (node as Control).get_global_rect()
 	var controls: Array[Control] = []
 	for c in node.find_children("*", "Control", true, false):
 		if c is Control:
+			if pane != null and c != pane and not pane.is_ancestor_of(c):
+				# A control the panel built OUTSIDE its pane is a stray -- that is
+				# exactly what the outside-board class is for -- UNLESS it is the
+				# modal's own scrim: a full-bleed dim layer is the backdrop, not a chip.
+				if String(c.name) == "Overlay":
+					continue
+				var cover: Rect2 = c.get_global_rect()
+				if host_rect.size.x > 0.0 and cover.size.x >= host_rect.size.x - 1.0 \
+						and cover.size.y >= host_rect.size.y - 1.0:
+					continue
 			controls.append(c)
 	var focusable := 0
 	for c in controls:
@@ -342,8 +411,10 @@ func _audit_empty_card(screen: String, node: Control) -> void:
 	if card == null:
 		print("  SKIP empty-card (the detail column drew no card on %s)" % screen)
 		return
-	print("  %s: empty-card=%.0f/%.0f (%.0f%%)" % [screen, card.size.x, column.size.x,
-		100.0 * card.size.x / maxf(1.0, column.size.x)])
+	var pane := _pane_of(node)
+	print("  %s: pane=%s empty-card=%.0f/%.0f (%.0f%%)" % [screen,
+		("%.0fx%.0f" % [pane.size.x, pane.size.y]) if pane != null else "full-screen",
+		card.size.x, column.size.x, 100.0 * card.size.x / maxf(1.0, column.size.x)])
 	# INFORMATIONAL, NOT A GATE. Every panel is staged FULL_RECT, but the
 	# journal's own inner column is ~220 px, so the card fills it on the old and
 	# the new tree alike -- a finding here could never fire (a vacuous gate). The
@@ -459,6 +530,12 @@ func _run() -> void:
 			_audit("02b_class_strip", node)
 		_drop(node)
 		await _wait_frames(2)
+
+	# THE PANE LAW MUST BE ABLE TO FIRE. A 200x200 pane inside a 1280x720 host, holding a
+	# label pushed to x=260: inside the HOST, outside the PANE. The full-rect board this
+	# probe used to measure by called that clean -- the pane board has to name it, or the
+	# tighter board is a claim with no receipt.
+	await _self_check_pane_law()
 
 	print("\n=== FINDINGS (%d) ===" % _findings.size())
 	for f in _findings:
