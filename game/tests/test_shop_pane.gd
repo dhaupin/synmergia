@@ -398,12 +398,26 @@ func _run() -> void:
 	_check("M the refusal never lands inside the price line (the total still reads)",
 		info.text.contains("total: 24") and not info.text.contains("Not enough"),
 		"info='%s'" % info.text)
+	# THE STOP SAYS WHY. A greyed Buy with no number reads as a broken button,
+	# and the press used to be the only way to learn the till said no.
+	_check("M the greyed stop states the shortfall's number",
+		buy_btn != null and buy_btn.text == "Need 4 more",
+		"text='%s'" % (buy_btn.text if buy_btn != null else "") )
+	var gold_before: int = purse.get_currency_amount("") if purse != null else 0
+	_ui.call("_on_buy_pressed")
+	await process_frame
+	_check("M a greyed stop does not fire: the press leaves the purse alone",
+		purse != null and purse.get_currency_amount("") == gold_before,
+		"gold %d -> %d" % [gold_before, purse.get_currency_amount("") if purse != null else -1])
 	stepper.value = 1
 	await process_frame
 	_check("M dropping back inside the purse relights the button and clears the line",
 		buy_btn != null and not buy_btn.disabled and (note == null or not note.visible),
 		"disabled=%s note='%s'" % [str(buy_btn.disabled if buy_btn != null else true),
 			note.text if note != null else ""])
+	_check("M inside the purse the stop reads plain 'Buy' again",
+		buy_btn != null and buy_btn.text == "Buy",
+		"text='%s'" % (buy_btn.text if buy_btn != null else "") )
 
 	# --- N. an unknown purse claims nothing ---------------------------------
 	# A pane opened with no player (a staged frame, a probe) has no purse to read.
@@ -411,6 +425,9 @@ func _run() -> void:
 	_ui.set("_player_id", "")
 	stepper.value = 2
 	await process_frame
+	_check("N a row refusal keeps the plain label (no invented number)",
+		buy_btn != null and buy_btn.text == "Buy",
+		"text='%s'" % (buy_btn.text if buy_btn != null else "") )
 	_check("N a pane with no purse makes no shortfall claim",
 		buy_btn != null and not buy_btn.disabled and (note == null or not note.visible),
 		"disabled=%s note='%s'" % [str(buy_btn.disabled if buy_btn != null else true),
