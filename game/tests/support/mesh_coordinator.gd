@@ -288,7 +288,10 @@ func _run() -> void:
 	var shard_ids: String = ",".join(ids_parts)
 	if shard_ids == "":
 		shard_ids = "none"
-	print("COORDINATOR RESULT pid=%d bus=%s ticks=%d tick_us=%d tick_p50_us=%d tick_p99_us=%d tick_max_us=%d tick_over_budget=%d route_ticks=%d route_tick_p50_us=%d route_tick_p99_us=%d route_tick_max_us=%d route_tick_over_budget=%d budget_ms=%.1f tick_gap_max_us=%d phase_ingest_max_us=%d phase_poll_max_us=%d phase_route_max_us=%d phase_publish_max_us=%d routed_total=%d dropped_total=%d by_player_total=%d by_shard_total=%d roster_messages=%d batch_max=%d shards_seen=%d roster_peak=%d registered_shards=%d roster_players=%d roster_sum=%d roster_sum_peak=%d roster_mismatch_ticks=%d handoff_ok=%d handoff_refused=%d handoff_last_id=%d shard_ids=%s rss_kb=%d rss_peak_kb=%d wall_ms=%d stall_seen=%d stall_gap_max_us=%d stall_threshold_us=%d post_stall_ticks=%d post_stall_tick_p50_us=%d post_stall_tick_p99_us=%d post_stall_tick_max_us=%d post_stall_tick_over_budget=%d recovery_ticks=%d recovery_tick_p50_us=%d recovery_tick_p99_us=%d recovery_tick_max_us=%d recovery_tick_over_budget=%d stall_expected=%d stall_count=%d recovery_windows_started=%d recovery_windows_complete=%d recovery_min_ticks=%d recovery_p99_max_us=%d recovery_max_us=%d recovery_over_total=%d tick_budget_us=%d tick_budget_deferred_ticks=%d tick_pending_mesh_max=%d tick_pending_mesh_end=%d tick_pending_route_max=%d tick_pending_route_end=%d tick_pending_publish_max=%d tick_pending_publish_end=%d pending_mesh_end_preflush=%d pending_route_end_preflush=%d pending_publish_end_preflush=%d flushed_mesh=%d flushed_routed=%d flushed_dropped=%d flushed_roster=%d" % [
+	# Seam band read counters (T0G33P-SYN-8ZKNJ): the read stage's own numbers,
+	# reported beside the tick so a seam cost is attributable without a profiler.
+	var _band_stats: Dictionary = _coord.get_coordinator_stats()
+	print("COORDINATOR RESULT pid=%d bus=%s ticks=%d tick_us=%d tick_p50_us=%d tick_p99_us=%d tick_max_us=%d tick_over_budget=%d route_ticks=%d route_tick_p50_us=%d route_tick_p99_us=%d route_tick_max_us=%d route_tick_over_budget=%d budget_ms=%.1f tick_gap_max_us=%d phase_ingest_max_us=%d phase_poll_max_us=%d phase_route_max_us=%d phase_publish_max_us=%d routed_total=%d dropped_total=%d by_player_total=%d by_shard_total=%d roster_messages=%d batch_max=%d shards_seen=%d roster_peak=%d registered_shards=%d roster_players=%d roster_sum=%d roster_sum_peak=%d roster_mismatch_ticks=%d handoff_ok=%d handoff_refused=%d handoff_last_id=%d shard_ids=%s band_requests=%d band_forwarded=%d band_replies=%d band_rows=%d band_bytes=%d band_refused=%d band_deferred=%d band_budget_us=%d band_us_max=%d rss_kb=%d rss_peak_kb=%d wall_ms=%d stall_seen=%d stall_gap_max_us=%d stall_threshold_us=%d post_stall_ticks=%d post_stall_tick_p50_us=%d post_stall_tick_p99_us=%d post_stall_tick_max_us=%d post_stall_tick_over_budget=%d recovery_ticks=%d recovery_tick_p50_us=%d recovery_tick_p99_us=%d recovery_tick_max_us=%d recovery_tick_over_budget=%d stall_expected=%d stall_count=%d recovery_windows_started=%d recovery_windows_complete=%d recovery_min_ticks=%d recovery_p99_max_us=%d recovery_max_us=%d recovery_over_total=%d tick_budget_us=%d tick_budget_deferred_ticks=%d tick_pending_mesh_max=%d tick_pending_mesh_end=%d tick_pending_route_max=%d tick_pending_route_end=%d tick_pending_publish_max=%d tick_pending_publish_end=%d pending_mesh_end_preflush=%d pending_route_end_preflush=%d pending_publish_end_preflush=%d flushed_mesh=%d flushed_routed=%d flushed_dropped=%d flushed_roster=%d" % [
 		OS.get_process_id(), bus_id, ticks, ticks, p50, p99, worst,
 		_over_budget, route_ticks, route_p50, route_p99, route_worst,
 		_route_over_budget, budget_final, _tick_gap_max_us,
@@ -299,7 +302,12 @@ func _run() -> void:
 		int(st_end.get("roster_messages", 0)), int(st_end.get("batch_max", 0)),
 		_shards_seen, _roster_peak, int(st_end.get("registered_shards", 0)),
 		int(st_end.get("roster_players", 0)), _handoff_roster_sum, _roster_sum_peak, _roster_mismatch_ticks, _handoff_ok,
-		_handoff_refused, _handoff_last_id, shard_ids, _rss_kb,
+		_handoff_refused, _handoff_last_id, shard_ids,
+		int(_band_stats.get("band_requests", 0)), int(_band_stats.get("band_forwarded", 0)),
+		int(_band_stats.get("band_replies", 0)), int(_band_stats.get("band_rows", 0)),
+		int(_band_stats.get("band_bytes", 0)), int(_band_stats.get("band_refused", 0)),
+		int(_band_stats.get("band_deferred", 0)), int(_band_stats.get("band_budget_us", 0)),
+		int(_band_stats.get("band_us_max", 0)), _rss_kb,
 		_rss_peak_kb, wall_ms, int(_stall_seen), _stall_gap_max_us, _stall_gap_us,
 		post_ticks, post_p50, post_p99, post_worst, _post_stall_over_budget,
 		rec_ticks, rec_p50, rec_p99, rec_worst, _recovery_over_budget,

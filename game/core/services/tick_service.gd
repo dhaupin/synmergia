@@ -257,6 +257,11 @@ func _on_tick() -> void:
 	_tick_number += 1
 	tick_started.emit(_tick_number)
 
+	# SEAM: one drain per tick for the borrowed band. The read law lives in
+	# SeamBand; this is its production caller. A boot with no seam partner pays
+	# one partner lookup and returns.
+	_seam_pump()
+
 	# Mark tree as writable during tick
 	_is_read_only = false
 
@@ -1055,6 +1060,94 @@ func _flatten_aoi_diff(aoi_diff: Dictionary) -> Array:
 				result.append(entry)
 	return result
 
+## === Seam band reads (T0G33P-SYN-8ZKNJ) ===
+## The read half of the seam law. `SeamBand` owns the law, the row selection and
+## the two mesh doors; these are the production callers: `_seam_pump` drains the
+## shard topic once per tick (applying answers, serving the neighbour's asks) and
+## `_seam_merge` asks for the foreign band of a client whose box crosses it.
+var _seam_reader = null
+var _seam_owner = null
+var _seam_partner: String = ""
+var _seam_topic: String = ""
+var _seam_rows_merged: int = 0
+var _seam_crossings: int = 0
+
+
+func _seam_shard_id() -> String:
+	var sm := get_node_or_null("/root/ShardManager")
+	if sm == null:
+		return ""
+	return str(sm.get("shard_id"))
+
+
+func _seam_merge(player_id: String, aoi_box: Array, result: Dictionary) -> void:
+	if _seam_reader == null or _seam_partner.is_empty():
+		return
+	var sid := _seam_shard_id()
+	if sid.is_empty():
+		return
+	var foreign: Array = SeamBand.foreign_box(aoi_box, SeamBand.seam_chunk(CHUNK_SIZE), SeamBand.own_west(sid, _seam_partner))
+	if foreign.is_empty():
+		return
+	_seam_crossings += 1
+	var coord := get_node_or_null("/root/CoordinatorService")
+	if coord == null:
+		return
+	_seam_reader.request(coord.bus(), sid, _seam_partner, "", foreign, player_id)
+	for entry in _seam_reader.borrowed_rows(player_id):
+		var key := SeamBand.chunk_key_of_row(entry, CHUNK_SIZE)
+		if key.is_empty():
+			continue
+		if not result.has(key):
+			result[key] = []
+		(result[key] as Array).append(entry)
+		_seam_rows_merged += 1
+
+
+## One drain per tick: apply the answers (seat half) and serve the neighbour's
+## asks (owner half). Nothing happens on a boot with no seam partner.
+func _seam_pump() -> void:
+	var coord := get_node_or_null("/root/CoordinatorService")
+	if coord == null or not coord.has_method("seam_partner"):
+		return
+	var sid := _seam_shard_id()
+	if sid.is_empty():
+		return
+	var partner := str(coord.seam_partner(sid))
+	if partner.is_empty():
+		return
+	var b = coord.bus()
+	if b == null:
+		return
+	if _seam_reader == null or _seam_partner != partner:
+		_seam_reader = SeamBand.Reader.new()
+		_seam_owner = SeamBand.Owner.new()
+		_seam_partner = partner
+		_seam_topic = str(coord.shard_topic(sid)) if coord.has_method("shard_topic") else "coordinator:shard:" + sid
+		b.subscribe(_seam_topic)
+	for raw in b.poll(_seam_topic):
+		if not (raw is Dictionary):
+			continue
+		var msg: Dictionary = raw
+		match str(msg.get("kind", "")):
+			SeamBand.MSG_REQUEST:
+				_seam_owner.serve(b, msg, _state_tree, CHUNK_SIZE, sid)
+			SeamBand.MSG_REPLY:
+				_seam_reader.apply(msg)
+			SeamBand.MSG_REFUSED:
+				_seam_reader.apply(msg)
+
+
+## The seam's counters (a test or a harness reads the same numbers a log does).
+func get_seam_stats() -> Dictionary:
+	return {
+		"partner": _seam_partner,
+		"rows_merged": _seam_rows_merged,
+		"crossings": _seam_crossings,
+		"reader": _seam_reader.counters() if _seam_reader != null else {},
+		"owner": _seam_owner.counters() if _seam_owner != null else {},
+	}
+
 ## Get LOD level for a client (0 = full detail, 1 = summary).
 ## Under high flywheel load the server degrades detail globally: a real,
 ## deterministic lever (per-client distance tiering arrives with client
@@ -1215,6 +1308,11 @@ func _compute_aoi_diff(client_id: int) -> Dictionary:
 				bucket.append(it[1])
 			result[ck] = bucket
 
+	# SEAM: the box may span chunks this shard does not own, and the local index
+	# has nothing for them. The seat borrows that band from the shard that owns
+	# it (one ask in flight per peer). A refused read leaves the foreign half
+	# ABSENT and counted -- never stale rows from an older answer.
+	_seam_merge(player_id, aoi_box, result)
 	return result
 
 
