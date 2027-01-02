@@ -28,7 +28,13 @@ signal panel_closed()
 ## palette veil), so it adds no layout height and hides nothing. An empty
 ## path keeps the plain panel surface.
 const CardArtScript = preload("res://ui/components/card_art.gd")
-const INTERIOR_TOP_VEIL := 0.6
+## How much of a pane's interior painting the header band hides. The veil is a
+## two-stop gradient (top -> foot), so this value is the alpha where the TITLE,
+## the tab row and the gold line sit. At 0.6 the painting showed through at 40%
+## under the header and the "Sell" tab stop read grey-on-pale (1280x720 frame,
+## the shop board): a secondary label needs a flat field, not a picture. 0.82
+## leaves the room visible in the middle of the pane, where no text sits.
+const INTERIOR_TOP_VEIL := 0.82
 const INTERIOR_FOOT_VEIL := 0.94
 const INTERIOR_FOCUS := Vector2(0.5, 0.4)
 var _interior_art_path: String = ""
