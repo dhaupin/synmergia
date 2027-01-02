@@ -276,13 +276,13 @@ func _run() -> void:
 	var blow_before: int = _hp(tank)
 	var blow_frames: int = 0
 	var engaged: bool = false
-	# The tap goes out BEFORE the watch loop, and engagement is read from the
-	# boss's HP every frame AND once more after the loop. The first cut asked
-	# `engaged` before issuing the tap inside the loop, so a boss swing that
-	# ended the loop in its first frame or two left the tap's damage unobserved
-	# and leg E red with "engage: boss HP 450/450" on a fight that really was
-	# engaged (CI g4: blow 190 -> 145 in 0.0 sim s, mend true).
-	_try_basic(tank, boss)
+	# Engagement is a fact about the boss's HP, so it is read every frame AND
+	# once more after the loop. The first cut assigned it once per frame and
+	# only while `not engaged`, so a boss swing that ended the loop in its
+	# first frame or two left the tap's damage unobserved and leg E red on a
+	# fight that really was engaged (CI g4: blow 190 -> 145 in 0.0 sim s,
+	# mend true). The tap's TIMING is unchanged on purpose: moving it ahead
+	# of the loop engaged the boss earlier and cost the tank the HP leg F needs.
 	while blow_frames < E_BLOW_FRAMES and not _dead(tank) and not _dead(boss) and _hp(tank) >= blow_before:
 		await physics_frame
 		blow_frames += 1

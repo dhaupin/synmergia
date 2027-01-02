@@ -35,10 +35,11 @@ fight was engaged; the measurement was not.
 
 ## The fix
 
-- The tap is issued BEFORE the watch loop, so engagement is on the wire before
-  the boss can end the loop.
 - Engagement is read every frame (`engaged = engaged or ...`) AND once more
-  after the loop, because the tap's damage can land after the blow.
+  after the loop, because the tap's damage can land after the blow. The tap's
+  TIMING is unchanged: an earlier cut moved it ahead of the loop, which engaged
+  the boss sooner and cost the tank the HP leg F needs (g2 went red on leg F,
+  tank dead at 22.5 sim s), so the minimal observation fix is the one kept.
 - The leg's message now prints the boss's HP AT THE BLOW and `engaged=`, so the
   next red says which half failed instead of printing the pre-fight 450/450.
 
