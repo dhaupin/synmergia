@@ -20,6 +20,6 @@ objectives = [{"id": "read_hearth_note", "type": 4, "target": "lore_root_camp_he
 rewards = [{"type": "gold", "id": "", "quantity": 65}, {"type": "experience", "id": "", "quantity": 150}]
 gold_reward = 65
 xp_reward = 150
-completion_reaction = "The hearth note is read, and the camp shelf knows what to mend."
+completion_reaction = "The hearth note is read. The glow tide is the Deep Root breathing, and someone is still counting the answers."
 icon_path = "res://icons/quests/waypoint.png"
 map_marker = "explore"

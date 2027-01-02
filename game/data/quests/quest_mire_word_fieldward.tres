@@ -22,6 +22,6 @@ gold_reward = 100
 xp_reward = 250
 faction_reward = "faction_human"
 faction_amount = 25
-completion_reaction = "The drovers will know the marsh road is open. The Human Alliance will hear the Drowned Causeway was kept."
+completion_reaction = "The drovers will know the marsh road is open. Word of the causeway reaches the Alliance by nightfall."
 icon_path = "res://icons/quests/wolf_hunt.png"
 map_marker = "kill"

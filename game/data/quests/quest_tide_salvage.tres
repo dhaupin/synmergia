@@ -20,6 +20,7 @@ rewards = [{"type": "gold", "id": "", "quantity": 2000}, {"type": "experience", 
 reward_choice_count = 0
 gold_reward = 2000
 xp_reward = 5000
+completion_reaction = "The tithe is hauled off the drag and the tide lets go of the fibers. Fenwick marks the deck repaired. \"What the sea keeps standing near, it gives back. It kept hauling because hauling is what it woke to do.\""
 next_quest_id = "quest_sentinel_wake"
 previous_quest_id = ""
 icon_path = "res://icons/quests/tide_salvage.png"

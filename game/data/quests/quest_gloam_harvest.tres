@@ -17,5 +17,6 @@ objectives = [{"id": "collect_gloam", "type": 1, "target": "Gloam Spore", "count
 rewards = [{"type": "gold", "id": "", "quantity": 90}, {"type": "experience", "id": "", "quantity": 140}, {"type": "item", "id": "item_quest_gloam_vial", "quantity": 1, "chance": 1.0}]
 gold_reward = 90
 xp_reward = 140
+completion_reaction = "Six spores, sealed in wax. The herbalist turns the jar to the lamp. \"They glow from the inside. Whatever the Bloom is doing, it is still doing it softly.\""
 icon_path = "res://icons/quests/gloamwood_ledger.png"
 map_marker = "collect"

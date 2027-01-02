@@ -33,6 +33,9 @@ const GEAR_ASSET := "res://data/models/gear/%s.tres"
 const SWORD := "item_gear_sword_canon"
 const CLOAK := "item_gear_cloak_canon"
 const SMITHY_SHELF := "vendor_smithy_iron"
+const HUMAN_SHELF := "vendor_quartermaster_human"
+const HUMAN_NPC := "npc_haven_quartermaster"
+const ARMOR_CHEST := "arm_guardian_chest"
 const HUNT := "quest_wolves_hunt"
 ## Six pieces ride the dungeon tables; 400 rolls at their authored rates make a
 ## miss astronomically unlikely (the worst is 0.08 -> p(no hit) ~ 1e-15).
@@ -313,5 +316,53 @@ func _run() -> void:
 	var named := _unauthored(control_ids, doors)
 	_check(named.size() == 1 and str(named[0]) == "item_gear_probe_orphan",
 		"the sweep names an item that no door names", str(named))
+
+	# --- H. the Haven Wall Plate has a named shelf door, and the till delivers it.
+	var human_shelf = load("res://data/npc_offerings/%s.tres" % HUMAN_SHELF)
+	var human_npc = load("res://data/npc/%s.tres" % HUMAN_NPC)
+	var has_row := false
+	var row_rank := -1
+	if human_shelf != null:
+		for entry in human_shelf.catalog_items:
+			if entry is Dictionary and str(entry.get("item_id", "")) == ARMOR_CHEST:
+				has_row = true
+				row_rank = int(entry.get("min_rank", 0))
+	_check(human_shelf != null and human_npc != null and has_row and row_rank == 2,
+		"the Haven Wall Plate is named on the Haven Alliance Stores shelf at Honoured",
+		"row=%s rank=%d" % [str(has_row), row_rank])
+	if has_row and human_shelf != null and human_npc != null:
+		var pid := "arm_guardian_source_buyer"
+		var bag := InventoryComponent.new()
+		bag.set_owner_id(pid)
+		root.add_child(bag)
+		inv_svc.register_inventory(pid, bag)
+		bag.add_gold(5000)
+		var es: Node = root.get_node_or_null("EntityService")
+		var E: GDScript = load("res://core/entities/entity.gd")
+		var hero = E.new()
+		hero.entity_id = pid
+		hero.display_name = pid
+		hero.level = 10
+		hero.entity_type = E.EntityType.PLAYER
+		root.add_child(hero)
+		if es != null and es.has_method("register_entity"):
+			es.register_entity(hero, null, pid)
+		elif es != null:
+			es._entities[pid] = hero
+		var fsvc: Node = root.get_node_or_null("FactionManager")
+		if fsvc != null:
+			fsvc.set_reputation(pid, "faction_human", 250)
+		var vendor = load("res://core/services/vendor_service.gd").singleton()
+		var gold_before: int = bag.get_gold()
+		var r: Dictionary = vendor.buy_item(pid, human_shelf, human_npc, ARMOR_CHEST, 1)
+		_check(bool(r.get("success", false)), "an Honoured level-10 hero buys the Haven Wall Plate from Maren",
+			str(r.get("message", "")))
+		_check(_count(bag, ARMOR_CHEST) == 1, "the purchased Haven Wall Plate is in the bag",
+			"count=%d" % _count(bag, ARMOR_CHEST))
+		_check(bag.get_gold() < gold_before, "the plate purchase charged gold",
+			"%d -> %d" % [gold_before, bag.get_gold()])
+		inv_svc.unregister_inventory(pid)
+		inv_svc.persist_inventory(pid)
+		bag.queue_free()
 
 	_finish()

@@ -19,5 +19,6 @@ objectives = [{"id": "kill_rooting_boars", "type": 0, "target": "Thistle Boar", 
 rewards = [{"type": "gold", "id": "", "quantity": 70}, {"type": "experience", "id": "", "quantity": 160}, {"type": "item", "id": "tea_mooncap_steep", "quantity": 1, "chance": 1.0}]
 gold_reward = 70
 xp_reward = 160
+completion_reaction = "Four boars down and the beds are yours to sow. The herbalist rakes the soil back over. \"The bulbs they ate were the old strain, the kind that grows where the Bloom is patient. The boars have worse taste than we thought.\""
 icon_path = "res://icons/quests/wolf_hunt.png"
 map_marker = "kill"

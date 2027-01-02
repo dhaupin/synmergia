@@ -18,6 +18,7 @@ objectives = [{"id": "down_the_nestmaw", "type": 0, "target": "Nestmaw of Gull I
 rewards = [{"type": "gold", "id": "", "quantity": 320}, {"type": "experience", "id": "", "quantity": 900}]
 gold_reward = 320
 xp_reward = 900
+completion_reaction = "The shell is heavy and the pearls are clean. The ferryman turns the shell over. \"A nestmaw is a gull that ate well for too many seasons. The old survey said the shoal would grow them brave.\""
 next_quest_id = ""
 previous_quest_id = "quest_gull_landing"
 icon_path = "res://icons/quests/pearl_dive.png"

@@ -22,5 +22,6 @@ rewards = [{"type": "gold", "id": "", "quantity": 120}, {"type": "experience", "
 reward_choice_count = 0
 gold_reward = 120
 xp_reward = 150
+completion_reaction = "Three crates on the headland before the turn. The ferry crew splits the freight coin and tells the old story: the barque run had a schedule, and the schedule was posted for boats that had not arrived yet."
 icon_path = "res://icons/quests/wreck.png"
 map_marker = "collect"

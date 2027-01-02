@@ -17,5 +17,6 @@ objectives = [{"id": "collect_tusks", "type": 1, "target": "Thistle Tusk", "coun
 rewards = [{"type": "gold", "id": "", "quantity": 150}, {"type": "experience", "id": "", "quantity": 260}]
 gold_reward = 150
 xp_reward = 260
+completion_reaction = "Six tusks on the elder's table. The boar came down when the mast crop failed, and the old survey marked this meadow as good grain ground. The hedge is the elder's side of that line."
 icon_path = "res://icons/quests/wolf_hunt.png"
 map_marker = "kill"

@@ -16,6 +16,7 @@ max_level = 5
 objectives = [{"id": "talk_elder", "type": 5, "target": "npc_village_elder", "count": 1}]
 rewards = [{"type": "experience", "id": "", "quantity": 50}]
 xp_reward = 50
+completion_reaction = "The elder looks at the tablet at your belt and smiles. \"You are a tablet-bearer. That means the world still answers to someone. It has been a long time since it answered.\""
 next_quest_id = "quest_main_teachings"
 auto_complete = false
 icon_path = "res://icons/quests/awakening.png"

@@ -19,6 +19,7 @@ objectives = [{"id": "kill_moths", "type": 0, "target": "Gloam Whisp Moth", "cou
 rewards = [{"type": "gold", "id": "", "quantity": 120}, {"type": "experience", "id": "", "quantity": 220}]
 gold_reward = 120
 xp_reward = 220
+completion_reaction = "The swarm thins and the meadow edge goes quiet. What the moths were turning to grows in the cold at the treeline. The Bloom was feeding them."
 next_quest_id = "quest_forest_edge_watch"
 icon_path = "res://icons/quests/wolf_hunt.png"
 map_marker = "kill"
