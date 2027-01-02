@@ -43,6 +43,7 @@ const PID_LIVE := "acct_polarity_live"
 const PID_BLIND := "acct_polarity_blind"
 const PID_GM := "acct_polarity_gm"
 const PID_RECEIPT := "acct_polarity_receipt"
+const PID_GM_CLASS := "acct_polarity_gm_class"
 const PID_ADMIN := "acct_polarity_admin"
 const ITEM_ID := "item_event_xp_token"
 
@@ -79,8 +80,55 @@ func _run() -> void:
 	_leg_the_dead_doors_are_gone()
 	_leg_permission_reads_the_levels()
 	_leg_an_exempt_body_is_exempt()
+	_leg_the_level_door_reads_the_role_gate()
 	_leg_not_applicable_is_not_a_violation()
 	_finish()
+
+
+## A stand-in for a GM seat's entity: the class gate reads the class off the
+## REGISTERED body, which is how a live GM seat is known.
+class GMSeat extends Node:
+	var entity_id: String = ""
+	var display_name: String = "GM Probe"
+	var character_class: String = ""
+	var entity_type: int = 0
+
+
+## L9 -- the level door answers the ROLE GATE, not a constant. It returned
+## `PLAYER_LEVEL` for every id, so `PermissionManager`'s audit record stamped a
+## GM's own action as a player's, and any caller of the door (the admin shell's
+## fallback) graded a GM as level 0.
+func _leg_the_level_door_reads_the_role_gate() -> void:
+	_legs += 1
+	var es: Node = root.get_node_or_null("EntityService")
+	var pm: Node = root.get_node_or_null("PermissionManager")
+	if es == null or pm == null:
+		_fail("L9 EntityService / PermissionManager are not reachable")
+		return
+	var body := GMSeat.new()
+	body.entity_id = PID_GM_CLASS
+	body.character_class = "gm_human"
+	es.register_entity(body, null, PID_GM_CLASS)
+	var admin_level: int = int(GameConfig.Security.ADMIN_LEVEL)
+	var player_level: int = int(GameConfig.Security.PLAYER_LEVEL)
+	var gm_on_the_door: int = _security.get_player_permission_level(PID_GM_CLASS)
+	var gm_on_the_gate: int = int(pm.get_player_level(PID_GM_CLASS))
+	var plain_on_the_door: int = _security.get_player_permission_level(PID_CLEAN)
+	_check(gm_on_the_door == admin_level,
+			"L9 the level door grades a GM-class seat at ADMIN",
+			"L9 the level door answered %d for a GM-class seat (ADMIN is %d) -- the one admin reads as a player" % [gm_on_the_door, admin_level])
+	_check(gm_on_the_gate == admin_level,
+			"L9 the role gate still grades the same GM at ADMIN",
+			"L9 the role gate answered %d for a GM-class seat (ADMIN is %d)" % [gm_on_the_gate, admin_level])
+	_check(plain_on_the_door == player_level,
+			"L9 the level door does not over-grant a plain seat",
+			"L9 the level door answered %d for a plain id (PLAYER is %d)" % [plain_on_the_door, player_level])
+	pm.execute_secured(PID_GM_CLASS, "probe_action")
+	var rows: Array = pm.get_audit_log(5, PID_GM_CLASS)
+	var stamped: int = int((rows[0] as Dictionary).get("admin_level", -1)) if rows.size() > 0 else -1
+	_check(rows.size() > 0 and stamped == admin_level,
+			"L9 the audit record names the GM act at ADMIN",
+			"L9 the audit record stamped admin_level %d for a GM's own action (ADMIN is %d, rows=%d)" % [stamped, admin_level, rows.size()])
 
 
 func _on_exploit(player_id: String, exploit_type: String, _details: Dictionary) -> void:

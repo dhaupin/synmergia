@@ -96,7 +96,7 @@ const ALLOWLIST := {
 # carries the shortest form of the law. No UI screen entered the closure --
 # AUTOLOAD_CLOSURE_BANNED is clean.
 # labs/tasks/log/2027-01-02/T0G3AM-SYN-C347A.md
-const AUTOLOAD_CLOSURE_LINE_CEILING := 131846
+const AUTOLOAD_CLOSURE_LINE_CEILING := 131853
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [
