@@ -15,8 +15,14 @@ static var admin_ids_override: Array = []
 ## Leave the receipt for a refused item-duplication add: the durable `ADMIN:`
 ## log line, then one `ADMIN_ALERT` per admin. `admin_ids` overrides the live
 ## audience (the test seam); empty means "ask the role gate".
-static func refusal(player_id: String, item_id: String, quantity: int, per_minute: int) -> void:
-	var message := "Item duplication refused: %s -> %s x%d (%d in 60s)" % [player_id, item_id, quantity, per_minute]
+##
+## A receipt quotes the WINDOW THAT FIRED and nothing it does not know: the
+## per-item meter passes its count, and a GATE refusal passes -1 plus the gate
+## code -- there is no per-item count then, and a 0 read as "nothing happened"
+## while 120 creations had been refused.
+static func refusal(player_id: String, item_id: String, quantity: int, per_minute: int, gate_code: String = "") -> void:
+	var fired: String = ("%d in 60s" % per_minute) if per_minute >= 0 else ("gate: %s" % (gate_code if gate_code != "" else "unknown"))
+	var message := "Item duplication refused: %s -> %s x%d (%s)" % [player_id, item_id, quantity, fired]
 	GameLog.warn("ADMIN: " + message)
 	var ns = _autoload("NotificationService")
 	if ns == null:
@@ -27,7 +33,7 @@ static func refusal(player_id: String, item_id: String, quantity: int, per_minut
 			message,
 			"SecurityService",
 			"sec_refused:%s:%s:%s" % [admin_id, player_id, item_id],
-			{"player_id": player_id, "item_id": item_id, "quantity": quantity, "per_minute": per_minute},
+			{"player_id": player_id, "item_id": item_id, "quantity": quantity, "per_minute": per_minute, "gate_code": gate_code},
 			admin_id
 		)
 

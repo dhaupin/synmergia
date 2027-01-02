@@ -43,6 +43,7 @@ const PID_LIVE := "acct_polarity_live"
 const PID_BLIND := "acct_polarity_blind"
 const PID_GM := "acct_polarity_gm"
 const PID_RECEIPT := "acct_polarity_receipt"
+const PID_GM_CHAIN := "acct_polarity_gm_class"
 const PID_ADMIN := "acct_polarity_admin"
 const ITEM_ID := "item_event_xp_token"
 
@@ -79,8 +80,80 @@ func _run() -> void:
 	_leg_the_dead_doors_are_gone()
 	_leg_permission_reads_the_levels()
 	_leg_an_exempt_body_is_exempt()
+	_leg_the_receipt_quotes_the_window_that_fired()
+	_leg_a_gm_class_seat_is_exempt()
 	_leg_not_applicable_is_not_a_violation()
 	_finish()
+
+
+## A stand-in for a GM seat's entity: `PermissionManager.is_gm` reads the class
+## off the REGISTERED body, which is how a live GM seat is known.
+class GMSeat extends Node:
+	var entity_id: String = ""
+	var display_name: String = "GM Probe"
+	var character_class: String = ""
+	var entity_type: int = 0
+
+
+## L2c -- the receipt quotes the WINDOW THAT FIRED, never a count it does not
+## have. On a live server the receipt read "(0 in 60s)" while 120 creations had
+## been refused: the gate branch passed a literal 0 for a per-item count the
+## cross-id gate never measured.
+func _leg_the_receipt_quotes_the_window_that_fired() -> void:
+	_legs += 1
+	var Receipt = load("res://core/services/security_receipt.gd")
+	var ns: Node = root.get_node_or_null("NotificationService")
+	if ns == null:
+		_fail("L2c NotificationService is not reachable, so the receipt cannot be observed")
+		return
+	Receipt.admin_ids_override = [PID_ADMIN]
+	ns.notification_sent.connect(_on_notification)
+	_receipts.clear()
+	Receipt.refusal(PID_RECEIPT, ITEM_ID, 1, 7)
+	Receipt.refusal(PID_RECEIPT, ITEM_ID, 1, -1, "gate_denied")
+	ns.notification_sent.disconnect(_on_notification)
+	var meter := false
+	var gate := false
+	var zero := false
+	for row in _receipts:
+		var msg: String = str(row["message"])
+		meter = meter or msg.contains("(7 in 60s)")
+		gate = gate or msg.contains("gate: gate_denied")
+		zero = zero or msg.contains("(0 in 60s)")
+	_check(meter, "L2c a meter refusal quotes its own count", "L2c the meter receipt did not quote 7 in 60s: %s" % JSON.stringify(_receipts))
+	_check(gate, "L2c a gate refusal names the gate that fired", "L2c the gate receipt did not name the gate: %s" % JSON.stringify(_receipts))
+	_check(not zero, "L2c no receipt claims '0 in 60s' for a gate refusal", "L2c a gate refusal still printed a zero per-minute count")
+
+
+## L7b -- the exemption comes from the ROLE GATE, not from a flag a caller sets:
+## a GM-class seat is admin (`PermissionManager`), and the seat's own registration
+## marks it exempt -- so a GM's creations write no receipt at all.
+func _leg_a_gm_class_seat_is_exempt() -> void:
+	_legs += 1
+	var es: Node = root.get_node_or_null("EntityService")
+	var pm: Node = root.get_node_or_null("PermissionManager")
+	var ns: Node = root.get_node_or_null("NotificationService")
+	if es == null or pm == null or ns == null:
+		_fail("L7b EntityService / PermissionManager / NotificationService are not reachable")
+		return
+	var body := GMSeat.new()
+	body.entity_id = PID_GM_CHAIN
+	body.character_class = "gm_human"
+	es.register_entity(body, null, PID_GM_CHAIN)
+	_check(bool(pm.is_gm(PID_GM_CHAIN)), "L7b a GM-class seat is a GM", "L7b PermissionManager did not read the GM class off the registered body")
+	_check(bool(pm.is_admin(PID_GM_CHAIN)), "L7b a GM-class seat is an admin", "L7b the GM class did not grant admin")
+	_acs.register_player(PID_GM_CHAIN)
+	_check(bool(_acs.is_exempt(PID_GM_CHAIN)), "L7b the seat's own registration exempts it", "L7b register_player left the GM unexempt")
+	load("res://core/services/security_receipt.gd").admin_ids_override = [PID_ADMIN]
+	ns.notification_sent.connect(_on_notification)
+	_receipts.clear()
+	var verdict: Dictionary = {}
+	for i in int(GameConfig.Security.MAX_ITEMS_PER_MINUTE) + 5:
+		verdict = _security.check_item_duplication(PID_GM_CHAIN, ITEM_ID, 1)
+	ns.notification_sent.disconnect(_on_notification)
+	_check(verdict.get("code", "") == "exempt", "L7b a GM creating items reads exempt", "L7b a GM read %s instead of exempt" % str(verdict.get("code", "")))
+	_check(_receipts.is_empty(), "L7b nothing is logged or toasted for a GM", "L7b a GM's creations left %d receipt(s): %s" % [_receipts.size(), JSON.stringify(_receipts)])
+	_acs.set_movement_exempt(PID_GM_CHAIN, false)
 
 
 func _on_exploit(player_id: String, exploit_type: String, _details: Dictionary) -> void:

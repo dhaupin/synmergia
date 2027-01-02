@@ -393,7 +393,10 @@ func check_item_duplication(player_id: String, item_id: String, quantity_change:
 			"gate_code": str(gate_result.get("code", "")),
 		}
 		_report_exploit(player_id, "item_duplication", gate_detail)
-		_receipt_refusal(player_id, item_id, quantity_change, 0)
+		# The GATE refused, so there is no per-item count to quote: the window
+		# that fired is the cross-id envelope, and a receipt reading
+		# "(0 in 60s)" told the admin that nothing had happened.
+		_receipt_refusal(player_id, item_id, quantity_change, -1, str(gate_result.get("code", "")))
 		return _check_verdict(CHECK_CHEAT, gate_detail)
 
 	# Track item creation rate
@@ -448,10 +451,12 @@ func _permission_predicate(_action: String, context: Dictionary) -> bool:
 	return int(context.get("player_level", -1)) >= int(context.get("required_level", 0))
 
 ## Loaded on first refusal, never preloaded -- the boot closure counts preloads.
-func _receipt_refusal(player_id: String, item_id: String, quantity: int, per_minute: int) -> void:
+## `per_minute` is -1 when the GATE refused (the cross-id envelope fired,
+## so no per-item count applies); `gate_code` names it in that case.
+func _receipt_refusal(player_id: String, item_id: String, quantity: int, per_minute: int, gate_code: String = "") -> void:
 	if _receipt_script == null:
 		_receipt_script = load("res://core/services/security_receipt.gd")
-	_receipt_script.refusal(player_id, item_id, quantity, per_minute)
+	_receipt_script.refusal(player_id, item_id, quantity, per_minute, gate_code)
 
 
 ## Internal: Report exploit
