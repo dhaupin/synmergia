@@ -1152,6 +1152,42 @@ same law applies to every stub: when a real service grows a gate, the stub that
 replaces it needs the gate's answer, or the profile using the stub dies at the
 door rather than at the feature.
 
+## A moderation chain has three switches, and each is a place it can be dead
+
+The auto-response chain -- `AntiCheatService.cheat_detected` ->
+`SecurityService.report_anticheat_finding` -> `exploit_detected` ->
+`AutoResponseService` -> admin alert / ban ledger -- was wired end to end and
+had **two** independent off switches plus no floor under the third
+(T172-SYN-G1C90). All three are worth knowing, because each one alone makes a
+detection vanish while the code reads as working:
+
+- **`GameConfig.AutoResponse.ENABLED` was `false`**, so `_on_exploit_detected`
+  returned on its first line: the counter never moved, no moderator heard, and
+  the ban legs could not run. It is ON now. Counting and ALERTING are the
+  observability half and cost an honest player nothing; the punitive half stays
+  opt-in per exploit type (`AUTO_BAN_*`, all false).
+- **The four RESPONSE rules registered with `default_allow = false`**, and
+  nothing anywhere granted them -- so even switched on, the RulesEngine answered
+  "not allowed" for every finding and no handler ran. A rule that denies by
+  default with no override is a gate nobody can open, which is the same defect
+  class as the switch. They default to ALLOW, and a shard that wants
+  auto-response off denies the rule at its own scope
+  (`Scope.flip(rule, PREDICATE_GATED)`, honoured by `_evaluate_top_wins`).
+- **A ban had no confirmation floor.** `SPEEDHACK_CONFIRMATIONS_REQUIRED` is a
+  const, and a typo of `1` with an `AUTO_BAN_*` flag on would ban a player on a
+  single false positive. `AutoResponseService.MIN_BAN_CONFIRMATIONS` (2) is
+  enforced in CODE (`_ban_confirmations` clamps and logs the refusal), because
+  the floor must not be something a config edit can lower.
+
+`test_anticheat_escalation` (set `[net]`) drives the REAL seam -- a sustained
+50 m/s violation through `validate_movement` -- and pins all four directions:
+the count climbs, an ADMIN alert reaches `NotificationService` (a broadcast
+travels on `notification_received`, not `notification_sent`), the threshold
+writes the ban row and character select refuses it by name, and the disabled
+control drops everything. Each of the three guards was removed in turn and the
+suite went red for the named leg (6 / 2 / 1 failures), which is the receipt that
+the legs measure the guards and not the harness.
+
 ## The task store has ONE honest door: `scripts/tasks_gate.sh`
 
 `npx @creadev.org/tasks@0.5.0 <verb>` executes NOTHING and exits 0. The package

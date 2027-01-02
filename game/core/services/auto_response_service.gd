@@ -42,6 +42,18 @@ const _kv_prefix := "auto_response:"
 ## Track if auto-response is enabled
 var _enabled: bool = false
 
+## Set once, the first time a finding arrives while the service is disabled.
+## A dormant brain used to be invisible: `_on_exploit_detected` returned on its
+## first line and nothing said so, so a month of findings reached no moderator
+## and no log line pointed at the switch.
+var _warned_disabled: bool = false
+
+## A punitive action needs two INDEPENDENT confirmations, whatever the config
+## says. The floor is code, not a config value, because a typo in a const must
+## not be able to ban a player on a single false positive -- the shipped
+## `AUTO_BAN_*` flags are false precisely so a ban is a decision, not a default.
+const MIN_BAN_CONFIRMATIONS: int = 2
+
 ## RulesEngine instance for policy evaluation
 var _rules_engine: Object = null
 
@@ -71,12 +83,23 @@ func _init_rules_engine() -> void:
 	# Stack order: innermost first (PlayerScope) to outermost last (WorldScope)
 	_scope_stack = [player_scope, instance_scope, shard_scope, world_scope]
 
-	# Register rules with their resolution strategies
+	# Register rules with their resolution strategies.
+	#
+	# T172-SYN-G1C90: the four RESPONSE rules defaulted to DENY, and nothing
+	# anywhere granted them -- so even with the service switched on, the engine
+	# answered "not allowed" for every finding and no handler ever ran. A rule
+	# that denies by default with no override is a gate nobody can open, the
+	# same dormant-brain defect as the switch itself. They default to ALLOW
+	# because the DECISION lives in the handler (the config plus the
+	# confirmation floor); a shard that wants auto-response off for its players
+	# denies the rule at its own scope (`Scope.flip(rule, PREDICATE_GATED)`),
+	# which `_evaluate_top_wins` honours -- `test_anticheat_escalation` drives
+	# both directions.
 	_rules_engine.register_rule("spam_response", RulesEngineScript.ALL_WINS_WITH_EFFECT, true)
-	_rules_engine.register_rule("speedhack_response", RulesEngineScript.TOP_WINS, false)
-	_rules_engine.register_rule("teleport_hack_response", RulesEngineScript.TOP_WINS, false)
-	_rules_engine.register_rule("item_duplication_response", RulesEngineScript.TOP_WINS, false)
-	_rules_engine.register_rule("auto_kick_threshold", RulesEngineScript.TOP_WINS, false)
+	_rules_engine.register_rule("speedhack_response", RulesEngineScript.TOP_WINS, true)
+	_rules_engine.register_rule("teleport_hack_response", RulesEngineScript.TOP_WINS, true)
+	_rules_engine.register_rule("item_duplication_response", RulesEngineScript.TOP_WINS, true)
+	_rules_engine.register_rule("auto_kick_threshold", RulesEngineScript.TOP_WINS, true)
 
 func _connect_signals() -> void:
 	if SecurityService:
@@ -88,6 +111,9 @@ func _connect_signals() -> void:
 
 func _on_exploit_detected(player_id: String, exploit_type: String, details: Dictionary) -> void:
 	if not _enabled:
+		if not _warned_disabled:
+			_warned_disabled = true
+			GameLog.warn("AutoResponseService: DISABLED -- findings are counted nowhere and reach no moderator. Detection still reaches SecurityService and SecurityMonitor (GameConfig.AutoResponse.ENABLED).")
 		return
 
 	# Track exploit count
@@ -98,6 +124,11 @@ func _on_exploit_detected(player_id: String, exploit_type: String, details: Dict
 	if not counts.has(exploit_type):
 		counts[exploit_type] = 0
 	counts[exploit_type] += 1
+	# The counter is the evidence a threshold reads, so it is written through
+	# the same store `_load_state` reads. Unnamed on purpose: `test_durable_stores`
+	# pins this file as an AUTHORITY_UNNAMED row -- a moderation counter a client
+	# can reset never fires, so its home is the server's RAM, not a `user://` file.
+	_persist_exploit_counts(player_id)
 
 	var count = counts[exploit_type]
 
@@ -179,8 +210,8 @@ func _handle_spam(player_id: String, count: int, context: Dictionary = {}) -> vo
 			"Auto-muted for %d seconds (count: %d)" % [duration, count])
 
 func _handle_speed_hack(player_id: String, count: int, context: Dictionary = {}) -> void:
-	var required = context.get("required_confirmations", GameConfig.AutoResponse.SPEEDHACK_CONFIRMATIONS_REQUIRED)
-	var auto_ban = context.get("auto_ban", GameConfig.AutoResponse.AUTO_BAN_SPEEDHACK)
+	var required: int = int(context.get("required_confirmations", GameConfig.AutoResponse.SPEEDHACK_CONFIRMATIONS_REQUIRED))
+	var auto_ban: bool = bool(context.get("auto_ban", GameConfig.AutoResponse.AUTO_BAN_SPEEDHACK))
 
 	# Notify but don't auto-act unless configured
 	if not auto_ban:
@@ -190,13 +221,14 @@ func _handle_speed_hack(player_id: String, count: int, context: Dictionary = {})
 				"Speed hack confirmed (count: %d), manual review needed" % count)
 		return
 
-	# Auto-ban if configured
-	if count >= required:
-		_auto_ban(player_id, "Speed hack (auto-banned after %d confirmations)" % required, "speed_hack")
+	# Auto-ban if configured, never below the floor.
+	var ban_at := _ban_confirmations(required, "speed_hack")
+	if count >= ban_at:
+		_auto_ban(player_id, "Speed hack (auto-banned after %d confirmations)" % ban_at, "speed_hack")
 
 func _handle_teleport_hack(player_id: String, count: int, context: Dictionary = {}) -> void:
-	var required = context.get("required_confirmations", GameConfig.AutoResponse.TELEPORTHACK_CONFIRMATIONS_REQUIRED)
-	var auto_ban = context.get("auto_ban", GameConfig.AutoResponse.AUTO_BAN_TELEPORTHACK)
+	var required: int = int(context.get("required_confirmations", GameConfig.AutoResponse.TELEPORTHACK_CONFIRMATIONS_REQUIRED))
+	var auto_ban: bool = bool(context.get("auto_ban", GameConfig.AutoResponse.AUTO_BAN_TELEPORTHACK))
 
 	if not auto_ban:
 		if count >= required:
@@ -205,12 +237,13 @@ func _handle_teleport_hack(player_id: String, count: int, context: Dictionary = 
 				"Teleport hack confirmed (count: %d), manual review needed" % count)
 		return
 
-	if count >= required:
-		_auto_ban(player_id, "Teleport hack (auto-banned after %d confirmations)" % required, "teleport_hack")
+	var ban_at := _ban_confirmations(required, "teleport_hack")
+	if count >= ban_at:
+		_auto_ban(player_id, "Teleport hack (auto-banned after %d confirmations)" % ban_at, "teleport_hack")
 
 func _handle_item_duplication(player_id: String, count: int, context: Dictionary = {}) -> void:
-	var required = context.get("required_confirmations", GameConfig.AutoResponse.ITEM_DUP_CONFIRMATIONS_REQUIRED)
-	var auto_ban = context.get("auto_ban", GameConfig.AutoResponse.AUTO_BAN_ITEM_DUPLICATION)
+	var required: int = int(context.get("required_confirmations", GameConfig.AutoResponse.ITEM_DUP_CONFIRMATIONS_REQUIRED))
+	var auto_ban: bool = bool(context.get("auto_ban", GameConfig.AutoResponse.AUTO_BAN_ITEM_DUPLICATION))
 
 	if not auto_ban:
 		if count >= required:
@@ -219,8 +252,20 @@ func _handle_item_duplication(player_id: String, count: int, context: Dictionary
 				"Item duplication confirmed (count: %d), manual review needed" % count)
 		return
 
-	if count >= required:
-		_auto_ban(player_id, "Item duplication (auto-banned after %d confirmations)" % required, "item_duplication")
+	var ban_at := _ban_confirmations(required, "item_duplication")
+	if count >= ban_at:
+		_auto_ban(player_id, "Item duplication (auto-banned after %d confirmations)" % ban_at, "item_duplication")
+
+## How many confirmations a BAN needs: the configured value, clamped up to the
+## floor. An alert may fire on a single finding (that is what an alert is for);
+## a ban may not, so a config that asks for one is refused by name.
+func _ban_confirmations(configured: int, exploit_type: String) -> int:
+	if configured < MIN_BAN_CONFIRMATIONS:
+		GameLog.warn("AutoResponse: %s asked to ban after %d confirmation(s); the floor is %d, so a ban needs %d" % [
+			exploit_type, configured, MIN_BAN_CONFIRMATIONS, MIN_BAN_CONFIRMATIONS
+		])
+		return MIN_BAN_CONFIRMATIONS
+	return configured
 
 ## ============================================================================
 ## AUTO ACTIONS
@@ -328,6 +373,7 @@ func _notify_admins(message: String) -> void:
 
 func enable() -> void:
 	_enabled = true
+	_warned_disabled = false
 	GameLog.info("AutoResponseService: Enabled")
 
 func disable() -> void:
@@ -339,6 +385,7 @@ func is_enabled() -> bool:
 
 func reset_player_count(player_id: String) -> void:
 	_player_exploit_counts.erase(player_id)
+	_persist_exploit_counts(player_id)
 
 func get_player_counts(player_id: String) -> Dictionary:
 	return _player_exploit_counts.get(player_id, {})

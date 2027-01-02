@@ -1491,9 +1491,20 @@ class Security:
 
 class AutoResponse:
 
-	## Enable/disable auto-response
-
-	const ENABLED: bool = false
+	## Enable/disable auto-response.
+	##
+	## T172-SYN-G1C90: this was FALSE, so `_on_exploit_detected` returned on its
+	## first line and the whole moderation chain was dead code -- a cheat was
+	## counted nowhere, no moderator heard about it, and the ban legs below could
+	## never run. It is ON because COUNTING and ALERTING are the observability
+	## half of the defence and cost an honest player nothing: a confirmed finding
+	## reaches `NotificationService.ADMIN_ALERT` and stops there.
+	##
+	## The PUNITIVE half stays opt-in per exploit type (`AUTO_BAN_*`, all false),
+	## and no auto-ban can fire below `AutoResponseService.MIN_BAN_CONFIRMATIONS`
+	## (2) whatever these values say -- the floor is enforced in code, because a
+	## typo in a const must not be able to ban a player on one false positive.
+	const ENABLED: bool = true
 
 
 
@@ -1509,7 +1520,13 @@ class AutoResponse:
 
 
 
-	## Auto-ban for speed hack (requires multiple confirmations)
+	## Auto-ban for speed hack (requires multiple confirmations).
+	##
+	## A ban is never the default: a false positive that bans a player costs
+	## more than a cheat that goes unpunished for a round, so the shipped
+	## answer to a confirmed cheat is the admin alert above. Turning this on
+	## still cannot ban on ONE detection -- the service clamps the count up to
+	## `MIN_BAN_CONFIRMATIONS` (2) before it will ban.
 
 	const AUTO_BAN_SPEEDHACK: bool = false
 
@@ -1517,7 +1534,8 @@ class AutoResponse:
 
 
 
-	## Auto-ban for teleport hack
+	## Auto-ban for teleport hack. Same floor as speed hack: two confirmations
+	## minimum, enforced in code.
 
 	const AUTO_BAN_TELEPORTHACK: bool = false
 
@@ -1525,7 +1543,8 @@ class AutoResponse:
 
 
 
-	## Auto-ban for item duplication
+	## Auto-ban for item duplication. Same floor as speed hack: two
+	## confirmations minimum, enforced in code.
 
 	const AUTO_BAN_ITEM_DUPLICATION: bool = false
 
