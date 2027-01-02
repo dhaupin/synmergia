@@ -258,8 +258,8 @@ if [ "${groups_n}" -gt 0 ]; then
 # eight groups of 50 measured 96 s to 208 s on one run. With no table the
 # weights are all 1.0 and this is exactly the round-robin it replaced.
 if command -v python3 >/dev/null 2>&1; then
-costs_file="$(dirname "$0")/testcosts.conf"
-packed="$(python3 "$(dirname "$0")/test_costs.py" pack --n "${groups_n}" --costs "${costs_file}" \
+costs_file="${ROOT_DIR}/scripts/testcosts.conf"
+packed="$(python3 "${ROOT_DIR}/scripts/test_costs.py" pack --n "${groups_n}" --costs "${costs_file}" \
 --tests "$(printf '%s' "${tests_named}" | tr '\n' ' ')" 2>/dev/null)" || packed=""
 if [ -n "${packed}" ]; then
 printf '%s\n' "${packed}"
