@@ -18,6 +18,6 @@ families, 1822 records, 8524 edges, 100 orphans/leaves, hash
 Godot tests (10 files), check:data, codex graph 18/18, verify:codex 19/19,
 check:docs-graph, gen_icons --check and the task gates PASS. Branch
 `freebuff/story-round27-mysteries` from `cairn` `77bb72ab`, merged latest
-`cairn` heads through `118629d6`, implementation commit `a5c6c41a`. PR #649.
+`cairn` heads through `a70e10a7`, implementation commit `a5c6c41a`. PR #649.
 
 Report: [T193-DATA-R27MY_FIVE_MYSTERIES_IN_PLAY.md](../../reports/T193-DATA-R27MY_FIVE_MYSTERIES_IN_PLAY.md)
