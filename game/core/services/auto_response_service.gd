@@ -82,8 +82,9 @@ func _init_rules_engine() -> void:
 
 	# The RESPONSE rules default to ALLOW because the decision lives in the
 	# handler (config + confirmation floor); denying by default with no grant is
-	# a gate nobody can open. A shard denies a rule at its own scope instead
-	# (`Scope.flip(rule, PREDICATE_GATED)`, honoured by `_evaluate_top_wins`).
+	# a gate nobody can open. A policy that refuses one denies it with a scope
+	# override -- `Scope.flip(rule, PREDICATE_GATED)` on the INNERMOST scope,
+	# which is the one `_evaluate_top_wins` reads (stack[size - 1]).
 	_rules_engine.register_rule("spam_response", RulesEngineScript.ALL_WINS_WITH_EFFECT, true)
 	_rules_engine.register_rule("speedhack_response", RulesEngineScript.TOP_WINS, true)
 	_rules_engine.register_rule("teleport_hack_response", RulesEngineScript.TOP_WINS, true)

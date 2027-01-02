@@ -1170,9 +1170,10 @@ detection vanish while the code reads as working:
   nothing anywhere granted them -- so even switched on, the RulesEngine answered
   "not allowed" for every finding and no handler ran. A rule that denies by
   default with no override is a gate nobody can open, which is the same defect
-  class as the switch. They default to ALLOW, and a shard that wants
-  auto-response off denies the rule at its own scope
-  (`Scope.flip(rule, PREDICATE_GATED)`, honoured by `_evaluate_top_wins`).
+  class as the switch. They default to ALLOW, and a policy that wants
+  auto-response off denies the rule with a scope override
+  (`Scope.flip(rule, PREDICATE_GATED)` on the INNERMOST scope -- the stack is
+  root-first, and `_evaluate_top_wins` reads `stack[size - 1]`).
 - **A ban had no confirmation floor.** `SPEEDHACK_CONFIRMATIONS_REQUIRED` is a
   const, and a typo of `1` with an `AUTO_BAN_*` flag on would ban a player on a
   single false positive. `AutoResponseService.MIN_BAN_CONFIRMATIONS` (2) is
