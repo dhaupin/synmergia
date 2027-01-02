@@ -666,6 +666,8 @@ func _create_expanded_panel() -> void:
 		{"id": "housing", "text": "Housing"},
 		# Mail: durable player mail, parcels and cash on delivery (T130).
 		{"id": "mail", "text": "Mail"},
+		# Parcel trade: the escrow exchange needs a touch/web door (T0G2YG).
+		{"id": "ptrade", "text": "Parcel Trade"},
 		{"id": "friends", "text": "Friends"},
 		{"id": "quests", "text": "Quests"},
 		# Round 24: the lore shelf (read and unread sources) is a real panel

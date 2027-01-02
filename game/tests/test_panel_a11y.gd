@@ -75,6 +75,10 @@ const PANELS := [
 	# The player mailbox (T130-SYN-FTCCZ): a UIPanel subclass whose rows and
 	# actions are named through `create_accessible_button`.
 	"res://ui/components/mail_ui.gd",
+	# The parcel-trade sheet (T0G2YG-SYN-CPTEN): counterparty field, bag and
+	# parcel lists, gold stepper and the open/deposit/confirm/cancel verbs, all
+	# named through `UIStyles.apply_accessibility`.
+	"res://ui/social/parcel_trade_ui.gd",
 	"res://ui/components/skill_academy_ui.gd",
 	"res://ui/components/ferry_dock_ui.gd",
 	"res://ui/components/channel_settings_ui.gd",
