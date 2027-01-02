@@ -49,6 +49,27 @@ def parse(logdir):
     return emit, recv
 
 
+HANDOFF_RE = re.compile(
+    r"^\[meshscale\] handoff: enabled=(\w+) every_ms=(\d+) ok=(\d+) refused=(\d+) "
+    r"last_id=(\d+) roster_sum_peak=(\d+) mismatch_ticks=(\d+)$")
+
+
+def parse_handoff(logdir):
+    """The harness's own handoff ledger line, or None when the knob was off."""
+    path = os.path.join(logdir, "harness.log")
+    if not os.path.exists(path):
+        return None
+    with open(path, "r", encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            m = HANDOFF_RE.match(line.strip())
+            if m:
+                return {"enabled": m.group(1), "every_ms": int(m.group(2)),
+                        "ok": int(m.group(3)), "refused": int(m.group(4)),
+                        "last_id": int(m.group(5)), "roster_sum_peak": int(m.group(6)),
+                        "mismatch_ticks": int(m.group(7))}
+    return None
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", required=True)
@@ -57,6 +78,10 @@ def main():
                     help="expected number of distinct source shards each receiver sees")
     ap.add_argument("--min-events", type=int, default=1,
                     help="minimum events a source must have emitted")
+    ap.add_argument("--require-handoff", action="store_true",
+                    help="the run must have landed handoffs (ok > 0, refused == 0, "
+                         "roster invariant held), so an ordering pass cannot be "
+                         "vacuous about the thing under test")
     args = ap.parse_args()
 
     emit, recv = parse(args.dir)
@@ -98,12 +123,30 @@ def main():
         if s not in emit:
             fails.append("%s<-%s source %s never printed ORDER-EMIT" % (r, s, s))
 
+    handoff = parse_handoff(args.dir)
+    if args.require_handoff:
+        if handoff is None:
+            fails.append("no [meshscale] handoff line in harness.log (handoffs were not enabled)")
+        else:
+            if handoff["ok"] < 1:
+                fails.append("handoffs enabled but NONE landed (ok=0) -- the case would be vacuous")
+            if handoff["refused"] != 0:
+                fails.append("%d handoff(s) refused under load" % handoff["refused"])
+            if handoff["mismatch_ticks"] != 0:
+                fails.append("roster invariant broke on %d tick(s) (sum != roster size)"
+                             % handoff["mismatch_ticks"])
+
     print("[order] %s: sources=%d receivers=%d pairs=%d total_received=%d" % (
         args.label, len(emit), len(sources_by_recv), len(recv), total_received))
     for (r, s), v in sorted(recv.items()):
         print("[order] %s  %s <- %s  emitted=%s received=%d first=%d last=%d dups=%d gaps=%d unordered=%d ordered=%d" % (
             args.label, r, s, emit.get(s, "?"), v["received"], v["first"], v["last"],
             v["dups"], v["gaps"], v["unordered"], v["ordered"]))
+    if handoff is not None:
+        print("[order] %s  handoff ok=%d refused=%d last_id=%d roster_sum_peak=%d "
+              "mismatch_ticks=%d" % (args.label, handoff["ok"], handoff["refused"],
+                                     handoff["last_id"], handoff["roster_sum_peak"],
+                                     handoff["mismatch_ticks"]))
     if fails:
         for f in fails:
             print("ORDER FAIL: " + f)
