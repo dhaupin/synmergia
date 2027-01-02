@@ -22,6 +22,7 @@
 // it, tight enough that bandwidth-bleed scripts stop. Fail-open.
 import { RateLimiter, rateGate } from "../rate-limiter.js";
 import { revalidationPrecondition, r2GetOptions, isNotModified } from "../r2-revalidate.js";
+import { assetKeys } from "./r2-key.js";
 const ONE_DAY = 86400;
 const WASM_LIMIT = new RateLimiter({ maxRequests: 30, windowMs: 60000 });
 
@@ -42,6 +43,7 @@ export const onRequest = async (ctx) => {
 	if (throttled) return throttled;
 
 	const bucket = ctx.env.R2_GAME_WASM;
+	const keys = assetKeys(ctx.request.url, "game.wasm");
 	if (!bucket) {
 		return new Response(
 			"R2_GAME_WASM binding missing. Pages dashboard → Settings → Bindings → R2, then upload with: npm run r2:put:wasm (DEPLOY_WEB.md §3b).",
@@ -51,7 +53,11 @@ export const onRequest = async (ctx) => {
 
 	const range = parseRange(ctx.request.headers.get("range"));
 	// A revalidation whose ETag still matches gets metadata only (no body).
-	const object = await bucket.get("game.wasm", r2GetOptions(range, await revalidationPrecondition(bucket, "game.wasm", ctx.request)));
+	let object = null;
+	for (const key of keys) {
+		object = await bucket.get(key, r2GetOptions(range, await revalidationPrecondition(bucket, key, ctx.request)));
+		if (object) break;
+	}
 
 	if (!object) {
 		return new Response(

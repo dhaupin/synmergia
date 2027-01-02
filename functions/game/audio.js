@@ -11,6 +11,7 @@
 // The name is validated (relative path components [a-z0-9_]+, no dots) so the
 // R2 key can never escape the audio/ prefix.
 import { RateLimiter, rateGate } from "../rate-limiter.js";
+import { assetKeys } from "./r2-key.js";
 const ONE_DAY = 86400;
 const AUDIO_LIMIT = new RateLimiter({ maxRequests: 240, windowMs: 60000 });
 const NAME_RE = /^[a-z0-9_]+(\/[a-z0-9_]+)*$/;
@@ -28,10 +29,15 @@ export const onRequest = async (ctx) => {
 		});
 	}
 	const key = "audio/" + name + ".wav";
+	// staging/ first on a staging host, then the shared object.
 
 	const bucket = ctx.env.R2_GAME_WASM;
 	if (bucket) {
-		const object = await bucket.get(key);
+		let object = null;
+		for (const candidate of assetKeys(ctx.request.url, key)) {
+			object = await bucket.get(candidate);
+			if (object) break;
+		}
 		if (object) {
 			const headers = new Headers();
 			headers.set("Content-Type", "audio/wav");

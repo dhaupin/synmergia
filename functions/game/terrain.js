@@ -12,6 +12,7 @@
 // The tile name is validated (albedo `<slot>` or normal `<slot>_n`) so the R2
 // key can never escape the terrain/ prefix.
 import { RateLimiter, rateGate } from "../rate-limiter.js";
+import { assetKeys } from "./r2-key.js";
 const ONE_DAY = 86400;
 const TILE_LIMIT = new RateLimiter({ maxRequests: 120, windowMs: 60000 });
 const SLOTS = new Set(["grass", "dirt", "rock", "sand", "litter", "scree", "snow", "detail"]);
@@ -31,10 +32,15 @@ export const onRequest = async (ctx) => {
 		});
 	}
 	const key = "terrain/" + tile + ".png";
+	// staging/ first on a staging host, then the shared object.
 
 	const bucket = ctx.env.R2_GAME_WASM;
 	if (bucket) {
-		const object = await bucket.get(key);
+		let object = null;
+		for (const candidate of assetKeys(ctx.request.url, key)) {
+			object = await bucket.get(candidate);
+			if (object) break;
+		}
 		if (object) {
 			const headers = new Headers();
 			headers.set("Content-Type", "image/png");

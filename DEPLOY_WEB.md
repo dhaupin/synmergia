@@ -332,6 +332,53 @@ that won't set COOP/COEP cannot serve the threaded client.
 
 ---
 
+## 4b. The staging build (a playable client per promote)
+
+**Link: https://staging.synmergia.pages.dev/** -- the Cloudflare Pages branch alias of the
+`staging` branch. `main` is the production deployment of the same project and
+`staging` is a PREVIEW deployment of it, so this needs no second site.
+
+**Trigger.** `web-ci.yml` publishes on every push to `staging` (a promote PR
+merging into it, or a direct push). The step `Publish pack to R2 (push to main
+or staging)` exports the pack and uploads it, with the streamed families, under
+a prefix in the `synmergia-client` bucket:
+
+```
+synmergia-client/game.pck            <- production (bare keys)
+synmergia-client/staging/game.pck        <- staging
+synmergia-client/staging/terrain/*  synmergia-client/staging/audio/*  synmergia-client/staging/models/*
+```
+
+`functions/game/r2-key.js` decides which object a request may read. Production
+reads the bare key. A `staging.` host reads `staging/<key>` first, and only the
+engine binary, terrain, audio and models fall back to the shared object. **The
+pack never falls back**: a staging host with no `staging/game.pck` answers 404
+naming the fix, instead of serving production's content under staging's shell.
+
+**How it updates.** Reload the page. A staging host always revalidates the pack
+(`public, max-age=0, must-revalidate`) because staging publishes no hash: a
+hash commit-back on `staging` would leave it one commit ahead of `main` and break
+`staging-ff-sync.yml`. `main` keeps its content-addressed `?v=<sha256>` URL and
+its one-year immutable entry, unchanged.
+
+**One dashboard requirement, and it is per environment.** The Pages PREVIEW
+environment needs the `R2_GAME_WASM` R2 binding (Settings -> Bindings -> R2 -> add the
+`synmergia-client` bucket to Preview as well as Production). Without it the Function
+cannot read the bucket at all: the preview answers `503 R2_GAME_WASM binding missing`
+for the wasm and 404 for the pack, which is what `https://staging.synmergia.pages.dev/game/game.wasm`
+answered before this lane existed. Verify after the binding exists:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' https://staging.synmergia.pages.dev/game/game.pck
+curl -s -I https://staging.synmergia.pages.dev/game/game.pck | grep -i x-synmergia-pack-source
+# expect 200 and: x-synmergia-pack-source: staging/game.pck
+```
+
+`scripts/web_probe/test_staging_pack.mjs` pins both directions offline: staging
+reads the staging key, production reads its own, and the pack does not fall back.
+
+---
+
 ## 5. Rate limiting / QoS against gate brute-force
 
 **Cost decision (2026-10-19): the Cloudflare WAF rate-limiting
