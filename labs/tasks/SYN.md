@@ -84,3 +84,4 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G311-SYN-WZFEF | NET: the tick ladder re-run at 100 peers in the production row shape, with the codec before/after and the second-host readiness note | done | SYN-openhands | 2027-01-02 | #594 |
 | T0G32F-SYN-SXYAR | CI: a fast run's wall is its slowest group -- the narrow tier splits at 50 tests a group (PER_GROUP_FAST), and a group's setup share is priced from a real log | done | SYN-openhands | 2027-01-02 | #599 |
 | T0G33P-SYN-8ZKNJ | NET: 50 shards x 100 -- the cross-shard routing design: what a seam message carries, which budget line pays for it, and the one measured number that scopes the first hop | done | SYN-openhands | 2027-01-03 | #604 |
+| T0G34J-SYN-CN0NP | CI: the mesh soak is owed per push-to-main and per an explicit dispatch input, so an ordinary PR pays the tests -- measured 369 s -> 178 s on the same PR shape | done | SYN-openhands | 2027-01-02 | #607 |
