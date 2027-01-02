@@ -380,4 +380,32 @@ func _run() -> void:
 			and (host.get_child(0) as Control).size_flags_vertical == Control.SIZE_EXPAND_FILL
 			and (host.get_child(2) as Control).size_flags_vertical == Control.SIZE_EXPAND_FILL,
 		"host=%s" % str(host))
+	# A COLUMN WITH NOTHING TO SCROLL FILLS ITS VIEWPORT. The spacers above are only
+	# centred if the host has the column's HEIGHT to expand into, and a ScrollContainer
+	# sizes its child to the child's minimum: measured on the real 500x450 pane the host
+	# was 101 px in a 322 px column, so the card read as a stray note over a blank area.
+	# The law is the scroll MODE: DISABLED while the column is empty (nothing to scroll),
+	# AUTO the moment it holds a quest (a long description must still scroll).
+	_ui._show_empty_detail()
+	await process_frame
+	_check("an empty detail column fills its viewport (no scroll to give)",
+			_ui._detail_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED,
+			"mode=%d" % int(_ui._detail_scroll.vertical_scroll_mode))
+	_ui._show_quest_detail(QUEST_ID)
+	await process_frame
+	_check("a filled detail column scrolls again",
+			_ui._detail_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_AUTO,
+			"mode=%d" % int(_ui._detail_scroll.vertical_scroll_mode))
+	# The list column follows the same law, read off `_list_selectable` -- the one
+	# answer the rebuild sets, whichever branch it took.
+	_ui._list_selectable = false
+	_ui._sync_column_fill()
+	_check("an empty list column fills its viewport",
+			_ui._list_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED,
+			"mode=%d" % int(_ui._list_scroll.vertical_scroll_mode))
+	_ui._list_selectable = true
+	_ui._sync_column_fill()
+	_check("a list with rows scrolls again",
+			_ui._list_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_AUTO,
+			"mode=%d" % int(_ui._list_scroll.vertical_scroll_mode))
 	_finish()

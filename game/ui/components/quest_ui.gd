@@ -111,6 +111,12 @@ var _fitting_panel: bool = false
 var _tab_bar: HBoxContainer
 var _quest_list: VBoxContainer
 var _quest_detail: VBoxContainer
+## The two column scrollers, kept so an EMPTY column can fill its viewport (see
+## `_sync_column_fill`). A ScrollContainer sizes its child to the child's minimum,
+## so the empty card's expand spacers had nothing to expand into.
+var _list_scroll: ScrollContainer
+var _detail_scroll: ScrollContainer
+var _detail_empty := true
 var _selected_quest: String = ""
 var _tab_buttons: Array = []
 ## One group for the journal rows, so the row a player picked stays lit.
@@ -620,6 +626,7 @@ func _setup_content() -> void:
 	list_scroll.custom_minimum_size.x = 190
 	list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	list_scroll.focus_mode = Control.FOCUS_ALL
+	_list_scroll = list_scroll
 	list_scroll.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 	content.add_child(list_scroll)
 
@@ -641,6 +648,7 @@ func _setup_content() -> void:
 	var detail_scroll := preload("res://ui/components/drag_scroll.gd").new()
 	detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	detail_scroll.focus_mode = Control.FOCUS_ALL
+	_detail_scroll = detail_scroll
 	detail_scroll.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 	content.add_child(detail_scroll)
 
@@ -658,6 +666,22 @@ func _setup_content() -> void:
 
 	# Initialize with empty state
 	_show_empty_detail()
+
+## A COLUMN WITH NOTHING TO SCROLL FILLS ITS VIEWPORT. A ScrollContainer sizes its
+## child to the child's minimum, so the empty card's two expand spacers had nothing
+## to expand into: measured on the journal's real 500x450 pane, the detail's host sat
+## 101 px tall at the top of a 322 px column, so the card read as a stray note over a
+## blank area. With vertical scroll DISABLED the child fills the viewport and the
+## spacers centre the card. A column that HOLDS CONTENT keeps AUTO, or a long quest
+## description would have no way to scroll.
+func _sync_column_fill() -> void:
+	if _list_scroll != null:
+		_list_scroll.vertical_scroll_mode = (ScrollContainer.SCROLL_MODE_DISABLED
+				if not _list_selectable else ScrollContainer.SCROLL_MODE_AUTO)
+	if _detail_scroll != null:
+		_detail_scroll.vertical_scroll_mode = (ScrollContainer.SCROLL_MODE_DISABLED
+				if _detail_empty else ScrollContainer.SCROLL_MODE_AUTO)
+
 
 ## An empty card instead of a lone line at the top of a blank list.
 ##
@@ -770,6 +794,9 @@ func refresh_quest_list() -> void:
 	if _quest_list == null:
 		return
 	_clear_children(_quest_list)
+	# Deferred: the branches below set `_list_selectable`, and the scroll mode has to
+	# read the FINAL answer, not the one from the previous repaint.
+	_sync_column_fill.call_deferred()
 
 	var pmq := _pm()
 	var local_id: String = str(pmq.local_player.entity_id) if pmq and pmq.local_player else ""
@@ -908,6 +935,8 @@ func _mark_selected_row() -> void:
 func _show_quest_detail(quest_id: String) -> void:
 	_clear_children(_quest_detail)
 	_action_buttons.clear()
+	_detail_empty = false
+	_sync_column_fill()
 
 	var pmq := _pm()
 	var local_id: String = str(pmq.local_player.entity_id) if pmq and pmq.local_player else ""
@@ -1189,6 +1218,8 @@ func reward_lines(data: QuestData) -> Array[String]:
 func _show_empty_detail() -> void:
 	_clear_children(_quest_detail)
 	_action_buttons.clear()
+	_detail_empty = true
+	_sync_column_fill()
 	# The list column already carries the message when it has nothing to offer
 	# (no hero, an empty tab). Repeating a second card here -- "pick a quest on
 	# the left" -- points at an empty column and reads as two screens disagreeing.

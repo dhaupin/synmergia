@@ -392,37 +392,45 @@ func _audit_empty_card(screen: String, node: Control) -> void:
 	if detail == null or not (detail is Control):
 		print("  SKIP empty-card (no detail column on %s)" % screen)
 		return
-	# A PLAYER-SIZED PANE. Staged at its natural size the journal's detail column
-	# is ~220 px, so the card filled it either way and the measure proved nothing.
-	# The live client opens the journal wide; stage that width before measuring.
-	node.size = Vector2(900.0, 560.0)
-	await _wait_frames(2)
+	# THE COLUMN'S OWN VIEWPORT IS THE BOARD. Staged at its natural size the journal's
+	# detail column is 212 px, so the card filled it either way and the measure proved
+	# nothing about the WIDTH -- and nothing at all about the HEIGHT, which is where the
+	# card was a stray note: 93 px tall at the top of a 322 px column.
 	if not bool(node.get("_list_selectable")):
 		node.set("_list_selectable", true)
 	if node.has_method("_show_empty_detail"):
 		node.call("_show_empty_detail")
 	await _wait_frames(3)
+	var pane := _pane_of(node)
 	var column := detail as Control
+	var scroll := node.get("_detail_scroll") as Control
+	var host: Control = null
 	var card: Control = null
-	for host in column.get_children():
-		for child in host.get_children():
+	for h in column.get_children():
+		for child in h.get_children():
 			if child is PanelContainer:
+				host = h as Control
 				card = child as Control
 	if card == null:
 		print("  SKIP empty-card (the detail column drew no card on %s)" % screen)
 		return
 	var pane := _pane_of(node)
-	print("  %s: pane=%s empty-card=%.0f/%.0f (%.0f%%)" % [screen,
+	print("  %s: pane=%s empty-card=%.0f/%.0f wide, host=%.0f/%.0f tall" % [screen,
 		("%.0fx%.0f" % [pane.size.x, pane.size.y]) if pane != null else "full-screen",
-		card.size.x, column.size.x, 100.0 * card.size.x / maxf(1.0, column.size.x)])
-	# INFORMATIONAL, NOT A GATE. Every panel is staged FULL_RECT, but the
-	# journal's own inner column is ~220 px, so the card fills it on the old and
-	# the new tree alike -- a finding here could never fire (a vacuous gate). The
-	# wide-pane frame that named this defect is the live client's, and
-	# `test_quest_ui_readout` pins the law (the card takes its width from the
-	# column) where the shape is readable.
-	if column.size.x > 400.0 and card.size.x < column.size.x * 0.6:
-		print("  NOTE the empty card is narrow for its column (a live-width claim)")
+		card.size.x, column.size.x, host.size.y, scroll.size.y if scroll != null else 0.0])
+	# WIDTH: the card takes the column's width (T180-SYN-QM4VT).
+	_check("%s: the empty card takes the column's width" % screen,
+		card.size.x >= column.size.x - 2.0, "card=%.0f column=%.0f" % [card.size.x, column.size.x])
+	if scroll != null:
+		# HEIGHT: a column with nothing to scroll FILLS its viewport, and the card is
+		# centred in it. Top-aligned in a tall empty column is the defect this measures.
+		var fills := host.size.y >= scroll.size.y - 2.0
+		var top_gap := card.global_position.y - host.global_position.y
+		var bottom_gap := (host.global_position.y + host.size.y) - (card.global_position.y + card.size.y)
+		_check("%s: the empty host fills the column's viewport" % screen, fills,
+			"host=%.0f viewport=%.0f" % [host.size.y, scroll.size.y])
+		_check("%s: the empty card is centred in its column" % screen,
+			absf(top_gap - bottom_gap) <= 2.0, "top=%.0f bottom=%.0f" % [top_gap, bottom_gap])
 
 
 ## The trade total the pane prints ("... (total: 24)"). -1 when the line states
