@@ -311,6 +311,49 @@ func _audit_shop_offer(screen: String, node: Control) -> void:
 	print("  %s: purse=%d rows=%d buyable-at-one=%d" % [screen, have, walked, lit])
 
 
+## THE EMPTY CARD MUST FILL ITS COLUMN. A CenterContainer sizes a child to the
+## child's own minimum, so the journal's detail card was a ~220 px strip in a
+## ~900 px pane (1280x720 frame): the four defect classes above cannot see it
+## (the text fits, nothing sits outside a board, nothing is zero-size), and the
+## frame said "narrow column in a wide empty pane". The measure is the CARD's
+## width against its COLUMN's, staged in the state a player meets it: a list
+## with something to pick and nothing picked.
+func _audit_empty_card(screen: String, node: Control) -> void:
+	var detail = node.get("_quest_detail")
+	if detail == null or not (detail is Control):
+		print("  SKIP empty-card (no detail column on %s)" % screen)
+		return
+	# A PLAYER-SIZED PANE. Staged at its natural size the journal's detail column
+	# is ~220 px, so the card filled it either way and the measure proved nothing.
+	# The live client opens the journal wide; stage that width before measuring.
+	node.size = Vector2(900.0, 560.0)
+	await _wait_frames(2)
+	if not bool(node.get("_list_selectable")):
+		node.set("_list_selectable", true)
+	if node.has_method("_show_empty_detail"):
+		node.call("_show_empty_detail")
+	await _wait_frames(3)
+	var column := detail as Control
+	var card: Control = null
+	for host in column.get_children():
+		for child in host.get_children():
+			if child is PanelContainer:
+				card = child as Control
+	if card == null:
+		print("  SKIP empty-card (the detail column drew no card on %s)" % screen)
+		return
+	print("  %s: empty-card=%.0f/%.0f (%.0f%%)" % [screen, card.size.x, column.size.x,
+		100.0 * card.size.x / maxf(1.0, column.size.x)])
+	# INFORMATIONAL, NOT A GATE. Every panel is staged FULL_RECT, but the
+	# journal's own inner column is ~220 px, so the card fills it on the old and
+	# the new tree alike -- a finding here could never fire (a vacuous gate). The
+	# wide-pane frame that named this defect is the live client's, and
+	# `test_quest_ui_readout` pins the law (the card takes its width from the
+	# column) where the shape is readable.
+	if column.size.x > 400.0 and card.size.x < column.size.x * 0.6:
+		print("  NOTE the empty card is narrow for its column (a live-width claim)")
+
+
 ## The trade total the pane prints ("... (total: 24)"). -1 when the line states
 ## no total, so a silent line never counts as an affordable one.
 static func _printed_total(line: String) -> int:
@@ -401,6 +444,8 @@ func _run() -> void:
 		if name == "11_shop":
 			await _audit_shop_offer(name, node as Control)
 			_drop_purse()
+		if name == "09_quest_log":
+			await _audit_empty_card(name, node as Control)
 		# The character-creation screen has a SECOND face: the class strip, which
 		# only exists after a species is picked. It is where the narrow-card
 		# legibility defects live, so the audit photographs it too.
