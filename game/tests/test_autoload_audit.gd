@@ -43,7 +43,16 @@ const ALLOWLIST := {
 # on this branch over the newest cairn: 129,728 lines (129,492 before the
 # ladder). The margin stays small on purpose: the ceiling exists to catch a UI
 # tree slipping back into boot, not to absorb it.
-const AUTOLOAD_CLOSURE_LINE_CEILING := 129800
+#
+# Raised to 129,880 on 2027-01-02 (T0G2N3-SYN-FR5VD): cairn measured 129,811
+# once #549 and the staging merge were both in -- the ladder was measured on its
+# OWN branch, and the two merges stacked. The leg prints the heaviest ten files
+# in the closure now, so a raise names its source instead of absorbing one: the
+# top of that list is terrain_gen, housing, zone, a11y, chat, agent_driver and
+# network -- service and world code, no UI screen, and the banned list below is
+# clean. This branch's own wing work adds ZERO closure lines (measured on a
+# clean cairn checkout: the same 129,811).
+const AUTOLOAD_CLOSURE_LINE_CEILING := 129880
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [
@@ -90,6 +99,12 @@ func _init() -> void:
 	for rel in closure:
 		closure_lines += int(closure[rel])
 	_ok("autoload preload closure measured", str(closure.size()) + " files, " + str(closure_lines) + " lines")
+	# The receipt a ceiling needs: the heaviest files in the closure, so a raise
+	# names where the lines came from instead of absorbing a UI tree silently.
+	var ranked := closure.keys()
+	ranked.sort_custom(func(a, b): return int(closure[a]) > int(closure[b]))
+	for i in range(min(10, ranked.size())):
+		print("   closure %6d  %s" % [int(closure[ranked[i]]), ranked[i]])
 	if closure.size() < 200:
 		_fail("autoload preload closure looks truncated", str(closure.size()) + " files")
 	if closure_lines <= AUTOLOAD_CLOSURE_LINE_CEILING:
