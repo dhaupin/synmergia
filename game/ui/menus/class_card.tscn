@@ -14,7 +14,7 @@ script = ExtResource("1")
 layout_mode = 2
 mouse_filter = 2
 script = ExtResource("2")
-top_veil = 0.6
+top_veil = 0.8
 foot_veil = 0.92
 
 [node name="Margin" type="MarginContainer" parent="."]

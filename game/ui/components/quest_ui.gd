@@ -122,6 +122,13 @@ var _quest_group: ButtonGroup = null
 ## live tap floor on every open and window resize.
 var _action_buttons: Array = []
 
+## True when the list column holds at least one row a player can pick. The
+## detail column's empty card says "Select a quest -- pick one on the left",
+## which is a lie while the list itself says "No hero loaded" or "No quests":
+## the journal told a new player to pick from a column with nothing in it, and
+## drew two empty states arguing on one screen. One empty state at a time.
+var _list_selectable: bool = false
+
 ## One action button for the quest detail: the theme variation paints it, the
 ## focus ring is the shared one, and its height is the live finger floor. The
 ## buttons used to lean on the theme's 36 px minimum and sat under the 44 px
@@ -742,6 +749,7 @@ func refresh_quest_list() -> void:
 	var pmq := _pm()
 	var local_id: String = str(pmq.local_player.entity_id) if pmq and pmq.local_player else ""
 	if local_id.is_empty():
+		_list_selectable = false
 		_quest_list.add_child(_make_empty_state("No hero loaded",
 			"Enter the world to see your quest journal.", 260.0))
 		return
@@ -756,6 +764,7 @@ func refresh_quest_list() -> void:
 			quests = _questservice().get_available_quests(local_id)
 
 	if quests.is_empty():
+		_list_selectable = false
 		var hint := "Accept a quest from a quest giver to start one."
 		match _current_tab:
 			Tab.COMPLETE:
@@ -764,6 +773,8 @@ func refresh_quest_list() -> void:
 				hint = "No new quests are open yet. Check back after you finish one."
 		_quest_list.add_child(_make_empty_state("No quests", hint, 260.0))
 		return
+
+	_list_selectable = true
 
 	# The three tabs yield different element shapes: ACTIVE/COMPLETE are
 	# id strings, AVAILABLE is {id, name, description, min_level} dicts
@@ -1153,6 +1164,11 @@ func reward_lines(data: QuestData) -> Array[String]:
 func _show_empty_detail() -> void:
 	_clear_children(_quest_detail)
 	_action_buttons.clear()
+	# The list column already carries the message when it has nothing to offer
+	# (no hero, an empty tab). Repeating a second card here -- "pick a quest on
+	# the left" -- points at an empty column and reads as two screens disagreeing.
+	if not _list_selectable:
+		return
 
 	_quest_detail.add_child(_make_empty_state("Select a quest",
 		"Pick a quest on the left to see its objectives, rewards and actions.",
