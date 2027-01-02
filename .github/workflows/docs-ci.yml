@@ -6,6 +6,7 @@ on:
     paths:
       - '**/*.md'
       - 'scripts/check_docs_links.py'
+      - 'scripts/check_docs_markers.py'
       - 'scripts/check_skills.py'
       - 'scripts/check_data_graph_docs.mjs'
       - 'scripts/data_graph_docs.mjs'
@@ -16,6 +17,7 @@ on:
     paths:
       - '**/*.md'
       - 'scripts/check_docs_links.py'
+      - 'scripts/check_docs_markers.py'
       - 'scripts/check_skills.py'
       - 'scripts/check_data_graph_docs.mjs'
       - 'scripts/data_graph_docs.mjs'
@@ -40,6 +42,10 @@ jobs:
           python-version: '3.12'
       - name: Check relative Markdown links
         run: python3 scripts/check_docs_links.py
+      - name: The marker gate can fail (self-test)
+        run: python3 scripts/check_docs_markers.py --self-test
+      - name: No committed merge-conflict markers
+        run: python3 scripts/check_docs_markers.py
       - name: Repo skills are loadable
         run: python3 scripts/check_skills.py
       - uses: actions/setup-node@v7
