@@ -1,6 +1,6 @@
 # T0G30N-DATA-1FR26 -- Quest hooks for every readable landmark, and the Home Ring and underworld seat walks
 
-Round 22 DATA lane. PR into `cairn`.
+Round 22 DATA lane. PR #592 into `cairn`.
 
 ## 1. Quest hooks per readable landmark
 
