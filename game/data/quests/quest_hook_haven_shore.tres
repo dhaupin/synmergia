@@ -6,11 +6,11 @@
 script = ExtResource("1")
 id = "quest_hook_haven_shore"
 display_name = "The First Stone"
-description = "Tamsin asks you to fetch the old words of the First Stone for the harbour ledger. Walk the strand and read the First Stone of Haven."
+description = "Noll, the Shore Warden, asks you to fetch the old words of the First Stone for the harbour ledger. Walk the strand and read the First Stone of Haven."
 quest_type = 1
 difficulty = 1
-giver_npc_id = "npc_haven_hull_keeper"
-turn_in_npc_id = "npc_haven_hull_keeper"
+giver_npc_id = "npc_haven_shore_warden"
+turn_in_npc_id = "npc_haven_shore_warden"
 next_quest_id = ""
 previous_quest_id = ""
 min_level = 1

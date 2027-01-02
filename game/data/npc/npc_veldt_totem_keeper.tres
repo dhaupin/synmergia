@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="NPCData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "npc_veldt_totem_keeper"
+role_title = "Totem Keeper"
+faction_id = "faction_neutral"
+model_id = "npc_merchant_general"
+icon_path = "res://icons/npcs/merchant_general.png"
+display_name = "Neris, the Totem Keeper"
+description = "She keeps the Golden Veldt Totem and its painted plaque for the herders who hold the savanna in common."
+level = 1
+faction = "friendly"
+scene_path = "res://scenes/npcs/merchant_general.tscn"
+greeting = "The grass is tall and the totem watches the middle ground. I am Neris, and I keep its paint and plaque."
+farewell = "Pass on the shaded side, and leave the old path clear."
+location_type = 1
+buy_multiplier = 0.5
+sell_multiplier = 1.0
+spawn_offset = Vector3(2, 0, 5)
+zone_id = "zone_biome_savanna_totem"
+includes = [
+  {"type": "dialogue", "dialogue_id": "veldt_totem_keeper_talk"},
+  {"type": "quest", "quest_ids": ["quest_hook_veldt_totem"]}
+]

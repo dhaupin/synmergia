@@ -21,5 +21,5 @@ spawn_offset = Vector3(-4, 0, 2)
 zone_id = "zone_biome_jungle_shrine"
 includes = [
   {"type": "dialogue", "dialogue_id": "jungle_shrine_keeper_talk"},
-  {"type": "quest", "quest_ids": ["quest_shrine_outer_briars", "quest_shrine_old_stone_moss", "quest_shrine_pilgrim_word", "quest_hook_verdant_shrine"]}
+  {"type": "quest", "quest_ids": ["quest_shrine_outer_briars", "quest_shrine_old_stone_moss", "quest_shrine_pilgrim_word"]}
 ]

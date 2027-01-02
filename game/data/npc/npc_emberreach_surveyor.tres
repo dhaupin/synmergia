@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="NPCData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "npc_emberreach_surveyor"
+role_title = "Arch Surveyor"
+faction_id = "faction_human"
+model_id = "npc_merchant_general"
+icon_path = "res://icons/npcs/merchant_general.png"
+display_name = "Halda, the Arch Surveyor"
+description = "She measures the red road and keeps the boundary stone at the Emberreach Arch true to the old survey."
+level = 1
+faction = "friendly"
+scene_path = "res://scenes/npcs/merchant_general.tscn"
+greeting = "The arch gives shade and the wind does the rest. I am Halda, and I keep the boundary count on the red road."
+farewell = "Mind the loose slabs under the span, and leave the stone where the survey set it."
+location_type = 1
+buy_multiplier = 0.5
+sell_multiplier = 1.0
+spawn_offset = Vector3(-5, 0, 4)
+zone_id = "zone_biome_badlands_arch"
+includes = [
+  {"type": "dialogue", "dialogue_id": "emberreach_surveyor_talk"},
+  {"type": "quest", "quest_ids": ["quest_hook_emberreach_arch"]}
+]

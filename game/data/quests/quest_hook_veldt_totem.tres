@@ -6,11 +6,11 @@
 script = ExtResource("1")
 id = "quest_hook_veldt_totem"
 display_name = "The Totem Painted Plaque"
-description = "Sefa has sighted fresh paint on the Golden Veldt Totem from the grass edge. Walk to the totem foot and read the painted plaque to confirm who repainted it."
+description = "Neris, the Totem Keeper, has sighted fresh paint on the Golden Veldt Totem from the grass edge. Walk to the totem foot and read the painted plaque to confirm who repainted it."
 quest_type = 1
 difficulty = 1
-giver_npc_id = "npc_savanna_veldt_herder"
-turn_in_npc_id = "npc_savanna_veldt_herder"
+giver_npc_id = "npc_veldt_totem_keeper"
+turn_in_npc_id = "npc_veldt_totem_keeper"
 next_quest_id = ""
 previous_quest_id = ""
 min_level = 1
