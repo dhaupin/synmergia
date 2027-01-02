@@ -350,3 +350,66 @@ boot" belongs in the single asset only if it is on the boot's own midline; an
 asymmetric detail placed on one side mirrors to the other side of the matching
 boot, which is why the lace placket, the eyelets and the toe seam all sit on the
 midline here and only the cuff rivets are mirrored pairs.
+
+## The bulwark pauldrons (T0G3W0-SYN-YTKTP)
+
+The FIRST plate piece, built to the pauldrons row of this brief and through the
+same door. It is the first piece of the kit a player can actually BUY: the Data
+lane gave `arm_bulwark_pauldrons` a real source in T190-DATA-99PKF.
+
+| fact | value |
+|---|---|
+| authored world size (this brief, pauldrons row) | 0.86 x 0.30 x 0.40 m, "0.86 m across the pair, 0.30 m tall" |
+| **measured, in the asset's own frame** | **0.400 x 0.400 x 0.300 m** -- 0.40 across the shoulder, 0.40 front to back, 0.30 tall |
+| **measured, WORN on human/male** | **pair spans 0.884 m** across the shoulders, 0.355 m tall, 0.422 m deep (the brief's 0.86, within 24 mm) |
+| **part count** | **23** |
+| **triangles** | **596** (chest 576, legguards 604, boots 512 -- the family holds) |
+| lint | clean, 0 findings (13 interpenetrations on the first build, all closed by moving parts to butt joints) |
+| door | `scripts/model_import.sh ... --kind 1` |
+| item that wears it | `arm_bulwark_pauldrons` (Bulwark Anchor Plate, level 10, plate) |
+| **where a player gets it** | Dagr, `npc_highlands_quartermaster` ("Highlands Horde Stores"), `min_rank 2` = Gate-Warden -- `data/npc_offerings/vendor_quartermaster_akkan.tres` |
+| mount | ONE asset on `clavicle_l`, `gear_fit = BONE`, `gear_pair = true` -- the skeleton spec mirrors it onto `clavicle_r` |
+
+**The shape**: a dark cap with a raised crest, three gold rims, two lames below
+it, four scalloped teeth under the lower lame, an inner neck lip, a strap with
+its buckle, and five rivets. The two identity features of the brief survive at
+any distance: **the gold rims** and **the scalloped lower lame**.
+
+**Two sizes, and why both are stated.** The brief authors "0.86 m across the
+pair", and no single asset can show a pair: `gear_pair` mounts the SAME asset on
+both clavicles. So the asset is one pauldron (0.40 across the shoulder -- the
+pair span minus the 0.12 m between the clavicle heads) and the pair span is a
+MEASUREMENT of what is worn. `probe_gear_library` pins both: the file's
+0.400 x 0.400 x 0.300 m and the worn 0.86 m (got 0.884).
+
+**The lesson this slot adds: the clavicle frame is not the torso frame.**
+A `BoneAttachment3D` inherits the BONE's basis, and the chest bone is identity
+while the clavicle is not. Measured on the real human/male body
+(`get_bone_global_pose`):
+
+| bone | origin | local X | local Y | local Z |
+|---|---|---|---|---|
+| `clavicle_l` | (0.060, 1.467, -0.052) | world +Z (front) | world +X (**outboard**) | world +Y (up) |
+| `chest` | (0.000, 1.299, -0.028) | world +X | world +Y | world +Z |
+
+So the leather chest is authored with sculta x = width and sculta z = height,
+while a pauldron must be authored with sculta z = OUTBOARD and sculta y = DOWN.
+A shoulder piece authored in the torso frame runs its height along the arm. The
+source header records this table so the next shoulder piece does not rediscover
+it.
+
+**The origin is the clavicle head, and the shell hangs outboard of it.** The
+canon `gear_pauldrons_canon` is centred on the origin (0.20 wide at a bone
+0.06 m off the spine), so it sits over the collarbone rather than on the
+shoulder. This piece starts 0.03 m inboard and runs 0.37 m outboard: the attach
+point stays INSIDE the bounds (the probe's "holds the origin inside its bounds
+(the attach point)" leg) while the shell rides the deltoid.
+
+**The fit law did not move**: one asset, `attach_bone "clavicle_l"`,
+`gear_fit BONE`, `gear_pair true`, mirrored by `rigstruct/skeleton.json`. The
+probe says it back: *"is a pair: two attachments on ["clavicle_l",
+"clavicle_r"]"*.
+
+**Pins that moved with the facts**: the gear model folder 30 -> 31 records, the
+registry 124 -> 125, `gear_pauldrons_canon` wearers 7 -> 6 (this item left the
+canon box), `gear_armor_bulwark_pauldrons` 1.
