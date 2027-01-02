@@ -1196,7 +1196,8 @@ node "$CLI" index labs/tasks && sh scripts/tasks_gate.sh
 
 Work lives in the task store at `labs/tasks/` -- one lane file
 (`labs/tasks/SYN.md`), one row per task, session notes in
-`labs/tasks/log/<date>/<round>.md`. The board that used to be `labs/TASKS.md` is
+`labs/tasks/log/<date>/<round>.md`. A row is claimed with
+`creadev-tasks next labs/tasks --claim <tag>` (see "Claiming work" below). The board that used to be `labs/TASKS.md` is
 retired (2026-12-31) and is a pointer now; its prose moved into the log
 verbatim.
 
@@ -1246,11 +1247,48 @@ Keys are the **slot** family (`T0G06Q-SYN-VX2AK`): the token after `T` is a
 minute slot, so two clones cannot mint the same key. `labs/tasks/tasks.config.json`
 sets that family and still reads the serial history (`T###-SYN-<nonce>`).
 
-The worker receives the key in its launch prompt and stops if it is missing;
-it never picks its own. Put the full key in the branch slug, the PR title, the
-commit subject, and the report or receipt filename under
-`labs/tasks/reports/` (the graded directory -- `labs/reports/` holds T001..T162,
-whose keys are history). `sh scripts/tasks_gate.sh`
+### Claiming work: `next --claim` is the door, and the row IS the brief
+
+A lane PICKS ITS OWN WORK from the store. Nothing is handed to it in a launch
+prompt, and no brief is written by hand -- the row already carries the goal (its
+title), the context (its links) and the key (its id).
+
+```bash
+creadev-tasks next labs/tasks --claim SYN-SCALE   # what can start now, claimed in one call
+creadev-tasks next labs/tasks                     # just look, claim nothing
+creadev-tasks close <KEY> --link '#565'           # close it with the PR that shipped it
+```
+
+`next` lists the rows that can start NOW (open, prerequisites met) with their
+full titles; `--claim <tag>` writes the owner and moves the row to
+`in_progress` in the same call, so two lanes cannot take one row. `--lane SYN`
+filters to this store's lane, `--limit n` bounds the list, `--json` is for a
+script.
+
+**Four rules, and they are the whole process:**
+
+1. **One row at a time.** Claim one row, finish it, close it, then claim the
+   next. A lane holding three rows is three half-rounds nobody can merge.
+2. **Claim before work.** `next --claim` first, so the board says who is on
+   what before the first edit. A row with no owner is unclaimed work, not work
+   in progress.
+3. **Close with the PR link.** `close <KEY> --link '#565'` when the PR is
+   open. The link is a REF, not a URL (`#565`, `dhaupin/appstruct#141`,
+   `T052-PAY-EJ2DK`): the CLI refuses a full URL by name. A row that ships
+   without its ref is a row nobody can trace back to the change;
+   `set <KEY> --link` adds a second one.
+4. **Run the focused gate sets for the touched files before merging.**
+   `scripts/test_select.sh` maps a diff to the sets that can see it; run those
+   (JOBS=2, one set at a time), plus any gate the change could move. The full
+   sweep is CI's job, not a lane's.
+
+**If a row cannot be started as written, fix the ROW** -- `creadev-tasks set
+<KEY> --title "..."` -- and claim it. A brief written somewhere else is a second
+copy of the board that drifts the moment the row changes.
+
+Put the full key in the branch slug, the PR title, the commit subject, and the
+report or receipt filename under `labs/tasks/reports/` (the graded directory --
+`labs/reports/` holds T001..T162, whose keys are history). `sh scripts/tasks_gate.sh`
 (`npx @creadev.org/tasks@0.5.0 check labs/tasks --strict`) is the gate;
 `.github/workflows/task-ids.yml` runs it, plus `python3 scripts/task_ids.py
 check --legacy`, which keeps the artifact-mention and frozen-session rules.

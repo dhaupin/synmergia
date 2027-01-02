@@ -26,7 +26,7 @@
 // Function (../rate-limiter.js) — sized for solo play; fail-open.
 import { RateLimiter, rateGate } from "../rate-limiter.js";
 import { revalidationPrecondition, r2GetOptions, isNotModified } from "../r2-revalidate.js";
-const ONE_DAY = 86400;
+import { packKeys, packCacheControl, isPreviewHost, proxyToProduction } from "./r2-key.js";
 const PCK_LIMIT = new RateLimiter({ maxRequests: 60, windowMs: 60000 });
 
 function parseRange(header) {
@@ -41,21 +41,15 @@ function parseRange(header) {
 	return length > 0 ? { offset, length } : null;
 }
 
-// The pack's cache law: a ?v=<sha256> URL is content-addressed (immutable
-// for a year), the plain name gets a day.
-function pckCacheControl(requestUrl) {
-	const u = new URL(requestUrl);
-	const bare = new URL(requestUrl);
-	bare.search = "";
-	const isContentAddressed = bare.pathname === "/game/game.pck" && u.searchParams.has("v");
-	return isContentAddressed ? "public, max-age=" + ONE_DAY * 365 + ", immutable" : "public, max-age=" + ONE_DAY;
-}
-
 export const onRequest = async (ctx) => {
 	const throttled = rateGate(PCK_LIMIT, ctx.request, "game.pck");
 	if (throttled) return throttled;
 
 	const bucket = ctx.env.R2_GAME_WASM;
+	// A staging deployment reads `staging/game.pck` and nothing else: its CI
+	// publishes that object on every push to staging, and falling back to the bare
+	// key would serve production's content under staging's shell.
+	const keys = packKeys(ctx.request.url);
 
 	if (bucket) {
 		const range = parseRange(ctx.request.headers.get("range"));
@@ -68,13 +62,21 @@ export const onRequest = async (ctx) => {
 		// a 9% saving is not worth a dead client. `test_pck_serving.mjs` pins
 		// that a `.br` object in the bucket is ignored.
 		// A revalidation whose ETag still matches gets metadata only (no body).
-		const object = await bucket.get("game.pck", r2GetOptions(range, await revalidationPrecondition(bucket, "game.pck", ctx.request)));
+		let object = null;
+		let servedKey = keys[0];
+		for (const key of keys) {
+			object = await bucket.get(key, r2GetOptions(range, await revalidationPrecondition(bucket, key, ctx.request)));
+			if (object) {
+				servedKey = key;
+				break;
+			}
+		}
 
 		if (object) {
 			const headers = new Headers();
 			headers.set("Content-Type", "application/octet-stream");
 			headers.set("ETag", object.httpEtag);
-			const cacheControl = pckCacheControl(ctx.request.url);
+			const cacheControl = packCacheControl(ctx.request.url);
 			// Unchanged since the browser's copy: 304 (../r2-revalidate.js),
 			// checked before the Range branch -- a met precondition has no
 			// body, so a ranged revalidation must not become an empty 206.
@@ -95,8 +97,19 @@ export const onRequest = async (ctx) => {
 			// Content-addressed by the ?v= hash, so the URL is the cache
 			// key — an immutable entry per release, per _headers semantics.
 			headers.set("Cache-Control", cacheControl);
+			headers.set("X-Synmergia-Pack-Source", servedKey);
 			return new Response(object.body, { headers });
 		}
+	}
+
+	// A PREVIEW deployment cannot read the bucket at all (Cloudflare Pages' free
+	// tier binds R2 to the production environment only), so it serves the
+	// production deployment's response for the SAME path: one server-to-server
+	// fetch, no CORS, no shell change. A plan that binds R2 on Preview never
+	// reaches this -- the `staging/` object above wins.
+	if (isPreviewHost(ctx.request.url)) {
+	        const proxied = await proxyToProduction(ctx.request, packCacheControl(ctx.request.url));
+	        if (proxied) return proxied;
 	}
 
 	// Fallback: stream the bundled (possibly stale) copy from dist/.
@@ -112,6 +125,14 @@ export const onRequest = async (ctx) => {
 		return out;
 	}
 
+		if (isPreviewHost(ctx.request.url)) {
+		        return new Response(
+		                "staging/game.pck is not in R2, and the production deployment has no pack "
+		                + "either. The publish step runs on every push to staging "
+		                + "(.github/workflows/web-ci.yml).",
+		                { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } }
+		        );
+		}
 	return new Response(
 		"game.pck missing from both R2 and the bundled assets. Run: npm run r2:put:pck (DEPLOY_WEB.md §3b).",
 		{ status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } }
