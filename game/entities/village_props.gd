@@ -26,6 +26,7 @@
 extends RefCounted
 
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
+const GroundSeat = preload("res://core/world/ground_seat.gd")
 const PropCollider = preload("res://entities/prop_collider.gd")
 const DressMerge = preload("res://core/world/dress_merge.gd")
 const BodyFinish = preload("res://core/world/body_finish.gd")
@@ -130,8 +131,8 @@ static func build_errand_sites(root: Node3D, planet_radius: float,
 		var pname: String = "Errand_" + errand_id.trim_prefix("errand_")
 		var dir: Vector3 = _seat_dir_meters(spawn, east, north,
 			float(row.get("bearing_deg", 0.0)), float(row.get("reach_m", 0.0)), planet_radius)
-		var pos: Vector3 = dir * (planet_radius + surface_lift \
-				+ float(walk_surface_h.call(dir)))
+		var pos: Vector3 = GroundSeat.local(root, dir, planet_radius,
+				surface_lift, walk_surface_h)
 		var node: Node3D = null
 		if kind == "escort":
 			node = _escort_post(pname, pos, dir)
@@ -147,15 +148,17 @@ static func build_errand_sites(root: Node3D, planet_radius: float,
 		if kind == "escort":
 			node.set("destination_name", str(row.get("destination_name", "")))
 		root.add_child(node)
+		node.basis = GroundSeat.radial_basis_local(root, dir)
 		if kind == "escort":
 			var ddir: Vector3 = _seat_dir_meters(spawn, east, north,
 				float(row.get("destination_bearing_deg", 0.0)),
 				float(row.get("destination_reach_m", 0.0)), planet_radius)
-			var dpos: Vector3 = ddir * (planet_radius + surface_lift \
-					+ float(walk_surface_h.call(ddir)))
+			var dpos: Vector3 = GroundSeat.local(root, ddir, planet_radius,
+					surface_lift, walk_surface_h)
 			var ring: Node3D = _errand_destination_ring(pname + "_Destination", dpos, ddir)
 			if ring != null:
 				root.add_child(ring)
+				ring.basis = GroundSeat.radial_basis_local(root, ddir)
 
 
 ## Build the capitol prop belt under `capitol_root` (the CapitolCity
@@ -238,11 +241,12 @@ static func _build_batch(root: Node3D, center: Vector3, batch: Array,
 		var kind: String = entry[0]
 		var pname: String = entry[1]
 		var dir: Vector3 = _seat_dir(center, east, north, float(entry[2]), float(entry[3]), reach_floor)
-		var pos: Vector3 = dir * (planet_radius + surface_lift \
-			+ float(walk_surface_h.call(dir)))
+		var pos: Vector3 = GroundSeat.local(root, dir, planet_radius,
+				surface_lift, walk_surface_h)
 		var node: Node3D = _instantiate(kind, pname, pos, dir)
 		if node != null:
 			root.add_child(node)
+			node.basis = GroundSeat.radial_basis_local(root, dir)
 
 
 ## Same batch law as `_build_batch`, but `reach` is METERS of arc along
@@ -257,11 +261,12 @@ static func _build_batch_meters(root: Node3D, center: Vector3, batch: Array,
 		var kind: String = entry[0]
 		var pname: String = entry[1]
 		var dir: Vector3 = _seat_dir_meters(center, east, north, float(entry[2]), float(entry[3]), planet_radius)
-		var pos: Vector3 = dir * (planet_radius + surface_lift \
-				+ float(walk_surface_h.call(dir)))
+		var pos: Vector3 = GroundSeat.local(root, dir, planet_radius,
+				surface_lift, walk_surface_h)
 		var node: Node3D = _instantiate(kind, pname, pos, dir)
 		if node != null:
 			root.add_child(node)
+			node.basis = GroundSeat.radial_basis_local(root, dir)
 
 
 ## One kind factory. Returns a configured Node3D (already positioned
@@ -300,7 +305,6 @@ static func _ancient_door(pname: String, pos: Vector3, dir: Vector3) -> Node3D:
 	door.name = pname
 	door.set("display_name", "The First Ancient")
 	door.position = pos
-	_align_radial(door, dir)
 	return door
 
 
@@ -317,7 +321,6 @@ static func _concord_stone(pname: String, pos: Vector3, dir: Vector3) -> Node3D:
 	stone.name = pname
 	stone.set("display_name", "The Haven Stone")
 	stone.position = pos
-	_align_radial(stone, dir)
 	return stone
 
 
@@ -336,7 +339,6 @@ static func _waystone(pname: String, pos: Vector3, dir: Vector3) -> Node3D:
 	stone.name = pname
 	stone.set("display_name", "Haven Waystone")
 	stone.position = pos
-	_align_radial(stone, dir)
 	return stone
 
 
@@ -350,7 +352,6 @@ static func _escort_post(pname: String, pos: Vector3, dir: Vector3) -> Node3D:
 	var post: Node3D = script.new()
 	post.name = pname
 	post.position = pos
-	_align_radial(post, dir)
 	return post
 
 
@@ -364,7 +365,6 @@ static func _defend_site(pname: String, pos: Vector3, dir: Vector3) -> Node3D:
 	var site: Node3D = script.new()
 	site.name = pname
 	site.position = pos
-	_align_radial(site, dir)
 	return site
 
 
@@ -375,7 +375,6 @@ static func _errand_destination_ring(pname: String, pos: Vector3, dir: Vector3) 
 	ring.name = pname
 	ring.add_to_group("errand_destinations")
 	ring.position = pos
-	_align_radial(ring, dir)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.95, 0.78, 0.30)
 	mat.emission_enabled = true
@@ -418,7 +417,6 @@ static func _ankh(pname: String, pos: Vector3, dir: Vector3) -> Node3D:
 	ankh.set("ankh_type", 0)  # Ankh.AnkhType.SHARED: anyone binds
 	ankh.position = pos
 	# Radial frame: up = radial, so the shrine stands on the ground.
-	_align_radial(ankh, dir)
 	_glow_column(ankh, Color(0.95, 0.82, 0.30))  # the gold ankh light
 	return ankh
 
@@ -435,7 +433,6 @@ static func _moongate(pname: String, pos: Vector3, dir: Vector3) -> Node3D:
 	gate.set("display_name", "Moon Gate")
 	gate.set("target_world", "moon")
 	gate.position = pos
-	_align_radial(gate, dir)
 	# Round 10: the gate's stone approach -- a low paving dais and two
 	# rune pylons flanking the slab (visual only; the gate law owns the
 	# slab, glow and blocking body).
@@ -459,7 +456,6 @@ static func _bout_stones(pname: String, pos: Vector3, dir: Vector3) -> Node3D:
 	var cluster: Node3D = Node3D.new()
 	cluster.name = pname
 	cluster.position = pos
-	_align_radial(cluster, dir)
 	var k: int = 0
 	for stone in BOUT_STONES:
 		var gateway: Area3D = script.new()
@@ -539,7 +535,6 @@ static func _concord_shrine(pname: String, pos: Vector3, dir: Vector3) -> Node3D
 	var shrine := Node3D.new()
 	shrine.name = pname
 	shrine.position = pos
-	_align_radial(shrine, dir)
 	var stone: StandardMaterial3D = StandardMaterial3D.new()
 	stone.albedo_color = Color(0.55, 0.58, 0.60)
 	stone.roughness = 0.85
@@ -735,14 +730,7 @@ static func _gate_approach(gate: Node3D) -> void:
 		_box(gate, Vector3(sx * 1.62, 0.9, 0.72), Vector3(0.14, 0.72, 0.03), rune)
 		_box(gate, Vector3(sx * 1.62, 0.9, 0.28), Vector3(0.14, 0.72, 0.03), rune)
 	_box(gate, Vector3(0, 0.2, 1.08), Vector3(0.16, 0.06, 0.9), rune)
-## Lay the node's basis radial-up at `dir`: up = the radial (the same
-## tangent frame every authored install rides, matching
-## starter_village._structure's basis law).
-static func _align_radial(node: Node3D, dir: Vector3) -> void:
-	var east: Vector3 = Vector3(0, 1, 0).cross(dir).normalized()
-	var up: Vector3 = dir
-	var z_axis: Vector3 = east.cross(up).normalized()
-	node.basis = Basis(east, up, z_axis)
+
 
 
 ## A slim glowing pillar (the ankh's light mark; the shrine's model
