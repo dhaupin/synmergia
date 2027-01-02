@@ -432,6 +432,57 @@ func _run() -> void:
 		buy_btn != null and not buy_btn.disabled and (note == null or not note.visible),
 		"disabled=%s note='%s'" % [str(buy_btn.disabled if buy_btn != null else true),
 			note.text if note != null else ""])
+	# --- S. THE SELL STOP SAYS WHY, the way Buy does -------------------------
+	# A merchant that will not take a ware used to be a LIT Sell that failed at the
+	# till with a sentence the pane never showed before the press. The live case is a
+	# soulbound ware: it sits in the bag, the store buys its category, and the sale is
+	# refused. The pane, the stop and the till must say the SAME words.
+	var svc = load("res://core/services/vendor_service.gd").singleton()
+	var store = load("res://data/npc_offerings/general_store.tres")
+	var soul = load("res://data/items/item_gear_boots_canon.tres").duplicate()
+	soul.display_name = "Bound Boots"
+	soul.soulbound = true
+	var sell_btn: Button = _ui.get("_sell_btn") as Button
+	if svc != null and store != null and sell_btn != null and purse != null:
+		_ui.set("_player_id", trade_pid)
+		_ui.set("_offering", store)
+		_ui.set("_npc_data", null)
+		var soul_rows: Array[Dictionary] = [{"item": soul, "quantity": 1, "price": 3, "slot": 0}]
+		_ui.set("_sellable", soul_rows)
+		_ui.set("_current_tab", ShopScript.Tab.SELL)
+		_ui.set("_selected_type", ShopScript.Tab.SELL)
+		_ui.set("_selected_index", -1)
+		_ui.call("_refresh_grid")
+		_ui.call("_select_slot", 0, ShopScript.Tab.SELL)
+		await process_frame
+		var why: String = str(svc.sell_refusal(trade_pid, store, null, soul, 1))
+		_check("S the merchant's law refuses a soulbound ware, and says which",
+			why.contains("soulbound"), "why='%s'" % why)
+		_check("S the Sell stop is greyed on that reason", sell_btn.disabled,
+			"disabled=%s" % str(sell_btn.disabled))
+		_check("S the Sell stop says it in two words", sell_btn.text == "Won't buy",
+			"text='%s'" % sell_btn.text)
+		_check("S the note states the merchant's own sentence",
+			note != null and note.visible and note.text == why,
+			"note='%s'" % (note.text if note != null else ""))
+		var sell_gold: int = purse.get_currency_amount("")
+		_ui.call("_on_sell_pressed")
+		await process_frame
+		_check("S the press refuses on the same sentence and moves neither purse nor bag",
+			purse.get_currency_amount("") == sell_gold and soul.current_stack == 1,
+			"gold %d -> %d, stack=%d" % [sell_gold, purse.get_currency_amount(""), soul.current_stack])
+		# A ware the store WILL take lights the stop again, and the pane still agrees
+		# with the till -- the agreement is the law, not the one refusal.
+		var plain = load("res://data/items/item_gear_boots_canon.tres").duplicate()
+		var plain_rows: Array[Dictionary] = [{"item": plain, "quantity": 2, "price": 3, "slot": 0}]
+		_ui.set("_sellable", plain_rows)
+		_ui.call("_refresh_grid")
+		_ui.call("_select_slot", 0, ShopScript.Tab.SELL)
+		await process_frame
+		var why2: String = str(svc.sell_refusal(trade_pid, store, null, plain, 1))
+		_check("S the stop and the note agree with the till on a ware it takes",
+			sell_btn.disabled == (why2 != "") and (note.text if note != null else "") == why2,
+			"why='%s' disabled=%s note='%s'" % [why2, str(sell_btn.disabled), note.text if note != null else ""])
 	if purse != null:
 		purse.queue_free()
 
