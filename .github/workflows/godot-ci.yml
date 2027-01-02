@@ -374,14 +374,23 @@ jobs:
     # that merge at "Expected" forever. This job depends on every group and
     # reports ONE check, `Godot Tests`, which passes only when all of them did.
     #
-    # `always()` is load-bearing twice over: without it the job is skipped when
-    # a group fails (so the required name never reports, which blocks a merge
-    # instead of failing it), and it is also what posts when the matrix is
-    # empty. Skipped counts as pass for the matrix and the soak: a skipped
-    # group means there was nothing to run, and a failure is never "skipped".
+    # It still posts when a group FAILS (a required name that never reports
+    # blocks a merge instead of failing it) and when the matrix is empty --
+    # `!cancelled()` is true in both cases, and a fail-fast cancellation of a
+    # sibling group leaves the matrix job's result `failure`, not `cancelled`.
+    # Skipped counts as pass for the matrix and the soak: a skipped group means
+    # there was nothing to run, and a failure is never "skipped".
+    #
+    # `!cancelled()` rather than `always()`: a SUPERSEDED run (the workflow's
+    # `concurrency.cancel-in-progress`, which fires whenever two runs share a
+    # ref -- a push and a dispatch, or two lanes pushing seconds apart) cancels
+    # every group, and `always()` then reported those cancelled groups as a
+    # failed gate on a branch nobody broke. A cancelled group ran no test, so it
+    # can neither pass nor fail: the run now reads CANCELLED, which is what it
+    # is, and a re-run or the next push carries the real verdict.
     name: Godot Tests
     needs: [plan, test, mesh-soak]
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
