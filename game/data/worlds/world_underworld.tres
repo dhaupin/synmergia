@@ -17,3 +17,6 @@ orbit_period_days = 0.0
 orbit_phase_rad = 0.0
 orbit_inclination_rad = 0.0
 lore = "A planet inside the planet. Its sky is the inside of the world above, and it has never had a sun -- only the glow of strata, and tides that follow the far-off weather."
+landmark_anchor_id = "root_camp"
+landmark_anchor_name = "The Root Camp"
+landmark_anchor_dir = Vector3(0, 1, 0)

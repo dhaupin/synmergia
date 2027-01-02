@@ -19,6 +19,11 @@ class_name LoreSourceData
 ## Optional landmark this readable stands at (empty = a hub readable at the
 ## zone's bind point; set = a landmark readable on the structure's own dir).
 @export var landmark_id: String = ""
+## Named anchor this readable stands at when the landmark has no single point:
+## a band anchor id (`LandmarkData.anchor_points`) or the world anchor id
+## (`WorldData.landmark_anchor_id`) for a world-level landmark. Empty for a
+## point landmark; required when the landmark itself has no dir.
+@export var landmark_anchor_id: String = ""
 ## Real records this prose names (optional except zone; at least one of
 ## quest_id / npc_id / faction_id is authored on every source).
 @export var quest_id: String = ""

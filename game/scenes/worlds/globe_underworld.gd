@@ -66,6 +66,9 @@ var _pad = null                 # SurfacePad: the terrain-conforming collider
 ## bands stand where their scatter seats are; band_id_at reads these seats so
 ## the arrival ledger and readout see the same bands the builders placed.
 var _band_seats: Dictionary = {}
+## Round 20: dir of the Deep Root landmark seat (world anchor + authored
+## tangent offset), ZERO when no landmark structure was built.
+var _camp_landmark_dir: Vector3 = Vector3.ZERO
 
 
 func _ready() -> void:
@@ -1124,6 +1127,7 @@ func _build_camp() -> void:
 	# Zone BEFORE the keeper: the spawn path enters the NPC into the
 	# zone (rosters), so the declaration must exist first.
 	_build_camp_zone()
+	_build_camp_landmark()
 	_build_camp_keeper()
 	_build_camp_readables()
 
@@ -1167,8 +1171,48 @@ func _build_camp_keeper() -> void:
 	GameLog.info("GlobeUnderworld: the Deep Warden keeps the camp (%s)" % npc_data.id)
 
 
+## ROUND 20: the world-level Deep Root landmark stands at the underworld's
+## own declared anchor (`world_underworld.tres` landmark_anchor_dir = Root
+## Camp) plus its authored tangent offset. The record has no single dir of
+## its own; the world record is the seat.
+func _build_camp_landmark() -> void:
+	var ds = get_node_or_null("/root/DataService") if is_inside_tree() else null
+	if ds == null or not ds.has_method("get_landmark"):
+		return
+	var lm = ds.get_landmark("landmark_deep_root")
+	if lm == null or str(lm.world_id) != WORLD_ID:
+		return
+	var reg = WorldRegistryScript.new()
+	reg.load_worlds()
+	var w = reg.get_world(WORLD_ID)
+	if w == null or not w.has_landmark_anchor():
+		return
+	var BL: GDScript = load("res://entities/biome_landmark.gd")
+	if BL == null:
+		return
+	var kind: String = str(BL.kind_for_landmark(str(lm.id)))
+	if kind == "":
+		return
+	var dir: Vector3 = w.landmark_anchor()
+	var off: Vector3 = BL.seat_offset_for_kind(kind)
+	if off.length_squared() > 0.000001:
+		var base_frame: Basis = BL.surface_basis(dir)
+		dir = (dir * planet_radius + base_frame.x * off.x + base_frame.z * off.z).normalized()
+	var h: float = float(_provider.walk_height(dir)) if _provider != null else 0.0
+	var ground_fn: Callable = Callable(_provider, "walk_height") if _provider != null else Callable()
+	var node: Node3D = BL.build(world_root, kind, planet_radius, TILE_LIFT, dir, h,
+		BL.seed_for_kind(kind), ground_fn)
+	if node == null:
+		return
+	node.name = str(lm.id)
+	_camp_landmark_dir = dir
+	GameLog.info("GlobeUnderworld: %s stands at the world anchor %s" % [str(lm.id), str(w.landmark_anchor_id)])
+
+
 ## ROUND 24: the Root Camp notice board and hearth lore note, beside the
 ## keeper on the camp shelf. Reading the same records the surface boards use.
+## Round 20: a landmark-sourced readable (Deep Root) stands at the landmark
+## seat, not at the camp bind point.
 func _build_camp_readables() -> void:
 	var VP: GDScript = load("res://entities/readable_prop.gd")
 	var ds = get_node_or_null("/root/DataService") if is_inside_tree() else null
@@ -1182,11 +1226,16 @@ func _build_camp_readables() -> void:
 		for board in ds.get_all_notice_boards():
 			if board != null and str(board.zone_id) == ZONE_ID:
 				specs.append(["notice_board", str(board.id), str(board.display_name), str(board.mount_kind), board.world_offset])
+	var made := 0
 	if ds.has_method("get_all_lore_sources"):
 		for src in ds.get_all_lore_sources():
-			if src != null and str(src.zone_id) == ZONE_ID:
-				specs.append(["lore", str(src.id), str(src.display_name), str(src.kind), src.world_offset])
-	var made := 0
+			if src == null or str(src.zone_id) != ZONE_ID:
+				continue
+			if "landmark_id" in src and str(src.landmark_id) != "":
+				if _spawn_camp_landmark_lore(VP, src):
+					made += 1
+				continue
+			specs.append(["lore", str(src.id), str(src.display_name), str(src.kind), src.world_offset])
 	for spec in specs:
 		var off: Vector3 = spec[4]
 		var node: Node3D = VP.new()
@@ -1197,6 +1246,27 @@ func _build_camp_readables() -> void:
 		made += 1
 	if made > 0:
 		GameLog.info("GlobeUnderworld: camp readables placed (%d)" % made)
+
+
+## A readable whose record names the world-level Deep Root stands at the
+## landmark seat in its tangent frame (mirrors GlobeWorld's landmark door).
+func _spawn_camp_landmark_lore(VP: GDScript, src) -> bool:
+	if _camp_landmark_dir.length_squared() < 0.000001:
+		return false
+	var BL: GDScript = load("res://entities/biome_landmark.gd")
+	if BL == null:
+		return false
+	var frame: Basis = BL.surface_basis(_camp_landmark_dir)
+	var offset: Vector3 = src.world_offset
+	var local: Vector3 = frame.x * offset.x + frame.z * offset.z
+	var spot: Vector3 = (_camp_landmark_dir * planet_radius + local).normalized()
+	var h: float = float(_provider.walk_height(spot)) if _provider != null else 0.0
+	var node: Node3D = VP.new()
+	node.name = "Readable_" + str(src.id)
+	node.call("setup", "lore", str(src.id), ZONE_ID, str(src.display_name), str(src.kind))
+	world_root.add_child(node)
+	node.position = spot * (planet_radius + TILE_LIFT + h + offset.y)
+	return true
 
 
 ## S15.3 zone: data-declared (zone_deep_root_camp.tres), loaded into

@@ -89,6 +89,14 @@ enum OfflineState {
 ## would resolve `world_content_bench` and refuse every town roster by name.
 @export var content_world: String = ""
 
+## PER-WORLD LANDMARK ANCHOR: the named seat a world-level landmark uses when
+## it has no single point of its own (The Deep Root stands at the Underworld's
+## Root Camp). Empty id/dir = this world declares no anchor. `anchor_dir` is a
+## unit direction on the world's sphere, in the same space as LandmarkData.dir.
+@export var landmark_anchor_id: String = ""
+@export var landmark_anchor_name: String = ""
+@export var landmark_anchor_dir: Vector3 = Vector3.ZERO
+
 
 ## Derivation path for this world's seed, under the universe root.
 ## Pure function: the registry feeds it to SeedChain.derive_seed as
@@ -106,6 +114,18 @@ func seed_path() -> String:
 ## exist while OFFLINE.)
 func is_enterable() -> bool:
 	return offline == OfflineState.ONLINE
+
+
+## This world has a usable named anchor for its world-level landmark.
+func has_landmark_anchor() -> bool:
+	return landmark_anchor_id != "" and landmark_anchor_dir.length_squared() > 0.000001
+
+
+## Unit direction of this world's landmark anchor, or ZERO when undeclared.
+func landmark_anchor() -> Vector3:
+	if not has_landmark_anchor():
+		return Vector3.ZERO
+	return landmark_anchor_dir.normalized()
 
 
 ## Does the glider deploy in this world? (No atmosphere = the wing

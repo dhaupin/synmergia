@@ -934,6 +934,12 @@
     },
     {
       "family": "lore_sources",
+      "field": "landmark_anchor_id",
+      "kind": "literal",
+      "required": false
+    },
+    {
+      "family": "lore_sources",
       "field": "landmark_id",
       "target": "landmarks",
       "kind": "ref",
@@ -1545,6 +1551,12 @@
       "target": "npc",
       "kind": "nested",
       "required": true
+    },
+    {
+      "family": "worlds",
+      "field": "landmark_anchor_id",
+      "kind": "literal",
+      "required": false
     },
     {
       "family": "worlds",

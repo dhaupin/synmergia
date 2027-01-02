@@ -83,6 +83,9 @@ const CURATED = {
   'reputation_sources.item_id': { target: ITEM_FAMILIES, kind: 'nested' },
   'reputation_sources.lore_source_id': { target: 'lore_sources', kind: 'ref', required: false },
   'worlds.terrain_backend_id': { literal: true, note: 'a terrain backend key (sundered), not a content record' },
+  // Round 20: a world's named anchor for its world-level landmark (root_camp),
+  // local to this world's own LandmarkData/seat; not a content record id.
+  'worlds.landmark_anchor_id': { literal: true, required: false, note: 'a named anchor on this world, not a content record' },
   'territories.active_war_id': { literal: true, note: 'empty until a war is declared' },
   'territories.boss_ids': { literal: true, note: 'empty; bosses are named on the horde, not the territory' },
   'balance.rolls.roll_id': { literal: true, note: 'a pull label (tide/depths), not a record id' },
@@ -114,6 +117,9 @@ const CURATED = {
   // Round 17: a landmark readable names the landmark it stands at (optional;
   // hub readables leave it empty and stand at the zone bind point).
   'lore_sources.landmark_id': { target: 'landmarks', kind: 'ref', required: false },
+  // Round 20: an optional named anchor within that landmark (a band anchor
+  // point, or the world anchor for a world-level landmark), not a record id.
+  'lore_sources.landmark_anchor_id': { literal: true, required: false, note: 'a named anchor on the named landmark/world, not a content record id' },
   'lore_sources.quest_id': { target: 'quests', kind: 'ref', required: false },
   'lore_sources.npc_id': { target: 'npc', kind: 'ref', required: false },
   'lore_sources.faction_id': { target: 'factions', kind: 'ref', required: false },
