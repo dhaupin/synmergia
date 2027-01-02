@@ -49,6 +49,9 @@ const _kv_prefix := "security:restriction:"
 ## Track blocked actions count (for statistics)
 var _blocks: Dictionary = {}
 
+## Test seam: a receipt addressed to nobody could not be asserted.
+var admin_ids_override: Array = []
+
 ## Track actions per player for anomaly detection
 var _action_tracker: Dictionary = {}
 
@@ -391,6 +394,7 @@ func check_item_duplication(player_id: String, item_id: String, quantity_change:
 			"gate_code": str(gate_result.get("code", "")),
 		}
 		_report_exploit(player_id, "item_duplication", gate_detail)
+		_receipt_refusal(player_id, item_id, quantity_change, 0)
 		return _check_verdict(CHECK_CHEAT, gate_detail)
 
 	# Track item creation rate
@@ -419,6 +423,7 @@ func check_item_duplication(player_id: String, item_id: String, quantity_change:
 			"quantity": quantity_change,
 			"max_allowed": GameConfig.Security.MAX_ITEMS_PER_MINUTE,
 		})
+		_receipt_refusal(player_id, item_id, quantity_change, recent.size())
 		return verdict
 	if not gate_evaluated:
 		# Half the envelope could not run. Report what the half that DID run
@@ -442,6 +447,45 @@ func _item_duplication_predicate(_action: String, context: Dictionary) -> bool:
 ## every pair -- an admin door waiting for its first caller.
 func _permission_predicate(_action: String, context: Dictionary) -> bool:
 	return int(context.get("player_level", -1)) >= int(context.get("required_level", 0))
+
+## The receipt for an add the door REFUSED: what happened AT the door, so an
+## admin sees the attempt without reading a log file. Addressed to each ADMIN,
+## never broadcast -- `notify(..., "")` is `AlertScope.server_wide()`, i.e.
+## EVERY player, and a refusal must not tell a cheater they were caught.
+func _receipt_refusal(player_id: String, item_id: String, quantity: int, per_minute: int) -> void:
+	var message := "Item duplication refused: %s -> %s x%d (%d in 60s)" % [player_id, item_id, quantity, per_minute]
+	GameLog.warn("ADMIN: " + message)
+	if not is_instance_valid(NotificationService):
+		return
+	for admin_id in _admin_player_ids():
+		NotificationService.notify(
+			NotifKind.ADMIN_ALERT,
+			message,
+			"SecurityService",
+			"sec_refused:%s:%s:%s" % [admin_id, player_id, item_id],
+			{"player_id": player_id, "item_id": item_id, "quantity": quantity, "per_minute": per_minute},
+			admin_id
+		)
+
+
+## The audience: the ONE role gate over the live player list. No admin online
+## means no toast; the GameLog line above is the durable half.
+func _admin_player_ids() -> Array:
+	if not admin_ids_override.is_empty():
+		return admin_ids_override
+	var out: Array = []
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return out
+	var pm: Node = tree.root.get_node_or_null(NodePath("PermissionManager"))
+	var es: Node = tree.root.get_node_or_null(NodePath("EntityService"))
+	if pm == null or es == null or not pm.has_method("is_admin") or not es.has_method("get_all_players"):
+		return out
+	for body in es.get_all_players():
+		if is_instance_valid(body) and bool(pm.is_admin(str(body.entity_id))):
+			out.append(str(body.entity_id))
+	return out
+
 
 ## Internal: Report exploit
 func _report_exploit(player_id: String, exploit_type: String, details: Dictionary) -> void:

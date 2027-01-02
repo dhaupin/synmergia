@@ -20,6 +20,7 @@ extends SceneTree
 ##   L0  the rule is predicate-gated with the arithmetic attached, default allow
 ##   L1  an add inside the bound is CLEAN and EVALUATED
 ##   L2  the add that crosses the bound is a CHEAT, and it reports the exploit
+##   L2b the refusal leaves ONE admin-facing receipt on the notification wire
 ##   L3  the LIVE door refuses that add through InventoryComponent.add_item
 ##   L4  a check that cannot run says so, and does not read as clean
 ##   L5  the three dead doors are gone (no method, no rule)
@@ -41,6 +42,8 @@ const PID_FLOOD := "acct_polarity_flood"
 const PID_LIVE := "acct_polarity_live"
 const PID_BLIND := "acct_polarity_blind"
 const PID_GM := "acct_polarity_gm"
+const PID_RECEIPT := "acct_polarity_receipt"
+const PID_ADMIN := "acct_polarity_admin"
 const ITEM_ID := "item_event_xp_token"
 
 var _security: Node = null
@@ -50,6 +53,7 @@ var _legs: int = 0
 var _checks: int = 0
 var _failures: Array = []
 var _exploits: Array = []
+var _receipts: Array = []
 var _bag: Node = null
 
 
@@ -69,6 +73,7 @@ func _run() -> void:
 	_leg_rule_is_gated()
 	_leg_inside_the_bound_is_clean()
 	_leg_crossing_it_is_a_cheat()
+	_leg_the_refusal_leaves_an_admin_receipt()
 	_leg_the_live_door_refuses()
 	_leg_a_blind_check_says_so()
 	_leg_the_dead_doors_are_gone()
@@ -148,6 +153,44 @@ func _leg_crossing_it_is_a_cheat() -> void:
 	_check(reported,
 			"L2 crossing the bound reports exploit_detected(item_duplication), so the moderation chain hears it",
 			"L2 a crossing was detected but nothing was reported")
+
+
+func _on_notification(entity_id: String, notification: Dictionary) -> void:
+	var message := str(notification.get("message", ""))
+	if message.begins_with("Item duplication refused:"):
+		_receipts.append({
+			"entity": entity_id,
+			"message": message,
+			"data": notification.get("data", {}),
+		})
+
+
+## L2b -- the refusal is VISIBLE TO AN ADMIN, not only to a log file.
+func _leg_the_refusal_leaves_an_admin_receipt() -> void:
+	_legs += 1
+	var ns: Node = root.get_node_or_null("NotificationService")
+	if ns == null:
+		_fail("L2b NotificationService is not reachable, so the admin receipt cannot be observed")
+		return
+	_security.admin_ids_override = [PID_ADMIN]
+	ns.notification_sent.connect(_on_notification)
+	_receipts.clear()
+	for i in int(GameConfig.Security.MAX_ITEMS_PER_MINUTE) + 1:
+		_security.check_item_duplication(PID_RECEIPT, ITEM_ID, 1)
+	ns.notification_sent.disconnect(_on_notification)
+	_check(not _receipts.is_empty(),
+		"L2b the refused add leaves an admin-facing receipt",
+		"L2b a refused add left NO admin receipt -- an admin cannot see the attempt")
+	var named := false
+	for row in _receipts:
+		var data: Dictionary = row["data"]
+		if str(row["entity"]) == PID_ADMIN \
+				and str(data.get("player_id", "")) == PID_RECEIPT \
+				and str(data.get("item_id", "")) == ITEM_ID:
+			named = true
+	_check(named,
+		"L2b the receipt reaches the ADMIN and names the player and the item",
+		"L2b the receipt did not reach the admin with player and item: %s" % JSON.stringify(_receipts))
 
 
 ## L3 -- the live caller: the bag refuses the add the check flagged.

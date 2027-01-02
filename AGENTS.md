@@ -883,6 +883,14 @@ next to a styled one. The audit and the migration ladder live in
   ever lie. The wear law is `Item.wear_refusal(body)`; the class declares no
   equip predicate, and `test_gear_equip_path` fails if one grows back. Same test
   for a helper: no caller plus no truth is a deletion, not a TODO.
+- **A door that REFUSES leaves ONE receipt an admin can see, addressed to the
+  admins.** `SecurityService._receipt_refusal` writes `GameLog.warn("ADMIN: ")`
+  AND one `ADMIN_ALERT` per admin (`PermissionManager.is_admin` over the live
+  player list). Never `notify(..., recipient "")`: that is
+  `AlertScope.server_wide()`, i.e. EVERY player, and a security refusal must
+  not tell a cheater (or anyone else) that they were caught.
+  `test_security_check_polarity` L2b asserts the receipt reaches the admin and
+  names the player and the item.
 
 - **A check that FIRES is the violation, and a check that CANNOT RUN says so.**
   `SecurityService` registered four check rules as `TOP_WINS, default_allow =
