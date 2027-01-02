@@ -34,6 +34,8 @@ const PORT: int = 18147
 const SLICE_PORT: int = 18148
 const RADIUS: float = 25.0
 
+const StateTreeScript = preload("res://core/frame/kv/state_tree.gd")
+
 var _pass: int = 0
 var _fail: int = 0
 var _nm
@@ -56,6 +58,7 @@ func _run() -> void:
 	_test_spatial_index()
 	_test_delta()
 	_test_row_bytes()
+	_test_wire_bytes()
 	await _test_wire()
 	await _test_sliced_wire()
 	_finish()
@@ -276,6 +279,64 @@ func _test_row_bytes() -> void:
 	fat["state"]["padding"] = "x".repeat(64)
 	_assert(JSON.stringify(fat).length() > 100,
 		"a fatter row exceeds the ceiling (negative control: %d B)" % JSON.stringify(fat).length())
+
+## ---- the tick's wire form: bytes, not decimal numbers ----------------------
+
+## The production tick rows are [path, old_hash, new_hash, value_bytes] and the
+## wire is JSON, which types a byte as a decimal NUMBER: 32 bytes cost ~120
+## chars, the value blob ~3.5 chars per byte. The wire form carries them as
+## base64 (4 chars per 3 bytes) and the client decodes them back. Without that
+## decode T3.apply_diff refused the JSON number arrays, so a diff that crossed
+## the wire never moved the client's tree -- the first leg below is that defect.
+func _test_wire_bytes() -> void:
+	var paths: Array = []
+	var server = StateTreeScript.new()
+	var client = StateTreeScript.new()
+	for i in range(4):
+		var p: String = "world/entity:%d" % (1000 + i)
+		paths.append(p)
+		server.insert_state(p, "e%d" % i, "entity", {"hp": 10 + i, "pos": [float(i), 0.0, 0.0]})
+		client.insert_state(p, "e%d" % i, "entity", {"hp": 10 + i, "pos": [float(i), 0.0, 0.0]})
+	var root_a: PackedByteArray = server.root_hash()
+	var client_root: PackedByteArray = client.root_hash()
+	_assert(root_a == client_root, "the client starts on the server's root")
+	for p in paths:
+		server.update_state(p, "e", "entity", {"hp": 99, "pos": [9.0, 9.0, 9.0]})
+	var root_b: PackedByteArray = server.root_hash()
+	var rows: Array = server.diff_states(root_a, root_b)
+	_assert(rows.size() == 4, "the tick produced one row per changed entity (%d)" % rows.size())
+	var payload: Dictionary = {"tick": 1, "root_hash": root_b, "diff": rows, "lod_level": 0}
+	var plain_bytes: int = JSON.stringify(payload).to_utf8_buffer().size()
+	var wire_text: String = JSON.stringify(_nm.encode_wire_payload(payload))
+	var wire_bytes: int = wire_text.to_utf8_buffer().size()
+	print("WIRE BYTES plain=%d encoded=%d (%d%% of plain)" % [plain_bytes, wire_bytes, (wire_bytes * 100) / plain_bytes])
+	_assert(wire_bytes * 100 / plain_bytes <= 60,
+		"a tick's bytes cost under 60%% of the decimal-number form (measured %d B vs %d B)" % [wire_bytes, plain_bytes])
+	# The receiver gets TEXT, so decode from the parsed form exactly as a client does.
+	var received: Dictionary = JSON.parse_string(wire_text)
+	_nm._client_state_tree = client
+	_nm._client_root_hash = client_root
+	_nm._process_reassembled_world_state(received)
+	_assert(_nm._client_root_hash == root_b,
+		"the client leg applies a wire diff (root matches the server's)")
+	# A row whose bytes will not decode is REFUSED, never applied.
+	var corrupt: Dictionary = JSON.parse_string(wire_text)
+	corrupt["diff"][0][3] = "not-base64!!"
+	var before_refusals: int = _nm.wire_rows_refused()
+	_nm._client_state_tree = client
+	_nm._client_root_hash = client_root
+	_nm._process_reassembled_world_state(corrupt)
+	_assert(_nm.wire_rows_refused() == before_refusals + 1,
+		"a corrupt row is refused by name (negative control)")
+	_assert(_nm._client_root_hash != root_b,
+		"a refused row is never applied (the root cannot reach the server's)")
+	# An old sender's JSON number array still lands.
+	var legacy: Dictionary = _nm.wire_to_bytes([1, 2, 3])
+	_assert(bool(legacy["ok"]) and (legacy["bytes"] as PackedByteArray).size() == 3,
+		"the legacy decimal-number form still decodes")
+	_nm._client_state_tree = null
+	_nm._client_root_hash = PackedByteArray()
+
 
 ## ---- real ENet wire receipt ------------------------------------------------
 
