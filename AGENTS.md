@@ -126,6 +126,20 @@ Facts from that log that still shape every round:
   construction. Re-deriving `ensure_ascii` escaping and float repr in Rust is a
   second copy of a contract that can only drift. The same shape applies here:
   a native lane may own assembly, never a second serializer.
+- **A byte on the JSON wire costs 3.5 chars, and the client must decode it
+  BACK.** `_serialize_payload` is `JSON.stringify`, so a tick row's two 32-byte
+  hashes and its value blob were spelled as DECIMAL NUMBERS: on 7,803 B of real
+  state-tree rows the paths were 152 B, the hashes 2,409 and the values 5,024.
+  The round that planned to intern paths retired that plan on its own number
+  (2%) and moved the byte encoding instead. `NetworkManager.encode_wire_payload`
+  sends byte fields as base64 (4 chars per 3 bytes) and `decode_wire_payload`
+  (at the top of `_process_reassembled_world_state`) turns them back into
+  `PackedByteArray` -- which is also the fix for a silent client defect:
+  `T3.apply_diff` REFUSED the JSON number arrays, so a diff that crossed the
+  wire never moved the client's tree (root size 0, then a full resync). A field
+  that will not decode is DROPPED and counted (`wire_rows_refused`), never
+  applied; the legacy number-array form still decodes. Measured 912 B/row ->
+  350 B. `test_net_aoi_scope`'s wire legs are the gate, fails-first proven.
 - **A player row needs a NAMED store, and a named store needs ONE reader.**
   `DictStore.new()` with no name is the `"default"` store, which
   `BackendFactory` registers with PLAIN memory even when every named store is
