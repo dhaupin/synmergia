@@ -62,7 +62,13 @@ const ALLOWLIST := {
 # heartbeat, the seat signal, the periodic pass and one guarded log writer,
 # and DELETED the response-time check with its field. No UI screen entered
 # the closure.
-const AUTOLOAD_CLOSURE_LINE_CEILING := 130961
+# T0G2YX-SYN-7KPCZ raised it to 131,100, measured at 131,093 on the rebased
+# tree (+148 over cairn's 130,945): the tick's wire codec
+# (encode/decode_wire_payload and the two byte helpers) lives in
+# NetworkManager, which is an autoload, so it is in the boot closure by
+# construction. No new file and no UI screen entered the closure --
+# AUTOLOAD_CLOSURE_BANNED is clean.
+const AUTOLOAD_CLOSURE_LINE_CEILING := 131100
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [
