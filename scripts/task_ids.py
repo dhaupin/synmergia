@@ -47,20 +47,30 @@ TASK_ID = re.compile(r"\bT(\d{3})\b")
 NONCE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 NONCE_LENGTH = 5
 NONCE_PATTERN = r"[0-9A-HJKMNP-TV-Z]{5}"
-TASK_KEY = re.compile(
-    rf"\bT(\d{{3}})-([A-Za-z][A-Za-z0-9]*)(?:-({NONCE_PATTERN}))?\b",
-    re.IGNORECASE,
-)
+# A lane is a PATH, not one token: `SYN` is the lane and `SCALE` is the work
+# inside it, so `T052-SYN-SCALE-EJ2DK` carries both. The segment is a WORD
+# (`[A-Za-z][A-Za-z0-9]*`), never a hex chunk -- a trailing five-character
+# base32 segment is the nonce and `split_key_tail` takes it off.
+LANE_SEGMENT = r"[A-Za-z][A-Za-z0-9]*"
+LANE_PATH_PATTERN = rf"{LANE_SEGMENT}(?:-{LANE_SEGMENT})*"
+NONCE_ONLY = re.compile(rf"^{NONCE_PATTERN}$", re.IGNORECASE)
+TASK_KEY = re.compile(rf"\bT(\d{{3}})-({LANE_PATH_PATTERN})\b", re.IGNORECASE)
 TASK_ROW = re.compile(
-    rf"^\|\s*T(\d{{3}})(?:\s*[-\u2013]\s*([A-Za-z][A-Za-z0-9]*))?"
-    rf"(?:-({NONCE_PATTERN}))?\s*\|",
+    rf"^\|\s*T(\d{{3}})(?:\s*[-\u2013]\s*({LANE_PATH_PATTERN}))?\s*\|",
     re.IGNORECASE,
 )
 TASK_KEY_LINE = re.compile(
-    rf"^\s*(?:[-*]\s*)?Task key:\s*T(\d{{3}})-([A-Za-z][A-Za-z0-9]*)"
-    rf"(?:-({NONCE_PATTERN}))?\b",
+    rf"^\s*(?:[-*]\s*)?Task key:\s*T(\d{{3}})-({LANE_PATH_PATTERN})\b",
     re.IGNORECASE,
 )
+
+
+def split_key_tail(tail: str) -> tuple[str, str | None]:
+    """`SYN-SCALE-EJ2DK` -> ("SYN-SCALE", "EJ2DK"); no trailing nonce, none."""
+    lane, _, last = tail.rpartition("-")
+    if lane and NONCE_ONLY.match(last):
+        return lane, last
+    return tail, None
 NONCE_SUFFIX = re.compile(rf"-{NONCE_PATTERN}$", re.IGNORECASE)
 REPORT_ID = re.compile(r"^T(\d{3})")
 DATA_ID = re.compile(r"(?:^|[_-])t(\d{3})(?:[_.-]|$)", re.IGNORECASE)
@@ -157,11 +167,11 @@ def parse_task_rows(text: str) -> list[TaskRow]:
         if match is None:
             match = TASK_KEY_LINE.match(line)
         if match:
-            nonce = match.group(3)
+            lane, nonce = split_key_tail(match.group(2) or "")
             rows.append(
                 TaskRow(
                     number=int(match.group(1)),
-                    lane=canonical_lane(match.group(2)),
+                    lane=canonical_lane(lane) if lane else None,
                     line=line_number,
                     nonce=nonce.upper() if nonce else None,
                 )
@@ -210,7 +220,7 @@ def _mention_text(root: Path, tasks_text: str) -> str:
     parts = [tasks_text]
     store = root / "labs/tasks"
     if store.is_dir():
-        for pattern in ("*.md", "log/*.md"):
+        for pattern in ("*.md", "log/*.md", "log/*/*.md"):
             for path in sorted(store.glob(pattern)):
                 if path.is_file():
                     parts.append(path.read_text(encoding="utf-8"))
@@ -284,8 +294,9 @@ def collect_github(
         body = pr.get("body") or ""
         text = f"{title}\n{body}"
         scan.ids.update(int(value) for value in TASK_ID.findall(text))
-        for task_number, lane, nonce in TASK_KEY.findall(text):
-            base = f"T{int(task_number):03d}-{canonical_lane(lane)}"
+        for match in TASK_KEY.finditer(text):
+            lane, nonce = split_key_tail(match.group(2))
+            base = f"T{int(match.group(1)):03d}-{canonical_lane(lane)}"
             key = f"{base}-{nonce.upper()}" if nonce else base
             scan.keys[key] = number
         for path in pr.get("files") or []:
@@ -389,8 +400,9 @@ def check_github(
         body = pr.get("body") or ""
         text = f"{title}\n{body}"
         declared: dict[str, str] = {}
-        for task_number, lane, nonce in TASK_KEY.findall(text):
-            nonce = nonce or None
+        for match in TASK_KEY.finditer(text):
+            lane, nonce = split_key_tail(match.group(2))
+            task_number = match.group(1)
             base = f"T{int(task_number):03d}-{canonical_lane(lane)}"
             if int(task_number) >= nonce_required_from and nonce is None:
                 errors.append(

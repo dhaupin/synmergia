@@ -1,8 +1,9 @@
 # T0G2S8-DATA-HDPCX -- DATA round 20: landmark seats, High Tarn, rendered receipt, next data gap
 
-Task key: `T0G2S8-DATA-HDPCX`. Branch `freebuff/data-r20` off `cairn` at `44c142be`.
-PR into `cairn`: see task row link. Images are under the gitignored
-`game/captures/agent/landmark_r20/` tree and are not in the repo.
+Task key: `T0G2S8-DATA-HDPCX`. Branch `freebuff/data-r20` off `cairn` at `44c142be`,
+merged with current `cairn` (`10c64c8d`) before merge. PR into `cairn`: **#568**.
+Images are under the gitignored `game/captures/agent/landmark_r20/` tree and are
+not in the repo.
 
 ## 1. The two dropped seats are closed
 
@@ -101,10 +102,11 @@ changes:
 - Codex: `test:codex-graph` 18/18; `verify:codex` 19/19; `check:data` sync
   mirror current; `check:leaf-manifest` 100/100.
 - Rendered receipt probe: `LandmarkFrames: 29 passed, 0 failed`.
-- `scripts/tasks_gate.sh`: PASS (53 tasks, 3 open; row `T0G2S8-DATA-HDPCX`
-  closed with `#568`).
+- `scripts/tasks_gate.sh`: PASS (60 tasks, 3 open; row `T0G2S8-DATA-HDPCX`
+  closed with `#568`); `scripts/task_ids.py check --legacy` OK.
 
-Board format note: the board on `cairn` still uses the old per-lane table and
-date log file, not the one-log-per-round `T0G2MC-SYN-DATA-XXXXX` format. The
-existing CLI accepted the minted key `T0G2S8-DATA-HDPCX`; no `appstruct` issue
-was needed.
+Board format note: the one-log-per-round board format landed on `cairn`
+mid-round (#563, merged as `10c64c8d`). This round's note was migrated to
+`labs/tasks/log/2027-01-02/T0G2S8-DATA-HDPCX.md` with the generated day index;
+the per-round format is in use. The pinned CLI (0.5.0) accepted the minted old
+lane key `T0G2S8-DATA-HDPCX`; no `appstruct` issue was needed.

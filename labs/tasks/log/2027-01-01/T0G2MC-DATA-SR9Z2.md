@@ -1,0 +1,3 @@
+# T0G2MC-DATA-SR9Z2 -- placed named landmarks get real structures and readables
+
+Added seven named world-landmark builders in biome_landmark.gd (Haven Shore, Gloamwood Meadow, Gull Island, High Tarn, Sundered Strait, Novo Concord, Nexus Central) with authored tangent offsets where they share the Haven/capitol sites, and one readable per landmark through lore_sources.landmark_id (27 sources: 14 hub + 13 landmark). Dropped Home Ring (a band) and Deep Root (whole underworld) deliberately, named in the reachability gate and probe. Added world_offset.y deck seating for the strait beacon. Focused Godot 5/5, codex graph 18/18, verify:codex 19/19, check:data, docs graph and tasks gate PASS. PR #557. Live client skipped.

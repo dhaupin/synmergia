@@ -1,0 +1,3 @@
+# T0G2JH-SYN-TWCFR -- rugged Arch shafts, clearer lakes and the lake backdrop check
+
+Round 34: rewrote the rock loft with stepped strata, cap overhangs, vertical fractures and six ledge shelves; tightened badlands stone bump grain. Clear lakes get a saturated clean-water teal/deep palette and earlier teal falloff while bog water stays dark: eye frame saturation rises from 0.08-0.16 to 0.31-0.43 with luma within 1-4 of before, Causeway stays 54.9 luma. `lake_south` now picks an open-water bearing across a full-FOV terrain cone; `lake_ridge`'s grey diagonal mass is attributed to the sky cloud deck (no terrain above -1.1 deg along the receipt bearing). Focused Godot tests 8/8, smoke, lint sets and data/docs/tasks gates run.

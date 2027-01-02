@@ -1,0 +1,3 @@
+# World round 28: The Drowned Causeway swamp biome site (#504)
+
+Row T0G09F-SYN-P6RNN: added landmark_biome_swamp_causeway, zone_biome_swamp_causeway, lore_zone_biome_swamp_causeway, notice_board_swamp_causeway, lore_swamp_causeway_note, mail_post_drowned_causeway, npc_swamp_causeway_warden, swamp_causeway_warden_talk and 3 linked quests (quest_mire_polyp_clearing, quest_mire_caps_shade, quest_mire_word_fieldward) plus swamp_causeway biome model/dress and drowned_causeway arrival splash. Graph regen (tresridge 1.2.0): merged graph 62 families / 1648 records / 6215 Codex edges / 109 leaves; lint 62 families / 1648 records / 6092 edges, 0 violations. Focused Godot + Node gates and tasks gate pass. PR #504 into cairn; live client skipped.
