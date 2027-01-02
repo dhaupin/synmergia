@@ -291,6 +291,11 @@ func _run() -> void:
 	var heal_after: int = _hp(tank)
 
 	# -- E/F the real fight, frame by frame --------------------------------
+	# A loaded runner stretches the same sim work over far more wall time, and a
+	# red here used to say nothing about which budget ran out. The wall clock rides
+	# into the failure text so the next CI red names its own cause; no assertion
+	# reads it.
+	var wall_start_ms: int = Time.get_ticks_msec()
 	var hp_start: Dictionary = {
 		"party_tank": _hp(tank),
 		"party_healer": _hp(healer),
@@ -342,17 +347,19 @@ func _run() -> void:
 		and int(tally["heal_targets"].get("party_tank", 0)) > 0
 	_check("E the boss lands a blow on the tank and the healer mends the tank in the real fight",
 		heal_ok,
-		"engage: boss HP %d/%d (tank basic tap); blow: tank HP %d -> %d in %.1f sim s; mend: %s, tank HP %d -> %d; burn: tank damage taken=%d, min HP %d, heal casts=%d, heal targets=%s, tank healed now=%d, taunts=%d" % [
+		"engage: boss HP %d/%d (tank basic tap); blow: tank HP %d -> %d in %.1f sim s; mend: %s, tank HP %d -> %d; burn: tank damage taken=%d, min HP %d, heal casts=%d, heal targets=%s, tank healed now=%d, taunts=%d; wall %.1f s of the %d s cap" % [
 			boss_start, boss_max, blow_before, blow_after, float(blow_frames) / 60.0,
 			str(staged_heal), blow_after, heal_after,
 			tank_hit, int(min_hp["party_tank"]), int(tally["heal_casts"]),
 			str(tally["heal_targets"]), int(tally["heal_restored_tank"]),
-			int(tally["tank_taunts"])])
+			int(tally["tank_taunts"]),
+			float(Time.get_ticks_msec() - wall_start_ms) / 1000.0, int(FIGHT_LIMIT_S)])
 	_check("F the level-10 party defeats the Clockwork Saint with all three heroes alive",
 		boss_dead and alive_heroes.size() == heroes.size(),
-		"boss dead=%s HP %d -> %d in %.1f sim s (%d frames at x%.1f); alive=%s dead order=%s; casts=%s; burn min HP=%s" % [
+		"boss dead=%s HP %d -> %d in %.1f sim s (%d frames at x%.1f); alive=%s dead order=%s; casts=%s; burn min HP=%s; wall %.1f s of the %d s cap" % [
 			str(boss_dead), boss_start, _hp(boss), elapsed_s, frames, TIME_SCALE,
-			str(alive_heroes), str(death_order), str(tally["casts"]), str(min_hp)])
+			str(alive_heroes), str(death_order), str(tally["casts"]), str(min_hp),
+			float(Time.get_ticks_msec() - wall_start_ms) / 1000.0, int(FIGHT_LIMIT_S)])
 	_check("G no party member damages another and no zero-damage skill lands a hit",
 		_party_hits.is_empty() and _payloadless_hits.is_empty(),
 		"party hits=%d %s; zero-damage hits=%d %s" % [
