@@ -28,10 +28,10 @@
     {
       "id": "T0G2YG-SYN-CPTEN",
       "lane": "SYN",
-      "owner": "",
+      "owner": "openhands-synmergia-experiences",
       "at": "2027-01-01",
       "seq": 4,
-      "state": "held"
+      "state": "released"
     }
   ]
 }
