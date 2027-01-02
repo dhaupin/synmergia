@@ -1071,6 +1071,13 @@ var _seam_partner: String = ""
 var _seam_topic: String = ""
 var _seam_rows_merged: int = 0
 var _seam_crossings: int = 0
+## The BOX LIST for the tick being computed (T0G3AM-SYN-C347A): player id -> the
+## foreign box that client asked for. `_seam_merge` fills it during the AOI pass
+## and `_seam_pump` sends ONE request for the whole list, so N boundary clients
+## cost one message, not N.
+var _seam_boxes: Dictionary = {}
+var _seam_batches: int = 0
+var _seam_boxes_sent: int = 0
 
 
 func _seam_shard_id() -> String:
@@ -1090,11 +1097,10 @@ func _seam_merge(player_id: String, aoi_box: Array, result: Dictionary) -> void:
 	if foreign.is_empty():
 		return
 	_seam_crossings += 1
-	var coord := get_node_or_null("/root/CoordinatorService")
-	if coord == null:
-		return
-	_seam_reader.request(coord.bus(), sid, _seam_partner, "", foreign, player_id)
-	for entry in _seam_reader.borrowed_rows(player_id):
+	# The request is NOT sent here: this pass only records the box, and the pump
+	# sends the whole list once per tick.
+	_seam_boxes[player_id] = foreign
+	for entry in _seam_reader.rows_for_box(_seam_partner, foreign, CHUNK_SIZE):
 		var key := SeamBand.chunk_key_of_row(entry, CHUNK_SIZE)
 		if key.is_empty():
 			continue
@@ -1123,6 +1129,7 @@ func _seam_pump() -> void:
 		_seam_reader = SeamBand.Reader.new()
 		_seam_owner = SeamBand.Owner.new()
 		_seam_partner = partner
+		_seam_boxes.clear()
 		_seam_topic = str(coord.shard_topic(sid)) if coord.has_method("shard_topic") else "coordinator:shard:" + sid
 		b.subscribe(_seam_topic)
 	for raw in b.poll(_seam_topic):
@@ -1136,6 +1143,23 @@ func _seam_pump() -> void:
 				_seam_reader.apply(msg)
 			SeamBand.MSG_REFUSED:
 				_seam_reader.apply(msg)
+	# ONE request per pair per tick carrying EVERY crossing client's box.
+	if not _seam_boxes.is_empty():
+		_seam_reader.request(b, sid, partner, "", _seam_box_list(), _seam_partner)
+		_seam_batches += 1
+		_seam_boxes_sent += _seam_boxes.size()
+		_seam_boxes.clear()
+
+
+## The tick's box list as `[[client_id, box], ...]`, in id order so two runs of
+## the same tick send the same bytes.
+func _seam_box_list() -> Array:
+	var out: Array = []
+	var ids: Array = _seam_boxes.keys()
+	ids.sort()
+	for id in ids:
+		out.append([str(id), _seam_boxes[id]])
+	return out
 
 
 ## The seam's counters (a test or a harness reads the same numbers a log does).
@@ -1144,6 +1168,8 @@ func get_seam_stats() -> Dictionary:
 		"partner": _seam_partner,
 		"rows_merged": _seam_rows_merged,
 		"crossings": _seam_crossings,
+		"batches": _seam_batches,
+		"boxes_sent": _seam_boxes_sent,
 		"reader": _seam_reader.counters() if _seam_reader != null else {},
 		"owner": _seam_owner.counters() if _seam_owner != null else {},
 	}
