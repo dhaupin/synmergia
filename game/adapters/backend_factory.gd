@@ -165,7 +165,7 @@ const STORE_MANIFEST := {
 	"security_log": "SecurityService",
 	"anticheat_events": "AntiCheatService",
 	"auto_responses": "AutoResponseService",
-    "parcel_trades": "ParcelTradeService (the escrow row: who is owed what)",
+	"parcel_trades": "ParcelTradeService (the escrow row: who is owed what)",
 	"transfers": "SameAccountTransferService",
 	"respawn_points": "RespawnService",
 	"death_log": "DeathFeatures",
