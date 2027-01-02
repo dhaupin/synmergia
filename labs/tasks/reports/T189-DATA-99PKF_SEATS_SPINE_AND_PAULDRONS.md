@@ -167,6 +167,9 @@ Data gates:
 - `sh scripts/tasks_gate.sh`, `python3 scripts/tasks_log.py index --all`:
   PASS.
 - `python3 scripts/task_ids.py check --legacy`: checked.
+- Task Keys CI on `7f5357e9`: the push run passed; the pull_request run on the
+  same commit hit a transient failure in the store step (exit 2) and was
+  rerun by the next push.
 
 ## 6. Notes and limits
 
