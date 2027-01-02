@@ -55,7 +55,7 @@ const NEW_SIZES := {
 	"gear_bracelet": Vector3(0.126, 0.058, 0.126),
 	"gear_breather": Vector3(0.344, 0.262, 0.289),
 	"gear_tablet": Vector3(0.216, 0.358, 0.071),
-	"gear_armor_leather_chest": Vector3(0.42, 0.505, 0.34),
+	"gear_armor_leather_chest": Vector3(0.438, 0.505, 0.34),
 }
 
 ## Per-model item counts across data/weapons + data/armors + data/accessories.

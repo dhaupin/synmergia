@@ -19,7 +19,8 @@ door without an image service.
 |---|---|
 | The two kit crops | verified, 8/8 boxes land at 10-95 % ink (`python3 scripts/gear_crop_sheets.py --check`) |
 | Per-piece briefs (this file) | 8 prompts with world sizes, targets and identity features |
-| One real mesh through the door | **done, no image service**: `gear_armor_leather_chest`, 17 parts / 492 tris / lint clean, 0.420 x 0.505 x 0.340 m measured, mounted on the real body through `arm_leather_chest` |
+| One real mesh through the door | **done, no image service**: `gear_armor_leather_chest`, 24 parts / 576 tris / lint clean, 0.438 x 0.505 x 0.340 m measured, mounted on the real body through `arm_leather_chest` |
+| Its close-range art pass | **done** (T0G35H-SYN-1RHD1): stitched side seam + strap-joint buckle plate, 492 -> 576 tris, same door, same lint |
 | The plate pieces themselves | **BLOCKED ON A KEY** -- see "What is blocked" below |
 
 ## The one thing the pipe proved without a key
@@ -200,3 +201,68 @@ read at any distance.
 - **The painted surface is a second pass.** The leather chest ships with flat
   sculta materials; so will any plate piece authored by hand. Texture is the
   key-gated half (see "What is blocked").
+
+## The close-range pass (T0G35H-SYN-1RHD1)
+
+The first chest read as a plain box at a metre. Two details fix that without
+touching the silhouette, the fit law or the budget:
+
+| detail | geometry | tris |
+|---|---|---|
+| stitched seam, LEFT side panel | a raised leather ridge 0.012 m proud, 0.04 m wide, 0.44 m tall (the panel's full height), with **four thread bars** across it, 0.06 m long and 6 mm of relief | 12 + 4 x 12 |
+| closure plate, LEFT strap joint | a brass plate 0.09 x 0.014 x 0.06 m straddling the joint at z = 0.23, with **two rivets** | 12 + 2 x 12 |
+| the right strap's stud | **removed** -- it sat exactly where the plate goes, and one part cannot be two | -12 |
+
+**Budget: 492 -> 576 triangles (+17 %), 17 -> 24 parts, lint clean, 0 findings.**
+Measured size 0.420 x 0.505 x 0.340 -> **0.438 x 0.505 x 0.340 m** (the seam adds
+18 mm to the left); the size pin in `probe_gear_library` moved with it, and the
+real-body mount still reports one attachment.
+
+Two things the render settled:
+
+- **Thread lies ON the seam, it does not stick out of it.** The first cut
+  protruded 14 mm and read as four pins in the silhouette; 6 mm reads as stitches.
+- **The plate is deliberately ASYMMETRIC.** A closure plate is one closure, not a
+  matching pair -- the right strap keeps its stud, so the two shoulders read as
+  "fastened on this side", which is what a jerkin does.
+
+Still true, and still the key-gated half: the piece ships with sculta's own flat
+materials. A stitched seam is geometry, not a texture; a *woven* leather surface
+is a texture pass, and that needs the image service.
+
+## Handoff to the Data lane: the plate records have no source
+
+The plate round must not model for a record nobody can obtain. As of `cairn`
+`6ef7ebeb`, three PLATE (`armor_type = 4`) records at level 10 are named by
+nothing -- no vendor catalogue, quest reward, recipe, loot table, starter kit or
+class starting equipment. `grep -rl <id> game/data --include=*.tres` finds each
+one only in its own record file:
+
+| record id | display name | level | rarity | slot | model it currently wears | references |
+|---|---|---|---|---|---|---|
+| `arm_guardian_chest` | Haven Wall Plate | **10** | 2 (epic) | 2 CHEST | `gear_armor_chest_canon` | **none** |
+| `arm_bulwark_pauldrons` | Bulwark Anchor Plate | **10** | 2 (epic) | 6 SHOULDERS | `gear_pauldrons_canon` | **none** |
+| `arm_warden_chest` | Warden Lockplate | **10** | 2 (epic) | 2 CHEST | `gear_armor_chest_canon` | **none** |
+
+**What a Data fix needs to supply** (either is enough for one plate piece):
+
+1. a **vendor row** -- e.g. `vendor_smithy_iron.tres` (which already sells
+   `arm_iron_mail_chest` at quantity 2) or a Haven armorer, at a price that fits a
+   level-10 epic; or
+2. a **loot drop** -- e.g. a bandit-captain or Haven-guard table, the way
+   `arm_leather_chest` is already on `loot_bandit`.
+
+**Two cheaper paths the Data lane may prefer, both already reachable:**
+
+- `arm_starmetal_bulwark` (level 18, mythic) is produced by
+  `recipe_starmetal_bulwark.tres` and dropped in `loot_black_market_depths.tres`
+  -- so the BULWARK CHEST could dress a reachable record today, at the cost of
+  moving the kit from level 10 to 18.
+- The Vanguard chest's slot is shared with `arm_guardian_chest` (unreachable) and
+  `arm_starmetal_bulwark` (reachable), so the same choice exists there.
+
+**A kit is four pieces, and one source fixes one piece.** If the intent is a whole
+set, the Data row should name all four slots (chest / legs / boots / bracers) or
+the plate round will model three meshes nobody can wear.
+
+**Until that lands, this lane stays on the art pass** -- not on the plate.

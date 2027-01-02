@@ -21,11 +21,18 @@
 # The torso is a closed ring of four leather panels (front, back, two sides) --
 # a body is wider than it is deep, and a solid block would put leather inside
 # the wearer. Over it: two shoulder straps bridging front to back, two lames
-# across the belly, six brass studs, and a belt with a buckle and tongue.
+# across the belly, five brass studs, and a belt with a buckle and tongue.
 # Every part is a butt joint (faces meet flush, no shared volume), which is
 # what the sculta lint allows without a union.
 #
-# Size: 0.42 m across, 0.46 m tall (z -0.23..0.23), 0.28 m deep at the ring.
+# The close-range pass (T0G35H-SYN-1RHD1): a stitched seam down the LEFT
+# side panel -- a raised ridge with four thread bars across it -- and a brass
+# closure plate with two rivets over the LEFT strap joint, which is where the
+# right strap's stud used to sit. At a metre the side panel is no longer a flat
+# rectangle; the budget went 492 -> 576 triangles for it.
+#
+# Size: 0.438 m across (the seam adds 18 mm to the left), 0.505 m tall
+# (z -0.23..0.275), 0.34 m deep with the buckle stack. 24 parts, 576 tris.
 # Eval:
 #   npx -y sculta-3d eval --scene --critique --json \
 #     -o game/data/models/gear/gear_armor_leather_chest.glb \
@@ -94,11 +101,7 @@ stud_lower_r = box(0.028, 0.014, 0.028)
 	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
 	| move(0.13, -0.167, 0.0)
 
-# A stud on each shoulder strap, so the straps read as laced on.
-stud_strap_l = box(0.028, 0.014, 0.028)
-	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
-	| move(-0.15, -0.147, 0.2525)
-
+# The RIGHT strap keeps its stud; the LEFT one carries the closure plate below.
 stud_strap_r = box(0.028, 0.014, 0.028)
 	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
 	| move(0.15, -0.147, 0.2525)
@@ -116,3 +119,39 @@ buckle = box(0.09, 0.025, 0.06)
 buckle_tongue = box(0.03, 0.015, 0.03)
 	| mat("leather", color=(0.18, 0.12, 0.08), roughness=0.95)
 	| move(0.0, -0.1925, -0.175)
+
+# --- stitched seam down the LEFT side panel (outer face x -0.21) -----------
+# A raised seam ridge, then four thread bars crossing it. Close range is the
+# whole point: without these the side panel is a flat rectangle.
+seam_ridge = box(0.012, 0.04, 0.44)
+	| mat("leather", color=(0.18, 0.12, 0.08), roughness=0.95)
+	| move(-0.216, 0.0, 0.0)
+
+stitch_1 = box(0.006, 0.06, 0.012)
+	| mat("thread", color=(0.62, 0.55, 0.42), roughness=0.95)
+	| move(-0.225, 0.0, 0.15)
+
+stitch_2 = box(0.006, 0.06, 0.012)
+	| mat("thread", color=(0.62, 0.55, 0.42), roughness=0.95)
+	| move(-0.225, 0.0, 0.05)
+
+stitch_3 = box(0.006, 0.06, 0.012)
+	| mat("thread", color=(0.62, 0.55, 0.42), roughness=0.95)
+	| move(-0.225, 0.0, -0.05)
+
+stitch_4 = box(0.006, 0.06, 0.012)
+	| mat("thread", color=(0.62, 0.55, 0.42), roughness=0.95)
+	| move(-0.225, 0.0, -0.15)
+
+# --- closure plate across the LEFT strap joint (the joint is z = 0.23) -----
+buckle_plate = box(0.09, 0.014, 0.06)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.35)
+	| move(-0.15, -0.147, 0.23)
+
+rivet_left = box(0.014, 0.012, 0.014)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+	| move(-0.178, -0.16, 0.23)
+
+rivet_right = box(0.014, 0.012, 0.014)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+	| move(-0.122, -0.16, 0.23)
