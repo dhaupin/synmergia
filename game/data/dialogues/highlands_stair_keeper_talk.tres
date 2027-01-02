@@ -15,7 +15,7 @@ nodes = [
             {"text": "Tell me about the Dark Highlands.", "next_node": 1},
             {"text": "What is the Pale Cairn?", "next_node": 3},
             {"text": "Where should I walk next?", "next_node": 2},
-            {"text": "I will check the High Tarn spill weir plaque. (Accept)", "next_node": 0, "action_type": 1, "action_data": {"quest_id": "quest_hook_high_tarn"}}, {"text": "I have done that. (Complete)", "next_node": 0, "action_type": 2, "action_data": {"quest_id": "quest_hook_high_tarn"}}, {"text": "Farewell.", "next_node": -1}
+            {"text": "Farewell.", "next_node": -1}
         ]
     },
     {

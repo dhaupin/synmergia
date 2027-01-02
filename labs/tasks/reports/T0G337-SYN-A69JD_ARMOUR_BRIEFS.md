@@ -21,6 +21,8 @@ door without an image service.
 | Per-piece briefs (this file) | 8 prompts with world sizes, targets and identity features |
 | One real mesh through the door | **done, no image service**: `gear_armor_leather_chest`, 24 parts / 576 tris / lint clean, 0.438 x 0.505 x 0.340 m measured, mounted on the real body through `arm_leather_chest` |
 | Its close-range art pass | **done** (T0G35H-SYN-1RHD1): stitched side seam + strap-joint buckle plate, 492 -> 576 tris, same door, same lint |
+| The leather legs | **done** (T0G361-SYN-7GDZD): `gear_armor_leather_legs`, 21 parts / 604 tris / lint clean, **0.432 x 0.360 x 0.334 m measured**, worn by the smithy-sold `arm_leather_legs` |
+| The leather boots | **done** (T0G393-SYN-QAKDN): `gear_armor_leather_boots`, 24 parts / 512 tris / lint clean, **0.165 x 0.420 x 0.305 m measured**, a mirrored PAIR off one asset, worn by the smithy-sold `arm_leather_boots` |
 | The plate pieces themselves | **BLOCKED ON A KEY** -- see "What is blocked" below |
 
 ## The one thing the pipe proved without a key
@@ -266,3 +268,85 @@ set, the Data row should name all four slots (chest / legs / boots / bracers) or
 the plate round will model three meshes nobody can wear.
 
 **Until that lands, this lane stays on the art pass** -- not on the plate.
+
+## The leather legs (T0G361-SYN-7GDZD)
+
+The second piece of the leather kit, built to the legs row of this brief and
+through the same door.
+
+| fact | value |
+|---|---|
+| authored world size (this brief, legs row) | 0.42 x 0.36 x 0.32 m |
+| **measured** | **0.432 x 0.360 x 0.334 m** (x +12 mm, y exact, z +14 mm) |
+| **part count** | **21** |
+| **triangles** | **604** (the chest is 576, so the family holds) |
+| lint | clean, 0 findings |
+| door | `scripts/model_import.sh ... --kind 1`, same as the longsword and the chest |
+| item that wears it | `arm_leather_legs` (Leather Legguards, level 3, **sold by `vendor_smithy_iron`**) |
+
+**The shape** is a leather fauld of stitched lames, not two trouser legs: a hip
+band with two brass rims, a buckle and tongue at the front, two front lames
+with four brass studs, two side panels, a back panel, two straps over the
+lames, a rivet on the RIGHT and the stitched seam with three thread bars on the
+LEFT. That is the chest's language one slot down, and it is the shape the canon
+`gear_legs` ("Steel Tassets", 0.383 x 0.417 x 0.315 m) already established.
+
+**The fit law did not move.** Origin at the attach point inside the hip band,
+`attach_bone = "hips"`, `gear_fit = GIRTH`, `gear_region = "hip"` -- the canon
+`gear_legs` law, restated in the source header rather than invented. The item
+record was already authored that way; only `gear_model_id` changed.
+
+**Two lint lessons worth carrying into the plate round**, both caught by the
+evaluator on the first two cuts:
+
+- **A bevel pulls a face IN, so a part that butts against it interpenetrates.**
+  The seam ridge was beveled at 3 mm and the thread bars, placed flush with the
+  unbeveled plane, crossed into it (3 x `PART_INTERSECTION`). A thin detail
+  strip stays unbeveled -- that is also what the chest does.
+- **Thread bars sit OUTSIDE the ridge, not inside it.** My first placement put
+  the bars in the ridge's own x span (`-0.212..-0.206` against a ridge at
+  `-0.212..-0.200`), which is a volume overlap, not a seam. A stitch bar starts
+  where the ridge ENDS and runs outward.
+
+Both are the same class of mistake: a butt joint is a *face* meeting a *face*,
+so every offset has to be computed from the face the part actually touches.
+
+## The leather boots (T0G393-SYN-QAKDN)
+
+The third piece of the leather kit, built to the boots row of this brief and
+through the same door.
+
+| fact | value |
+|---|---|
+| authored world size (this brief, boots row) | 0.16 x 0.42 x 0.30 m |
+| **measured** | **0.165 x 0.420 x 0.305 m** (x +5 mm, height exact, depth +5 mm) |
+| **part count** | **24** |
+| **triangles** | **512** (chest 576, legguards 604 -- the family holds) |
+| lint | clean, 0 findings **on the first build** |
+| door | `scripts/model_import.sh ... --kind 1` |
+| item that wears it | `arm_leather_boots` (Leather Boots, level 2, **sold by `vendor_smithy_iron`**) |
+| mount | ONE asset on `foot_l`, `gear_fit = BONE`, `gear_pair = true` -- the skeleton spec mirrors it onto `foot_r` |
+
+**The shape**: a sole, a stitched welt, the vamp, a tall shaft, a folded cuff
+with a brass rim, a heel counter, an instep strap with its buckle, a lace
+placket with three thread bars and six brass eyelets, three thread bars across
+the toe, and two rivets on the cuff.
+
+**The fit law did not move, and the pair is the reason this slot is different.**
+The canon `gear_boots_canon` authors a SINGLE boot with `attach_bone "foot_l"`,
+`gear_fit BONE` and `gear_pair true`; the mirror bone comes from
+`rigstruct/skeleton.json`, not from the model. So the file authors one boot and
+the item record's `gear_pair` makes the pair -- the probe's own leg says it
+back: *"is a pair: two attachments on ["foot_l", "foot_r"]"*. **Do not author
+two boots in the mesh**: a mirrored asset would then mirror into four.
+
+The origin is the ANKLE, which is the frame the canon boot uses (sole 0.08 m
+below it, shaft to 0.34 m above it) -- `GearMount` scales the whole thing by the
+foot bone's length ratio from there.
+
+**The lesson this slot adds to the family notes**: a PAIRED slot is not a
+symmetric piece of one body. Everything that must read as "the outside of each
+boot" belongs in the single asset only if it is on the boot's own midline; an
+asymmetric detail placed on one side mirrors to the other side of the matching
+boot, which is why the lace placket, the eyelets and the toe seam all sit on the
+midline here and only the cuff rivets are mirrored pairs.

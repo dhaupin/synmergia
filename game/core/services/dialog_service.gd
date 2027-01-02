@@ -137,6 +137,7 @@ static func _esc(text: String) -> String:
 	return text.replace("[", "[lb]")
 
 const DialogueData = preload("res://core/schemas/dialogue_data.gd")
+const QuestDataSchema = preload("res://core/schemas/quest_data.gd")
 # ShopUI and UIStyles are not autoloads (class_name only).
 # MenuManager is NOT preloaded here: it pulls in dialog_ui.gd at
 # parse time, which preloads dialog_service.gd (this file), forming
@@ -566,12 +567,42 @@ func _node_to_dict(node: Dictionary, remember := true) -> Dictionary:
 			})
 	var speaker: String = str(node.get("speaker", ""))
 	var text: String = _weather_variant_text(node, str(node.get("text", "")), remember)
+	text = _quest_state_text(node, text)
 	text = _rank_reaction_text(node, text)
 	return {
 		"speaker": speaker,
 		"text": text,
 		"choices": choices
 	}
+
+## Quest-state-aware hand-off line (round 24). A node may carry
+## `quest_states` = {quest_id, before, read, done}. COMPLETE (the stone is
+## read, turn-in pending) speaks `read`; REWARDED (turned in) speaks `done`;
+## every other state and a missing record speak `before`. A missing or empty
+## variant falls back to the node's own text.
+func _quest_state_text(node: Dictionary, base_text: String) -> String:
+	var spec: Variant = node.get("quest_states", {})
+	if not (spec is Dictionary):
+		return base_text
+	var qid := str((spec as Dictionary).get("quest_id", ""))
+	if qid == "":
+		return base_text
+	var qs = _quest_svc()
+	if qs == null or not qs.has_method("get_quest_progress"):
+		return base_text
+	var pid := get_local_player_id()
+	if pid == "":
+		return base_text
+	var progress: Dictionary = qs.get_quest_progress(pid, qid)
+	var key := "before"
+	if not progress.is_empty():
+		var state := int(progress.get("state", -1))
+		if state == QuestDataSchema.QuestState.COMPLETE:
+			key = "read"
+		elif state == QuestDataSchema.QuestState.REWARDED:
+			key = "done"
+	var variant := str((spec as Dictionary).get(key, ""))
+	return variant if variant != "" else base_text
 
 ## Rank-keyed greeting reactions (round 26). A node may carry
 ## reaction_faction, friendly_rank (default 2), friendly_text, cold_rank

@@ -115,7 +115,7 @@ func _run() -> void:
 	# MountData.model_path names each one through the same edge).
 	# 120 -> 121 with the longsword (gear_sword_longsword in gear/, the
 	# model-import door proof for the image-to-3D round; wep_iron_sword wears it).
-	_assert(records.size() == 122, "registry holds the 122 shipped records (got %d)" % records.size())
+	_assert(records.size() == 124, "registry holds the 124 shipped records (got %d)" % records.size())
 	var bad := 0
 	for m in records:
 		var errs: PackedStringArray = m.validate()

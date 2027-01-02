@@ -384,7 +384,7 @@ Every column below comes from the declaration the runtime, the loader, the
 data-graph walker and the web Codex read. A reference edge must resolve in the
 tree; a `literal` field is explicitly not a reference.
 
-### 4.1 Declared references (145)
+### 4.1 Declared references (146)
 
 | Family | Field | Kind | Target | Required |
 |---|---|---|---|---|
@@ -416,6 +416,7 @@ tree; a `literal` field is explicitly not a reference.
 | `dialogue_variants` | `weather_event` | ref | `weather_events` | no |
 | `dialogues` | `nodes.choices.action_data.quest_id` | nested | `quests` | no |
 | `dialogues` | `nodes.place_id` | nested | `zones`, `biomes` | no |
+| `dialogues` | `nodes.quest_states.quest_id` | nested | `quests` | no |
 | `dialogues` | `npc_id` | ref | `npc` | yes |
 | `enemies` | `equipment_ids` | refs | `weapons`, `armors` | yes |
 | `enemies` | `hitbox_profile_id` | ref | `hitbox_profiles` | yes |

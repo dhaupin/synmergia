@@ -22,6 +22,6 @@ gold_reward = 95
 xp_reward = 230
 faction_reward = "faction_human"
 faction_amount = 25
-completion_reaction = "The high shoulder waymark is read, and Bran has the full count of the ring road."
+completion_reaction = "The high shoulder waymark is counted and Bran has the whole ring road. Ysolde will hear the ridge stones still stand true."
 icon_path = "res://icons/quests/waypoint.png"
 map_marker = "explore"

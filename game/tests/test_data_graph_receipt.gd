@@ -19,7 +19,7 @@ extends SceneTree
 const Families = preload("res://core/data/relation_families.gd")
 const DECL_PATH := "res://data/relations.json"
 const FAMILY_COUNT := 62
-const EDGE_COUNT := 160
+const EDGE_COUNT := 161
 const LEAF_COUNT := 100
 const FAMILY_HASH := "f413a70347c61b4e56236d847bd3e1546c8c0e1ce8be15009d6bb41d62f1fc53"
 ## Round 14 added mail_posts delivery/parcel/quest edges and events.affected_zones;
@@ -29,7 +29,7 @@ const FAMILY_HASH := "f413a70347c61b4e56236d847bd3e1546c8c0e1ce8be15009d6bb41d62
 ## and quests.objectives.record_id -> oceans (one swim quest names its pool).
 ## tea_kelp_broth is linked by the Causeway Reliquary loot table (100 leaves).
 ## Round 20 adds two literal anchors (lore_sources/worlds.landmark_anchor_id).
-const EDGE_HASH := "2d6f69cb21d586beaaa67f3dc5e1877ff6e8d520fcd8b34f6d658057f9329c01"
+const EDGE_HASH := "1900b4051d6b2767f4485bc389292f28995c0481cadeee6485a7b09056eaec21"
 
 const KEPT_RESIDUE := {
 	"enemies.secondary_loot_table_id": ["ref", "loot_tables"],
@@ -195,6 +195,8 @@ func _run() -> void:
 		edge_map.get("dialogue_variants.last_band", []) == ["ref", "biomes", false])
 	_check("dialogue nodes carry an optional place_id -> zones/biomes nested edge (T151)",
 		edge_map.get("dialogues.nodes.place_id", []) == ["nested", "zones+biomes", false])
+	_check("dialogue hand-off nodes carry an optional quest_states.quest_id -> quests deep edge (round 24)",
+		edge_map.get("dialogues.nodes.quest_states.quest_id", []) == ["nested", "quests", false])
 	_check("named NPCs carry an optional faction_id -> factions banner edge (round 23)",
 		edge_map.get("npc.faction_id", []) == ["ref", "factions", false])
 	_check("quest steps carry an optional record_id -> item/enemy/place/recipe/ocean families nested edge (T156)",

@@ -21,5 +21,5 @@ spawn_offset = Vector3(5, 0, 3)
 zone_id = "zone_sundered_sea"
 includes = [
   {"type": "dialogue", "dialogue_id": "sundered_wreck_diver_talk"},
-  {"type": "quest", "quest_ids": ["quest_sea_wreck_word", "quest_sea_diver_count", "quest_sea_pearl_tally", "quest_hook_sundered_strait"]}
+  {"type": "quest", "quest_ids": ["quest_sea_wreck_word", "quest_sea_diver_count", "quest_sea_pearl_tally"]}
 ]

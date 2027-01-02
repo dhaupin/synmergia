@@ -1,0 +1,48 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "high_tarn_warden_talk"
+npc_id = "npc_high_tarn_warden"
+display_name = "Eir, the Tarn Warden"
+nodes = [
+    {
+        "speaker": "Tarn Warden",
+        "text": "The stair is a cold climb and the tarn holds what the snow leaves. I am Eir, and I keep the spill weir plaque at the High Tarn.",
+        "choices": [
+            {"text": "Why does the High Tarn matter?", "next_node": 1},
+            {"text": "What should I look for at the spill weir plaque?", "next_node": 2},
+            {"text": "What do you need of me?", "next_node": 3},
+            {"text": "I will read the High Tarn spill weir plaque. (Accept)", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_hook_high_tarn"}}, {"text": "I have read it. (Complete)", "next_node": 3, "action_type": 2, "action_data": {"quest_id": "quest_hook_high_tarn"}}, {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Tarn Warden",
+        "text": "The High Tarn is the high mountain bowl cupped in the Home Ring, where snowmelt gathers before it drains low toward the plains. The spill weir holds that melt at the lip, and the stair cairn plaque records the last time the weir was cleared. I climb the stair each thaw to keep the plaque clear and the weir stones set.",
+        "place_id": "zone_dark_highlands",
+        "choices": [
+            {"text": "What should I look for at the spill weir plaque?", "next_node": 2},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Tarn Warden",
+        "text": "Look for the stair cairn plaque at the spill weir where the snowmelt leaves the tarn. The wet face carries the older cut, so read the long line before the short.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Tarn Warden",
+        "text": "Climb the stair to the High Tarn and read the spill weir plaque, then come back and tell me the weir still holds.",
+        "quest_states": {"quest_id": "quest_hook_high_tarn", "before": "Climb the stair to the High Tarn and read the spill weir plaque, then come back and tell me the weir still holds.", "read": "You have read the spill weir plaque at the High Tarn. Tell me what the water left on the stone, and I will mark the stair.", "done": "The weir plaque is read and the stair keeps its count. The melt can run low now, and you have done your climb."},
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

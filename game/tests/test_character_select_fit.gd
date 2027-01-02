@@ -145,6 +145,26 @@ func _run() -> void:
 				var budget: float = probe_font.get_height(probe_fs) * float(screen.STRIP_COMPACT_DESC_LINES) + 1.0 if probe_font != null else 0.0
 				_check(drawn_h <= budget, "the cut fits the card's own lines (%.1f of %.1f)" % [drawn_h, budget])
 				_check(probe_desc.max_lines_visible <= 0, "nothing is hidden behind a line cap")
+				# A WORD WIDER THAN THE CARD (T186). One long word has no word boundary to cut
+				# at, and the old fallback character-trimmed it -- a fragment of a word, which is
+				# exactly what this cut exists to prevent. The card now says 'there is more text
+				# than I can show' and shows none of it: the ellipsis alone.
+				var wide_word := "Supercalifragilisticexpialidociousantidisestablishmentarianismpneumonoultramicroscopicsilicovolcanoconiosis" + " " + long_sentence
+				probe_desc.set_meta("full_text", wide_word)
+				screen._dress_card(probe_card, 200.0, true)
+				var wide_shown: String = probe_desc.text
+				_check(wide_shown == "...",
+					"a word wider than the card shows the ellipsis alone, never a fragment ('%s')" % wide_shown)
+				# A WIDE WORD LATER IN THE SENTENCE stops the cut BEFORE it: the words that do
+				# fit are shown whole, and the wide one is neither broken nor drawn.
+				var late_wide := "Masters of " + "Unbreakablesupercalifragilisticexpialidocious" + " " + long_sentence
+				probe_desc.set_meta("full_text", late_wide)
+				screen._dress_card(probe_card, 200.0, true)
+				var late_shown: String = probe_desc.text
+				_check(late_shown == "Masters of...",
+					"the cut stops before a word wider than the line ('%s')" % late_shown)
+				_check(not late_shown.contains("Unbreakable"),
+					"no part of the wide word is drawn ('%s')" % late_shown)
 		if summary != null and not cards.is_empty():
 			var pick_id := ""
 			for card in cards:

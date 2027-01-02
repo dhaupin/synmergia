@@ -20,6 +20,7 @@ rewards = [{"type": "gold", "id": "", "quantity": 2800}, {"type": "experience", 
 reward_choice_count = 0
 gold_reward = 2800
 xp_reward = 3500
+completion_reaction = "Piper counts the grades and the order is met. The trench beds pay the squeeze line back every tide, and the price of the dive is the same one the old world paid. Nobody down there was ever paying for a thing they owned."
 previous_quest_id = ""
 icon_path = "res://icons/quests/deep_toll.png"
 map_marker = "collect"

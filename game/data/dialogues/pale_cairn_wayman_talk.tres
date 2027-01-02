@@ -1,0 +1,48 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "pale_cairn_wayman_talk"
+npc_id = "npc_pale_cairn_wayman"
+display_name = "Dain, the Cairn Wayman"
+nodes = [
+    {
+        "speaker": "Cairn Wayman",
+        "text": "The wind lives up here, and the stacked stones stand against it. I am Dain, and I keep the traveller's plaque at the Pale Cairn.",
+        "choices": [
+            {"text": "Why does the Pale Cairn matter?", "next_node": 1},
+            {"text": "What should I look for at the traveller's plaque?", "next_node": 2},
+            {"text": "What do you need of me?", "next_node": 3},
+            {"text": "I will read the Pale Cairn traveller's plaque. (Accept)", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_hook_pale_cairn"}}, {"text": "I have read it. (Complete)", "next_node": 3, "action_type": 2, "action_data": {"quest_id": "quest_hook_pale_cairn"}}, {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Cairn Wayman",
+        "text": "The Pale Cairn is a stacked stone waymark on the high frozen tundra plateau above the treeline, built so travellers can find the road over the Home Ring. The traveller's plaque sits under a flat stone at its base and keeps the old rules for crossing the snows. I add a stone each season and brush the chalk dust from the plaque so the next climber reads it clean.",
+        "place_id": "zone_biome_tundra_cairn",
+        "choices": [
+            {"text": "What should I look for at the traveller's plaque?", "next_node": 2},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Cairn Wayman",
+        "text": "Look for the traveller's plaque under the flat stone at the base of the Pale Cairn, on the side away from the wind. The chalk dust hides the first line, so brush it clear with your sleeve.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Cairn Wayman",
+        "text": "Read the traveller's plaque at the Pale Cairn, then come back and tell me the waymark stands clear above the treeline.",
+        "quest_states": {"quest_id": "quest_hook_pale_cairn", "before": "Read the traveller's plaque at the Pale Cairn, then come back and tell me the waymark stands clear above the treeline.", "read": "You have read the traveller's plaque at the Pale Cairn. Tell me what the flat stone says, and I will add your stone to the count.", "done": "The traveller's plaque is read and the waymark is counted. The next snow can come; the road over the plateau is kept."},
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

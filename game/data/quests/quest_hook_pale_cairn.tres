@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_hook_pale_cairn"
+display_name = "The Waymark Plaque"
+description = "Dain, the Cairn Wayman, tends the waymark at the Pale Cairn and wants the traveller's plaque read before the next snow. Climb above the treeline and read the plaque."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_pale_cairn_wayman"
+turn_in_npc_id = "npc_pale_cairn_wayman"
+next_quest_id = ""
+previous_quest_id = ""
+min_level = 1
+max_level = 100
+required_quests = []
+objectives = [{"id": "read_waymark_plaque", "type": 4, "target": "lore_tundra_cairn_traveller", "record_id": "lore_tundra_cairn_traveller", "count": 1, "description": "Read the traveller's plaque at the Pale Cairn"}]
+rewards = [{"type": "gold", "id": "", "quantity": 60}, {"type": "experience", "id": "", "quantity": 150}]
+gold_reward = 60
+xp_reward = 150
+completion_reaction = "The traveller's plaque is read, and the waymark stands clear above the treeline."
+icon_path = "res://icons/quests/waypoint.png"
+map_marker = "explore"

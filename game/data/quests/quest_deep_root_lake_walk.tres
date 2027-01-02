@@ -22,6 +22,6 @@ gold_reward = 110
 xp_reward = 260
 faction_reward = "faction_human"
 faction_amount = 25
-completion_reaction = "The lake bank plaque is read, and the Underglow Lake keeps its curb."
+completion_reaction = "The high marks on the curb say the lake held this line before the camp was built. The bank path stays open."
 icon_path = "res://icons/quests/waypoint.png"
 map_marker = "explore"

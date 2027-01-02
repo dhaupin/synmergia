@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="NPCData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "npc_novo_concord_strand_clerk"
+role_title = "Strand Clerk"
+faction_id = "faction_neutral"
+model_id = "npc_merchant_general"
+icon_path = "res://icons/npcs/merchant_general.png"
+display_name = "Cael, the Strand Clerk"
+description = "He keeps the Concord waterfront plaque on the city strand and writes each deed and crossing into the Concord ledger."
+level = 1
+faction = "friendly"
+scene_path = "res://scenes/npcs/merchant_general.tscn"
+greeting = "The stone records what the cove forgets. I am Cael, and I keep the waterfront plaque at Novo Concord."
+farewell = "Walk the strand above the tide line, and bring a deed worth writing down."
+location_type = 1
+buy_multiplier = 0.5
+sell_multiplier = 1.0
+spawn_offset = Vector3(-21, 0, 13)
+zone_id = "zone_nexus_central"
+includes = [
+  {"type": "dialogue", "dialogue_id": "novo_concord_strand_clerk_talk"},
+  {"type": "quest", "quest_ids": ["quest_hook_novo_concord"]}
+]

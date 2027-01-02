@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="NPCData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "npc_gull_cairn_surveyor"
+role_title = "Cairn Surveyor"
+faction_id = "faction_human"
+model_id = "npc_merchant_general"
+icon_path = "res://icons/npcs/merchant_general.png"
+display_name = "Rill, the Cairn Surveyor"
+description = "She checks the survey cairn plaque on Gull Island against the old chart and keeps the moor path clear of nesting gulls."
+level = 1
+faction = "friendly"
+scene_path = "res://scenes/npcs/merchant_general.tscn"
+greeting = "The gulls keep the cliff and the cliff keeps the survey. I am Rill, and I check the cairn plaque on Gull Island."
+farewell = "Keep below the nesting ledge, and leave the cairn stones where the survey set them."
+location_type = 1
+buy_multiplier = 0.5
+sell_multiplier = 1.0
+spawn_offset = Vector3(8, 0, 5)
+zone_id = "zone_gull_island"
+includes = [
+  {"type": "dialogue", "dialogue_id": "gull_cairn_surveyor_talk"},
+  {"type": "quest", "quest_ids": ["quest_hook_gull_island"]}
+]

@@ -17,5 +17,6 @@ objectives = [{"id": "kill_wretches", "type": 0, "target": "Salt Wretch", "count
 rewards = [{"type": "gold", "id": "", "quantity": 120}, {"type": "experience", "id": "", "quantity": 180}, {"type": "item", "id": "item_quest_salvage_ledger", "quantity": 1, "chance": 1.0}]
 gold_reward = 120
 xp_reward = 180
+completion_reaction = "Six wretches down and the wreck line is clear. The salvor walks the lane with her lamp high. \"The old crew kept the wreck's ledger. I kept the habit. It balances, if you count what the sea gives back.\""
 icon_path = "res://icons/quests/wreck.png"
 map_marker = "kill"

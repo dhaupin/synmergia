@@ -15,7 +15,7 @@ nodes = [
             {"text": "What is Sundered Sea?", "next_node": 1},
             {"text": "Where should I walk next?", "next_node": 2},
             {"text": "Have you work for a traveller?", "next_node": 3},
-            {"text": "I will check the Sundered Strait tide beacon chart. (Accept)", "next_node": 0, "action_type": 1, "action_data": {"quest_id": "quest_hook_sundered_strait"}}, {"text": "I have done that. (Complete)", "next_node": 0, "action_type": 2, "action_data": {"quest_id": "quest_hook_sundered_strait"}}, {"text": "Farewell.", "next_node": -1}
+            {"text": "Farewell.", "next_node": -1}
         ]
     },
     {

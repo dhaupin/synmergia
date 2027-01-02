@@ -274,8 +274,8 @@ test('graph report totals and family counts match the generated declaration', ()
   const decl = loadDeclaration(DECLARATION);
   assert.deepEqual(report.totals, {
     families: 62,
-    records: 1777,
-    edges: 7833,
+    records: 1797,
+    edges: 8184,
     orphans: 100,
     checkFirst: 0,
     leaves: 100,
@@ -297,7 +297,7 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    '373b64d08d3829faadda1161a2bf1f9915659902c8e4aa5c034b9a3fd1b14e7f',
+    '430cf0ff7778710158d36062da88b641d13f8c079e4625304c084da13a07bb29',
   );
 });
 
@@ -451,6 +451,13 @@ test('new declared edges close monster skills, model paths, houses, achievements
     {
       family: 'dialogues',
       field: 'nodes.choices.action_data.quest_id',
+      target: 'quests',
+      kind: 'nested',
+      required: false,
+    },
+    {
+      family: 'dialogues',
+      field: 'nodes.quest_states.quest_id',
       target: 'quests',
       kind: 'nested',
       required: false,

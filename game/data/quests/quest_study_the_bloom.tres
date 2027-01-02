@@ -22,6 +22,7 @@ rewards = [{"type": "gold", "id": "", "quantity": 600}, {"type": "experience", "
 reward_choice_count = 0
 gold_reward = 600
 xp_reward = 1800
+completion_reaction = "The spores settle in the jar and the herbalist holds it to the lamp. \"The spiders were not hunting. They were carrying spores into the shade. The Bloom asked them to, in the only way it knows.\""
 next_quest_id = "quest_the_runoff_line"
 previous_quest_id = ""
 icon_path = "res://icons/quests/gloamwood_ledger.png"

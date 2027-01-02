@@ -12,3 +12,5 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G2YT-DATA-T4VAV | DATA: landmark icon paths and map markers, plus Home Ring pass and high shoulder readables | done | data-buffy | 2027-01-02 | #585 |
 | T0G30N-DATA-1FR26 | DATA: quest hooks for every readable landmark, Home Ring and underworld seat walks, and the reachability gate | done | data-buffy | 2027-01-02 | #592 |
 | T0G32C-DATA-1YXAR | DATA: named NPCs at six quest seats, one per region, with role and faction labels, a people/place drift gate and eye frames | done | data-buffy | 2027-01-02 | #596 |
+| T0G35P-DATA-H4GEN | DATA: named NPCs at the seven remaining mainland seats with state-aware hand-off lines and an extended drift gate | done | data-buffy | 2027-01-02 | #612 |
+| T0G394-DATA-6QATZ | DATA: apply the story spine passes to quests, sweep quests/lore/dialogues, and give one level-10 plate a real source | done | data-buffy | 2027-01-02 | #622 |

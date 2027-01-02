@@ -17,5 +17,6 @@ objectives = [{"id": "hand_the_fitting", "type": 6, "target": "npc_herbalist_vil
 rewards = [{"type": "gold", "id": "", "quantity": 35}, {"type": "experience", "id": "", "quantity": 45}]
 gold_reward = 35
 xp_reward = 45
+completion_reaction = "The herbalist sets the brass fitting on her still and the still answers with a low hum. Her grandmother salvaged it. Nobody has worked out what the rest of the machine was for."
 icon_path = "res://icons/quests/arena_trial.png"
 map_marker = "kill"

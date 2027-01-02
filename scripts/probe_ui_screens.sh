@@ -6,6 +6,7 @@
 # (a clipped label, a box outside its board, a bare arrow, a zero-size box).
 #
 # Usage:  sh scripts/probe_ui_screens.sh
+#         PROBE_MODE=headless|display sh scripts/probe_ui_screens.sh
 #         WIDTH=800 HEIGHT=450 sh scripts/probe_ui_screens.sh   # smaller glass
 #
 # Exit 0 = every screen drew and no defect class fired.
@@ -29,6 +30,26 @@ WIDTH="${WIDTH:-1280}"
 HEIGHT="${HEIGHT:-720}"
 
 cd "$REPO_ROOT"
-exec xvfb-run -a -s "-screen 0 ${WIDTH}x${HEIGHT}x24 +extension GLX +render" \
-"$GODOT_BIN" --path game --script res://tests/probe_ui_screens.gd \
---rendering-driver opengl3 --resolution "${WIDTH}x${HEIGHT}"
+
+# TWO PASSES, and only the ink one needs a display. A host with no X server (a
+# fresh sandbox, CI) still measures every screen -- rects, minimum sizes, text,
+# the pane board -- and says by name that the ink pass was skipped. The old
+# script died on `exec: xvfb-run: not found`, so the audit reported nothing at
+# all: no receipt, no findings, and a clean exit nobody could tell from a pass.
+MODE="${PROBE_MODE:-auto}"
+if [ "$MODE" = "auto" ]; then
+        if command -v xvfb-run >/dev/null 2>&1; then
+                MODE=display
+        else
+                MODE=headless
+        fi
+fi
+
+if [ "$MODE" = "display" ]; then
+        exec xvfb-run -a -s "-screen 0 ${WIDTH}x${HEIGHT}x24 +extension GLX +render" \
+        "$GODOT_BIN" --path game --script res://tests/probe_ui_screens.gd \
+        --rendering-driver opengl3 --resolution "${WIDTH}x${HEIGHT}"
+fi
+
+echo "[ui] no display (no xvfb-run): MEASUREMENT pass only -- the ink pass is skipped by name." >&2
+exec "$GODOT_BIN" --headless --path game --script res://tests/probe_ui_screens.gd

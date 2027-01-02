@@ -17,6 +17,7 @@ objectives = [{"id": "collect_herbs", "type": 1, "target": "Moonpetal Flower", "
 rewards = [{"type": "gold", "id": "", "quantity": 50}, {"type": "experience", "id": "", "quantity": 80}]
 gold_reward = 50
 xp_reward = 80
+completion_reaction = "Five clean moonpetals, tied in a bunch and hung from the still. The old books name the poultice. The meadow has been growing it since before the books."
 cooldown = 86400.0
 icon_path = "res://icons/quests/herb.png"
 map_marker = "collect"

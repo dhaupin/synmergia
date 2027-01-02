@@ -1,0 +1,48 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "novo_concord_strand_clerk_talk"
+npc_id = "npc_novo_concord_strand_clerk"
+display_name = "Cael, the Strand Clerk"
+nodes = [
+    {
+        "speaker": "Strand Clerk",
+        "text": "The stone records what the cove forgets. I am Cael, and I keep the waterfront plaque at Novo Concord.",
+        "choices": [
+            {"text": "Why does Novo Concord matter?", "next_node": 1},
+            {"text": "What should I look for on the waterfront plaque?", "next_node": 2},
+            {"text": "What do you need of me?", "next_node": 3},
+            {"text": "I will read the Novo Concord waterfront plaque. (Accept)", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_hook_novo_concord"}}, {"text": "I have read it. (Complete)", "next_node": 3, "action_type": 2, "action_data": {"quest_id": "quest_hook_novo_concord"}}, {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Strand Clerk",
+        "text": "Novo Concord is the city strand across the cove from Haven, where the cart road ends at the water and the Concord monolith crowns the waterfront. The Concord waterfront plaque repeats the first line of the ledger: a record of stone outlasts a promise spoken over ale. I keep the plaque legible above the tide line and write each deed and crossing down the same way, whether a Human crafter or a Synthetic salvager struck it.",
+        "place_id": "zone_nexus_central",
+        "choices": [
+            {"text": "What should I look for on the waterfront plaque?", "next_node": 2},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Strand Clerk",
+        "text": "Look for the Concord waterfront plaque where the cart road ends at the water, facing the pier. The first line is cut deepest, so read that before the smaller hand beneath it.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Strand Clerk",
+        "text": "Read the Concord waterfront plaque at Novo Concord, then come back and tell me the ledger line still holds.",
+        "quest_states": {"quest_id": "quest_hook_novo_concord", "before": "Read the Concord waterfront plaque at Novo Concord, then come back and tell me the ledger line still holds.", "read": "You have read the Concord waterfront plaque. Tell me what the strand records, and I will enter it under your name.", "done": "The plaque is read and the strand is entered in the ledger. The Concord keeps the line; you can walk on."},
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

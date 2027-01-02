@@ -35,6 +35,11 @@ var _party_empty: CenterContainer
 var _invite_btn: Button
 var _leave_btn: Button
 var _disband_btn: Button
+var _accept_btn: Button
+var _decline_btn: Button
+var _answer_row: HBoxContainer
+## One entry per list row, aligned by index: {kind: "in"|"out", id, name}.
+var _pending_rows: Array = []
 
 ## The last action's sentence, shown on the status line until the next open.
 var _last_message: String = ""
@@ -64,8 +69,8 @@ func _setup_accessibility() -> void:
 			"One row per member with their class. The leader is named Leader.",
 			_members_list.focus_mode)
 	if _pending_list != null:
-		UIStyles.apply_accessibility(_pending_list, "Pending party invites",
-			"Players invited to this party who have not answered yet.",
+		UIStyles.apply_accessibility(_pending_list, "Party invites",
+			"Invites from other players you can accept, then invites this party has sent.",
 			_pending_list.focus_mode)
 
 func _bind_service_signals() -> void:
@@ -201,6 +206,36 @@ func _setup_content() -> void:
 	_pending_empty.visible = false
 	main.add_child(_pending_empty)
 
+	# The ANSWER row: an invite is a question, and a question needs an answer
+	# on the surface that asks it. Shown while a received invite waits, enabled
+	# only while one is selected.
+	_answer_row = HBoxContainer.new()
+	_answer_row.name = "InviteAnswer"
+	_answer_row.visible = false
+	main.add_child(_answer_row)
+
+	_accept_btn = Button.new()
+	_accept_btn.name = "AcceptInviteButton"
+	_accept_btn.text = "Accept"
+	_accept_btn.theme_type_variation = "PrimaryButton"
+	_accept_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UIStyles.apply_accessibility(_accept_btn, "Accept invite",
+			"Accept the selected party invite and join that party.")
+	_accept_btn.pressed.connect(_on_accept)
+	_answer_row.add_child(_accept_btn)
+
+	_decline_btn = Button.new()
+	_decline_btn.name = "DeclineInviteButton"
+	_decline_btn.text = "Decline"
+	_decline_btn.theme_type_variation = "GhostButton"
+	_decline_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UIStyles.apply_accessibility(_decline_btn, "Decline invite",
+			"Decline the selected party invite.")
+	_decline_btn.pressed.connect(_on_decline)
+	_answer_row.add_child(_decline_btn)
+
+	_pending_list.item_selected.connect(func(_i: int) -> void: _update_answer_buttons())
+
 	_party_empty = _make_empty_state("No party yet",
 		"Invite a player to start a party.")
 	_party_empty.visible = false
@@ -273,7 +308,7 @@ func _on_open() -> void:
 ## it on every open and resize (the guild pane's law).
 func _refresh_floor_sizes() -> void:
 	var floor_h: float = _action_floor()
-	for btn in [_invite_btn, _leave_btn, _disband_btn]:
+	for btn in [_invite_btn, _leave_btn, _disband_btn, _accept_btn, _decline_btn]:
 		if btn != null and is_instance_valid(btn):
 			(btn as Button).custom_minimum_size.y = floor_h
 
@@ -304,9 +339,9 @@ func _refresh_all() -> void:
 	var leader: bool = _is_leader()
 	_members_label.visible = in_party
 	_members_list.visible = in_party
-	_pending_label.visible = in_party
-	_party_empty.visible = not in_party
 	_refresh_members()
+	# The pending section and the "No party yet" card depend on whether an
+	# invite is waiting, which only the pending refresh knows.
 	_refresh_pending()
 	_leave_btn.disabled = not in_party
 	_disband_btn.disabled = not in_party or not leader
@@ -379,26 +414,132 @@ func _refresh_members() -> void:
 			row_text += " - " + " - ".join(tags)
 		_members_list.add_item(row_text)
 
+## The invite book, BOTH directions: "From <name>" rows are invites this
+## player can ANSWER (they exist with no party -- that is exactly when an
+## invite matters), "Sent to <name>" rows are the leader's view of whom the
+## party has asked. The section used to be hidden without a party and read
+## the PARTY's side only, so the one row an invitee needed was the one row
+## this pane could not draw.
 func _refresh_pending() -> void:
 	if not _pending_list:
 		return
 	_pending_list.clear()
-	if not _in_party():
-		_pending_list.visible = false
-		if _pending_empty != null:
-			_pending_empty.visible = false
-		return
-
-	var party_data: Dictionary = _partyservice().get_player_party(_player_id)
-	var party_id: String = str(party_data.get("id", ""))
-	var pending: Array = _partyservice().get_pending_invites(party_id)
-	for p in pending:
-		var pending_data: Dictionary = p
-		_pending_list.add_item("Invite: %s" % pending_data.get("player_name", "?"))
-	var has_rows: bool = not pending.is_empty()
+	_pending_rows.clear()
+	var ps := _partyservice()
+	var received: int = 0
+	if ps != null:
+		if ps.has_method("invites_for"):
+			for inv in ps.invites_for(_player_id):
+				if not (inv is Dictionary):
+					continue
+				_pending_rows.append({"kind": "in", "id": str(inv.get("id", "")),
+						"name": str(inv.get("from_name", ""))})
+				_pending_list.add_item("From %s" % str(inv.get("from_name", "?")))
+				received += 1
+		var party_id: String = str(ps.get_player_party(_player_id).get("id", ""))
+		# The leader's side reads the WHOLE book -- open rows and the outcomes they
+		# reached -- so "did they say no?" has an answer on the surface that asked.
+		if party_id != "" and ps.has_method("party_invites"):
+			for row in ps.party_invites(party_id):
+				if not (row is Dictionary):
+					continue
+				_pending_rows.append({"kind": "out", "id": str(row.get("id", "")),
+						"name": str(row.get("player_name", "")),
+						"state": str(row.get("state", ""))})
+				_pending_list.add_item(_sent_row_text(row))
+	var in_party: bool = _in_party()
+	var has_rows: bool = not _pending_rows.is_empty()
+	_pending_label.visible = has_rows or in_party
 	_pending_list.visible = has_rows
 	if _pending_empty != null:
-		_pending_empty.visible = not has_rows
+		_pending_empty.visible = in_party and not has_rows
+	# The "No party yet" card names the Invite button as the way in; while an
+	# invite is waiting, the list above IS the way in and the card would
+	# contradict it.
+	if _party_empty != null:
+		_party_empty.visible = not in_party and received == 0
+	_update_answer_buttons()
+
+
+## A sent row's words: the target, and the OUTCOME once there is one. A row that
+## still read "Sent to X" after X declined was the defect -- the leader had no
+## way to tell a refusal from an invite still waiting.
+func _sent_row_text(row: Dictionary) -> String:
+	var text := "Sent to %s" % str(row.get("player_name", "?"))
+	var state := str(row.get("state", ""))
+	if state == "" or state == "open":
+		return text
+	# The outcome WORD is the label. The note only explains a closure that has no
+	# word of its own ("joined another party", "the party disbanded"); an expiry
+	# says "Expired", not "timed out".
+	var tail := str(row.get("state_label", "Closed"))
+	if state == "closed" and str(row.get("note", "")) != "":
+		tail = str(row.get("note", ""))
+	return "%s - %s" % [text, tail]
+
+
+## The received invite the list's selection names, or {} when nothing is
+## selected or the selection is a SENT row (a sent invite is not yours to
+## answer).
+func _picked_invite() -> Dictionary:
+	if _pending_list == null:
+		return {}
+	var picked := _pending_list.get_selected_items()
+	if picked.is_empty():
+		return {}
+	var idx: int = int(picked[0])
+	if idx < 0 or idx >= _pending_rows.size():
+		return {}
+	var row: Dictionary = _pending_rows[idx]
+	if str(row.get("kind", "")) != "in":
+		return {}
+	return row
+
+
+func _received_count() -> int:
+	var count: int = 0
+	for row in _pending_rows:
+		if str((row as Dictionary).get("kind", "")) == "in":
+			count += 1
+	return count
+
+
+## Answer buttons follow the SELECTION, never the row count: an invite you did
+## not pick is not an invite you answered.
+func _update_answer_buttons() -> void:
+	if _answer_row != null:
+		_answer_row.visible = _received_count() > 0
+	var can: bool = not _picked_invite().is_empty()
+	var why: String = "" if can else "Pick an invite from a player first."
+	if _accept_btn != null:
+		_accept_btn.disabled = not can
+		_accept_btn.tooltip_text = why
+	if _decline_btn != null:
+		_decline_btn.disabled = not can
+		_decline_btn.tooltip_text = why
+
+
+func _on_accept() -> void:
+	var picked := _picked_invite()
+	if picked.is_empty() or not _partyservice():
+		return
+	var who := str(picked.get("name", "them"))
+	var ok: bool = _partyservice().accept_invite(_player_id, str(picked.get("id", "")))
+	_set_status(("Joined %s's party." % who) if ok else "That invite is no longer open.", ok)
+	show_notification("Joined the party." if ok else "Could not join the party.", ok)
+	_refresh_all()
+
+
+func _on_decline() -> void:
+	var picked := _picked_invite()
+	if picked.is_empty() or not _partyservice():
+		return
+	var who := str(picked.get("name", "them"))
+	var ok: bool = _partyservice().decline_invite(_player_id, str(picked.get("id", "")))
+	_set_status(("Declined %s's invite." % who) if ok else "That invite is no longer open.", ok)
+	show_notification("Invite declined." if ok else "Could not decline the invite.", ok)
+	_refresh_all()
+
 
 func _on_invite() -> void:
 	InteractionModal.show_modal(self, "Invite to Party", "Enter player name:",
@@ -419,19 +560,38 @@ func _invite_named(target_name: String) -> void:
 			show_notification("Could not start a party.", false)
 			_refresh_all()
 			return
+	# The reason a target is NOT offered, in the service's own words: an invite
+	# to a current member is refused by name instead of pressed into the void.
+	var why: String = str(ps.invite_refusal(_player_id, target_name)) if ps.has_method("invite_refusal") else ""
+	if why != "":
+		_set_status(why, false)
+		show_notification(why, false)
+		_refresh_all()
+		return
 	var ok: bool = ps.invite_player(_player_id, target_name)
 	_set_status(("Invite sent to %s." % target_name) if ok else ("Could not invite %s." % target_name), ok)
 	show_notification("Invite sent." if ok else "Failed to send invite.", ok)
 	_refresh_all()
 
 func _on_leave() -> void:
-	if _partyservice():
-		var ok: bool = _partyservice().leave_party(_player_id)
-		_set_status("Left the party." if ok else "Could not leave the party.", ok)
-		show_notification("Left the party." if ok else "Failed to leave the party.", ok)
-		# Full refresh, not just the roster rows: leaving swaps the whole body
-		# to the "No party yet" card even if no signal arrives.
+	var ps := _partyservice()
+	if ps == null:
+		return
+	# The refusal is stated BEFORE the press: a Leave that quietly did nothing
+	# (or, worse, left the member inside a run whose party they no longer belong
+	# to) is the defect this names.
+	var why: String = str(ps.leave_refusal(_player_id)) if ps.has_method("leave_refusal") else ""
+	if why != "":
+		_set_status(why, false)
+		show_notification(why, false)
 		_refresh_all()
+		return
+	var ok: bool = ps.leave_party(_player_id)
+	_set_status("Left the party." if ok else "Could not leave the party.", ok)
+	show_notification("Left the party." if ok else "Failed to leave the party.", ok)
+	# Full refresh, not just the roster rows: leaving swaps the whole body
+	# to the "No party yet" card even if no signal arrives.
+	_refresh_all()
 
 func _on_disband() -> void:
 	if not _partyservice():

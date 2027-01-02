@@ -14,7 +14,7 @@ nodes = [
         "choices": [
             {"text": "What is Gull Island?", "next_node": 1},
             {"text": "Where should I walk next?", "next_node": 2},
-            {"text": "I will check the Gull Island survey cairn plaque. (Accept)", "next_node": 0, "action_type": 1, "action_data": {"quest_id": "quest_hook_gull_island"}}, {"text": "I have done that. (Complete)", "next_node": 0, "action_type": 2, "action_data": {"quest_id": "quest_hook_gull_island"}}, {"text": "Farewell.", "next_node": -1}
+            {"text": "Farewell.", "next_node": -1}
         ]
     },
     {

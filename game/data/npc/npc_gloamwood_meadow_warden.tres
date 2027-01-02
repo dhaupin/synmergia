@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="NPCData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "npc_gloamwood_meadow_warden"
+role_title = "Meadow Warden"
+faction_id = "faction_human"
+model_id = "npc_merchant_general"
+icon_path = "res://icons/npcs/merchant_general.png"
+display_name = "Hesper, the Meadow Warden"
+description = "She keeps the boundary stone at Gloamwood Meadow cut back from the thistles and watches how far the mist creeps into the grass."
+level = 1
+faction = "friendly"
+scene_path = "res://scenes/npcs/merchant_general.tscn"
+greeting = "The mist makes a soft edge of the treeline. I am Hesper, and I keep the boundary stone at Gloamwood Meadow."
+farewell = "Stay on the path after the light goes grey, and keep clear of the shade."
+location_type = 1
+buy_multiplier = 0.5
+sell_multiplier = 1.0
+spawn_offset = Vector3(2, 0, 8)
+zone_id = "zone_forest_meadow"
+includes = [
+  {"type": "dialogue", "dialogue_id": "gloamwood_meadow_warden_talk"},
+  {"type": "quest", "quest_ids": ["quest_hook_gloamwood_meadow"]}
+]

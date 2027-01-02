@@ -1,0 +1,13 @@
+# T0G2W6-SYN-N631A -- a check that fires is the violation, and a blind check says so
+
+`SecurityService`'s four exploit rules were registered `TOP_WINS` with `default_allow = false` while every door read `allow == true` as the violation, so the two halves of the polarity cancelled: a check that FIRED answered "clean" and a check that could not run answered "clean" too. The moderation chain could never count a single exploit, and the report said so in a sentence nobody could act on.
+
+Three states now, and one of them is new. `_check_verdict` answers `not_applicable` / `exempt` / `clean` / `cheat`, the four dead predicates (`check_teleport`, `check_speed_hack`, `check_input_anomaly`, and the rule registration that fed them) are DELETED because nothing called them, and the two live doors register `PREDICATE_GATED` with the predicate carrying the meaning: the engine's `allow` answers "may this proceed?", so `false` is the denial and `default_allow = true` is the honest default for a check that found nothing. `permission_check` stays default-deny, because a permission rule that cannot evaluate must refuse.
+
+A blind gate is not a clean gate. `check_gate` used to answer `{"ok": true, "code": "gate_no_subject"}` for an unregistered rule, which a caller cannot tell from a real pass; it now answers `{"ok": true, "evaluated": false, "code": "gate_unevaluated"}` and warns, and `InventoryComponent.add_item` passes the unevaluated add through WITH a log line instead of reading as clean. That is the "a blind door reads as a working one" half of the same defect.
+
+A refusal leaves ONE receipt an admin can see. `core/services/security_receipt.gd` writes `GameLog.warn("ADMIN: ...")` and one `ADMIN_ALERT` per admin, resolved through the one role gate (`PermissionManager.is_admin` over the live player list), naming the player, the item, the quantity and the per-minute count. The receipt loads on FIRST REFUSAL (`load()`, not `preload()`), so its 52 lines cost the boot closure nothing.
+
+The autoload closure moved by +3, and that is the warning: `131,170 -> 131,173`. The receipt is outside the closure by construction; the three lines are the unevaluated branch in `inventory_component.gd` (verdict read, blind warning, violation branch). No new file and no UI screen entered the closure -- `AUTOLOAD_CLOSURE_BANNED` is clean.
+
+Receipts: `test_security_check_polarity` 10 legs / 30 checks (L2b asserts the receipt reaches the admin and names the player and the item; deleting the call reds both checks), `test_autoload_audit` (131,173 <= 131,173), `--set smoke --set net` 84 passed with the audit as the only red before this re-cut.

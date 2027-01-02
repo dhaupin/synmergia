@@ -96,6 +96,14 @@ class Party:
 
 
 
+	## How long a SETTLED invite (accepted / declined / expired / closed) stays
+
+	## readable in the leader's book before the sweep prunes it
+
+	const INVITE_SETTLED_KEEP_SECONDS: float = 120.0
+
+
+
 	## XP sharing bonus per additional party member (0.1 = 10%)
 
 	const XP_BONUS_PER_MEMBER: float = 0.1

@@ -26,6 +26,14 @@
       "state": "released"
     },
     {
+      "id": "T0G2YG-SYN-CPTEN",
+      "lane": "SYN",
+      "owner": "openhands-synmergia-experiences",
+      "at": "2027-01-01",
+      "seq": 4,
+      "state": "released"
+    },
+    {
       "id": "T0G32C-DATA-1YXAR",
       "lane": "DATA",
       "owner": "data-buffy",
@@ -34,11 +42,19 @@
       "state": "released"
     },
     {
-      "id": "T0G2YG-SYN-CPTEN",
+      "id": "T0G35P-DATA-H4GEN",
+      "lane": "DATA",
+      "owner": "data-buffy",
+      "at": "2027-01-02",
+      "seq": 6,
+      "state": "released"
+    },
+    {
+      "id": "T0G392-SYN-PCQPF",
       "lane": "SYN",
       "owner": "openhands-synmergia-experiences",
-      "at": "2027-01-01",
-      "seq": 4,
+      "at": "2027-01-02",
+      "seq": 7,
       "state": "released"
     }
   ]

@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2027-01-02T06:20:48.933Z",
+  "lastSyncedAt": "2027-01-02T10:12:21.414Z",
   "counts": {
     "accessories": 54,
     "achievements": 40,
@@ -13,7 +13,7 @@
     "content_packs": 2,
     "currencies": 5,
     "dialogue_variants": 170,
-    "dialogues": 49,
+    "dialogues": 56,
     "enemies": 32,
     "events": 7,
     "factions": 4,
@@ -30,17 +30,17 @@
     "loot_tables": 30,
     "lore_sources": 33,
     "mail_posts": 14,
-    "models": 120,
+    "models": 123,
     "mounts": 11,
     "movement_profiles": 12,
     "mysteries": 5,
     "notice_boards": 14,
     "npc_offerings": 28,
-    "npcs": 49,
+    "npcs": 56,
     "oceans": 5,
     "physics_layers": 1,
     "quality": 3,
-    "quests": 123,
+    "quests": 126,
     "recipes": 48,
     "reputation_sources": 8,
     "resources": 39,
@@ -2526,6 +2526,13 @@
       {
         "family": "dialogues",
         "field": "nodes.choices.action_data.quest_id",
+        "target": "quests",
+        "kind": "nested",
+        "required": false
+      },
+      {
+        "family": "dialogues",
+        "field": "nodes.quest_states.quest_id",
         "target": "quests",
         "kind": "nested",
         "required": false
@@ -5834,7 +5841,7 @@
       "rarity": 0,
       "equip_slot": 2,
       "weapon_type": 0,
-      "gear_model_id": "gear_harness_canon",
+      "gear_model_id": "gear_armor_leather_chest",
       "attach_bone": "chest",
       "gear_fit": 1,
       "gear_region": "chest",
@@ -5932,7 +5939,7 @@
       "rarity": 0,
       "equip_slot": 3,
       "armor_type": 2,
-      "gear_model_id": "gear_legs",
+      "gear_model_id": "gear_armor_leather_legs",
       "attach_bone": "hips",
       "gear_fit": 1,
       "gear_region": "hip",
@@ -15331,22 +15338,6 @@
               "next_node": 2
             },
             {
-              "text": "I will check the Novo Concord waterfront plaque. (Accept)",
-              "next_node": 0,
-              "action_type": 1,
-              "action_data": {
-                "quest_id": "quest_hook_novo_concord"
-              }
-            },
-            {
-              "text": "I have done that. (Complete)",
-              "next_node": 0,
-              "action_type": 2,
-              "action_data": {
-                "quest_id": "quest_hook_novo_concord"
-              }
-            },
-            {
               "text": "Farewell.",
               "next_node": -1
             }
@@ -16411,6 +16402,109 @@
       "_sourceFile": "game/data/dialogues/emberreach_surveyor_talk.tres",
       "_scriptClass": "DialogueData"
     },
+    "gloamwood_meadow_warden_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gloamwood_meadow_warden_talk",
+      "npc_id": "npc_gloamwood_meadow_warden",
+      "display_name": "Hesper, the Meadow Warden",
+      "nodes": [
+        {
+          "speaker": "Meadow Warden",
+          "text": "The mist makes a soft edge of the treeline. I am Hesper, and I keep the boundary stone at Gloamwood Meadow.",
+          "choices": [
+            {
+              "text": "Why does Gloamwood Meadow matter?",
+              "next_node": 1
+            },
+            {
+              "text": "What should I look for at the boundary stone?",
+              "next_node": 2
+            },
+            {
+              "text": "What do you need of me?",
+              "next_node": 3
+            },
+            {
+              "text": "I will read the Gloamwood Meadow boundary stone. (Accept)",
+              "next_node": 3,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_hook_gloamwood_meadow"
+              }
+            },
+            {
+              "text": "I have read it. (Complete)",
+              "next_node": 3,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_hook_gloamwood_meadow"
+              }
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Meadow Warden",
+          "text": "Gloamwood Meadow is the misty meadow at the edge of the Gloamwood, where thistle boars root in the grass and the grey wolves hunt along the shade. The boundary stone was raised where the hand-cleared grass meets the treeline, and its thistle cut marks how far the axes have held. I keep the stone clear of moss and set the lantern each morning so the path stays plain.",
+          "place_id": "zone_forest_meadow",
+          "choices": [
+            {
+              "text": "What should I look for at the boundary stone?",
+              "next_node": 2
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Meadow Warden",
+          "text": "Look for the boundary stone where the hand-cleared grass meets the treeline. The thistle cut faces the path, and the fresh moss hides the lower strokes.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Meadow Warden",
+          "text": "Read the boundary stone at Gloamwood Meadow, then come back and tell me where the axe line still holds.",
+          "quest_states": {
+            "quest_id": "quest_hook_gloamwood_meadow",
+            "before": "Read the boundary stone at Gloamwood Meadow, then come back and tell me where the axe line still holds.",
+            "read": "You have read the boundary stone at Gloamwood Meadow. Tell me what the thistle mark says, and I will set the lantern out again.",
+            "done": "The boundary stone is read and the lantern is out. The meadow knows its edge, and the mist can take its time."
+          },
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/gloamwood_meadow_warden_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
     "gloamwood_woodcutter_talk": {
       "script": {
         "_extResource": "1"
@@ -16606,6 +16700,109 @@
         }
       ],
       "_sourceFile": "game/data/dialogues/gloamwood_woodcutter_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
+    "gull_cairn_surveyor_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gull_cairn_surveyor_talk",
+      "npc_id": "npc_gull_cairn_surveyor",
+      "display_name": "Rill, the Cairn Surveyor",
+      "nodes": [
+        {
+          "speaker": "Cairn Surveyor",
+          "text": "The gulls keep the cliff and the cliff keeps the survey. I am Rill, and I check the cairn plaque on Gull Island.",
+          "choices": [
+            {
+              "text": "Why does Gull Island matter?",
+              "next_node": 1
+            },
+            {
+              "text": "What should I look for on the survey cairn plaque?",
+              "next_node": 2
+            },
+            {
+              "text": "What do you need of me?",
+              "next_node": 3
+            },
+            {
+              "text": "I will read the Gull Island survey cairn plaque. (Accept)",
+              "next_node": 3,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_hook_gull_island"
+              }
+            },
+            {
+              "text": "I have read it. (Complete)",
+              "next_node": 3,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_hook_gull_island"
+              }
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Surveyor",
+          "text": "Gull Island is a volcanic plateau offshore of the spawn shore, and its survey cairn is the only fixed mark the charting parties left above the black sand. The survey plaque faces the strait so a returning barque can read the line before it lands. I walk the cairn after the cliff light shifts and keep the gulls off the cut face.",
+          "place_id": "zone_gull_island",
+          "choices": [
+            {
+              "text": "What should I look for on the survey cairn plaque?",
+              "next_node": 2
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Surveyor",
+          "text": "Look for the survey cairn plaque on the windward face of the cairn, where the cliff light catches the cut letters. Stand with your shadow off the stone and read the full line.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Surveyor",
+          "text": "Climb the plateau and read the survey cairn plaque on Gull Island, then come back and tell me the survey line still faces the strait.",
+          "quest_states": {
+            "quest_id": "quest_hook_gull_island",
+            "before": "Climb the plateau and read the survey cairn plaque on Gull Island, then come back and tell me the survey line still faces the strait.",
+            "read": "You have read the survey cairn plaque. Tell me where the old line still shows, and I will log the climb before the gulls settle again.",
+            "done": "The survey cairn is read and logged. The plateau watch has its line, and the gulls can have the cliff back."
+          },
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/gull_cairn_surveyor_talk.tres",
       "_scriptClass": "DialogueData"
     },
     "gull_cairn_watcher_talk": {
@@ -16824,22 +17021,6 @@
             {
               "text": "Where should I walk next?",
               "next_node": 2
-            },
-            {
-              "text": "I will check the Gull Island survey cairn plaque. (Accept)",
-              "next_node": 0,
-              "action_type": 1,
-              "action_data": {
-                "quest_id": "quest_hook_gull_island"
-              }
-            },
-            {
-              "text": "I have done that. (Complete)",
-              "next_node": 0,
-              "action_type": 2,
-              "action_data": {
-                "quest_id": "quest_hook_gull_island"
-              }
             },
             {
               "text": "Farewell.",
@@ -17315,6 +17496,109 @@
       "_sourceFile": "game/data/dialogues/haven_shore_warden_talk.tres",
       "_scriptClass": "DialogueData"
     },
+    "high_tarn_warden_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "high_tarn_warden_talk",
+      "npc_id": "npc_high_tarn_warden",
+      "display_name": "Eir, the Tarn Warden",
+      "nodes": [
+        {
+          "speaker": "Tarn Warden",
+          "text": "The stair is a cold climb and the tarn holds what the snow leaves. I am Eir, and I keep the spill weir plaque at the High Tarn.",
+          "choices": [
+            {
+              "text": "Why does the High Tarn matter?",
+              "next_node": 1
+            },
+            {
+              "text": "What should I look for at the spill weir plaque?",
+              "next_node": 2
+            },
+            {
+              "text": "What do you need of me?",
+              "next_node": 3
+            },
+            {
+              "text": "I will read the High Tarn spill weir plaque. (Accept)",
+              "next_node": 3,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_hook_high_tarn"
+              }
+            },
+            {
+              "text": "I have read it. (Complete)",
+              "next_node": 3,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_hook_high_tarn"
+              }
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Tarn Warden",
+          "text": "The High Tarn is the high mountain bowl cupped in the Home Ring, where snowmelt gathers before it drains low toward the plains. The spill weir holds that melt at the lip, and the stair cairn plaque records the last time the weir was cleared. I climb the stair each thaw to keep the plaque clear and the weir stones set.",
+          "place_id": "zone_dark_highlands",
+          "choices": [
+            {
+              "text": "What should I look for at the spill weir plaque?",
+              "next_node": 2
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Tarn Warden",
+          "text": "Look for the stair cairn plaque at the spill weir where the snowmelt leaves the tarn. The wet face carries the older cut, so read the long line before the short.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Tarn Warden",
+          "text": "Climb the stair to the High Tarn and read the spill weir plaque, then come back and tell me the weir still holds.",
+          "quest_states": {
+            "quest_id": "quest_hook_high_tarn",
+            "before": "Climb the stair to the High Tarn and read the spill weir plaque, then come back and tell me the weir still holds.",
+            "read": "You have read the spill weir plaque at the High Tarn. Tell me what the water left on the stone, and I will mark the stair.",
+            "done": "The weir plaque is read and the stair keeps its count. The melt can run low now, and you have done your climb."
+          },
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/high_tarn_warden_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
     "highlands_gateward_talk": {
       "script": {
         "_extResource": "1"
@@ -17709,22 +17993,6 @@
             {
               "text": "Where should I walk next?",
               "next_node": 2
-            },
-            {
-              "text": "I will check the High Tarn spill weir plaque. (Accept)",
-              "next_node": 0,
-              "action_type": 1,
-              "action_data": {
-                "quest_id": "quest_hook_high_tarn"
-              }
-            },
-            {
-              "text": "I have done that. (Complete)",
-              "next_node": 0,
-              "action_type": 2,
-              "action_data": {
-                "quest_id": "quest_hook_high_tarn"
-              }
             },
             {
               "text": "Farewell.",
@@ -18727,6 +18995,109 @@
       "_sourceFile": "game/data/dialogues/nexus_gate_warden_talk.tres",
       "_scriptClass": "DialogueData"
     },
+    "novo_concord_strand_clerk_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "novo_concord_strand_clerk_talk",
+      "npc_id": "npc_novo_concord_strand_clerk",
+      "display_name": "Cael, the Strand Clerk",
+      "nodes": [
+        {
+          "speaker": "Strand Clerk",
+          "text": "The stone records what the cove forgets. I am Cael, and I keep the waterfront plaque at Novo Concord.",
+          "choices": [
+            {
+              "text": "Why does Novo Concord matter?",
+              "next_node": 1
+            },
+            {
+              "text": "What should I look for on the waterfront plaque?",
+              "next_node": 2
+            },
+            {
+              "text": "What do you need of me?",
+              "next_node": 3
+            },
+            {
+              "text": "I will read the Novo Concord waterfront plaque. (Accept)",
+              "next_node": 3,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_hook_novo_concord"
+              }
+            },
+            {
+              "text": "I have read it. (Complete)",
+              "next_node": 3,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_hook_novo_concord"
+              }
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Strand Clerk",
+          "text": "Novo Concord is the city strand across the cove from Haven, where the cart road ends at the water and the Concord monolith crowns the waterfront. The Concord waterfront plaque repeats the first line of the ledger: a record of stone outlasts a promise spoken over ale. I keep the plaque legible above the tide line and write each deed and crossing down the same way, whether a Human crafter or a Synthetic salvager struck it.",
+          "place_id": "zone_nexus_central",
+          "choices": [
+            {
+              "text": "What should I look for on the waterfront plaque?",
+              "next_node": 2
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Strand Clerk",
+          "text": "Look for the Concord waterfront plaque where the cart road ends at the water, facing the pier. The first line is cut deepest, so read that before the smaller hand beneath it.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Strand Clerk",
+          "text": "Read the Concord waterfront plaque at Novo Concord, then come back and tell me the ledger line still holds.",
+          "quest_states": {
+            "quest_id": "quest_hook_novo_concord",
+            "before": "Read the Concord waterfront plaque at Novo Concord, then come back and tell me the ledger line still holds.",
+            "read": "You have read the Concord waterfront plaque. Tell me what the strand records, and I will enter it under your name.",
+            "done": "The plaque is read and the strand is entered in the ledger. The Concord keeps the line; you can walk on."
+          },
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/novo_concord_strand_clerk_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
     "pale_cairn_factor_talk": {
       "script": {
         "_extResource": "1"
@@ -18912,6 +19283,109 @@
         }
       ],
       "_sourceFile": "game/data/dialogues/pale_cairn_factor_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
+    "pale_cairn_wayman_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "pale_cairn_wayman_talk",
+      "npc_id": "npc_pale_cairn_wayman",
+      "display_name": "Dain, the Cairn Wayman",
+      "nodes": [
+        {
+          "speaker": "Cairn Wayman",
+          "text": "The wind lives up here, and the stacked stones stand against it. I am Dain, and I keep the traveller's plaque at the Pale Cairn.",
+          "choices": [
+            {
+              "text": "Why does the Pale Cairn matter?",
+              "next_node": 1
+            },
+            {
+              "text": "What should I look for at the traveller's plaque?",
+              "next_node": 2
+            },
+            {
+              "text": "What do you need of me?",
+              "next_node": 3
+            },
+            {
+              "text": "I will read the Pale Cairn traveller's plaque. (Accept)",
+              "next_node": 3,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_hook_pale_cairn"
+              }
+            },
+            {
+              "text": "I have read it. (Complete)",
+              "next_node": 3,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_hook_pale_cairn"
+              }
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Wayman",
+          "text": "The Pale Cairn is a stacked stone waymark on the high frozen tundra plateau above the treeline, built so travellers can find the road over the Home Ring. The traveller's plaque sits under a flat stone at its base and keeps the old rules for crossing the snows. I add a stone each season and brush the chalk dust from the plaque so the next climber reads it clean.",
+          "place_id": "zone_biome_tundra_cairn",
+          "choices": [
+            {
+              "text": "What should I look for at the traveller's plaque?",
+              "next_node": 2
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Wayman",
+          "text": "Look for the traveller's plaque under the flat stone at the base of the Pale Cairn, on the side away from the wind. The chalk dust hides the first line, so brush it clear with your sleeve.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Wayman",
+          "text": "Read the traveller's plaque at the Pale Cairn, then come back and tell me the waymark stands clear above the treeline.",
+          "quest_states": {
+            "quest_id": "quest_hook_pale_cairn",
+            "before": "Read the traveller's plaque at the Pale Cairn, then come back and tell me the waymark stands clear above the treeline.",
+            "read": "You have read the traveller's plaque at the Pale Cairn. Tell me what the flat stone says, and I will add your stone to the count.",
+            "done": "The traveller's plaque is read and the waymark is counted. The next snow can come; the road over the plateau is kept."
+          },
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/pale_cairn_wayman_talk.tres",
       "_scriptClass": "DialogueData"
     },
     "savanna_veldt_herder_talk": {
@@ -20246,6 +20720,109 @@
       "_sourceFile": "game/data/dialogues/sundered_salvor_talk.tres",
       "_scriptClass": "DialogueData"
     },
+    "sundered_tide_keeper_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "sundered_tide_keeper_talk",
+      "npc_id": "npc_sundered_tide_keeper",
+      "display_name": "Tobin, the Tide Keeper",
+      "nodes": [
+        {
+          "speaker": "Tide Keeper",
+          "text": "The tide reads plain from the moor post. I am Tobin, and I keep the tide beacon chart at the Sundered Strait.",
+          "choices": [
+            {
+              "text": "Why does the Sundered Strait matter?",
+              "next_node": 1
+            },
+            {
+              "text": "What should I look for on the tide beacon chart?",
+              "next_node": 2
+            },
+            {
+              "text": "What do you need of me?",
+              "next_node": 3
+            },
+            {
+              "text": "I will read the Sundered Strait tide beacon chart. (Accept)",
+              "next_node": 3,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_hook_sundered_strait"
+              }
+            },
+            {
+              "text": "I have read it. (Complete)",
+              "next_node": 3,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_hook_sundered_strait"
+              }
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Tide Keeper",
+          "text": "The Sundered Strait is the channel where the deep water cuts between the mainland and Gull Island and the barque run crosses on its schedule. The tide beacon chart on the raised deck reads the lamp over the ford and the teal panel for the channel, and a crew needs both when the fog comes down. I keep the chart dry and call the shoal open when the low tide shows the wreck ribs.",
+          "place_id": "zone_sundered_sea",
+          "choices": [
+            {
+              "text": "What should I look for on the tide beacon chart?",
+              "next_node": 2
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Tide Keeper",
+          "text": "Look for the tide beacon chart on the raised deck above the moor post. The teal panel turns with the barque's mark, so read both the lamp side and the channel side.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Tide Keeper",
+          "text": "Read the tide beacon chart at the Sundered Strait, then come back and tell me the channel still shows clean.",
+          "quest_states": {
+            "quest_id": "quest_hook_sundered_strait",
+            "before": "Read the tide beacon chart at the Sundered Strait, then come back and tell me the channel still shows clean.",
+            "read": "You have read the tide beacon chart. Tell me what the lamp and the panel say, and I will call the crossing.",
+            "done": "The chart is read and the channel is called. The barque run has its answer, and you need not walk the wet deck again."
+          },
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/sundered_tide_keeper_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
     "sundered_wreck_diver_talk": {
       "script": {
         "_extResource": "1"
@@ -20269,22 +20846,6 @@
             {
               "text": "Have you work for a traveller?",
               "next_node": 3
-            },
-            {
-              "text": "I will check the Sundered Strait tide beacon chart. (Accept)",
-              "next_node": 0,
-              "action_type": 1,
-              "action_data": {
-                "quest_id": "quest_hook_sundered_strait"
-              }
-            },
-            {
-              "text": "I have done that. (Complete)",
-              "next_node": 0,
-              "action_type": 2,
-              "action_data": {
-                "quest_id": "quest_hook_sundered_strait"
-              }
             },
             {
               "text": "Farewell.",
@@ -20918,6 +21479,109 @@
         }
       ],
       "_sourceFile": "game/data/dialogues/taiga_stela_trapper_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
+    "taiga_stela_warden_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "taiga_stela_warden_talk",
+      "npc_id": "npc_taiga_stela_warden",
+      "display_name": "Anya, the Stela Warden",
+      "nodes": [
+        {
+          "speaker": "Stela Warden",
+          "text": "The pines thin and the cold stone keeps its mark. I am Anya, and I tend the rune plaque at the Frostpine Stela.",
+          "choices": [
+            {
+              "text": "Why does the Frostpine Stela matter?",
+              "next_node": 1
+            },
+            {
+              "text": "What should I look for on the rune plaque?",
+              "next_node": 2
+            },
+            {
+              "text": "What do you need of me?",
+              "next_node": 3
+            },
+            {
+              "text": "I will read the Frostpine Stela rune plaque. (Accept)",
+              "next_node": 3,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_hook_taiga_stela"
+              }
+            },
+            {
+              "text": "I have read it. (Complete)",
+              "next_node": 3,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_hook_taiga_stela"
+              }
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Stela Warden",
+          "text": "The Frostpine Stela is a carved standing stone on the cold taiga shoulder of the Home Ring, where the pines grow thin against the snowline. The rune plaque low on its face marks the old boundary road between taiga and tundra. I clear the frost from the cuts after each cold night and watch that the pebbles at the foot stay in place.",
+          "place_id": "zone_biome_taiga_stela",
+          "choices": [
+            {
+              "text": "What should I look for on the rune plaque?",
+              "next_node": 2
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Stela Warden",
+          "text": "Look for the rune plaque low on the windward face of the stela, where the frost leaves the cut dark. Read the top line first, then the four strokes below it.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Stela Warden",
+          "text": "Read the rune plaque at the Frostpine Stela, then come back and tell me the old marks still face the boundary road.",
+          "quest_states": {
+            "quest_id": "quest_hook_taiga_stela",
+            "before": "Read the rune plaque at the Frostpine Stela, then come back and tell me the old marks still face the boundary road.",
+            "read": "You have read the rune plaque at the Frostpine Stela. Tell me where the cut still shows, and I will set the winter count beside it.",
+            "done": "The rune plaque is read and the count is set. The road between taiga and tundra keeps its mark, and the frost has nothing new to say."
+          },
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/taiga_stela_warden_talk.tres",
       "_scriptClass": "DialogueData"
     },
     "tidewright_fenwick_intro": {
@@ -32210,6 +32874,36 @@
       "_sourceFile": "game/data/models/gear/gear_armor_chest_canon.tres",
       "_scriptClass": "ModelData"
     },
+    "gear_armor_leather_chest": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gear_armor_leather_chest",
+      "display_name": "Leather Chestpiece",
+      "kind": 1,
+      "asset_path": "res://data/models/gear/gear_armor_leather_chest.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/gear_armor_leather_chest/gear_armor_leather_chest.sculta",
+      "generator": "sculta 0.6.0 (npx -y sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/gear/gear_armor_leather_chest.tres",
+      "_scriptClass": "ModelData"
+    },
+    "gear_armor_leather_legs": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gear_armor_leather_legs",
+      "display_name": "Leather Legguards",
+      "kind": 1,
+      "asset_path": "res://data/models/gear/gear_armor_leather_legs.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/gear_armor_leather_legs/gear_armor_leather_legs.sculta",
+      "generator": "sculta 0.6.0 (npx -y sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/gear/gear_armor_leather_legs.tres",
+      "_scriptClass": "ModelData"
+    },
     "gear_axe_canon": {
       "script": {
         "_extResource": "1"
@@ -32549,6 +33243,21 @@
       "generator": "scripts/gen_gear_models.py",
       "license": "MIT",
       "_sourceFile": "game/data/models/gear/gear_sword_canon.tres",
+      "_scriptClass": "ModelData"
+    },
+    "gear_sword_longsword": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gear_sword_longsword",
+      "display_name": "Longsword",
+      "kind": 1,
+      "asset_path": "res://data/models/gear/gear_sword_longsword.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/gear_sword_longsword/gear_sword_longsword.sculta",
+      "generator": "sculta 0.6.0 (npx -y sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/gear/gear_sword_longsword.tres",
       "_scriptClass": "ModelData"
     },
     "gear_tablet": {
@@ -35661,6 +36370,11 @@
           "min_rank": 2
         },
         {
+          "item_id": "arm_guardian_chest",
+          "qty": 1,
+          "min_rank": 2
+        },
+        {
           "item_id": "item_skill_book_human_battle_cry_legendary",
           "qty": 1,
           "min_rank": 3,
@@ -36150,8 +36864,7 @@
           "quest_ids": [
             "quest_nexus_relay_tally",
             "quest_nexus_relay_wire",
-            "quest_nexus_gantry_lease",
-            "quest_hook_novo_concord"
+            "quest_nexus_gantry_lease"
           ]
         },
         {
@@ -36415,6 +37128,46 @@
       "_sourceFile": "game/data/npc/npc_ferryman_sundered.tres",
       "_scriptClass": "NPCData"
     },
+    "npc_gloamwood_meadow_warden": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_gloamwood_meadow_warden",
+      "role_title": "Meadow Warden",
+      "faction_id": "faction_human",
+      "model_id": "npc_merchant_general",
+      "icon_path": "res://icons/npcs/merchant_general.png",
+      "display_name": "Hesper, the Meadow Warden",
+      "description": "She keeps the boundary stone at Gloamwood Meadow cut back from the thistles and watches how far the mist creeps into the grass.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "The mist makes a soft edge of the treeline. I am Hesper, and I keep the boundary stone at Gloamwood Meadow.",
+      "farewell": "Stay on the path after the light goes grey, and keep clear of the shade.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": 2,
+        "y": 0,
+        "z": 8
+      },
+      "zone_id": "zone_forest_meadow",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "gloamwood_meadow_warden_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_hook_gloamwood_meadow"
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_gloamwood_meadow_warden.tres",
+      "_scriptClass": "NPCData"
+    },
     "npc_gloamwood_quartermaster": {
       "script": {
         "_extResource": "1"
@@ -36491,6 +37244,46 @@
       "_sourceFile": "game/data/npc/npc_gloamwood_woodcutter.tres",
       "_scriptClass": "NPCData"
     },
+    "npc_gull_cairn_surveyor": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_gull_cairn_surveyor",
+      "role_title": "Cairn Surveyor",
+      "faction_id": "faction_human",
+      "model_id": "npc_merchant_general",
+      "icon_path": "res://icons/npcs/merchant_general.png",
+      "display_name": "Rill, the Cairn Surveyor",
+      "description": "She checks the survey cairn plaque on Gull Island against the old chart and keeps the moor path clear of nesting gulls.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "The gulls keep the cliff and the cliff keeps the survey. I am Rill, and I check the cairn plaque on Gull Island.",
+      "farewell": "Keep below the nesting ledge, and leave the cairn stones where the survey set them.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": 8,
+        "y": 0,
+        "z": 5
+      },
+      "zone_id": "zone_gull_island",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "gull_cairn_surveyor_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_hook_gull_island"
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_gull_cairn_surveyor.tres",
+      "_scriptClass": "NPCData"
+    },
     "npc_gull_cairn_watcher": {
       "script": {
         "_extResource": "1"
@@ -36558,12 +37351,6 @@
         {
           "type": "dialogue",
           "dialogue_id": "gull_moor_keeper_talk"
-        },
-        {
-          "type": "quest",
-          "quest_ids": [
-            "quest_hook_gull_island"
-          ]
         }
       ],
       "_sourceFile": "game/data/npc/npc_gull_moor_keeper.tres",
@@ -36776,6 +37563,46 @@
       "_sourceFile": "game/data/npc/npc_herbalist_village.tres",
       "_scriptClass": "NPCData"
     },
+    "npc_high_tarn_warden": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_high_tarn_warden",
+      "role_title": "Tarn Warden",
+      "faction_id": "faction_akkan",
+      "model_id": "npc_merchant_general",
+      "icon_path": "res://icons/npcs/merchant_general.png",
+      "display_name": "Eir, the Tarn Warden",
+      "description": "She keeps the spill weir plaque at the High Tarn and watches the snowmelt that feeds the lowland springs.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "The stair is a cold climb and the tarn holds what the snow leaves. I am Eir, and I keep the spill weir plaque at the High Tarn.",
+      "farewell": "Take the stair steady and leave the weir stones where the melt set them.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": 18,
+        "y": 0,
+        "z": 8
+      },
+      "zone_id": "zone_dark_highlands",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "high_tarn_warden_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_hook_high_tarn"
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_high_tarn_warden.tres",
+      "_scriptClass": "NPCData"
+    },
     "npc_highlands_gateward": {
       "script": {
         "_extResource": "1"
@@ -36885,12 +37712,6 @@
         {
           "type": "dialogue",
           "dialogue_id": "highlands_stair_keeper_talk"
-        },
-        {
-          "type": "quest",
-          "quest_ids": [
-            "quest_hook_high_tarn"
-          ]
         }
       ],
       "_sourceFile": "game/data/npc/npc_highlands_stair_keeper.tres",
@@ -37197,6 +38018,46 @@
       "_sourceFile": "game/data/npc/npc_nexus_quartermaster.tres",
       "_scriptClass": "NPCData"
     },
+    "npc_novo_concord_strand_clerk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_novo_concord_strand_clerk",
+      "role_title": "Strand Clerk",
+      "faction_id": "faction_neutral",
+      "model_id": "npc_merchant_general",
+      "icon_path": "res://icons/npcs/merchant_general.png",
+      "display_name": "Cael, the Strand Clerk",
+      "description": "He keeps the Concord waterfront plaque on the city strand and writes each deed and crossing into the Concord ledger.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "The stone records what the cove forgets. I am Cael, and I keep the waterfront plaque at Novo Concord.",
+      "farewell": "Walk the strand above the tide line, and bring a deed worth writing down.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": -21,
+        "y": 0,
+        "z": 13
+      },
+      "zone_id": "zone_nexus_central",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "novo_concord_strand_clerk_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_hook_novo_concord"
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_novo_concord_strand_clerk.tres",
+      "_scriptClass": "NPCData"
+    },
     "npc_pale_cairn_factor": {
       "script": {
         "_extResource": "1"
@@ -37239,6 +38100,46 @@
         }
       ],
       "_sourceFile": "game/data/npc/npc_pale_cairn_factor.tres",
+      "_scriptClass": "NPCData"
+    },
+    "npc_pale_cairn_wayman": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_pale_cairn_wayman",
+      "role_title": "Cairn Wayman",
+      "faction_id": "faction_neutral",
+      "model_id": "npc_merchant_general",
+      "icon_path": "res://icons/npcs/merchant_general.png",
+      "display_name": "Dain, the Cairn Wayman",
+      "description": "He keeps the traveller's plaque at the Pale Cairn and adds one stone each season so the waymark stays true above the treeline.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "The wind lives up here, and the stacked stones stand against it. I am Dain, and I keep the traveller's plaque at the Pale Cairn.",
+      "farewell": "Add a stone, keep the ribbon in sight, and do not sleep on the open plateau.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": 1,
+        "y": 0,
+        "z": 10
+      },
+      "zone_id": "zone_biome_tundra_cairn",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "pale_cairn_wayman_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_hook_pale_cairn"
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_pale_cairn_wayman.tres",
       "_scriptClass": "NPCData"
     },
     "npc_salvor_wreck": {
@@ -37490,6 +38391,46 @@
       "_sourceFile": "game/data/npc/npc_sun_pans_saltwright.tres",
       "_scriptClass": "NPCData"
     },
+    "npc_sundered_tide_keeper": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_sundered_tide_keeper",
+      "role_title": "Tide Keeper",
+      "faction_id": "faction_human",
+      "model_id": "npc_merchant_general",
+      "icon_path": "res://icons/npcs/merchant_general.png",
+      "display_name": "Tobin, the Tide Keeper",
+      "description": "He keeps the tide beacon chart at the Sundered Strait and calls the channel open when the barque run can cross the shoal.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "The tide reads plain from the moor post. I am Tobin, and I keep the tide beacon chart at the Sundered Strait.",
+      "farewell": "Hold to the moor post until the tide turns, and never swim the shoal alone.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": -6,
+        "y": 0,
+        "z": 6
+      },
+      "zone_id": "zone_sundered_sea",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "sundered_tide_keeper_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_hook_sundered_strait"
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_sundered_tide_keeper.tres",
+      "_scriptClass": "NPCData"
+    },
     "npc_sundered_wreck_diver": {
       "script": {
         "_extResource": "1"
@@ -37523,8 +38464,7 @@
           "quest_ids": [
             "quest_sea_wreck_word",
             "quest_sea_diver_count",
-            "quest_sea_pearl_tally",
-            "quest_hook_sundered_strait"
+            "quest_sea_pearl_tally"
           ]
         }
       ],
@@ -37609,6 +38549,46 @@
         }
       ],
       "_sourceFile": "game/data/npc/npc_taiga_stela_trapper.tres",
+      "_scriptClass": "NPCData"
+    },
+    "npc_taiga_stela_warden": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_taiga_stela_warden",
+      "role_title": "Stela Warden",
+      "faction_id": "faction_human",
+      "model_id": "npc_merchant_general",
+      "icon_path": "res://icons/npcs/merchant_general.png",
+      "display_name": "Anya, the Stela Warden",
+      "description": "She keeps the rune plaque at the Frostpine Stela clear of frost and reads the stone for travellers between taiga and tundra.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "The pines thin and the cold stone keeps its mark. I am Anya, and I tend the rune plaque at the Frostpine Stela.",
+      "farewell": "Keep to the snowline path and leave the pebbles at the stela's foot.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": 6,
+        "y": 0,
+        "z": 7
+      },
+      "zone_id": "zone_biome_taiga_stela",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "taiga_stela_warden_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_hook_taiga_stela"
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_taiga_stela_warden.tres",
       "_scriptClass": "NPCData"
     },
     "npc_tidewright_fenwick": {
@@ -38537,7 +39517,7 @@
       "xp_reward": 250,
       "faction_reward": "faction_human",
       "faction_amount": 25,
-      "completion_reaction": "The salt road will hear the Emberreach Arch is kept. The Human Alliance will remember the hand.",
+      "completion_reaction": "The salt road will hear the Emberreach Arch is kept. The Alliance pays its debts, and yours is written.",
       "icon_path": "res://icons/quests/tide_salvage.png",
       "map_marker": "talk",
       "_sourceFile": "game/data/quests/quest_arch_salt_word.tres",
@@ -38578,6 +39558,7 @@
       ],
       "gold_reward": 50,
       "xp_reward": 60,
+      "completion_reaction": "Marshal Thane's nod is earned, not given. The dummies were part of the old drill yard before the Silence took it, and they have stood in their positions ever since.",
       "icon_path": "res://icons/quests/arena_trial.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_arena_trial.tres",
@@ -38618,6 +39599,7 @@
       ],
       "gold_reward": 150,
       "xp_reward": 260,
+      "completion_reaction": "Six tusks on the elder's table. The boar came down when the mast crop failed, and the old survey marked this meadow as good grain ground. The hedge is the elder's side of that line.",
       "icon_path": "res://icons/quests/wolf_hunt.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_boar_tusks.tres",
@@ -38665,6 +39647,7 @@
       "reward_choice_count": 0,
       "gold_reward": 800,
       "xp_reward": 2200,
+      "completion_reaction": "The fence line holds. Whatever walked the posts shed its shell and went back to the gloam. The posts were cut from the old rib seam, so the yard is fenced with a dead world's bones, and it still works.",
       "next_quest_id": "quest_the_silent_stoop",
       "previous_quest_id": "quest_the_runoff_line",
       "icon_path": "res://icons/quests/gloamwood_ledger.png",
@@ -38707,6 +39690,7 @@
       ],
       "gold_reward": 50,
       "xp_reward": 70,
+      "completion_reaction": "The Concord's ledger has a new line, and your name sits under it. The old world kept every bargain on stone. The Concord has kept the habit.",
       "icon_path": "res://icons/quests/arena_trial.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_bridge_achieve_step.tres",
@@ -38747,6 +39731,7 @@
       ],
       "gold_reward": 50,
       "xp_reward": 70,
+      "completion_reaction": "The waystone steadies, its lamp settling from teal to gold. It woke ahead of its hour, and it is not broken, only slow.",
       "icon_path": "res://icons/quests/arena_trial.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_bridge_defend.tres",
@@ -38788,6 +39773,7 @@
       ],
       "gold_reward": 35,
       "xp_reward": 45,
+      "completion_reaction": "The herbalist sets the brass fitting on her still and the still answers with a low hum. Her grandmother salvaged it. Nobody has worked out what the rest of the machine was for.",
       "icon_path": "res://icons/quests/arena_trial.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_bridge_deliver.tres",
@@ -38828,6 +39814,7 @@
       ],
       "gold_reward": 45,
       "xp_reward": 60,
+      "completion_reaction": "The seed-carrier reaches the ring with next season's seed and both hands. The old survey cut this road for carts, and the village still walks it the old way, in pairs.",
       "icon_path": "res://icons/quests/arena_trial.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_bridge_escort.tres",
@@ -38868,6 +39855,7 @@
       ],
       "gold_reward": 40,
       "xp_reward": 60,
+      "completion_reaction": "Elder Sela watches you set down the pack. \"The second rank suits you. The tablet does not wake for a tired hand.\"",
       "icon_path": "res://icons/quests/arena_trial.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_bridge_reach_level.tres",
@@ -38908,6 +39896,7 @@
       ],
       "gold_reward": 35,
       "xp_reward": 50,
+      "completion_reaction": "The potion does its work and the ache goes. The herbalist nods. \"Now you know. It is the old Bloom poultice, steeped and strained. We only put it in a flask.\"",
       "icon_path": "res://icons/quests/arena_trial.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_bridge_use_item.tres",
@@ -39110,7 +40099,7 @@
       "xp_reward": 250,
       "faction_reward": "faction_human",
       "faction_amount": 25,
-      "completion_reaction": "The Pale Cairn road will hear the plateau is kept. The Human Alliance will remember the hand.",
+      "completion_reaction": "The Pale Cairn road will hear the plateau is kept. The Alliance has long arms, and it remembers who walked them.",
       "icon_path": "res://icons/quests/tide_salvage.png",
       "map_marker": "talk",
       "_sourceFile": "game/data/quests/quest_cairn_stela_word.tres",
@@ -39243,6 +40232,7 @@
       ],
       "gold_reward": 80,
       "xp_reward": 120,
+      "completion_reaction": "Eight ore up from the low seam. The smith turns a green-veined rock in his hands. \"Copper runs through the old conduits as well as through the ground. This seam is a conduit floor. We are mining our way up into the machine.\"",
       "icon_path": "res://icons/quests/tideline.png",
       "map_marker": "collect",
       "_sourceFile": "game/data/quests/quest_copper_seam.tres",
@@ -39290,6 +40280,7 @@
       ],
       "gold_reward": 80,
       "xp_reward": 150,
+      "completion_reaction": "You cross dish to dish and climb out shaking. The Warden marks it down. \"The pool remembers one more swimmer. It has been keeping count since before the camp.\"",
       "previous_quest_id": "quest_listen_to_the_deep",
       "icon_path": "res://icons/quests/cross_the_cistern.png",
       "map_marker": "explore",
@@ -39338,6 +40329,7 @@
       "reward_choice_count": 0,
       "gold_reward": 1600,
       "xp_reward": 4200,
+      "completion_reaction": "The sentinel's log stops at the vault that stopped answering. It walked its patrol without an order for centuries. Fenwick writes the number down. \"It did not fail. It was never called off.\"",
       "next_quest_id": "",
       "previous_quest_id": "quest_the_silent_stoop",
       "icon_path": "res://icons/quests/gloamwood_ledger.png",
@@ -39387,7 +40379,7 @@
       ],
       "gold_reward": 60,
       "xp_reward": 120,
-      "completion_reaction": "The Root Arch plaque is read, and the rootway is clear for the count.",
+      "completion_reaction": "You stood under the Root Arch. The rootstone is warm even with the tide asleep, and the hearth count has one more day on it.",
       "icon_path": "res://icons/quests/waypoint.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_deep_root_arch_walk.tres",
@@ -39435,7 +40427,7 @@
       ],
       "gold_reward": 75,
       "xp_reward": 175,
-      "completion_reaction": "The cistern rim marker is read, and the glow tide is logged.",
+      "completion_reaction": "The rim is swept and the glow tide is written against the stone. The rim carries no owner's name, only the count of fills.",
       "icon_path": "res://icons/quests/waypoint.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_deep_root_cistern_walk.tres",
@@ -39481,7 +40473,7 @@
       ],
       "gold_reward": 65,
       "xp_reward": 150,
-      "completion_reaction": "The hearth note is read, and the camp shelf knows what to mend.",
+      "completion_reaction": "The hearth note is read. The glow tide is the Deep Root breathing, and someone is still counting the answers.",
       "icon_path": "res://icons/quests/waypoint.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_deep_root_hearth_walk.tres",
@@ -39537,7 +40529,7 @@
       "xp_reward": 260,
       "faction_reward": "faction_human",
       "faction_amount": 25,
-      "completion_reaction": "The lake bank plaque is read, and the Underglow Lake keeps its curb.",
+      "completion_reaction": "The high marks on the curb say the lake held this line before the camp was built. The bank path stays open.",
       "icon_path": "res://icons/quests/waypoint.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_deep_root_lake_walk.tres",
@@ -39587,6 +40579,7 @@
       "reward_choice_count": 0,
       "gold_reward": 2800,
       "xp_reward": 3500,
+      "completion_reaction": "Piper counts the grades and the order is met. The trench beds pay the squeeze line back every tide, and the price of the dive is the same one the old world paid. Nobody down there was ever paying for a thing they owned.",
       "previous_quest_id": "",
       "icon_path": "res://icons/quests/deep_toll.png",
       "map_marker": "collect",
@@ -39629,6 +40622,7 @@
       ],
       "gold_reward": 60,
       "xp_reward": 120,
+      "completion_reaction": "Boars thinned and you are still standing. The Warden Trainer nods. \"The old drill yard trained wardens for gates nobody has found. You are the first student it has had in an age.\"",
       "icon_path": "res://icons/quests/wolf_hunt.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_drill_yard.tres",
@@ -39667,6 +40661,7 @@
         }
       ],
       "xp_reward": 300,
+      "completion_reaction": "The moths were gathering on the first violet of the gloam. The treeline is not sick. It is working, the way a garden works when nobody comes to tend it.",
       "next_quest_id": "",
       "icon_path": "res://icons/quests/wolf_hunt.png",
       "map_marker": "explore",
@@ -39759,6 +40754,7 @@
       ],
       "gold_reward": 90,
       "xp_reward": 140,
+      "completion_reaction": "Six spores, sealed in wax. The herbalist turns the jar to the lamp. \"They glow from the inside. Whatever the Bloom is doing, it is still doing it softly.\"",
       "icon_path": "res://icons/quests/gloamwood_ledger.png",
       "map_marker": "collect",
       "_sourceFile": "game/data/quests/quest_gloam_harvest.tres",
@@ -39912,6 +40908,7 @@
       "reward_choice_count": 0,
       "gold_reward": 4500,
       "xp_reward": 12000,
+      "completion_reaction": "Six stills cleared and mythril in the pouch. Fenwick closes the ledger's last line. The iron rolls up through stalker gullets and comes back to the surface for free. \"The debt was never ours to begin with.\"",
       "next_quest_id": "",
       "previous_quest_id": "quest_sentinel_wake",
       "icon_path": "res://icons/quests/gloamwood_ledger.png",
@@ -40047,6 +41044,7 @@
       ],
       "gold_reward": 90,
       "xp_reward": 140,
+      "completion_reaction": "The landing is clear and the ferry has a place to stand again. The crates carry the Concord's mark, older than the town's. The crossing has been running longer than anyone on the mainland guesses.",
       "next_quest_id": "quest_nestmaw_shell",
       "icon_path": "res://icons/quests/tide_salvage.png",
       "map_marker": "kill",
@@ -40453,6 +41451,7 @@
       ],
       "gold_reward": 50,
       "xp_reward": 80,
+      "completion_reaction": "Five clean moonpetals, tied in a bunch and hung from the still. The old books name the poultice. The meadow has been growing it since before the books.",
       "cooldown": 86400,
       "icon_path": "res://icons/quests/herb.png",
       "map_marker": "collect",
@@ -40660,7 +41659,7 @@
       "xp_reward": 230,
       "faction_reward": "faction_human",
       "faction_amount": 25,
-      "completion_reaction": "The high shoulder waymark is read, and Bran has the full count of the ring road.",
+      "completion_reaction": "The high shoulder waymark is counted and Bran has the whole ring road. Ysolde will hear the ridge stones still stand true.",
       "icon_path": "res://icons/quests/waypoint.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_home_ring_high_shoulder_walk.tres",
@@ -40852,17 +41851,63 @@
       "_sourceFile": "game/data/quests/quest_hook_emberreach_arch.tres",
       "_scriptClass": "QuestData"
     },
+    "quest_hook_gloamwood_meadow": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_hook_gloamwood_meadow",
+      "display_name": "The Meadow Boundary Stone",
+      "description": "Hesper, the Meadow Warden, keeps the boundary stone at Gloamwood Meadow and wants its face read after the warm rain. Walk the treeline and read the boundary stone.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_gloamwood_meadow_warden",
+      "turn_in_npc_id": "npc_gloamwood_meadow_warden",
+      "next_quest_id": "",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 100,
+      "required_quests": [],
+      "objectives": [
+        {
+          "id": "read_meadow_boundary",
+          "type": 4,
+          "target": "lore_gloamwood_meadow_stile",
+          "record_id": "lore_gloamwood_meadow_stile",
+          "count": 1,
+          "description": "Read the boundary stone at Gloamwood Meadow"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 35
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 80
+        }
+      ],
+      "gold_reward": 35,
+      "xp_reward": 80,
+      "completion_reaction": "The boundary stone is read, and the meadow still holds its line against the treeline.",
+      "icon_path": "res://icons/quests/waypoint.png",
+      "map_marker": "explore",
+      "_sourceFile": "game/data/quests/quest_hook_gloamwood_meadow.tres",
+      "_scriptClass": "QuestData"
+    },
     "quest_hook_gull_island": {
       "script": {
         "_extResource": "1"
       },
       "id": "quest_hook_gull_island",
       "display_name": "The Survey Cairn",
-      "description": "Corin, the Moor Keeper, wants a sighting confirmed: the survey plaque on the Gull Island cairn has caught the cliff light. Climb the plateau and read the survey cairn plaque.",
+      "description": "Rill, the Cairn Surveyor, wants the survey plaque on the Gull Island cairn checked after the cliff light shifted. Climb the plateau and read the survey cairn plaque.",
       "quest_type": 1,
       "difficulty": 1,
-      "giver_npc_id": "npc_gull_moor_keeper",
-      "turn_in_npc_id": "npc_gull_moor_keeper",
+      "giver_npc_id": "npc_gull_cairn_surveyor",
+      "turn_in_npc_id": "npc_gull_cairn_surveyor",
       "next_quest_id": "",
       "previous_quest_id": "",
       "min_level": 1,
@@ -40950,11 +41995,11 @@
       },
       "id": "quest_hook_high_tarn",
       "display_name": "The Spill Weir Plaque",
-      "description": "Ysolde has had word that the stair cairn plaque at the High Tarn is buried under spill. Climb the stair and read the High Tarn plaque to confirm the weir still holds.",
+      "description": "Eir, the Tarn Warden, has had word that the stair cairn plaque at the High Tarn is buried under spill. Climb the stair and read the High Tarn plaque to confirm the weir still holds.",
       "quest_type": 1,
       "difficulty": 1,
-      "giver_npc_id": "npc_highlands_stair_keeper",
-      "turn_in_npc_id": "npc_highlands_stair_keeper",
+      "giver_npc_id": "npc_high_tarn_warden",
+      "turn_in_npc_id": "npc_high_tarn_warden",
       "next_quest_id": "",
       "previous_quest_id": "",
       "min_level": 1,
@@ -41038,7 +42083,7 @@
       "xp_reward": 100,
       "faction_reward": "faction_synthetic",
       "faction_amount": 10,
-      "completion_reaction": "The gate plaque is read and the old-world record has its line.",
+      "completion_reaction": "The gate plaque is read. The lamps flicker teal and amber, and the old-world record has a new line in it.",
       "icon_path": "res://icons/quests/waypoint.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_hook_nexus_central.tres",
@@ -41050,11 +42095,11 @@
       },
       "id": "quest_hook_novo_concord",
       "display_name": "The Waterfront Ledger",
-      "description": "The Concord Herald asks you to confirm the waterfront plaque at Novo Concord still records the city strand. Walk the strand and read the Concord waterfront plaque.",
+      "description": "Cael, the Strand Clerk, asks you to confirm the waterfront plaque at Novo Concord still records the city strand. Walk the strand and read the Concord waterfront plaque.",
       "quest_type": 1,
       "difficulty": 1,
-      "giver_npc_id": "npc_concord_herald",
-      "turn_in_npc_id": "npc_concord_herald",
+      "giver_npc_id": "npc_novo_concord_strand_clerk",
+      "turn_in_npc_id": "npc_novo_concord_strand_clerk",
       "next_quest_id": "",
       "previous_quest_id": "",
       "min_level": 1,
@@ -41084,10 +42129,56 @@
       ],
       "gold_reward": 40,
       "xp_reward": 80,
-      "completion_reaction": "The waterfront plaque is read, and the city strand is written down.",
+      "completion_reaction": "A ledger of stone outlasts a promise spoken over ale. The city strand is written down.",
       "icon_path": "res://icons/quests/waypoint.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_hook_novo_concord.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_hook_pale_cairn": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_hook_pale_cairn",
+      "display_name": "The Waymark Plaque",
+      "description": "Dain, the Cairn Wayman, tends the waymark at the Pale Cairn and wants the traveller's plaque read before the next snow. Climb above the treeline and read the plaque.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_pale_cairn_wayman",
+      "turn_in_npc_id": "npc_pale_cairn_wayman",
+      "next_quest_id": "",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 100,
+      "required_quests": [],
+      "objectives": [
+        {
+          "id": "read_waymark_plaque",
+          "type": 4,
+          "target": "lore_tundra_cairn_traveller",
+          "record_id": "lore_tundra_cairn_traveller",
+          "count": 1,
+          "description": "Read the traveller's plaque at the Pale Cairn"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 60
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 150
+        }
+      ],
+      "gold_reward": 60,
+      "xp_reward": 150,
+      "completion_reaction": "The traveller's plaque is read, and the waymark stands clear above the treeline.",
+      "icon_path": "res://icons/quests/waypoint.png",
+      "map_marker": "explore",
+      "_sourceFile": "game/data/quests/quest_hook_pale_cairn.tres",
       "_scriptClass": "QuestData"
     },
     "quest_hook_sundered_strait": {
@@ -41096,11 +42187,11 @@
       },
       "id": "quest_hook_sundered_strait",
       "display_name": "The Tide Beacon Chart",
-      "description": "Corwin has sighted a change in the tide beacon at the Sundered Strait and asks you to check the chart. Walk the strait moor and read the tide beacon chart.",
+      "description": "Tobin, the Tide Keeper, has sighted a change in the tide beacon at the Sundered Strait and asks you to check the chart. Walk the strait moor and read the tide beacon chart.",
       "quest_type": 1,
       "difficulty": 1,
-      "giver_npc_id": "npc_sundered_wreck_diver",
-      "turn_in_npc_id": "npc_sundered_wreck_diver",
+      "giver_npc_id": "npc_sundered_tide_keeper",
+      "turn_in_npc_id": "npc_sundered_tide_keeper",
       "next_quest_id": "",
       "previous_quest_id": "",
       "min_level": 1,
@@ -41130,10 +42221,56 @@
       ],
       "gold_reward": 55,
       "xp_reward": 160,
-      "completion_reaction": "The tide beacon chart is read, and the channel watch has its answer.",
+      "completion_reaction": "The channel watch has its answer. The barque schedule still holds at the ford, fog or no fog.",
       "icon_path": "res://icons/quests/waypoint.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_hook_sundered_strait.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_hook_taiga_stela": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_hook_taiga_stela",
+      "display_name": "The Stela Rune Plaque",
+      "description": "Anya, the Stela Warden, keeps the rune plaque at the Frostpine Stela and wants it read after the last frost. Walk to the stela and read the rune plaque.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_taiga_stela_warden",
+      "turn_in_npc_id": "npc_taiga_stela_warden",
+      "next_quest_id": "",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 100,
+      "required_quests": [],
+      "objectives": [
+        {
+          "id": "read_stela_rune",
+          "type": 4,
+          "target": "lore_taiga_stela_rune",
+          "record_id": "lore_taiga_stela_rune",
+          "count": 1,
+          "description": "Read the rune plaque at the Frostpine Stela"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 55
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 130
+        }
+      ],
+      "gold_reward": 55,
+      "xp_reward": 130,
+      "completion_reaction": "The rune plaque is read, and the stela still marks the boundary road.",
+      "icon_path": "res://icons/quests/waypoint.png",
+      "map_marker": "explore",
+      "_sourceFile": "game/data/quests/quest_hook_taiga_stela.tres",
       "_scriptClass": "QuestData"
     },
     "quest_hook_veldt_totem": {
@@ -41269,6 +42406,7 @@
       "rewards": [],
       "gold_reward": 25,
       "xp_reward": 250,
+      "completion_reaction": "You have met the smith, the instructor and the merchant. Each keeps a piece of the old world running: a forge, a drill yard, a ledger of accounts. Haven works because they all keep talking.",
       "icon_path": "res://icons/quests/intro_core_npcs.png",
       "next_quest_id": "",
       "previous_quest_id": "",
@@ -41317,6 +42455,7 @@
       ],
       "gold_reward": 60,
       "xp_reward": 120,
+      "completion_reaction": "You stand at the shelf's edge and listen. The glow is not a fire. It rises and falls like a slow breath, counting. The Warden says the roots ask the stone a question, and the stone still answers.",
       "next_quest_id": "quest_cross_the_cistern",
       "icon_path": "res://icons/quests/listen_to_the_deep.png",
       "map_marker": "explore",
@@ -41352,6 +42491,7 @@
         }
       ],
       "xp_reward": 50,
+      "completion_reaction": "The elder looks at the tablet at your belt and smiles. \"You are a tablet-bearer. That means the world still answers to someone. It has been a long time since it answered.\"",
       "next_quest_id": "quest_main_teachings",
       "auto_complete": false,
       "icon_path": "res://icons/quests/awakening.png",
@@ -41397,6 +42537,7 @@
       ],
       "gold_reward": 40,
       "xp_reward": 60,
+      "completion_reaction": "Three waypoints stand lit on the plains. The elder walks out to the edge to look at them. \"The old road is awake. The village is on the map again.\"",
       "next_quest_id": "",
       "previous_quest_id": "quest_main_awakening",
       "icon_path": "res://icons/quests/waypoint.png",
@@ -41440,6 +42581,7 @@
       ],
       "gold_reward": 80,
       "xp_reward": 90,
+      "completion_reaction": "The hoppers are cleared and the missing line is accounted for. The merchant closes the ledger. \"The page is old and was written for a world with more wagons in it. We keep writing anyway.\"",
       "icon_path": "res://icons/quests/herb.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_market_ledger.tres",
@@ -41540,6 +42682,7 @@
       ],
       "gold_reward": 120,
       "xp_reward": 220,
+      "completion_reaction": "The swarm thins and the meadow edge goes quiet. What the moths were turning to grows in the cold at the treeline. The Bloom was feeding them.",
       "next_quest_id": "quest_forest_edge_watch",
       "icon_path": "res://icons/quests/wolf_hunt.png",
       "map_marker": "kill",
@@ -41782,7 +42925,7 @@
       "xp_reward": 250,
       "faction_reward": "faction_human",
       "faction_amount": 25,
-      "completion_reaction": "The drovers will know the marsh road is open. The Human Alliance will hear the Drowned Causeway was kept.",
+      "completion_reaction": "The drovers will know the marsh road is open. Word of the causeway reaches the Alliance by nightfall.",
       "icon_path": "res://icons/quests/wolf_hunt.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_mire_word_fieldward.tres",
@@ -41824,6 +42967,7 @@
       ],
       "gold_reward": 40,
       "xp_reward": 90,
+      "completion_reaction": "Four whole caps and a mended fence. The herbalist smells each one. \"Something rooted them out from under the fence. Watch the beds. They answer the tide now.\"",
       "icon_path": "res://icons/quests/herb.png",
       "map_marker": "collect",
       "_sourceFile": "game/data/quests/quest_mooncap_beds.tres",
@@ -41873,6 +43017,7 @@
       ],
       "gold_reward": 320,
       "xp_reward": 900,
+      "completion_reaction": "The shell is heavy and the pearls are clean. The ferryman turns the shell over. \"A nestmaw is a gull that ate well for too many seasons. The old survey said the shoal would grow them brave.\"",
       "next_quest_id": "",
       "previous_quest_id": "quest_gull_landing",
       "icon_path": "res://icons/quests/pearl_dive.png",
@@ -42082,6 +43227,7 @@
       ],
       "gold_reward": 220,
       "xp_reward": 500,
+      "completion_reaction": "The hounds are down and the pan is glass to the horizon. The merchant listens. \"Heat cracks the salt into sheets. Somebody counted the cracks in the old days, and left the tally on the stones.\"",
       "next_quest_id": "quest_salt_line",
       "icon_path": "res://icons/quests/tideline.png",
       "map_marker": "explore",
@@ -42315,6 +43461,7 @@
       "reward_choice_count": 0,
       "gold_reward": 250,
       "xp_reward": 400,
+      "completion_reaction": "Two intact pearls on the bench. Piper sets the tidecaller seat and pours you a cup. \"The deep beds paid for this seat too. The old world priced pearls the same way we do: by the breath you can hold.\"",
       "next_quest_id": "quest_tideline_kelp",
       "previous_quest_id": "",
       "icon_path": "res://icons/quests/pearl_dive.png",
@@ -42465,7 +43612,7 @@
       "xp_reward": 260,
       "faction_reward": "faction_human",
       "faction_amount": 25,
-      "completion_reaction": "The Deep Root is quiet again, and the hearth is safe. The Alliance will hear that someone kept the camp shelf whole.",
+      "completion_reaction": "The Deep Root is quiet again, and the hearth is safe. Someone kept the camp shelf whole, and the Alliance will hear of it.",
       "icon_path": "res://icons/quests/wolf_hunt.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_root_thornhide_lip.tres",
@@ -42516,6 +43663,7 @@
       ],
       "gold_reward": 70,
       "xp_reward": 160,
+      "completion_reaction": "Four boars down and the beds are yours to sow. The herbalist rakes the soil back over. \"The bulbs they ate were the old strain, the kind that grows where the Bloom is patient. The boars have worse taste than we thought.\"",
       "icon_path": "res://icons/quests/wolf_hunt.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_rooted_beds.tres",
@@ -42565,6 +43713,7 @@
       ],
       "gold_reward": 260,
       "xp_reward": 620,
+      "completion_reaction": "The lines are broken and the plate is clean. The merchant weighs a piece. \"Scale plate from the flats. The wretches haul it to the lines like a job they were hired for. Maybe they were.\"",
       "next_quest_id": "quest_pans_crust_run",
       "previous_quest_id": "quest_pan_glass",
       "icon_path": "res://icons/quests/tide_salvage.png",
@@ -42613,6 +43762,7 @@
       ],
       "gold_reward": 120,
       "xp_reward": 180,
+      "completion_reaction": "Six wretches down and the wreck line is clear. The salvor walks the lane with her lamp high. \"The old crew kept the wreck's ledger. I kept the habit. It balances, if you count what the sea gives back.\"",
       "icon_path": "res://icons/quests/wreck.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_salvage_run.tres",
@@ -42813,6 +43963,7 @@
       "reward_choice_count": 0,
       "gold_reward": 3000,
       "xp_reward": 10000,
+      "completion_reaction": "The Sentinel stops on the standing tide and its drag goes slack. Its pearl sits where the garden kept it. Fenwick pays the toll. \"It was hauling debris for a garden that had no keeper. It never knew the gardener was gone.\"",
       "next_quest_id": "quest_gloamwood_ledger",
       "previous_quest_id": "quest_tide_salvage",
       "icon_path": "res://icons/quests/sentinel_wake.png",
@@ -42860,6 +44011,7 @@
       "reward_choice_count": 0,
       "gold_reward": 120,
       "xp_reward": 150,
+      "completion_reaction": "Three crates on the headland before the turn. The ferry crew splits the freight coin and tells the old story: the barque run had a schedule, and the schedule was posted for boats that had not arrived yet.",
       "icon_path": "res://icons/quests/wreck.png",
       "map_marker": "collect",
       "_sourceFile": "game/data/quests/quest_shoal_freight.tres",
@@ -43524,6 +44676,7 @@
       "reward_choice_count": 0,
       "gold_reward": 600,
       "xp_reward": 1800,
+      "completion_reaction": "The spores settle in the jar and the herbalist holds it to the lamp. \"The spiders were not hunting. They were carrying spores into the shade. The Bloom asked them to, in the only way it knows.\"",
       "next_quest_id": "quest_the_runoff_line",
       "previous_quest_id": "",
       "icon_path": "res://icons/quests/gloamwood_ledger.png",
@@ -43573,6 +44726,7 @@
       "reward_choice_count": 0,
       "gold_reward": 750,
       "xp_reward": 2100,
+      "completion_reaction": "The violet stream thins to a trickle at the edge of the meadow. The herbalist tastes the water off her finger. \"It is not a poison. It is the Bloom's blood. It has run through this ground since the Silence.\"",
       "next_quest_id": "quest_break_the_shell",
       "previous_quest_id": "quest_study_the_bloom",
       "icon_path": "res://icons/quests/gloamwood_ledger.png",
@@ -43628,6 +44782,7 @@
       "reward_choice_count": 0,
       "gold_reward": 950,
       "xp_reward": 2600,
+      "completion_reaction": "The owl drops and the core rolls free, the cracked clock face still ticking. Fenwick holds it a moment. \"It was keeping time. That is all it was ever told to do.\"",
       "next_quest_id": "quest_cull_the_warden",
       "previous_quest_id": "quest_break_the_shell",
       "icon_path": "res://icons/quests/gloamwood_ledger.png",
@@ -43676,6 +44831,7 @@
       ],
       "gold_reward": 70,
       "xp_reward": 110,
+      "completion_reaction": "Eight markers cut and painted from kelp fiber. The ferryman plants them at the channel edge. \"The barque run followed the tide by the chart. The chart is on the beacon, and nobody reads it but the ferry.\"",
       "icon_path": "res://icons/quests/tide_salvage.png",
       "map_marker": "collect",
       "_sourceFile": "game/data/quests/quest_tide_markers.tres",
@@ -43731,6 +44887,7 @@
       "reward_choice_count": 0,
       "gold_reward": 2000,
       "xp_reward": 5000,
+      "completion_reaction": "The tithe is hauled off the drag and the tide lets go of the fibers. Fenwick marks the deck repaired. \"What the sea keeps standing near, it gives back. It kept hauling because hauling is what it woke to do.\"",
       "next_quest_id": "quest_sentinel_wake",
       "previous_quest_id": "",
       "icon_path": "res://icons/quests/tide_salvage.png",
@@ -43786,6 +44943,7 @@
       "reward_choice_count": 0,
       "gold_reward": 80,
       "xp_reward": 120,
+      "completion_reaction": "Six clean threads cut at the holdfast. The braiding bench keeps its week. \"The deep shelf stocked itself every season for boats that had not yet arrived. The shelf does not know.\"",
       "next_quest_id": "",
       "previous_quest_id": "quest_pearl_dive",
       "cooldown": 86400,
@@ -44154,6 +45312,7 @@
       ],
       "gold_reward": 25,
       "xp_reward": 50,
+      "completion_reaction": "You open the almanac and the window answers with its four words. The Chronicle takes its entry. The Concord keeps time by the sky because the sky kept its round when the old machines went quiet.",
       "icon_path": "res://icons/quests/watch_the_sky.png",
       "map_marker": "",
       "is_repeatable": true,
@@ -44203,6 +45362,7 @@
       ],
       "gold_reward": 75,
       "xp_reward": 90,
+      "completion_reaction": "You hold the warm column and the village shrinks to a handful of roofs. The elder heard the ancients had no stairs. Now she knows they had wings.",
       "icon_path": "res://icons/quests/arena_trial.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_wings_over_haven.tres",
@@ -44249,6 +45409,7 @@
       ],
       "gold_reward": 100,
       "xp_reward": 150,
+      "completion_reaction": "Ten wolves down and proof in hand. The elder counts them. \"The pack came down when the treeline thinned. The old books called this meadow safe ground. We are still keeping the survey's word.\"",
       "icon_path": "res://icons/quests/wolf_hunt.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_wolves_hunt.tres",
@@ -60172,7 +61333,7 @@
       "rarity": 0,
       "equip_slot": 7,
       "weapon_type": 1,
-      "gear_model_id": "gear_sword_canon",
+      "gear_model_id": "gear_sword_longsword",
       "attach_bone": "hand_r",
       "gear_fit": 0,
       "is_two_handed": false,
@@ -65099,7 +66260,8 @@
       },
       "npcs": [
         "npc_taiga_stela_trapper",
-        "npc_stela_provisioner"
+        "npc_stela_provisioner",
+        "npc_taiga_stela_warden"
       ],
       "loot_multiplier": 1,
       "xp_multiplier": 1,
@@ -65169,7 +66331,8 @@
       },
       "npcs": [
         "npc_tundra_cairn_keeper",
-        "npc_pale_cairn_factor"
+        "npc_pale_cairn_factor",
+        "npc_pale_cairn_wayman"
       ],
       "loot_multiplier": 1,
       "xp_multiplier": 1,
@@ -65241,7 +66404,8 @@
       "npcs": [
         "npc_highlands_gateward",
         "npc_highlands_stair_keeper",
-        "npc_highlands_quartermaster"
+        "npc_highlands_quartermaster",
+        "npc_high_tarn_warden"
       ],
       "loot_multiplier": 1,
       "xp_multiplier": 1.15,
@@ -65488,7 +66652,8 @@
       },
       "npcs": [
         "npc_gloamwood_woodcutter",
-        "npc_gloamwood_quartermaster"
+        "npc_gloamwood_quartermaster",
+        "npc_gloamwood_meadow_warden"
       ],
       "loot_multiplier": 1,
       "xp_multiplier": 1.2,
@@ -65563,7 +66728,8 @@
       },
       "npcs": [
         "npc_gull_moor_keeper",
-        "npc_gull_cairn_watcher"
+        "npc_gull_cairn_watcher",
+        "npc_gull_cairn_surveyor"
       ],
       "_sourceFile": "game/data/zones/zone_gull_island.tres",
       "_scriptClass": "ZoneData"
@@ -65631,7 +66797,8 @@
         "npc_black_market_fixer",
         "npc_concord_herald",
         "npc_nexus_quartermaster",
-        "npc_nexus_gate_warden"
+        "npc_nexus_gate_warden",
+        "npc_novo_concord_strand_clerk"
       ],
       "loot_multiplier": 1,
       "xp_multiplier": 1,
@@ -65920,7 +67087,8 @@
       "npcs": [
         "npc_sundered_wreck_diver",
         "npc_ferryman_sundered",
-        "npc_salvor_wreck"
+        "npc_salvor_wreck",
+        "npc_sundered_tide_keeper"
       ],
       "world_id": "main",
       "_sourceFile": "game/data/zones/zone_sundered_sea.tres",

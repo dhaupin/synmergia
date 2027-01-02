@@ -22,6 +22,6 @@ gold_reward = 110
 xp_reward = 260
 faction_reward = "faction_human"
 faction_amount = 25
-completion_reaction = "The Deep Root is quiet again, and the hearth is safe. The Alliance will hear that someone kept the camp shelf whole."
+completion_reaction = "The Deep Root is quiet again, and the hearth is safe. Someone kept the camp shelf whole, and the Alliance will hear of it."
 icon_path = "res://icons/quests/wolf_hunt.png"
 map_marker = "kill"

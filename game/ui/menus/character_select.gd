@@ -579,17 +579,20 @@ func _desc_clamped(full: String, label: Label, avail: float, lines: int) -> Stri
 	var words := full.split(" ", false)
 	var out := ""
 	for i in range(words.size()):
+		# A WORD IS NEVER BROKEN, neither trimmed nor wrapped. A word wider than the
+		# card's own line cannot be drawn whole, so the cut stops BEFORE it instead of
+		# letting the wrap split it across two lines.
+		if font.get_string_size(words[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > avail + 0.5:
+			break
 		var cand: String = (out + " " + words[i]).strip_edges()
 		if font.get_multiline_string_size(cand + "...", HORIZONTAL_ALIGNMENT_LEFT, avail, fs).y > budget:
 			break
 		out = cand
-	# ONE word wider than the card has no word boundary to cut at: a character
-	# trim is the only honest answer left, and it still wears the ellipsis.
+	# NOT EVEN ONE WORD FITS a line: the card cannot show a word without breaking
+	# it, so it says "there is more text than I can show" and shows none of it. The
+	# ellipsis alone is the honest answer; a fragment of a word never is.
 	if out == "":
-		var cut := full
-		while cut.length() > 1 and font.get_multiline_string_size(cut + "...", HORIZONTAL_ALIGNMENT_LEFT, avail, fs).y > budget:
-			cut = cut.substr(0, cut.length() - 1)
-		return cut.strip_edges() + "..."
+		return "..."
 	return out + "..."
 ## True when every card's whole rect is inside the scroll's visible rect.
 func _strip_inside(cards: Array, scroll: ScrollContainer) -> bool:

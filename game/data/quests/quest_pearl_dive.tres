@@ -22,6 +22,7 @@ rewards = [{"type": "gold", "id": "", "quantity": 250}, {"type": "experience", "
 reward_choice_count = 0
 gold_reward = 250
 xp_reward = 400
+completion_reaction = "Two intact pearls on the bench. Piper sets the tidecaller seat and pours you a cup. \"The deep beds paid for this seat too. The old world priced pearls the same way we do: by the breath you can hold.\""
 next_quest_id = "quest_tideline_kelp"
 previous_quest_id = ""
 icon_path = "res://icons/quests/pearl_dive.png"

@@ -17,5 +17,6 @@ objectives = [{"id": "use_health_potion", "type": 7, "target": "Health Potion", 
 rewards = [{"type": "gold", "id": "", "quantity": 35}, {"type": "experience", "id": "", "quantity": 50}]
 gold_reward = 35
 xp_reward = 50
+completion_reaction = "The potion does its work and the ache goes. The herbalist nods. \"Now you know. It is the old Bloom poultice, steeped and strained. We only put it in a flask.\""
 icon_path = "res://icons/quests/arena_trial.png"
 map_marker = "kill"

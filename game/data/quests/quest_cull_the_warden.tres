@@ -22,6 +22,7 @@ rewards = [{"type": "gold", "id": "", "quantity": 1600}, {"type": "experience", 
 reward_choice_count = 0
 gold_reward = 1600
 xp_reward = 4200
+completion_reaction = "The sentinel's log stops at the vault that stopped answering. It walked its patrol without an order for centuries. Fenwick writes the number down. \"It did not fail. It was never called off.\""
 next_quest_id = ""
 previous_quest_id = "quest_the_silent_stoop"
 icon_path = "res://icons/quests/gloamwood_ledger.png"

@@ -49,6 +49,8 @@ const _kv_prefix := "security:restriction:"
 ## Track blocked actions count (for statistics)
 var _blocks: Dictionary = {}
 
+var _receipt_script: Script
+
 ## Track actions per player for anomaly detection
 var _action_tracker: Dictionary = {}
 
@@ -67,13 +69,15 @@ func _create_scopes() -> void:
 	_instance_scope = ScopeScript.new("instance", _shard_scope, "", {})
 
 func _register_rules() -> void:
-	# Exploit detection rules: TOP_WINS (innermost scope wins), default deny
-	_rules_engine.register_rule("teleport_check", RulesEngineScript.TOP_WINS, false)
-	_rules_engine.register_rule("speed_hack_check", RulesEngineScript.TOP_WINS, false)
-	_rules_engine.register_rule("item_duplication_check", RulesEngineScript.TOP_WINS, false)
-	_rules_engine.register_rule("input_anomaly_check", RulesEngineScript.TOP_WINS, false)
-	# Permission check: BOTTOM_WINS (world default wins)
-	_rules_engine.register_rule("permission_check", RulesEngineScript.BOTTOM_WINS, true)
+	# The exploit checks are PREDICATE_GATED and default ALLOW, because the
+	# rule answers the engine's own question -- "may this action proceed?" --
+	# and a check that FIRES is the denial. They were registered TOP_WINS with
+	# default_allow FALSE while the doors read `allow == true` as the violation,
+	# so every check answered "clean" no matter what it measured (T0G2W6-SYN-N631A).
+	_rules_engine.register_rule("item_duplication_check", RulesEngineScript.PREDICATE_GATED, true, Callable(self, "_item_duplication_predicate"))
+	# Permission check: the measured truth is the two levels in the context.
+	# Default-deny, because a permission rule that cannot evaluate must refuse.
+	_rules_engine.register_rule("permission_check", RulesEngineScript.PREDICATE_GATED, false, Callable(self, "_permission_predicate"))
 	# Restriction management: TOP_WINS
 	_rules_engine.register_rule("restrict_player", RulesEngineScript.TOP_WINS, true)
 	# Generic second gate: PREDICATE_GATED because the rolling-window truth
@@ -299,7 +303,14 @@ func _gate_rule_predicate(_action: String, context: Dictionary) -> bool:
 ## checks use this boolean-shaped entry point.
 func check_gate(player_id: String, scope: String, action: String, context: Dictionary = {}, role_level: int = -1) -> Dictionary:
 	if player_id.strip_edges().is_empty() or action.strip_edges().is_empty():
-		return {"ok": true, "code": "gate_no_subject"}
+		return {"ok": true, "evaluated": true, "code": "gate_no_subject"}
+	# A gate whose rule is not registered cannot answer, and saying "denied"
+	# would be a lie of the same class this round fixed: the engine answers
+	# `allow: false` for an unknown action, and a caller cannot tell that from a
+	# real refusal. `evaluated` is the difference.
+	if _rules_engine == null or _rules_engine.get_rule("gate_check").is_empty():
+		GameLog.warn("SecurityService: gate_check has no rule registered -- the gate cannot run")
+		return {"ok": true, "evaluated": false, "code": "gate_unevaluated"}
 	var ctx: Dictionary = context.duplicate(true)
 	ctx["player_id"] = player_id
 	ctx["gate_scope"] = scope
@@ -312,78 +323,60 @@ func check_gate(player_id: String, scope: String, action: String, context: Dicti
 	var stack := _build_scope_stack(player_id)
 	var result: Dictionary = _rules_engine.evaluate("gate_check", ctx, stack, player_id)
 	if bool(result.get("allow", true)):
-		return {"ok": true, "code": "gate_allowed"}
-	return {"ok": false, "code": "gate_denied", "reason": str(result.get("reason", ""))}
+		return {"ok": true, "evaluated": true, "code": "gate_allowed"}
+	return {"ok": false, "evaluated": true, "code": "gate_denied", "reason": str(result.get("reason", ""))}
 
 ## ============================================================================
 ## EXPLOIT DETECTION
 ## ============================================================================
 
-## Detect potential teleport hack (instant movement across large distance)
-func check_teleport(player_id: String, from_pos: Vector3, to_pos: Vector3, time_delta: float) -> bool:
-	if time_delta <= 0:
-		return false
+## The verdict of one check: cheat / clean / not_applicable / exempt /
+## unevaluated. "The check did not run" is NOT "the action was clean", and a
+## caller that cannot tell them apart is a check that silently allows.
+const CHECK_CHEAT := "cheat"
+const CHECK_CLEAN := "clean"
+const CHECK_NOT_APPLICABLE := "not_applicable"
+const CHECK_EXEMPT := "exempt"
+const CHECK_UNEVALUATED := "unevaluated"
 
-	var distance: float = from_pos.distance_to(to_pos)
-	var speed: float = distance / time_delta
-
-	var context := {
-		"player_id": player_id,
-		"from_pos": {"x": from_pos.x, "y": from_pos.y, "z": from_pos.z},
-		"to_pos": {"x": to_pos.x, "y": to_pos.y, "z": to_pos.z},
-		"distance": distance,
-		"speed": speed,
-		"max_allowed": GameConfig.Security.MAX_TELEPORT_DISTANCE
+func _check_verdict(code: String, detail: Dictionary = {}) -> Dictionary:
+	return {
+		"violation": code == CHECK_CHEAT,
+		"evaluated": code != CHECK_UNEVALUATED,
+		"code": code,
+		"detail": detail,
 	}
-	var stack := _build_scope_stack(player_id)
-	var result: Dictionary = _rules_engine.evaluate("teleport_check", context, stack)
 
-	if result.get("allow", false):
-		_report_exploit(player_id, "teleport_hack", {
-			"from": {"x": from_pos.x, "y": from_pos.y, "z": from_pos.z},
-			"to": {"x": to_pos.x, "y": to_pos.y, "z": to_pos.z},
-			"distance": distance,
-			"speed": speed,
-			"max_allowed": GameConfig.Security.MAX_TELEPORT_DISTANCE
-		})
-		return true
 
-	return false
+## Ask a check rule in the engine's own vocabulary: `allow == false` IS the
+## violation. A rule that is not registered cannot answer, and says so -- the
+## engine also answers `allow: false` for an UNKNOWN action.
+func _evaluate_check(rule_id: String, _context: Dictionary, player_id: String) -> Dictionary:
+	if _rules_engine == null or _rules_engine.get_rule(rule_id).is_empty():
+		GameLog.warn("SecurityService: check '%s' has no rule registered -- the check cannot run" % rule_id)
+		return _check_verdict(CHECK_UNEVALUATED, {"rule": rule_id})
+	var result: Dictionary = _rules_engine.evaluate(rule_id, _context, _build_scope_stack(player_id))
+	if bool(result.get("allow", true)):
+		return _check_verdict(CHECK_CLEAN)
+	return _check_verdict(CHECK_CHEAT)
 
-## Detect potential speed hack (movement too fast)
-func check_movement_speed(player_id: String, reported_distance: float, time_delta: float, max_speed: float) -> bool:
-	if time_delta <= 0:
-		return false
 
-	var actual_speed := reported_distance / time_delta
-	var max_allowed := max_speed * GameConfig.Security.MAX_SPEED_HACK_MULTIPLIER
+## Read the ONE exemption list (AntiCheatService), never a second copy: a GM
+## spawns items and crosses the world by design.
+func _is_exempt(player_id: String) -> bool:
+	var tree := Engine.get_main_loop() as SceneTree
+	var acs: Node = tree.root.get_node_or_null(NodePath("AntiCheatService")) if tree and tree.root else null
+	return acs != null and acs.has_method("is_exempt") and bool(acs.is_exempt(player_id))
 
-	var context := {
-		"player_id": player_id,
-		"reported_distance": reported_distance,
-		"time_delta": time_delta,
-		"max_speed": max_speed,
-		"actual_speed": actual_speed,
-		"max_allowed": max_allowed
-	}
-	var stack := _build_scope_stack(player_id)
-	var result: Dictionary = _rules_engine.evaluate("speed_hack_check", context, stack)
 
-	if result.get("allow", false):
-		_report_exploit(player_id, "speed_hack", {
-			"reported_speed": actual_speed,
-			"max_allowed": max_allowed,
-			"distance": reported_distance,
-			"time": time_delta
-		})
-		return true
-
-	return false
-
-## Detect potential item duplication
-func check_item_duplication(player_id: String, item_id: String, quantity_change: int) -> bool:
+## A body creating more than `GameConfig.Security.MAX_ITEMS_PER_MINUTE` items
+## in a rolling minute. Returns the verdict above, never a bool: `false` used to
+## mean both "clean" and "the rule could not run".
+func check_item_duplication(player_id: String, item_id: String, quantity_change: int) -> Dictionary:
 	if quantity_change <= 0:
-		return false
+		return _check_verdict(CHECK_NOT_APPLICABLE)
+	if _is_exempt(player_id):
+		return _check_verdict(CHECK_EXEMPT)
 
 	# Generic second gate: the per-item counter below only sees one id at a
 	# time, so rotating item ids can evade it. The all-items window in
@@ -392,17 +385,23 @@ func check_item_duplication(player_id: String, item_id: String, quantity_change:
 		"item_id": item_id,
 		"quantity_change": quantity_change,
 	})
+	var gate_evaluated := bool(gate_result.get("evaluated", true))
 	if not bool(gate_result.get("ok", true)):
-		return true
+		var gate_detail := {
+			"item_id": item_id,
+			"quantity": quantity_change,
+			"gate_code": str(gate_result.get("code", "")),
+		}
+		_report_exploit(player_id, "item_duplication", gate_detail)
+		_receipt_refusal(player_id, item_id, quantity_change, 0)
+		return _check_verdict(CHECK_CHEAT, gate_detail)
 
 	# Track item creation rate
 	if not _suspicious_activity.has(player_id):
 		_suspicious_activity[player_id] = {"item_creations": {}}
-
 	var player_data: Dictionary = _suspicious_activity[player_id]
 	if not player_data["item_creations"].has(item_id):
 		player_data["item_creations"][item_id] = []
-
 	var now := Time.get_ticks_msec()
 	var recent: Array = player_data["item_creations"][item_id].filter(func(t): return now - t < 60000)
 	recent.append(now)
@@ -413,43 +412,47 @@ func check_item_duplication(player_id: String, item_id: String, quantity_change:
 		"item_id": item_id,
 		"quantity_change": quantity_change,
 		"recent_count": recent.size(),
-		"max_allowed": GameConfig.Security.MAX_ITEMS_PER_MINUTE
+		"max_allowed": GameConfig.Security.MAX_ITEMS_PER_MINUTE,
 	}
-	var stack := _build_scope_stack(player_id)
-	var result: Dictionary = _rules_engine.evaluate("item_duplication_check", context, stack)
-
-	if result.get("allow", false):
+	var verdict := _evaluate_check("item_duplication_check", context, player_id)
+	if bool(verdict.get("violation", false)):
 		_report_exploit(player_id, "item_duplication", {
 			"item_id": item_id,
 			"count": recent.size(),
-			"quantity": quantity_change
+			"quantity": quantity_change,
+			"max_allowed": GameConfig.Security.MAX_ITEMS_PER_MINUTE,
 		})
-		return true
+		_receipt_refusal(player_id, item_id, quantity_change, recent.size())
+		return verdict
+	if not gate_evaluated:
+		# Half the envelope could not run. Report what the half that DID run
+		# saw, and keep the blind leg visible instead of folding it into "clean".
+		GameLog.warn("SecurityService: the cross-id item gate could not run for %s; the rate check alone decided" % player_id)
+		var partial: Dictionary = verdict.duplicate(true)
+		partial["detail"] = {"gate": "unevaluated"}
+		return partial
+	return verdict
 
-	return false
 
-## Detect potential packet manipulation (unusual input patterns)
-func check_input_anomaly(player_id: String, input_type: String, value: float) -> bool:
-	var threshold := GameConfig.Security.MAX_INPUT_VALUE
+## The item-duplication truth: allowed while the rolling count is inside the
+## bound, denied once it is past it. PREDICATE_GATED keeps the arithmetic out
+## of the scope tree -- a scope override may relax POLICY, never a measurement.
+func _item_duplication_predicate(_action: String, context: Dictionary) -> bool:
+	return int(context.get("recent_count", 0)) <= int(context.get("max_allowed", 0))
 
-	var context := {
-		"player_id": player_id,
-		"input_type": input_type,
-		"value": value,
-		"threshold": threshold
-	}
-	var stack := _build_scope_stack(player_id)
-	var result: Dictionary = _rules_engine.evaluate("input_anomaly_check", context, stack)
 
-	if result.get("allow", false):
-		_report_exploit(player_id, "input_anomaly", {
-			"type": input_type,
-			"value": value,
-			"threshold": threshold
-		})
-		return true
+## The caller's level must reach the required one. The old rule was
+## BOTTOM_WINS + default_allow TRUE + no predicate, so it answered "yes" for
+## every pair -- an admin door waiting for its first caller.
+func _permission_predicate(_action: String, context: Dictionary) -> bool:
+	return int(context.get("player_level", -1)) >= int(context.get("required_level", 0))
 
-	return false
+## Loaded on first refusal, never preloaded -- the boot closure counts preloads.
+func _receipt_refusal(player_id: String, item_id: String, quantity: int, per_minute: int) -> void:
+	if _receipt_script == null:
+		_receipt_script = load("res://core/services/security_receipt.gd")
+	_receipt_script.refusal(player_id, item_id, quantity, per_minute)
+
 
 ## Internal: Report exploit
 func _report_exploit(player_id: String, exploit_type: String, details: Dictionary) -> void:
@@ -457,12 +460,9 @@ func _report_exploit(player_id: String, exploit_type: String, details: Dictionar
 	GameLog.warn("SecurityService: Exploit detected - %s for player %s: %s" % [
 		exploit_type, player_id, JSON.stringify(details)
 	])
-	# Player-facing notice: the player should know their action was
-	# flagged. We don't block (the *check_X functions returned false
-	# before calling _report_exploit), so SECURITY_WARNING, not
-	# SECURITY_BLOCKED. The message is intentionally generic -- no
-	# internal exploit_type leaked. Dedupe on (player, exploit_type)
-	# so an attacker hammering the same vector collapses to one toast.
+	# The player learns their action was flagged, not the vector: the
+	# message is generic and deduped on (player, exploit_type). A check
+	# does not block (the moderation chain decides), so SECURITY_WARNING.
 	if is_instance_valid(NotificationService):
 		NotificationService.notify(
 			NotifKind.SECURITY_WARNING,

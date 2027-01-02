@@ -175,7 +175,7 @@ func _leg_start_and_invite() -> void:
 	_check("In party: the sent invite shows in the pending list",
 		_ui._pending_list.visible and not _ui._pending_empty.visible
 			and _ui._pending_list.item_count == 1
-			and _ui._pending_list.get_item_text(0) == "Invite: %s" % MATE,
+			and _ui._pending_list.get_item_text(0) == "Sent to %s" % MATE,
 		_ui._pending_list.get_item_text(0) if _ui._pending_list.item_count > 0 else "<no rows>")
 	_check("In party: the status line reports the action and its ink is the success green",
 		_ui._status_label.text == "Invite sent to %s." % MATE
@@ -213,11 +213,15 @@ func _leg_member_view() -> void:
 		"%s | %s" % [
 			_ui._members_list.get_item_text(0) if _ui._members_list.item_count > 0 else "<none>",
 			_ui._members_list.get_item_text(1) if _ui._members_list.item_count > 1 else "<none>"])
-	_check("Two members: the accepted invite leaves the pending list for the caption",
-		not _ui._pending_list.visible and _ui._pending_empty.visible
-			and _ui._pending_empty.text == "No pending invites."
+	_check("Two members: the accepted invite STAYS as its outcome, not a vanished row",
+			_ui._pending_list.visible and not _ui._pending_empty.visible
+			and _ui._pending_list.item_count == 1
+			and _ui._pending_list.get_item_text(0) == "Sent to %s - Accepted" % MATE,
+			_ui._pending_list.get_item_text(0) if _ui._pending_list.item_count > 0 else "<no rows>")
+	_check("Two members: the caption keeps its wording for a party that invited nobody",
+			_ui._pending_empty.text == "No pending invites."
 			and String(_ui._pending_empty.theme_type_variation) == "CaptionLabel",
-		"'%s'" % _ui._pending_empty.text)
+			"'%s'" % _ui._pending_empty.text)
 	_check("Two members: the summary names the size and the loot rule",
 		_ui._status_label.text == "2 members - Loot: round robin.",
 		"'%s'" % _ui._status_label.text)

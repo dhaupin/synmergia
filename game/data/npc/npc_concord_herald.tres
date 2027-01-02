@@ -17,6 +17,6 @@ spawn_offset = Vector3(-6, 0, 3)
 zone_id = "zone_nexus_central"
 includes = [
   {"type": "dialogue", "dialogue_id": "concord_herald_intro"},
-  {"type": "quest", "quest_ids": ["quest_nexus_relay_tally", "quest_nexus_relay_wire", "quest_nexus_gantry_lease", "quest_hook_novo_concord"]},
+  {"type": "quest", "quest_ids": ["quest_nexus_relay_tally", "quest_nexus_relay_wire", "quest_nexus_gantry_lease"]},
   {"type": "offering", "ref_id": "concord_pillar_vault"}
 ]
