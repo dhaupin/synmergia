@@ -16,6 +16,8 @@ enum Level {
 var _log_level: Level = Level.DEBUG
 var _log_to_file: bool = false
 var _log_file_path: String = "user://logs/game.log"
+## The bounded sink (created lazily, see `_ensure_sink`).
+var _sink: RefCounted = null
 
 var level_names: Array[String] = ["DEBUG", "INFO", "WARN", "ERROR"]
 var level_colors: Array[Color] = [
@@ -75,17 +77,63 @@ func warn(message: String) -> void:
 func error(message: String) -> void:
 	log_message(Level.ERROR, message)
 
+## File logging goes through `LogSink`, loaded lazily so the boot path never
+## pays for the budget. The limits are the authored record in
+## `data/balance/log_budget.tres`, read through DataService when the file is
+## switched on; a missing record leaves the schema defaults in place, and the
+## sink then still bounds the flood (it just keeps the shipped numbers).
+func _ensure_sink() -> RefCounted:
+	if _sink != null:
+		return _sink
+	var script = load("res://core/services/log_sink.gd")
+	if script == null:
+		return null
+	var record = null
+	var ds := get_node_or_null("/root/DataService")
+	if ds != null and ds.has_method("get_log_budget"):
+		record = ds.get_log_budget()
+	_sink = script.new(_log_file_path.get_base_dir(), _log_file_path.get_file(), record)
+	return _sink
+
 func _write_to_file(message: String) -> void:
-	var file := FileAccess.open(_log_file_path, FileAccess.READ_WRITE)
-	if file:
-		file.store_line(message)
-		file.close()
+	var sink := _ensure_sink()
+	if sink == null:
+		return
+	sink.offer("game", message)
+	if sink.pending_count() >= int(sink.budget.flush_lines):
+		sink.flush()
+
+## What the sink has done: offered / written / dropped / pruned / on disk.
+func get_sink_stats() -> Dictionary:
+	if _sink == null:
+		return {}
+	return _sink.stats()
+
+func flush_logs() -> int:
+	if _sink == null:
+		return 0
+	return _sink.flush()
+
+## Drop files past the age or the total-byte budget. The open file is never a
+## candidate. Returns how many files went.
+func prune_logs() -> int:
+	if _sink == null:
+		return 0
+	return _sink.prune()
+
+func close_log_file() -> void:
+	if _sink != null:
+		_sink.close()
+		_sink = null
 
 func set_log_level(level: Level) -> void:
 	_log_level = level
 
 func set_log_file(enabled: bool, path: String = "user://logs/game.log") -> void:
-	_log_to_file = enabled
+	if not enabled:
+		close_log_file()
+		_log_to_file = false
+		return
 	_log_file_path = path
-	if enabled:
-		_init_log_file()
+	_log_to_file = true
+	_init_log_file()

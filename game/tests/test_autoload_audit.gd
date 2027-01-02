@@ -102,7 +102,20 @@ const ALLOWLIST := {
 # table are boot-path lines by construction. The guard fix cost nothing --
 # guard.gd is spawned, not preloaded, so it never enters the closure.
 # labs/tasks/log/2027-01-02/T0G3X0-SYN-N13XZ.md
-const AUTOLOAD_CLOSURE_LINE_CEILING := 131862
+#
+# T0G3WH-SYN-SPM73 (+149 on that head): the log sink is a RESOURCE law, so its
+# limits ride the boot path and its bulk does not. GameLog gained the lazy
+# `_ensure_sink()` + `_write_to_file` rewrite, `flush_logs` / `prune_logs` /
+# `get_sink_stats` / `close_log_file` (+48), DataService gained `get_log_budget`
+# + `_install_log_budget` (+27), and the ONE new file that entered the closure
+# is `log_budget_data.gd` (+73) because the getter names the type.
+# `log_sink.gd` (376 lines) is deliberately OUTSIDE: GameLog loads it at
+# runtime with `load()`, so the boot compile never pays for a law that only runs
+# once file logging is switched on -- the alternative (a const preload) is +376
+# for a path the boot does not take. No UI screen entered the closure --
+# AUTOLOAD_CLOSURE_BANNED is clean.
+# labs/tasks/log/2027-01-02/T0G3WH-SYN-SPM73.md
+const AUTOLOAD_CLOSURE_LINE_CEILING := 132011
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [
