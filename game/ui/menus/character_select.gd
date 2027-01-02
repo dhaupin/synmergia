@@ -209,10 +209,11 @@ func _refresh_selection_summary() -> void:
 	# NOT `class_name`: that word is reserved.
 	var picked_class: String = String(selected_class.display_name) if selected_class else ""
 	if picked_class == "":
-		if species_name != "":
-			_selection_summary.text = "Choose a class for your %s" % species_name
-		else:
-			_selection_summary.text = "Choose a species"
+		# The strip's own header already says "CHOOSE A CLASS - <SPECIES>" (or the
+		# species step's "CHOOSE A SPECIES"), so a summary repeating that sentence
+		# read as the same instruction twice, dim grey over the backdrop. This line
+		# says the one thing the header does not: what the choice UNLOCKS.
+		_selection_summary.text = "Enter World unlocks once a class is chosen"
 		_selection_summary.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 		UIStyles.apply_accessibility(_selection_summary, _selection_summary.text, "Nothing selected yet")
 		return

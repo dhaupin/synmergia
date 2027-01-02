@@ -102,15 +102,26 @@ func _run() -> void:
 		var img: Image = canvas_img
 		var iw: int = img.get_width()
 		var ih: int = img.get_height()
-		for la in [75.0, 60.0, 45.0, 30.0, 15.0, -15.0, -30.0, -45.0, -60.0, -75.0]:
-			var cn: Color = _canvas_expected(map, Gen, Sph, seed_b, sea, la, 0.0)
-			var cm: Color = _canvas_expected(map, Gen, Sph, seed_b, sea, -la, 0.0)
-			if _color_near(cn, cm):
-				continue  # law is symmetric here -- cannot discriminate
-			discrim += 1
-			var uv: Vector2 = MapScript.lat_lon_to_uv(la, 0.0)
-			if _row_matches(img, int(uv.y * float(ih)), int(uv.x * float(iw)), cn):
-				matches += 1
+		# Round 35: the coastline layer makes lon 0 symmetric between hemispheres
+		# in every sampled band (0/0 discriminating pairs), so sample several
+		# longitudes and keep every pair whose law differs north vs south.
+		for lon in [-180.0, -135.0, -90.0, -45.0, 0.0, 45.0, 90.0, 135.0]:
+			for la in [75.0, 60.0, 45.0, 30.0, 15.0, -15.0, -30.0, -45.0, -60.0, -75.0]:
+				var cn: Color = _canvas_expected(map, Gen, Sph, seed_b, sea, la, lon)
+				var cm: Color = _canvas_expected(map, Gen, Sph, seed_b, sea, -la, lon)
+				if _color_near(cn, cm):
+					continue  # law is symmetric here -- cannot discriminate
+				discrim += 1
+				var uv: Vector2 = MapScript.lat_lon_to_uv(la, lon)
+				var col: int = int(uv.x * float(iw))
+				var row: int = int(uv.y * float(ih))
+				# The canvas writes pixels at (px + 0.5) / N; compare the pixel at
+				# its own centre instead of a half-pixel boundary point.
+				var c_lat: float = 90.0 - 180.0 * (float(row) + 0.5) / float(ih)
+				var c_lon: float = -180.0 + 360.0 * (float(col) + 0.5) / float(iw)
+				var cn_px: Color = _canvas_expected(map, Gen, Sph, seed_b, sea, c_lat, c_lon)
+				if _color_near(img.get_pixel(col, row), cn_px):
+					matches += 1
 	ok = _check("A11 canvas is north-up, not mirrored (%d/%d discriminating samples match the law)" % [matches, discrim], \
 		discrim > 0 and matches == discrim) and ok
 	# close_modal is the interaction-stack path (Back gesture).
@@ -170,16 +181,6 @@ func _canvas_expected(map, Gen, Sph, seed_b: PackedByteArray, sea: float, lat: f
 	var d: Vector3 = Sph.spherical_to_cartesian(lat, lon, 1.0, 20000.0).normalized()
 	return map._canvas_color(Gen.terrain_height(d, seed_b), sea)
 
-
-## Pixel match with a half-pixel row tolerance: the canvas writes rows at
-## (py + 0.5) / N while lat_lon_to_uv reads py / N.
-func _row_matches(img: Image, row: int, col: int, expect: Color) -> bool:
-	for r in [row - 1, row, row + 1]:
-		if r < 0 or r >= img.get_height():
-			continue
-		if _color_near(img.get_pixel(col, r), expect):
-			return true
-	return false
 
 
 func _color_near(a: Color, b: Color) -> bool:

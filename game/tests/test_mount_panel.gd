@@ -291,6 +291,13 @@ func _run() -> void:
 		and pacer_buy != null and pacer_buy is Button,
 		"C -- the shop row keeps its pinned path and price sentence",
 		"label='%s'" % [pacer_label.text if pacer_label != null else "n/a"])
+	# THE PRICE IS SAID BEFORE THE PRESS: with 1000 gold the row offers its Buy,
+	# and says no reason (the negative half of the pair pinned below in E3).
+	_check(pacer_buy != null and not pacer_buy.disabled
+		and board.get_node_or_null("Main/ShopList/ShopRow_mount_meadow_pacer/ShopWhy_mount_meadow_pacer") == null,
+		"C -- an affordable row keeps a live Buy and no refusal line",
+		"disabled=%s why=%s" % [str(pacer_buy.disabled if pacer_buy != null else true),
+			str(board.get_node_or_null("Main/ShopList/ShopRow_mount_meadow_pacer/ShopWhy_mount_meadow_pacer") != null)])
 
 	# --- D. ride: the row flips to the whistle, the active line turns green --
 	if runner_summon != null:
@@ -378,6 +385,26 @@ func _run() -> void:
 		"E2 -- a favor refusal speaks the wallet's display name, not its raw id",
 		"status='%s' name='%s' raw='%s'" % [favor_msg, favor_name, favor_cur])
 	_seat_ok("E2")
+
+	# --- E3. the row says WHY before the press ------------------------------
+	# The short purse (50 gold, a 150-gold pacer) must be legible BEFORE a click
+	# is spent on learning it: the row greys its Buy and prints the till's own
+	# sentence beside the price.
+	var short_buy: Button = board.get_node_or_null(
+		"Main/ShopList/ShopRow_mount_meadow_pacer/Buy_mount_meadow_pacer")
+	var short_why: Label = board.get_node_or_null(
+		"Main/ShopList/ShopRow_mount_meadow_pacer/ShopWhy_mount_meadow_pacer")
+	_check(short_buy != null and short_buy.disabled,
+		"E3 -- a short purse greys the row's Buy before any press",
+		"btn=%s disabled=%s" % [str(short_buy != null), str(short_buy.disabled if short_buy != null else true)])
+	_check(short_why != null and short_why.text == "Not enough gold (need 150, have 50)"
+		and short_why.get_theme_color("font_color") == UIStyles.COLORS.error,
+		"E3 -- the row states the till's sentence, in the error ink",
+		"why='%s'" % (short_why.text if short_why != null else "n/a"))
+	_check(short_buy != null and short_buy.tooltip_text == (short_why.text if short_why != null else ""),
+		"E3 -- the greyed button carries the same sentence as its tooltip",
+		"tip='%s'" % (short_buy.tooltip_text if short_buy != null else "n/a"))
+	_seat_ok("E3")
 
 	# --- F. a paid purchase: the steward's words, rows move, the seat holds --
 	_inv.add_gold(1000)

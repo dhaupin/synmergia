@@ -204,6 +204,10 @@ def main() -> int:
                     help="long-soak post-5-minute RSS growth limit in percent (default 1.0)")
     ap.add_argument("--post5-min-drift-mb", type=float, default=1.0,
                     help="minimum post-5-minute RSS growth allowance in MB (default 1.0)")
+    ap.add_argument("--max-bytes-per-peer-tick", type=float, default=2048.0,
+                    help="wire ceiling per peer per tick, in bytes (default 2048; the "
+                         "100-peer AOI+delta ladder measured 163 still / 1199 with every "
+                         "row moving, and 9287 for the flat unscoped broadcast)")
     args = ap.parse_args()
 
     log_dir = args.dir
@@ -257,6 +261,10 @@ def main() -> int:
     if all(("shard_%d" % i) in by_shard_id for i in range(1, len(by_shard_id) + 1)):
         shard_rows = [by_shard_id["shard_%d" % i]
                       for i in range(1, len(by_shard_id) + 1)]
+    bytes_rows = []
+    for text in shard_texts:
+        for line in lines_with(text, "SHARD BYTES "):
+            bytes_rows.append(kv(line))
     client_rows = [kv(first_line(t, "CLIENT RESULT ")) for t in client_texts
                    if first_line(t, "CLIENT RESULT ") is not None]
 
@@ -306,6 +314,27 @@ def main() -> int:
               coord.get("by_shard_total", "?"), coord.get("roster_messages", "?")))
     check(dropped == 0, "coordinator dropped no route requests", "(dropped=%d)" % dropped)
     check(pub_fail == 0, "shards had no route publish failures", "(publish_fail=%d)" % pub_fail)
+
+    # Wire cost: what the tick actually put on the socket. A time-only budget
+    # let a flat 100-peer broadcast read as healthy while it shipped 936 KB per
+    # tick, so the byte number is reported AND gated (T0G2W3-SYN-SES4E).
+    if bytes_rows:
+        worst_peer_tick = max(num(r, "bytes_per_peer_tick", -1.0) for r in bytes_rows)
+        tick_bytes = sum(num(r, "bytes_per_tick", 0.0) for r in bytes_rows)
+        worst_sec = max(num(r, "bytes_per_sec", -1.0) for r in bytes_rows)
+        rows_sent = sum(num(r, "rows_total", 0.0) for r in bytes_rows)
+        skipped = sum(num(r, "skipped_total", 0.0) for r in bytes_rows)
+        print("[soak] wire: bytes_per_tick=%d bytes_per_sec=%d worst_bytes_per_peer_tick=%d "
+              "rows_sent=%d skipped_peer_ticks=%d ceiling=%.0f"
+              % (tick_bytes, worst_sec, worst_peer_tick, rows_sent, skipped,
+                 args.max_bytes_per_peer_tick))
+        check(worst_peer_tick <= args.max_bytes_per_peer_tick,
+              "the tick's wire cost stays under the per-peer ceiling",
+              "(worst_bytes_per_peer_tick=%.0f ceiling=%.0f)"
+              % (worst_peer_tick, args.max_bytes_per_peer_tick))
+    else:
+        check(False, "the ladder reported its wire cost",
+              "(no SHARD BYTES line: a budget with no bytes is the hole this gates)")
 
     # --- coordinator tick cost ---
     budget_us = num(coord, "budget_ms", 50.0) * 1000.0

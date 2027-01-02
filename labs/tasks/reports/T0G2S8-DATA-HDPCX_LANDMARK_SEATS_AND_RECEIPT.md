@@ -67,11 +67,11 @@ the gitignored `game/captures/agent/landmark_r20/` folder.
 
 | Landmark / seat | Frame |
 | --- | --- |
-| High Tarn `(0.853926, 0.427417, 0.296859)` h=560.0 | ![High Tarn](../../game/captures/agent/landmark_r20/round20_high_tarn.png) |
-| Home Ring `home_ring_saddle` h=207.3 | ![Home Ring Saddle](../../game/captures/agent/landmark_r20/round20_home_ring_saddle.png) |
-| Home Ring `home_ring_pass` h=211.3 | ![Home Ring Pass](../../game/captures/agent/landmark_r20/round20_home_ring_pass.png) |
-| Home Ring `home_ring_high_shoulder` h=560.0 | ![Home Ring High Shoulder](../../game/captures/agent/landmark_r20/round20_home_ring_high_shoulder.png) |
-| Deep Root world anchor `root_camp` (underworld) | ![Deep Root Arch](../../game/captures/agent/landmark_r20/round20_deep_root_arch.png) |
+| High Tarn `(0.853926, 0.427417, 0.296859)` h=560.0 | `../../game/captures/agent/landmark_r20/round20_high_tarn.png` (High Tarn) |
+| Home Ring `home_ring_saddle` h=207.3 | `../../game/captures/agent/landmark_r20/round20_home_ring_saddle.png` (Home Ring Saddle) |
+| Home Ring `home_ring_pass` h=211.3 | `../../game/captures/agent/landmark_r20/round20_home_ring_pass.png` (Home Ring Pass) |
+| Home Ring `home_ring_high_shoulder` h=560.0 | `../../game/captures/agent/landmark_r20/round20_home_ring_high_shoulder.png` (Home Ring High Shoulder) |
+| Deep Root world anchor `root_camp` (underworld) | `../../game/captures/agent/landmark_r20/round20_deep_root_arch.png` (Deep Root Arch) |
 
 ## 4. Next data gap audit (item 4)
 

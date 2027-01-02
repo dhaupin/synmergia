@@ -102,6 +102,19 @@ func _run() -> void:
 	# fails this gate instead of shipping a quieter card.
 	_assert_card_legibility(cards, "1280x720 canvas")
 
+	# THE SUMMARY MUST NOT REPEAT THE HEADER. The strip's header already says
+	# "CHOOSE A CLASS - <SPECIES>", and the bottom summary said "Choose a class
+	# for your <species>" -- the same instruction twice, dim grey over the
+	# backdrop (1280x720 frame). The summary now says what the choice UNLOCKS.
+	var summary := screen.get_node_or_null("SelectionSummary") as Label
+	_check(summary != null, "the strip draws its selection summary")
+	if summary != null:
+		var said := summary.text.to_lower()
+		_check(said != "" and not said.contains("choose a class"),
+			"the summary does not restate the header's instruction ('%s')" % summary.text)
+		_check(said.contains("enter world"),
+			"the summary says what the choice unlocks ('%s')" % summary.text)
+
 	# The FIRST PAINTED frame must already fit. A wasm first visit to this screen
 	# costs seconds per frame, so a fit that needs two frames shows a two-row
 	# strip with the last cards below the frame -- measured on the local build at

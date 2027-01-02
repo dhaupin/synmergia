@@ -93,6 +93,12 @@ func _run() -> void:
 		if p is Vector3:
 			positioned = (p as Vector3).length() > 1.0
 	_check("the atlas marker carries a sphere position", positioned)
+	_check("the atlas marker type reads map_marker (town -> town glyph)",
+		wm._atlas_marker_type({"kind": 7, "map_marker": "town"}) == 8)
+	_check("the atlas marker type reads map_marker (gate -> gate glyph)",
+		wm._atlas_marker_type({"kind": 7, "map_marker": "gate"}) == 6)
+	_check("the atlas marker type reads map_marker (shrine -> ankh glyph)",
+		wm._atlas_marker_type({"kind": 7, "map_marker": "shrine"}) == 7)
 
 	wm.free()
 

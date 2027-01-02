@@ -126,6 +126,20 @@ Facts from that log that still shape every round:
   construction. Re-deriving `ensure_ascii` escaping and float repr in Rust is a
   second copy of a contract that can only drift. The same shape applies here:
   a native lane may own assembly, never a second serializer.
+- **A byte on the JSON wire costs 3.5 chars, and the client must decode it
+  BACK.** `_serialize_payload` is `JSON.stringify`, so a tick row's two 32-byte
+  hashes and its value blob were spelled as DECIMAL NUMBERS: on 7,803 B of real
+  state-tree rows the paths were 152 B, the hashes 2,409 and the values 5,024.
+  The round that planned to intern paths retired that plan on its own number
+  (2%) and moved the byte encoding instead. `NetworkManager.encode_wire_payload`
+  sends byte fields as base64 (4 chars per 3 bytes) and `decode_wire_payload`
+  (at the top of `_process_reassembled_world_state`) turns them back into
+  `PackedByteArray` -- which is also the fix for a silent client defect:
+  `T3.apply_diff` REFUSED the JSON number arrays, so a diff that crossed the
+  wire never moved the client's tree (root size 0, then a full resync). A field
+  that will not decode is DROPPED and counted (`wire_rows_refused`), never
+  applied; the legacy number-array form still decodes. Measured 912 B/row ->
+  350 B. `test_net_aoi_scope`'s wire legs are the gate, fails-first proven.
 - **A player row needs a NAMED store, and a named store needs ONE reader.**
   `DictStore.new()` with no name is the `"default"` store, which
   `BackendFactory` registers with PLAIN memory even when every named store is
@@ -2364,6 +2378,26 @@ filed is how a regression ships untested. The heavy tier (the mesh soak, the
 full wasm export, `[all-heavy]`) lives in `ci-nightly.yml` on a schedule and
 `workflow_dispatch`; a PR runs the soak or the export only when its diff
 touches what they cover.
+
+**Two tiers: a push pays the fast sets, a promote pays the matrix.**
+`scripts/testtiers.conf` is the ONE place that says which set is which, and
+`scripts/test_tier.sh` is its only reader (`list`, `filter`, `--lint`). A push
+and a PR pay the FAST sets -- the diff's own area, narrowed to that tier, with
+`all` (a diff the selector could not narrow) becoming the tier's union instead
+of every test in the tree. The FULL matrix (`all`, ~863 tests, 8 groups) is
+reserved for a PROMOTE -- a PR whose base is `main`, or a push to `main` -- for
+a PR carrying the `full-ci` label, and for `ci-nightly.yml`. The plan job says
+which mode it chose (`[ci] mode: fast|full|explicit`), and the gate summary
+repeats it, so a green check never hides which tier paid. Why: measured on
+2027-01-02, one push selected `all` and ran 863 tests in 8 groups for **14m45s**
+of wall time for a change that touched three scripts; the fast union is 389
+tests in 4 groups, and a single-area diff is a smoke run (~3m30s). A lane that
+touches a full-tier area and wants it BEFORE the promote adds the `full-ci`
+label (or runs the set locally) -- that is the deliberate trade, not an
+oversight: the deep areas are paid for at the promote, once, instead of on
+every commit. `--tier fast|full` on `test_select.sh` is the human-facing form
+of the same decision, and `test_tier.sh --lint` fails when a set is filed in
+neither tier or in both, so a new set cannot be silently free.
 
 **A client cap is measured over ONE FULL PASS, and a sliced tick is not a
 sample.** `mesh_shard.gd` derives the soak's client cap from a measured

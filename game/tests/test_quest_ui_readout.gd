@@ -350,4 +350,34 @@ func _run() -> void:
 	_check("an unselected detail says so while the list has a quest",
 		_any_contains(back_detail, "Select a quest"), "lines=%s" % str(back_detail))
 
+
+	# THE EMPTY CARD FILLS ITS COLUMN. The detail's card was built in a
+	# CenterContainer, which sizes a child to the child's own minimum, so a 220 px
+	# card floated in a ~900 px empty pane (1280x720 frame) and read as a stray
+	# note. The card spans the column now; the measure is the CARD's width against
+	# the COLUMN's, after a layout pass.
+	# THE EMPTY CARD FILLS ITS COLUMN, and this leg reads the SHAPE because a
+	# --script run has no laid-out rect (the panel is added to the root with no
+	# size, so every child measures 0). The detail's card used to be built in a
+	# CenterContainer, which sizes a child to the child's own minimum: a 220 px
+	# card floating in a ~900 px pane (1280x720 frame). It now sits between two
+	# expand spacers and stretches, so the WIDTH comes from the column.
+	var hosts: Array = _ui._quest_detail.get_children()
+	var host: Node = hosts[hosts.size() - 1] if not hosts.is_empty() else null
+	var card: Control = null
+	if host != null and host.get_child_count() == 3:
+		card = host.get_child(1) as Control
+	_check("the detail's empty card is hosted between two expand spacers",
+		host is VBoxContainer and card is PanelContainer,
+		"host=%s children=%d" % [str(host), host.get_child_count() if host else -1])
+	_check("the detail's empty card takes its width from the column",
+		card != null and card.size_flags_horizontal == Control.SIZE_EXPAND_FILL
+			and card.custom_minimum_size.x == 0.0,
+		"flags=%d min_x=%.1f" % [int(card.size_flags_horizontal) if card else -1,
+			card.custom_minimum_size.x if card else -1.0])
+	_check("the card is centred vertically by both spacers",
+		host != null and host.get_child_count() == 3
+			and (host.get_child(0) as Control).size_flags_vertical == Control.SIZE_EXPAND_FILL
+			and (host.get_child(2) as Control).size_flags_vertical == Control.SIZE_EXPAND_FILL,
+		"host=%s" % str(host))
 	_finish()

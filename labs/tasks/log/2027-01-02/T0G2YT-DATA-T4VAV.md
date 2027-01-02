@@ -1,0 +1,5 @@
+# T0G2YT-DATA-T4VAV -- Landmark icon paths and map markers, plus Home Ring readables
+
+Round 21 DATA lane. Added `icon_path` and authored `map_marker` to `LandmarkData`, retired the `map_icon = "site"` default, wired `world_map._atlas_marker_type()` to read `map_marker`, and gave all 15 landmark rows a real icon under `game/icons/landmarks/` plus a specific marker kind. `test_landmark_catalog.gd` now fails missing landmark icons or default/unknown markers. Added the two missing Home Ring readables at `home_ring_pass` and `home_ring_high_shoulder` (31 lore sources: 14 hub + 17 landmark), grounded in the saddle stone and High Tarn lore. Before/after: landmark rows with a real icon path and authored marker 0/15 -> 15/15 (legacy non-default `map_icon` was 7/15). Focused Godot 18/18 PASS, codex graph 18/18, verify:codex 19/19, check:data, gen_icons --check and tasks gate PASS. PR #585.
+
+Report: [T0G2YT-DATA-T4VAV_LANDMARK_ART_AND_READABLES.md](../../reports/T0G2YT-DATA-T4VAV_LANDMARK_ART_AND_READABLES.md)
