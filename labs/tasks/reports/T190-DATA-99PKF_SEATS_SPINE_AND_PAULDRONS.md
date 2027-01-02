@@ -1,9 +1,11 @@
-# T189-DATA-99PKF -- Seven remaining seats, spine-tied seat lines, and Bulwark Anchor Plate source
+# T190-DATA-99PKF -- Seven remaining seats, spine-tied seat lines, and Bulwark Anchor Plate source
 
 Round 26 DATA lane. PR #632 into `cairn`.
 
-Base: latest `cairn` at `43875f09` (after #623). Implementation commit
-`6c552564`.
+Base: latest `cairn` at `e4cb5ffb` (after #630), merged into the lane. The
+branch first started at `43875f09`; the lane was re-keyed from 189 to 190 after
+`e4cb5ffb` landed with `T189-SYN-HANKS` already holding number 189.
+Implementation commit `6c552564`; merge of latest `cairn` in the lane.
 
 ## 1. The seven remaining seats
 
@@ -167,9 +169,11 @@ Data gates:
 - `sh scripts/tasks_gate.sh`, `python3 scripts/tasks_log.py index --all`:
   PASS.
 - `python3 scripts/task_ids.py check --legacy`: checked.
-- Task Keys CI on `7f5357e9`: the push run passed; the pull_request run on the
-  same commit hit a transient failure in the store step (exit 2) and was
-  rerun by the next push.
+- Task Keys CI: the first pull_request run on `7f5357e9` failed the store step
+  because the older base (`43875f09`) let this lane claim 189, while current
+  `cairn` (`e4cb5ffb`) already holds `T189-SYN-HANKS`. The lane merged
+  `e4cb5ffb`, re-keyed to `T190-DATA-99PKF` (next serial after 189), and the
+  store gate passes on the merged tree.
 
 ## 6. Notes and limits
 
