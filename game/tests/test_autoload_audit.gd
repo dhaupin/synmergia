@@ -43,7 +43,13 @@ const ALLOWLIST := {
 # on this branch over the newest cairn: 129,811 lines (129,728 before the
 # named-landmark builders). The margin stays small on purpose: the ceiling
 # exists to catch a UI tree slipping back into boot, not to absorb it.
-const AUTOLOAD_CLOSURE_LINE_CEILING := 129850
+# T172-SYN-G1C90 raised it by 20, measured at 129,870: the moderation ledger
+# lives in the ALREADY-autoloaded AutoResponseService (a detection must count
+# and alert with the switch off, so `_observe`/`_alert_moderators`/
+# `_confirmations_required` sit in the boot closure), and the four lines in
+# BackendFactory name the store it rides. No new file entered the closure and
+# no UI screen did -- AUTOLOAD_CLOSURE_BANNED is clean.
+const AUTOLOAD_CLOSURE_LINE_CEILING := 129870
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [
