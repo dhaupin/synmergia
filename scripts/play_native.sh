@@ -32,99 +32,17 @@ REPO_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 W=${1:-800}
 H=${2:-450}
 PORT=${SYN_AGENT_DOOR_PORT:-3789}
-RENDERER=${RENDERER:-}
 GODOT_BIN=${GODOT_BIN:-godot}
 
-GL_PREFIX="${GL_PREFIX:-/tmp/play-gl/root}"
-LIBDIR="$GL_PREFIX/usr/lib/x86_64-linux-gnu"
-VULKAN_ICD="$GL_PREFIX/usr/share/vulkan/icd.d/lvp_icd.json"
-APT_OPTS="-o Dir::State=/tmp/apt/state -o Dir::Cache=/tmp/apt
--o Dir::Etc::sourcelist=/tmp/apt/etc/sources.list
--o Dir::Etc::sourceparts=/dev/null -o Debug::NoLocking=1"
+# The driver staging lives in ONE place: scripts/gl_stage.sh (shot_scene.sh
+# sources the same helper, so a native frame and a receipt frame cannot drift).
+. "$REPO_ROOT/scripts/gl_stage.sh"
+gl_stage_env "$W" "$H"
 
-stage_mesa() {
-	echo "[play] no software Vulkan here; staging Mesa (lavapipe) into $GL_PREFIX" >&2
-	mkdir -p /tmp/apt/lists /tmp/apt/archives/partial /tmp/apt/state/partial \
-		/tmp/apt/etc "$GL_PREFIX"
-	printf 'deb http://archive.ubuntu.com/ubuntu noble main universe\n' \
-		>/tmp/apt/etc/sources.list
-	printf 'deb http://archive.ubuntu.com/ubuntu noble-updates main universe\n' \
-		>>/tmp/apt/etc/sources.list
-	# shellcheck disable=SC2086
-	apt-get $APT_OPTS update >/dev/null
-	mkdir -p /tmp/play-gl
-	(
-		cd /tmp/play-gl
-		# The Vulkan half (what a headless X display needs) plus the OpenGL half
-		# (so RENDERER=opengl3 also works on a host that has GLX).
-		# shellcheck disable=SC2086
-		apt-get $APT_OPTS download \
-			libvulkan1 mesa-vulkan-drivers mesa-libgallium libllvm20 \
-			libdrm2 libwayland-client0 libgl1 libglx-mesa0 libegl-mesa0 \
-			libgbm1 libglvnd0 libglx0 libegl1 libegl-mesa0 libxcb1 \
-			libxcb-dri3-0 libxcb-present0 libxcb-sync1 libx11-6 \
-			libx11-xcb1 libxext6 libxxf86vm1 libxau6 libxdmcp6 \
-			libxshmfence1 libsensors5 libpciaccess0 >/dev/null
-		for deb in ./*.deb; do
-			dpkg-deb -x "$deb" "$GL_PREFIX"
-		done
-	)
-	rm -f /tmp/play-gl/*.deb
-}
-
-if [ ! -f "$VULKAN_ICD" ]; then
-	if [ -f /usr/share/vulkan/icd.d/lvp_icd.json ]; then
-		echo "[play] using the system Vulkan stack" >&2
-		LIBDIR=""
-		VULKAN_ICD="/usr/share/vulkan/icd.d/lvp_icd.json"
-	else
-		stage_mesa
-	fi
-fi
-
-if [ -n "$LIBDIR" ]; then
-	LD_LIBRARY_PATH="$LIBDIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-	export LD_LIBRARY_PATH
-fi
-
-# The driver, chosen by what is actually there rather than by hope.
-if [ -z "$RENDERER" ]; then
-	if [ -f "$VULKAN_ICD" ]; then
-		RENDERER=vulkan
-	else
-		RENDERER=opengl3
-	fi
-fi
-
-if [ "$RENDERER" = vulkan ]; then
-	VK_ICD_FILENAMES="$VULKAN_ICD"
-	VK_DRIVER_FILES="$VULKAN_ICD"
-	export VK_ICD_FILENAMES VK_DRIVER_FILES
-fi
-# llvmpipe: the CPU rasteriser. Slower than a GPU, identical output rules.
-LIBGL_ALWAYS_SOFTWARE=1
-GALLIUM_DRIVER=llvmpipe
-export LIBGL_ALWAYS_SOFTWARE GALLIUM_DRIVER
-
-echo "[play] renderer=$RENDERER screen=${W}x${H} door=127.0.0.1:$PORT" >&2
+echo "[play] door=127.0.0.1:$PORT" >&2
 echo "[play] see: curl -s -X POST http://127.0.0.1:$PORT/see" >&2
 
 cd "$REPO_ROOT"
-if command -v xvfb-run >/dev/null 2>&1; then
-	exec env SYN_AGENT=1 SYN_AGENT_DOOR_PORT="$PORT" \
-		xvfb-run -a -s "-screen 0 ${W}x${H}x24" \
-		"$GODOT_BIN" --path game/ --rendering-driver "$RENDERER" \
-		--resolution "${W}x${H}"
-fi
-
-# A host with Xvfb but no xvfb-run wrapper (the sandbox's rootless stage):
-# start the server ourselves and keep it alive for the game's lifetime.
-XVFB_BIN=${XVFB_BIN:-Xvfb}
-XVFB_DISPLAY=${XVFB_DISPLAY:-99}
-"$XVFB_BIN" ":$XVFB_DISPLAY" -screen 0 "${W}x${H}x24" -nolisten tcp \
-	>/tmp/play-xvfb.log 2>&1 &
-XVFB_PID=$!
-trap 'kill "$XVFB_PID" 2>/dev/null' EXIT INT TERM
-DISPLAY=":$XVFB_DISPLAY" env SYN_AGENT=1 SYN_AGENT_DOOR_PORT="$PORT" \
-	"$GODOT_BIN" --path game/ --rendering-driver "$RENDERER" \
-	--resolution "${W}x${H}"
+gl_stage_run "$W" "$H" env SYN_AGENT=1 SYN_AGENT_DOOR_PORT="$PORT" \
+"$GODOT_BIN" --path game/ --rendering-driver "$RENDERER" \
+--resolution "${W}x${H}"

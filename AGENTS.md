@@ -385,6 +385,54 @@ back to `id`. Five traps, each with the file that owns it:
   is why an offline character survives a restart now and why a test must not
   inherit one (`adapters/persistence/durable_store.gd`, `SYN_DURABLE=1|0`).
 
+## A visual PR carries frames, and the frames are taken ONE way
+
+A change to terrain, a landmark, a prop family or a panel is a claim about what
+is DRAWN, and a diff cannot show it. So a visual PR includes two or three real
+pictures, taken with the one script that owns the walk:
+
+```bash
+sh scripts/shot_scene.sh                      # every fixed spot
+sh scripts/shot_scene.sh plaza capitol        # named spots only
+sh scripts/shot_scene.sh --list               # the spots and their aims
+OUT=~/syn_shots/my-round sh scripts/shot_scene.sh plaza
+sh scripts/shot_scene.sh --probe probe_biome_hub_frames   # a probe's own frames
+```
+
+- **The frames land OUTSIDE the repo.** `$OUT` defaults to
+  `~/syn_shots/<date>/<lane>`; nothing is committed, and `game/captures/` is
+  gitignored anyway. Attach the PNGs to the PR description (or link the folder
+  path in a comment) -- never commit them.
+- **The spots are fixed so two rounds are comparable.** `plaza`, `village`,
+  `capitol`, `pans`, `causeway`, `arch`, each a `WaypointMarks` mark plus a
+  camera aim in the door's milliradian units (`spot_mark` / `spot_look` in the
+  script). A new place to look is a new row there, not a new script.
+- **The body is PLACED, never walked** (`go_to`), because a frame is not a
+  movement test; `SETTLE` (12 s default) is the clipmap's stream time before the
+  sample, and the capture waits out any `Loading ...` overlay first -- a frame
+  of the loader is not a frame of the place.
+- **The capture is the engine's** (`see`, `provider: "engine"`). Do not add a
+  third path: `scripts/test_see_parity.mjs` fails a rig that screenshots the
+  page itself.
+- **`scripts/gl_stage.sh` is the ONE staging owner.** `play_native.sh` and
+  `shot_scene.sh` both source it. It stages Mesa (lavapipe) and, on a host with
+  no X server, Xvfb itself -- by apt-downloading the host's OWN suite into
+  `/tmp/play-gl/root` and extracting it, which needs no dpkg lock and no root.
+  Two traps it already pays for: a bare Xvfb has no GLX (so Vulkan on lavapipe
+  is the default renderer), and a staged Xvfb runs `XKB_BIN_DIR + "xkbcomp"`
+  from a COMPILE-TIME path, so with no `/usr/bin/xkbcomp` the keymap compile is
+  a fatal startup error -- the script repoints that string in a copy of the
+  binary rather than requiring root.
+- **A slow verb is not a refusal.** Entering the world and `go_to` can outlive
+  the door's HTTP budget (a 504 at 1 fps on lavapipe); the driver treats an
+  empty answer as "unknown" and decides on STATE (`observe`), and a `see` that
+  times out polls the capture dir for the PNG it still wrote.
+- **Say which evidence you used.** A frame proves what is DRAWN, not what is
+  simulated: pixels for looks, `observe()`/events for state. On a software
+  renderer the content boot is slow, so an early frame may show a placeholder
+  body -- raise `SETTLE` rather than claiming the model is missing.
+
+
 ## The ground seat contract: props ride the DRAWN surface, not the law
 
 `GlobeClipmap` draws its mesh at `radius + draw_lift + ground_height(dir)`
