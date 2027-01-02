@@ -150,7 +150,7 @@ check('graph: deep nested action edges are embedded',
     && graph.deepEdges[0].target === 'quests',
   `got ${Array.isArray(graph.deepEdges) ? graph.deepEdges.length : 0}`);
 check('graph: declared leaves and reasons are embedded',
-  Array.isArray(graph.leaves) && graph.leaves.length === 101 && graph.leaves.every((l) => l.record && l.reason && l.reason.trim()),
+  Array.isArray(graph.leaves) && graph.leaves.length === 100 && graph.leaves.every((l) => l.record && l.reason && l.reason.trim()),
   `got ${Array.isArray(graph.leaves) ? graph.leaves.length : 0}`);
 
 // 6. Baseline doc sections 2 and 4 are generated from relations.json: the doc

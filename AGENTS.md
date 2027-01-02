@@ -42,6 +42,24 @@ Facts from that log that still shape every round:
   rarity, titles and achievements. `UNCOMMON` is retired.
 - **Admin keys are gated:** `WardGateService` + `data/gates/` hold role 0 and
   the Skywarden token, fail-closed on every leg -- keep that gate closed.
+- **A privileged power has THREE keys, and the BODY is the first one.**
+  `core/admin/admin_rank.gd` is the one ladder: **Guide** (a logged-in GM-class
+  body, role 0) < **GM** (+ the keyring's Skywarden in the mount ledger) <
+  **Admin** (+ an OWNER-level account, `GameConfig.Security.OWNER_LEVEL`, which
+  had no constant while `PermissionManager.Level.OWNER` claimed to match it).
+  `AdminRank.of_player` reads the session book through `WardGateService`
+  (`keys_held`), so the rung is a property of the BODY, never of a client
+  claim; `AdminCommands.admit(cmd, level, rank)` is the one door law every
+  command goes through, and the top rung owns the server-level acts
+  (`shutdown`, `invalidate_sessions` are OWNER-level now). The keyring's
+  `opens` list is WIRING, not a comment: `WardGateService.can_enter(pid,
+  "admin_shell")` resolves the gate that names the door, and
+  `admin_toolbar._open_dashboard` asks it before it builds the panel (the gate
+  had NO caller in the game until T0G2JW, and the toolbar's `_get_admin_id`
+  invented `"admin_test"` when nobody was logged in -- now it fails closed).
+  A harness that drives a privileged door must seat a real keyed body
+  (`GameManager.notify_player_entered_world` + the Skywarden), or the door
+  refuses for having no privileged body at all. `test_admin_rank` is the gate.
 - **Crowd control is flags, not labels.** A skill-authored stun/root/slow only
   works because the builders set `can_move`/`can_cast`/`can_attack`; consumers
   gate by duck-type, so a missing flag is an inert buff-bar icon. A slow is a
@@ -157,6 +175,25 @@ Facts from that log that still shape every round:
   is the gate (idle row refused AND deleted, cap drops the oldest, heartbeat
   moves `last_seen`); `test_durable_stores`'s `UNCONSUMED_DURABLE_PIN` is now
   EMPTY, and `sessions` joined `NAMED_SERVICES` + `STORE_PREFIX`.
+- **A handoff moves OWNERSHIP; the SOCKET is what a routed event must reach.**
+  The handoff law (#544) moved roster ownership and left delivery resolving to
+  the new owner, so a handed-off player's events landed on a shard with no
+  socket for that client: the order probe's handoff case measured **20 of 160
+  events** leaving the client's shard at the seams, while the coordinator's own
+  `dropped=0` stayed true and useless (it delivered to the wrong shard). The
+  fix is a field split, not a new mechanism: the session row's `shard` is the
+  SOCKET shard and does NOT move (the first cut moved it and re-measured the
+  same 140/160), the row gains `owner`/`handed_from` via
+  `LoginService.note_handoff`, and `CoordinatorService.delivery_shard_for` is
+  ONE ladder for one question -- session row -> socket shard learned from the
+  shard's own `roster_add` -> roster owner -- which routing uses. After it:
+  160/160 and 159/159, 0 dups, 0 gaps, 0 reorder across 8 live handoffs.
+  `test_session_follows_handoff` + the probe's `--require-handoff` (a case that
+  cannot pass when no handoff landed) are the gates. Two seams left open and
+  named: the CONNECTION still does not migrate, and with churn on a shard's
+  `player_count` is a socket count while a handoff adjusts the roster count, so
+  the handoff case runs `CHURN=0` until a connection handover reconciles them.
+
 - **A durable store is `user://`, so ask WHO MAY WRITE the row, not how
   valuable it is.** `DURABLE_STORES` means "snapshot to a file the player owns"
   (IndexedDB on web, a JSON file on desktop). That is right for a row the
@@ -818,6 +855,20 @@ next to a styled one. The audit and the migration ladder live in
   bodies: the town roster is authored in metres on the 20 km sphere, so on a
   100 m globe it lands ~600 m out and measures 82-140 deg off a radial it does
   not stand on. Stage a body where the world really seats it.
+  Round 125 RETIRED THE BENCH: `data/worlds/world_bench.tres` (a DEV_ONLY 100 m
+  record) was a probe stage, not a world, and it is deleted. A 100 m stage is a
+  FIXTURE a test authors for itself (`test_village_frames` installs its own
+  paving; `test_keyboard_loop` boots the unnamed natural shell), and content
+  probes boot the SHIPPED record (`probe_starter_village` -> `world_main` at
+  20 km, 82 checks, the capitol quarters really build). Two laws came with it:
+  **a global position is not a radius at planet scale** -- the floating origin
+  translates `world_root`, so measure from `planet_center`
+  (`house.global_position - pc`), which the bench probe only got away with
+  because the 100 m shift was zero; and **a leaf's declaration moves with its
+  record** -- the bench left `gen-relations.mjs`, `relations.json`,
+  `leaf_manifest.json` and the `godot_data.json` mirror, and the codex counts
+  (records 1731, edges 7165, orphans/leaves 107) with their shas were re-pinned
+  in the same change.
   Round 120 also settled WHERE a planet frame comes from: presence, never value.
   The old laws treated `planet_center == Vector3.ZERO` as "no planet frame", so
   on a globe whose centre IS the origin (the 1200 m moon, the 100 m bench) every

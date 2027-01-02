@@ -14,6 +14,7 @@ extends SceneTree
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
 const DurableRestart = preload("res://tests/durable_restart.gd")
 const BanAuthority = preload("res://core/admin/ban_authority.gd")
+const CharacterDataScript = preload("res://core/schemas/character_data.gd")
 
 const ACCOUNT := "acct_ban_receipt"
 const ACCOUNT_B := "acct_ban_bystander"
@@ -444,6 +445,10 @@ func _run_tempban_command() -> String:
 	if _acct.get_character(char_id).is_empty():
 		if not _acct.link_character(char_id, acct_id, {"name": "Warden Ban", "class_id": "gm_human"}):
 			return "could not seed the staff character %s" % char_id
+	# The ladder reads TWO keys: the account level AND the session book
+	# (WardGateService's rider rows). A command dispatched with no body in
+	# world is refused by name -- so the staff body is seated before it types.
+	_enter_world(char_id, "gm_human", "Warden Ban")
 	var target := "char_ban_tempban_target"
 	_fw.lift_ban(target)
 	var res: Dictionary = _admin.execute_command("tempban", [target, "2h", "receipt", "reason"], char_id)
@@ -458,7 +463,8 @@ func _run_tempban_command() -> String:
 	if _acct.get_account("acct_ban_plain").is_empty():
 		_acct.create_account("acct_ban_plain")
 	if _acct.get_character(plain).is_empty():
-		_acct.link_character(plain, "acct_ban_plain", {"name": "Plain Ban", "class_id": "warrior"})
+			_acct.link_character(plain, "acct_ban_plain", {"name": "Plain Ban", "class_id": "warrior"})
+	_enter_world(plain, "warrior", "Plain Ban")
 	var plain_target := "char_ban_tempban_plain_target"
 	_fw.lift_ban(plain_target)
 	var refused: Dictionary = _admin.execute_command("tempban", [plain_target, "2h", "nope"], plain)
@@ -469,6 +475,15 @@ func _run_tempban_command() -> String:
 	_fw.lift_ban(target)
 	return ""
 
+
+
+## Seat one body in the session book the ladder reads. A live staff body is in
+## world before it can type, so the fixture enters it the same way the game does.
+func _enter_world(player_id: String, class_id: String, display_name: String) -> void:
+	var gm = root.get_node_or_null("GameManager")
+	if gm == null or not gm.has_method("notify_player_entered_world"):
+		return
+	gm.notify_player_entered_world(player_id, CharacterDataScript.new("human", class_id, display_name))
 
 ## LEG 15 -- how long a ban takes to reach a session that is already in world.
 ## A ban written by ANOTHER process cannot touch this peer table directly, so

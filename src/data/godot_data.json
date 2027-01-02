@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2027-01-01T23:13:10.340Z",
+  "lastSyncedAt": "2027-01-01T23:58:09.184Z",
   "counts": {
     "accessories": 54,
     "achievements": 40,
@@ -28,7 +28,7 @@
     "items": 36,
     "landmarks": 15,
     "loot_tables": 30,
-    "lore_sources": 20,
+    "lore_sources": 27,
     "mail_posts": 14,
     "models": 120,
     "mounts": 11,
@@ -61,7 +61,7 @@
     "weather_events": 5,
     "world_bosses": 5,
     "world_content": 5,
-    "worlds": 4,
+    "worlds": 3,
     "zones": 20
   },
   "vocab": {
@@ -2912,10 +2912,6 @@
       {
         "record": "titles/title_veteran.tres",
         "reason": "code-owned: PlayerManager.level_up -> TitleService._grant_level_titles grants LEVEL-method titles at unlock_level 50 (core/services/title_service.gd); no data record points at it"
-      },
-      {
-        "record": "worlds/world_bench.tres",
-        "reason": "DEV_ONLY 100 m test bench: WorldService._bind_registry_seed calls WorldRegistry.load_worlds, which scans data/worlds at boot; GlobeWorld._world_data reads it when a test boots world id 'bench' (content_world points at main and no data record targets it)"
       }
     ],
     "virtualFamilies": {
@@ -29879,6 +29875,27 @@
       "_sourceFile": "game/data/lore_sources/lore_emberreach_arch_boundary.tres",
       "_scriptClass": "LoreSourceData"
     },
+    "lore_gloamwood_meadow_stile": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_gloamwood_meadow_stile",
+      "display_name": "Boundary Stone at Gloamwood Meadow",
+      "kind": "plaque",
+      "zone_id": "zone_forest_meadow",
+      "landmark_id": "landmark_gloamwood_meadow",
+      "quest_id": "",
+      "npc_id": "npc_gloamwood_woodcutter",
+      "faction_id": "",
+      "body": "The boundary stone at Gloamwood Meadow was raised where the hand-cleared grass meets the treeline, and the thistle cut into its face marks how far the axes have held. Edda, the Woodcutter, sets a fresh lantern on the stone each morning and leaves before dusk, when the grey wolves begin hunting in packs along the shade. Thistle boars root through the ferns beneath the split rail and break the young ash, and the marks on the stone show where they pushed the treeline back. The meadow is safe ground, but the Bloom moves faster than any axe when warm rain falls on the forest edge. Read the plaque before the mist thickens, and stay on the path after the light goes grey.",
+      "world_offset": {
+        "x": 2.2,
+        "y": 0,
+        "z": 1.4
+      },
+      "_sourceFile": "game/data/lore_sources/lore_gloamwood_meadow_stile.tres",
+      "_scriptClass": "LoreSourceData"
+    },
     "lore_gloamwood_woodcutter_log": {
       "script": {
         "_extResource": "1"
@@ -29919,6 +29936,27 @@
       "_sourceFile": "game/data/lore_sources/lore_gull_island_cairn_plaque.tres",
       "_scriptClass": "LoreSourceData"
     },
+    "lore_gull_island_survey_cairn": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_gull_island_survey_cairn",
+      "display_name": "Survey Cairn Plaque on Gull Island",
+      "kind": "plaque",
+      "zone_id": "zone_gull_island",
+      "landmark_id": "landmark_gull_island",
+      "quest_id": "",
+      "npc_id": "npc_gull_cairn_watcher",
+      "faction_id": "",
+      "body": "The survey cairn on Gull Island was raised by the Skyward Concord when the strait was first charted, and its mast marker still answers the highest rise on the plateau. Nessa, the Cairn Watcher, climbs to the stack each season to read the shoals and mend the frayed survey rope with kelp fiber from the gulls' own leavings. The cliff gulls steal the bright markers from the stones, and a nestmaw has claimed the top of the stack for its hoard. Corin, the Moor Keeper, keeps the moor pin below and warns every crew where the black sand gives way to old lava. Read the plaque, leave the cairn stones where they stand, and mind the gulls on the cliff face.",
+      "world_offset": {
+        "x": 4.4,
+        "y": 0,
+        "z": 2.4
+      },
+      "_sourceFile": "game/data/lore_sources/lore_gull_island_survey_cairn.tres",
+      "_scriptClass": "LoreSourceData"
+    },
     "lore_haven_hull_notice": {
       "script": {
         "_extResource": "1"
@@ -29937,6 +29975,48 @@
         "z": 10
       },
       "_sourceFile": "game/data/lore_sources/lore_haven_hull_notice.tres",
+      "_scriptClass": "LoreSourceData"
+    },
+    "lore_haven_shore_first_stone": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_haven_shore_first_stone",
+      "display_name": "The First Stone of Haven",
+      "kind": "plaque",
+      "zone_id": "zone_village_center",
+      "landmark_id": "landmark_haven_shore",
+      "quest_id": "",
+      "npc_id": "npc_haven_hull_keeper",
+      "faction_id": "",
+      "body": "The first stone of Haven marks the level shore where every tablet-bearer lands, and its tablet faces the water so the village sees who walks up from the strand. Tamsin, the Hull Keeper, keeps the stone swept and relights the brazier on its landing when the bay wind tears the flame sideways. The great fallen limb over the plaza still shifts with the weather, and the posts beside the stone carry the same rope the harbor crew uses to steady a load. The Human Alliance counts this shore as its starting ground, and the tablet names no owner, only the duty to mend what the old machine left broken. Read the stone before you climb into the square, and give the hull a wide berth while the rib timber dries.",
+      "world_offset": {
+        "x": 14.2,
+        "y": 0,
+        "z": 20.4
+      },
+      "_sourceFile": "game/data/lore_sources/lore_haven_shore_first_stone.tres",
+      "_scriptClass": "LoreSourceData"
+    },
+    "lore_high_tarn_spill_weir": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_high_tarn_spill_weir",
+      "display_name": "Stair Cairn Plaque at the High Tarn",
+      "kind": "plaque",
+      "zone_id": "zone_dark_highlands",
+      "landmark_id": "landmark_high_tarn",
+      "quest_id": "",
+      "npc_id": "npc_highlands_stair_keeper",
+      "faction_id": "",
+      "body": "The spill weir at the High Tarn catches the snowmelt that drains down from the mountain bowl and lets it fall toward the plains in a measured run. Ysolde, the Stair Keeper, tends the dark stone stack beside the channel and sends word down the long stair whenever the cairn road bends out of true. The Akkan clans light embers in the niches at night, and the old blood expects every ash cairn on the climb to stand straight. Wolves have been pulling the cairns down to reach the offerings beneath them, and the snow crusts over the weir lip before the wind scours it clean. Read the plaque, keep the melt channel clear, and follow the stone stair back down to the lit holds.",
+      "world_offset": {
+        "x": 2,
+        "y": 0,
+        "z": 3
+      },
+      "_sourceFile": "game/data/lore_sources/lore_high_tarn_spill_weir.tres",
       "_scriptClass": "LoreSourceData"
     },
     "lore_jungle_shrine_foundation": {
@@ -30000,6 +30080,27 @@
       "_sourceFile": "game/data/lore_sources/lore_meadowhaven_field_notes.tres",
       "_scriptClass": "LoreSourceData"
     },
+    "lore_nexus_central_gate_plaque": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_nexus_central_gate_plaque",
+      "display_name": "Old-World Gate Plaque at Nexus Central",
+      "kind": "plaque",
+      "zone_id": "zone_nexus_central",
+      "landmark_id": "landmark_nexus_central",
+      "quest_id": "",
+      "npc_id": "npc_nexus_quartermaster",
+      "faction_id": "",
+      "body": "The old-world gate at Nexus Central frames the plaza where the Convergence's own city stands, its conduit lines still humming beneath the ancient paving. The Synthetic Collective tends these halls and treats every waking machine as kin, while Human Alliance crafters and salvagers trade beside the Skill Academy and the armory. Unit Seven, the Nexus Quartermaster, keeps the relay keys and the gantry post, and the Concord Herald writes every sealed deed into the pillar's ledger. The gate lamps flicker between teal and amber when the old grid stirs, and the machine ribs above throw long shadows over the stalls. Read the plaque before you cross the threshold, and ask what the Convergence built before you add a line of your own.",
+      "world_offset": {
+        "x": 35,
+        "y": 0,
+        "z": 21.2
+      },
+      "_sourceFile": "game/data/lore_sources/lore_nexus_central_gate_plaque.tres",
+      "_scriptClass": "LoreSourceData"
+    },
     "lore_nexus_central_pillar": {
       "script": {
         "_extResource": "1"
@@ -30018,6 +30119,27 @@
         "z": -13
       },
       "_sourceFile": "game/data/lore_sources/lore_nexus_central_pillar.tres",
+      "_scriptClass": "LoreSourceData"
+    },
+    "lore_novo_concord_strand_ledger": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_novo_concord_strand_ledger",
+      "display_name": "Concord Waterfront Plaque",
+      "kind": "plaque",
+      "zone_id": "zone_starter_plains",
+      "landmark_id": "landmark_novo_concord",
+      "quest_id": "",
+      "npc_id": "npc_concord_herald",
+      "faction_id": "",
+      "body": "The Concord waterfront plaque stands on the city strand across the cove from Haven, where the monolith crowns the shore and the cart road ends at the water. The Concord Herald keeps a ledger of deeds at the pillar and writes each bargain down the same way, whether a Human Alliance crafter or a Synthetic salvager struck it. The inscription here repeats the first line of that ledger: a record of stone outlasts a promise spoken over ale. The pier below carries the Haven Ferry and the bay opens toward the island, while the old machine ribs arch over the roofs behind. Read the plaque before you walk up to the pillar, and bring a deed worth sealing rather than a story about one.",
+      "world_offset": {
+        "x": -25.6,
+        "y": 0,
+        "z": 19.4
+      },
+      "_sourceFile": "game/data/lore_sources/lore_novo_concord_strand_ledger.tres",
       "_scriptClass": "LoreSourceData"
     },
     "lore_root_camp_hearth_note": {
@@ -30099,6 +30221,27 @@
         "z": -13
       },
       "_sourceFile": "game/data/lore_sources/lore_sundered_sea_wreck_log.tres",
+      "_scriptClass": "LoreSourceData"
+    },
+    "lore_sundered_strait_tide_beacon": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_sundered_strait_tide_beacon",
+      "display_name": "Tide Beacon Chart at the Sundered Strait",
+      "kind": "plaque",
+      "zone_id": "zone_sundered_sea",
+      "landmark_id": "landmark_sundered_strait",
+      "quest_id": "",
+      "npc_id": "npc_sundered_wreck_diver",
+      "faction_id": "",
+      "body": "The tide beacon on the Sundered Strait marks the channel where the deep water cuts between the mainland and Gull Island and the barque run crosses on its schedule. Corwin, the Wreck Diver, reads the water from this deck each low tide, when the ribs of the Broken Keel show through the shoal. The tidecursed swimmers circle the wreck below, and Mag the Salvor will not book another dive until the shoal is called open. The beacon lamp burns amber over the ford and the teal channel panel turns with the barque's mark, so a crew can find the wet crossing in fog. Read the chart, keep your footing on the wet boards, and never swim the shoal alone.",
+      "world_offset": {
+        "x": 1.4,
+        "y": 6.85,
+        "z": 0.9
+      },
+      "_sourceFile": "game/data/lore_sources/lore_sundered_strait_tide_beacon.tres",
       "_scriptClass": "LoreSourceData"
     },
     "lore_swamp_causeway_note": {
@@ -62400,30 +62543,6 @@
     }
   },
   "worlds": {
-    "bench": {
-      "script": {
-        "_extResource": "1"
-      },
-      "id": "bench",
-      "display_name": "The Bench",
-      "kind": 0,
-      "offline": 2,
-      "parent_world": "",
-      "radius_m": 100,
-      "gravity_force": 20,
-      "has_atmosphere": true,
-      "orbit_radius_m": 0,
-      "orbit_period_days": 0,
-      "orbit_phase_rad": 0,
-      "orbit_inclination_rad": 0,
-      "lore": "The prototype scale the village is measured on: a hundred-metre globe whose paving is authored wide enough to carry the plaza frame. A shrine on a marble, not a planet.",
-      "terrain_backend_id": "sundered",
-      "content_world": "main",
-      "plaza_flat_ang": 1.1,
-      "plaza_flat_full_ang": 0.66,
-      "_sourceFile": "game/data/worlds/world_bench.tres",
-      "_scriptClass": "WorldData"
-    },
     "main": {
       "script": {
         "_extResource": "1"

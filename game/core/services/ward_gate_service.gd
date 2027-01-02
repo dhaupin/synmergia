@@ -99,6 +99,58 @@ func gate_open_for(player_id: String, gate) -> bool:
 	return true
 
 
+## The key signals a rider holds for a named gate, LEG BY LEG: `role` is the
+## role truth, `mounts` every token mount, `items` every token item. A leg
+## with no keys authored reads TRUE (no key required), which is the same
+## reading `gate_open_for` makes. This is the one place key truth is resolved;
+## a caller that needs a rung rather than a verdict (AdminRank) asks this
+## instead of re-resolving roles and mounts itself.
+func keys_held(player_id: String, gate_id: String) -> Dictionary:
+	var closed := {"role": false, "mounts": false, "items": false}
+	var gate = DataService.get_gate(gate_id) if DataService != null else null
+	if gate == null:
+		return closed
+	var mounts := true
+	for mount_id in gate.key_mount_ids:
+		if RideService == null or not RideService.owns_mount(player_id, str(mount_id)):
+			mounts = false
+			break
+	var items := true
+	for item_id in gate.key_items:
+		if not _holds_item(player_id, str(item_id)):
+			items = false
+			break
+	return {
+		"role": _has_role(player_id, int(gate.key_role)),
+		"mounts": mounts,
+		"items": items,
+	}
+
+
+## The gate that OPENS a named door (`WardGateData.opens`). A door asks by its
+## own name, so the data's `opens` list is the wiring rather than a comment --
+## a door that hardcodes a gate id makes the list decorative.
+func gate_for_door(door: String) -> Resource:
+	var door_name := door.strip_edges()
+	if door_name == "" or DataService == null:
+		return null
+	var gates: Dictionary = DataService.get_all_gates()
+	for gate_id in gates.keys():
+		var gate = gates[gate_id]
+		if gate != null and gate.opens.has(door_name):
+			return gate
+	return null
+
+
+## The door's verdict. An unknown door is CLOSED (never defaulted open).
+func can_enter(player_id: String, door: String) -> bool:
+	var gate = gate_for_door(door)
+	if gate == null:
+		GameLog.warn("WardGateService: no gate opens the door: " + str(door))
+		return false
+	return gate_open_for(player_id, gate)
+
+
 ## The hard gate: opens only when every key signal matches.
 func can_open(player_id: String, gate_id: String) -> bool:
 	var gate = DataService.get_gate(gate_id) if DataService != null else null

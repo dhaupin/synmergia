@@ -15,6 +15,7 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T168-SYN-12TKW | EXPERIENCES: the processor owns the premium amount -- a complete states it, a mismatch is refused | done | SYN-openhands | 2026-12-31 | #528 |
 | T169-SYN-12TKW | ART: probe_placeable_stations went red in #525 -- the placed bench's Craft press and the mount law | done | - | 2026-12-31 | #528 #523 |
 | T170-SYN-12TKW | EXPERIENCES: give sessions a consumer -- the reconnect registry | done | SYN-openhands | 2026-12-31 | #529 |
+| T171-SYN-GR90X | WORLD: The Bench world is retired -- a 100 m stage is a fixture, not a world record | done | SYN-openhands | 2027-01-01 | #550 |
 | T172-SYN-G1C90 | SECURITY: the moderation brain is off -- AutoResponse is disabled by default, so a cheat detection counts nothing, alerts no moderator and bans nobody | todo | - | 2027-01-01 | #482 |
 | T0G06T-SYN-2MQPM | WORLD: housing, mail, quests and title IDs -- every system already has a row, a service and a test | done | world-freebuff | 2026-12-31 | #492 |
 | T0G06T-SYN-7JY32 | DATA: dead content and honest reachability -- every quest, item, recipe and gate reaches a door that reads its own fields | done | data-buffy | 2026-12-31 | #496 |
@@ -51,5 +52,8 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G2JK-SYN-AKY2C | ART: glider_storm_spine reaches a door, priced as the fastest wing | done | art-openhands | 2027-01-01 | #547 |
 | T0G2JK-SYN-CFV2G | ART: the wing silhouette brief -- span and lift carry identity | done | art-openhands | 2027-01-01 | #547 |
 | T0G2JK-SYN-XANEQ | ART: six wing icons, one per glider record, in the mount icon surface | done | art-openhands | 2027-01-01 | #547 |
+| T0G2JW-SYN-HAZST | EXPERIENCES: the admin model -- three ranks, and every privileged power behind a logged-in GM-class body | done | SYN-openhands | 2027-01-01 | #549 |
 | T0G2M0-SYN-NV43D | EXPERIENCES: the web admin dashboard rebuilt on the real ladder -- Guide/GM/Admin from #549, the GM-class body, the Skywarden and the owner key, and the real server commands | todo | - | 2027-01-01 | #549 #551 |
+| T0G2MM-SYN-TVBTF | SCALE: the session follows a handed-off player (stream, sequence, state) | done | SYN-openhands | 2027-01-01 | #554 |
 | T0G2NX-SYN-NRNH2 | WORLD: natural continents through a pure coastline layer | in progress | world-freebuff | 2027-01-01 | - |
+| T0G2Q2-SYN-98ZH3 | CI: a superseded run reads CANCELLED, not a failed gate | done | SYN-openhands | 2027-01-01 | #555 |

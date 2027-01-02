@@ -1146,6 +1146,17 @@ func _run() -> void:
 	_check(lore_sources.size() >= 14, "lore sources load", str(lore_sources.size()))
 	var lmisses := _lore_problems(lore_sources, zones, landmarks, bl)
 	_check(lmisses.is_empty(), "every lore source reaches a readable door at its zone or its landmark", str(lmisses))
+	var named_landmarks := ["landmark_haven_shore", "landmark_gloamwood_meadow", "landmark_gull_island", "landmark_high_tarn", "landmark_sundered_strait", "landmark_novo_concord", "landmark_nexus_central"]
+	var no_builder: Array = []
+	for nid in named_landmarks:
+		if bl == null or str(bl.kind_for_landmark(str(nid))) == "":
+			no_builder.append(str(nid))
+	_check(no_builder.is_empty(), "the seven placed named landmarks each have a world structure builder", str(no_builder))
+	var dropped_built: Array = []
+	for did in ["landmark_home_ring", "landmark_deep_root"]:
+		if bl != null and str(bl.kind_for_landmark(str(did))) != "":
+			dropped_built.append(str(did))
+	_check(dropped_built.is_empty(), "Home Ring (a band) and Deep Root (whole underworld) stay out of the structure set deliberately", str(dropped_built))
 	var globe_src := FileAccess.get_file_as_string("res://scenes/worlds/globe_world.gd")
 	_check(globe_src.contains("_spawn_landmark_lore_prop") and globe_src.contains("src.landmark_id"),
 		"the globe's readable door seats a landmark lore source at its landmark")
@@ -1161,12 +1172,21 @@ func _run() -> void:
 	var wrong_kind = LoreSourceDataScript.new()
 	wrong_kind.id = "lore_control_not_a_site"
 	wrong_kind.zone_id = "zone_gull_island"
-	wrong_kind.landmark_id = "landmark_gull_island"
+	wrong_kind.landmark_id = "landmark_home_ring"
 	wrong_kind.display_name = "Control"
 	wrong_kind.kind = "note"
 	wrong_kind.body = "Control text."
 	var lctl2 := _lore_problems([wrong_kind], zones, landmarks, bl)
-	_check(not lctl2.is_empty(), "NEGATIVE lore: a landmark the world does not build cannot carry a readable", str(lctl2))
+	_check(not lctl2.is_empty() and str(lctl2).contains("has no world structure builder"), "NEGATIVE lore: a landmark the world does not build cannot carry a readable", str(lctl2))
+	var world_level = LoreSourceDataScript.new()
+	world_level.id = "lore_control_world_level"
+	world_level.zone_id = "zone_deep_root_camp"
+	world_level.landmark_id = "landmark_deep_root"
+	world_level.display_name = "Control"
+	world_level.kind = "note"
+	world_level.body = "Control text."
+	var lctl3 := _lore_problems([world_level], zones, landmarks, bl)
+	_check(not lctl3.is_empty() and str(lctl3).contains("landmark_deep_root"), "NEGATIVE lore: the world-level Deep Root is not a placed readable site", str(lctl3))
 
 	_completed = true
 	_check(_check_count >= 20, "the gate ran enough checks", str(_check_count))

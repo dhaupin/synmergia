@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_novo_concord_strand_ledger"
+display_name = "Concord Waterfront Plaque"
+kind = "plaque"
+zone_id = "zone_starter_plains"
+landmark_id = "landmark_novo_concord"
+quest_id = ""
+npc_id = "npc_concord_herald"
+faction_id = ""
+body = "The Concord waterfront plaque stands on the city strand across the cove from Haven, where the monolith crowns the shore and the cart road ends at the water. The Concord Herald keeps a ledger of deeds at the pillar and writes each bargain down the same way, whether a Human Alliance crafter or a Synthetic salvager struck it. The inscription here repeats the first line of that ledger: a record of stone outlasts a promise spoken over ale. The pier below carries the Haven Ferry and the bay opens toward the island, while the old machine ribs arch over the roofs behind. Read the plaque before you walk up to the pillar, and bring a deed worth sealing rather than a story about one."
+world_offset = Vector3(-25.6, 0, 19.4)
