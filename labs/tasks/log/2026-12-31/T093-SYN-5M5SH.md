@@ -35,4 +35,4 @@ CI failed on legs E and F, six local RNG seeds passed at 5x, and frame-clock dri
 under `max_physics_steps_per_frame` was suspected. The failure reproduces solo at
 1x and the probe shows friendly fire; the 1x clock stays.
 
-Report: [`labs/reports/T093-SYN-5M5SH_LOAD_SENSITIVE_TEST_FLAKES.md`](../../reports/T093-SYN-5M5SH_LOAD_SENSITIVE_TEST_FLAKES.md).
+Report: [`labs/reports/T093-SYN-5M5SH_LOAD_SENSITIVE_TEST_FLAKES.md`](../../../reports/T093-SYN-5M5SH_LOAD_SENSITIVE_TEST_FLAKES.md).

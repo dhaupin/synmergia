@@ -38,6 +38,6 @@ p99 patched to 900 still FAIL, naming shard_1. The plan job's "is the soak
 owed" regex now also matches the harness support files it failed to name.
 Gates: `test_shard_client_capacity` 38 legs, `--set smoke --set net` 80/0,
 `--lint-sets` OK, tasks gate PASS. Report:
-[labs/tasks/reports/T0G08Q-SYN-6515B_SOAK_CAP_P99.md](../reports/T0G08Q-SYN-6515B_SOAK_CAP_P99.md).
+[labs/tasks/reports/T0G08Q-SYN-6515B_SOAK_CAP_P99.md](../../reports/T0G08Q-SYN-6515B_SOAK_CAP_P99.md).
 
 PR #497 into `cairn`; changelog `changelog.d/497-soak-cap-p99.md`.

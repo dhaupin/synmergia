@@ -105,6 +105,55 @@ def write_index(day: str, check: bool) -> bool:
     return True
 
 
+LINK_RE = re.compile(r"\]\(([^)\s]+)\)")
+
+
+def relink_one_level(text: str) -> str:
+    """Push every relative link down one directory.
+
+    A round used to live at `log/<date>.md` and now lives at
+    `log/<date>/<round>.md`, so `../../reports/x.md` (which resolved to
+    `labs/tasks/reports/x.md` from the day file) has to become
+    `../../../reports/x.md`. Absolute paths, schemes and bare anchors are left
+    alone: they do not depend on where the file sits.
+    """
+
+    def shift(match: re.Match[str]) -> str:
+        target = match.group(1)
+        if target.startswith(("#", "/")) or re.match(r"^[a-z][a-z0-9+.-]*:", target, re.I):
+            return match.group(0)
+        if target.startswith("../"):
+            return f"](../{target})"
+        return f"](../{target.lstrip('./')})"
+
+    return LINK_RE.sub(shift, text)
+
+
+def fix_links(dry_run: bool) -> int:
+    """Repair round files whose relative links still point at the old depth."""
+    changed = 0
+    for path in sorted(LOG.glob("*/*.md")):
+        text = path.read_text(encoding="utf-8")
+        fixed = text
+        for match in LINK_RE.finditer(text):
+            target = match.group(1)
+            if target.startswith(("#", "/")) or re.match(r"^[a-z][a-z0-9+.-]*:", target, re.I):
+                continue
+            if (path.parent / target).exists():
+                continue
+            deeper = "../" + target
+            if (path.parent / deeper).exists():
+                fixed = fixed.replace(f"]({target})", f"]({deeper})")
+        if fixed != text:
+            changed += 1
+            if dry_run:
+                print(f"  {path.relative_to(ROOT)}")
+            else:
+                path.write_text(fixed, encoding="utf-8")
+    print(f"tasks_log: {'would relink' if dry_run else 'relinked'} {changed} round file(s)")
+    return 0
+
+
 def split_day(day: str, dry_run: bool, force: bool = False) -> int:
     source = LOG / f"{day}.md"
     if not source.is_file():
@@ -129,7 +178,7 @@ def split_day(day: str, dry_run: bool, force: bool = False) -> int:
         while candidate in written:
             candidate, bump = f"{slug}-{bump}", bump + 1
         written.append(candidate)
-        payload = f"# {heading}\n\n{body}\n" if body else f"# {heading}\n"
+        payload = relink_one_level(f"# {heading}\n\n{body}\n" if body else f"# {heading}\n")
         target = directory / f"{candidate}.md"
         if dry_run:
             print(f"  {target.relative_to(ROOT)}  ({len(payload)} bytes)")
@@ -159,7 +208,7 @@ def append_round(key: str, title: str, day: str, body: str) -> int:
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="Round notes: a file per round, a generated day index.")
-    parser.add_argument("command", choices=["split", "index", "append"])
+    parser.add_argument("command", choices=["split", "index", "append", "relink"])
     parser.add_argument("--date")
     parser.add_argument("--all", action="store_true")
     parser.add_argument("--check", action="store_true")
@@ -172,6 +221,9 @@ def main(argv: list[str]) -> int:
     if args.command == "append":
         day = args.date or dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
         return append_round(args.key, args.title, day, sys.stdin.read())
+
+    if args.command == "relink":
+        return fix_links(args.dry_run)
 
     if args.command == "split":
         days: list[str] = []

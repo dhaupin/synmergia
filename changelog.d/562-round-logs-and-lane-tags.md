@@ -18,3 +18,5 @@ them (one round conflicted four times in a day). A round is now one file under
   directories. The store's own check refuses the tagged form in `SYN.md` on the
   pinned CLI (`wrong-lane`); the rule that a key may sit in its root lane's file
   is carried upstream in `dhaupin/appstruct`.
+
+A round moved one directory deeper, so every relative link inside it did too: 131 of them broke across 121 round files (`Docs Link Gate`). `split` now shifts links as it writes and `relink` repairs what is on disk, so `Markdown links OK (1129 files)`.

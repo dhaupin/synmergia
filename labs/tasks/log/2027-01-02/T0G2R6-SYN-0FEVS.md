@@ -26,3 +26,14 @@ shape the CLI already parses, with the tag a WORD. The store's own check still
 refuses a tagged key in `SYN.md` as `wrong-lane` on the pinned 0.5.0, so rows
 switch when the appstruct rule lands (a key's lane may be its file's lane plus a
 declared tag). `scripts/task_ids.py` already accepts the tagged form.
+
+**The conversion broke 131 relative links, and the docs gate caught it.** A round
+used to sit at `log/<date>.md` and now sits at `log/<date>/<round>.md`, one
+directory deeper, so `../../reports/T040-SYN-0PKXD_AAA_POLISH.md` (which resolved
+to `labs/tasks/reports/...` from the day file) pointed at nothing. `Docs Link
+Gate` reported all 131 across 121 round files. `tasks_log.py` now owns the fix in
+two places: `split` shifts every relative link down one level as it writes a
+round (so a merge that appends to a dated file and is re-split cannot reintroduce
+them), and `relink` repairs what is already on disk by the honest test -- rewrite
+a target only when it does not resolve and `../` + target does. Result:
+`Markdown links OK (1129 files)`, 0 broken.
