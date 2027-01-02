@@ -1,0 +1,48 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "home_ring_pass_keeper_talk"
+npc_id = "npc_home_ring_pass_keeper"
+display_name = "Halli, the Pass Keeper"
+nodes = [
+    {
+        "speaker": "Pass Keeper",
+        "text": "The notch takes the wind hard and the stacked stones hold it. I am Halli, and I keep the Pass Cairn on the Home Ring.",
+        "choices": [
+            {"text": "Why does the Pass Cairn matter?", "next_node": 1},
+            {"text": "What should I look for at the Pass Cairn?", "next_node": 2},
+            {"text": "What do you need of me?", "next_node": 3},
+            {"text": "I will read the Pass Cairn at the Home Ring pass. (Accept)", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_home_ring_pass_walk"}}, {"text": "I have read it. (Complete)", "next_node": 3, "action_type": 2, "action_data": {"quest_id": "quest_home_ring_pass_walk"}}, {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Pass Keeper",
+        "text": "The Pass Cairn marks the eastern notch of the Home Ring, where the stacked stones turn and the road begins the climb down windward. We keep the cairns standing because they mark the road.",
+        "place_id": "zone_dark_highlands",
+        "choices": [
+            {"text": "What should I look for at the Pass Cairn?", "next_node": 2},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Pass Keeper",
+        "text": "Look for the Pass Cairn where the road turns at the notch. Read the stones before the wind moves them.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Pass Keeper",
+        "text": "Read the Pass Cairn at the Home Ring pass, then come back and tell me the road still has its mark.",
+        "quest_states": {"quest_id": "quest_home_ring_pass_walk", "before": "Read the Pass Cairn at the Home Ring pass, then come back and tell me the road still has its mark.", "read": "You have read the Pass Cairn. It does not measure the road, does it -- tell me what the stones were set to count.", "done": "The water was counted before anyone asked who it belonged to. The cairns at the pass were set to mark that debt, not the road."},
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

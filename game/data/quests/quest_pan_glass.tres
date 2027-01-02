@@ -17,6 +17,7 @@ objectives = [{"id": "walk_the_pans", "type": 4, "target": "zone_sun_pans", "cou
 rewards = [{"type": "gold", "id": "", "quantity": 220}, {"type": "experience", "id": "", "quantity": 500}]
 gold_reward = 220
 xp_reward = 500
+completion_reaction = "The hounds are down and the pan is glass to the horizon. The merchant listens. \"Heat cracks the salt into sheets. Somebody counted the cracks in the old days, and left the tally on the stones.\""
 next_quest_id = "quest_salt_line"
 icon_path = "res://icons/quests/tideline.png"
 map_marker = "explore"

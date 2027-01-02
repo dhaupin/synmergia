@@ -18,5 +18,6 @@ objectives = [{"id": "kill_wolves", "type": 0, "target": "Wolf", "count": 10}]
 rewards = [{"type": "gold", "id": "", "quantity": 100}, {"type": "experience", "id": "", "quantity": 150}, {"type": "item", "id": "item_gear_cloak_canon", "quantity": 1}]
 gold_reward = 100
 xp_reward = 150
+completion_reaction = "Ten wolves down and proof in hand. The elder counts them. \"The pack came down when the treeline thinned. The old books called this meadow safe ground. We are still keeping the survey's word.\""
 icon_path = "res://icons/quests/wolf_hunt.png"
 map_marker = "kill"

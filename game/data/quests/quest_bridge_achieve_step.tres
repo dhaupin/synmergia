@@ -17,5 +17,6 @@ objectives = [{"id": "achieve_first_blood", "type": 10, "target": "first_blood",
 rewards = [{"type": "gold", "id": "", "quantity": 50}, {"type": "experience", "id": "", "quantity": 70}]
 gold_reward = 50
 xp_reward = 70
+completion_reaction = "The Concord's ledger has a new line, and your name sits under it. The old world kept every bargain on stone. The Concord has kept the habit."
 icon_path = "res://icons/quests/arena_trial.png"
 map_marker = "kill"

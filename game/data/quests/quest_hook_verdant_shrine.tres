@@ -20,6 +20,6 @@ objectives = [{"id": "read_foundation_plaque", "type": 4, "target": "lore_jungle
 rewards = [{"type": "gold", "id": "", "quantity": 60}, {"type": "experience", "id": "", "quantity": 150}]
 gold_reward = 60
 xp_reward = 150
-completion_reaction = "The foundation plaque is legible again, and the old cut stones are counted."
+completion_reaction = "The foundation plaque is legible again. The Convergence never finished a temple; someone kept building after the Silence."
 icon_path = "res://icons/quests/waypoint.png"
 map_marker = "explore"

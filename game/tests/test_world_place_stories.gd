@@ -486,8 +486,8 @@ func _run() -> void:
 		if not nworld.is_empty() and nworld != "main":
 			continue
 		placed_npcs.append(npc)
-	_check(placed_npcs.size() == 55,
-		"fifty-five offering NPC records belong to main-world zones", "%d records" % placed_npcs.size())
+	_check(placed_npcs.size() == 58,
+		"fifty-eight offering NPC records belong to main-world zones", "%d records" % placed_npcs.size())
 	var resident_specs := {}
 	for spec in RESIDENT_SPEAKERS:
 		var rid := str(spec.npc)

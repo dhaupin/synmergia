@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="NPCData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "npc_deep_root_cistern_keeper"
+role_title = "Cistern Keeper"
+faction_id = "faction_neutral"
+model_id = "npc_merchant_general"
+icon_path = "res://icons/npcs/merchant_general.png"
+display_name = "Neru, the Cistern Keeper"
+description = "He keeps the rim of the Glow Cistern swept so the glow tide can be read against the marker stone."
+level = 1
+faction = "friendly"
+scene_path = "res://scenes/npcs/merchant_general.tscn"
+greeting = "The Glow Cistern catches the tide the wall spills, and I keep the rim swept. I am Neru."
+farewell = "Leave the dish and its water clear for those who follow."
+location_type = 1
+buy_multiplier = 0.5
+sell_multiplier = 1.0
+spawn_offset = Vector3(2, 0, -10)
+zone_id = "zone_deep_root_camp"
+includes = [
+  {"type": "dialogue", "dialogue_id": "deep_root_cistern_keeper_talk"},
+  {"type": "quest", "quest_ids": ["quest_deep_root_cistern_walk"]}
+]

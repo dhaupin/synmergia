@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2027-01-02T08:53:37.837Z",
+  "lastSyncedAt": "2027-01-02T11:21:15.988Z",
   "counts": {
     "accessories": 54,
     "achievements": 40,
@@ -13,7 +13,7 @@
     "content_packs": 2,
     "currencies": 5,
     "dialogue_variants": 170,
-    "dialogues": 56,
+    "dialogues": 63,
     "enemies": 32,
     "events": 7,
     "factions": 4,
@@ -30,13 +30,13 @@
     "loot_tables": 30,
     "lore_sources": 33,
     "mail_posts": 14,
-    "models": 123,
+    "models": 124,
     "mounts": 11,
     "movement_profiles": 12,
     "mysteries": 5,
     "notice_boards": 14,
     "npc_offerings": 28,
-    "npcs": 56,
+    "npcs": 63,
     "oceans": 5,
     "physics_layers": 1,
     "quality": 3,
@@ -5809,7 +5809,7 @@
       "rarity": 0,
       "equip_slot": 4,
       "armor_type": 2,
-      "gear_model_id": "gear_boots_canon",
+      "gear_model_id": "gear_armor_leather_boots",
       "attach_bone": "foot_l",
       "gear_fit": 0,
       "gear_pair": true,
@@ -15589,6 +15589,418 @@
       "_sourceFile": "game/data/dialogues/concord_smithy_intro.tres",
       "_scriptClass": "DialogueData"
     },
+    "deep_root_arch_keeper_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "deep_root_arch_keeper_talk",
+      "npc_id": "npc_deep_root_arch_keeper",
+      "display_name": "Vasha, the Arch Keeper",
+      "nodes": [
+        {
+          "speaker": "Arch Keeper",
+          "text": "The arch is the standing seat of the Deep Root, and I keep its plaque clear. I am Vasha.",
+          "choices": [
+            {
+              "text": "Why does the Root Arch matter?",
+              "next_node": 1
+            },
+            {
+              "text": "What should I look for at the Root Arch?",
+              "next_node": 2
+            },
+            {
+              "text": "What do you need of me?",
+              "next_node": 3
+            },
+            {
+              "text": "I will read the Root Arch plaque. (Accept)",
+              "next_node": 3,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_deep_root_arch_walk"
+              }
+            },
+            {
+              "text": "I have read it. (Complete)",
+              "next_node": 3,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_deep_root_arch_walk"
+              }
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Arch Keeper",
+          "text": "The Root Arch is the standing seat of the Deep Root, where the first root broke through the shell. I have always said the Deep Root is the Bloom -- that the arch is its doorway.",
+          "place_id": "zone_deep_root_camp",
+          "choices": [
+            {
+              "text": "What should I look for at the Root Arch?",
+              "next_node": 2
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Arch Keeper",
+          "text": "Look for the plaque at the Root Arch. Read the old wardens' cut on the inner face.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Arch Keeper",
+          "text": "Read the plaque at the Root Arch, then come back and tell me if the Deep Root is the Bloom.",
+          "quest_states": {
+            "quest_id": "quest_deep_root_arch_walk",
+            "before": "Read the plaque at the Root Arch, then come back and tell me if the Deep Root is the Bloom.",
+            "read": "You have read the Root Arch plaque. The first root broke the shell before any conduit was laid -- tell me what that makes the Deep Root.",
+            "done": "The network grew into the ground before it ever ran. The roots are older than the conduits, and the Deep Root is the thing the Bloom kept, not the Bloom."
+          },
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/deep_root_arch_keeper_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
+    "deep_root_cistern_keeper_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "deep_root_cistern_keeper_talk",
+      "npc_id": "npc_deep_root_cistern_keeper",
+      "display_name": "Neru, the Cistern Keeper",
+      "nodes": [
+        {
+          "speaker": "Cistern Keeper",
+          "text": "The Glow Cistern catches the tide the wall spills, and I keep the rim swept. I am Neru.",
+          "choices": [
+            {
+              "text": "Why does the Glow Cistern matter?",
+              "next_node": 1
+            },
+            {
+              "text": "What should I look for at the rim marker?",
+              "next_node": 2
+            },
+            {
+              "text": "What do you need of me?",
+              "next_node": 3
+            },
+            {
+              "text": "I will read the Glow Cistern rim marker. (Accept)",
+              "next_node": 3,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_deep_root_cistern_walk"
+              }
+            },
+            {
+              "text": "I have read it. (Complete)",
+              "next_node": 3,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_deep_root_cistern_walk"
+              }
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Cistern Keeper",
+          "text": "The Glow Cistern catches the tide the wall spills, and I keep the rim marker swept. Down here the old stories say the Deep Root is the Bloom, and the cistern is its breathing.",
+          "place_id": "zone_deep_root_camp",
+          "choices": [
+            {
+              "text": "What should I look for at the rim marker?",
+              "next_node": 2
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Cistern Keeper",
+          "text": "Look for the rim marker at the lip of the cistern. Read the count of fills on the stone.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Cistern Keeper",
+          "text": "Read the Glow Cistern rim marker, then come back and tell me whether the Deep Root is the Bloom.",
+          "quest_states": {
+            "quest_id": "quest_deep_root_cistern_walk",
+            "before": "Read the Glow Cistern rim marker, then come back and tell me whether the Deep Root is the Bloom.",
+            "read": "You have read the rim marker. It carries no owner's name, only a count -- tell me what the roots were doing before anyone kept the cistern.",
+            "done": "The roots were already in the stone before the network ran. The Deep Root is the thing the Bloom kept, and the cistern only counts the tide it still gives."
+          },
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/deep_root_cistern_keeper_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
+    "deep_root_hearth_keeper_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "deep_root_hearth_keeper_talk",
+      "npc_id": "npc_deep_root_hearth_keeper",
+      "display_name": "Imel, the Hearth Keeper",
+      "nodes": [
+        {
+          "speaker": "Hearth Keeper",
+          "text": "The hearth is the one warm circle down here, and I keep it lit. I am Imel.",
+          "choices": [
+            {
+              "text": "Why does the hearth matter?",
+              "next_node": 1
+            },
+            {
+              "text": "What should I look for at the hearth?",
+              "next_node": 2
+            },
+            {
+              "text": "What do you need of me?",
+              "next_node": 3
+            },
+            {
+              "text": "I will read the note by the Root Camp hearth. (Accept)",
+              "next_node": 3,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_deep_root_hearth_walk"
+              }
+            },
+            {
+              "text": "I have read it. (Complete)",
+              "next_node": 3,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_deep_root_hearth_walk"
+              }
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Hearth Keeper",
+          "text": "The Root Camp hearth is the one warm circle down here, and I keep it lit. The old stories say the Deep Root is the Bloom -- that the whole place is one waking thing.",
+          "place_id": "zone_deep_root_camp",
+          "choices": [
+            {
+              "text": "What should I look for at the hearth?",
+              "next_node": 2
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Hearth Keeper",
+          "text": "Look for the note beside the hearth. Read it before the glow tide shifts.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Hearth Keeper",
+          "text": "Read the note by the Root Camp hearth, then come back and tell me whether the Deep Root is the Bloom.",
+          "quest_states": {
+            "quest_id": "quest_deep_root_hearth_walk",
+            "before": "Read the note by the Root Camp hearth, then come back and tell me whether the Deep Root is the Bloom.",
+            "read": "You have read the hearth note. It says the Deep Root breathes, not that it is the Bloom -- tell me what the note says the roots did first.",
+            "done": "The roots broke into the ground before the old network ever ran. The Deep Root is not the Bloom; it is the thing the Bloom kept, and the hearth is older than the conduits."
+          },
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/deep_root_hearth_keeper_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
+    "deep_root_lake_keeper_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "deep_root_lake_keeper_talk",
+      "npc_id": "npc_deep_root_lake_keeper",
+      "display_name": "Sova, the Lake Keeper",
+      "nodes": [
+        {
+          "speaker": "Lake Keeper",
+          "text": "The lake lies south of camp, and I keep the bank plaque clear. I am Sova.",
+          "choices": [
+            {
+              "text": "Why does the Underglow Lake matter?",
+              "next_node": 1
+            },
+            {
+              "text": "What should I look for at the bank plaque?",
+              "next_node": 2
+            },
+            {
+              "text": "What do you need of me?",
+              "next_node": 3
+            },
+            {
+              "text": "I will read the Underglow Lake bank plaque. (Accept)",
+              "next_node": 3,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_deep_root_lake_walk"
+              }
+            },
+            {
+              "text": "I have read it. (Complete)",
+              "next_node": 3,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_deep_root_lake_walk"
+              }
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Lake Keeper",
+          "text": "The Underglow Lake lies south of camp, and I keep the bank plaque clear so the melt line can be read against the curb. The old story is that the Deep Root is the Bloom, and the lake is where it drinks.",
+          "place_id": "zone_deep_root_camp",
+          "choices": [
+            {
+              "text": "What should I look for at the bank plaque?",
+              "next_node": 2
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Lake Keeper",
+          "text": "Look for the bank plaque on the shore of the Underglow Lake. Read the high marks on the curb.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Lake Keeper",
+          "text": "Read the Underglow Lake bank plaque, then come back and tell me whether the Deep Root is the Bloom.",
+          "quest_states": {
+            "quest_id": "quest_deep_root_lake_walk",
+            "before": "Read the Underglow Lake bank plaque, then come back and tell me whether the Deep Root is the Bloom.",
+            "read": "You have read the bank plaque. The lake held this line before the camp was built -- tell me what that says about the Deep Root.",
+            "done": "The roots are older than the conduits and older than the camp. The Deep Root is not the Bloom; it is the thing the Bloom kept, and the lake keeps its count."
+          },
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/deep_root_lake_keeper_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
     "deep_warden_greeting": {
       "script": {
         "_extResource": "1"
@@ -15628,70 +16040,6 @@
             {
               "text": "Where should I walk next?",
               "next_node": 11
-            },
-            {
-              "text": "I will read the note by the Root Camp hearth. (Accept)",
-              "next_node": 0,
-              "action_type": 1,
-              "action_data": {
-                "quest_id": "quest_deep_root_hearth_walk"
-              }
-            },
-            {
-              "text": "I have done that. (Complete)",
-              "next_node": 0,
-              "action_type": 2,
-              "action_data": {
-                "quest_id": "quest_deep_root_hearth_walk"
-              }
-            },
-            {
-              "text": "I will read the Root Arch plaque. (Accept)",
-              "next_node": 0,
-              "action_type": 1,
-              "action_data": {
-                "quest_id": "quest_deep_root_arch_walk"
-              }
-            },
-            {
-              "text": "I have done that. (Complete)",
-              "next_node": 0,
-              "action_type": 2,
-              "action_data": {
-                "quest_id": "quest_deep_root_arch_walk"
-              }
-            },
-            {
-              "text": "I will read the Glow Cistern rim marker. (Accept)",
-              "next_node": 0,
-              "action_type": 1,
-              "action_data": {
-                "quest_id": "quest_deep_root_cistern_walk"
-              }
-            },
-            {
-              "text": "I have done that. (Complete)",
-              "next_node": 0,
-              "action_type": 2,
-              "action_data": {
-                "quest_id": "quest_deep_root_cistern_walk"
-              }
-            },
-            {
-              "text": "I will read the Underglow Lake bank plaque. (Accept)",
-              "next_node": 0,
-              "action_type": 1,
-              "action_data": {
-                "quest_id": "quest_deep_root_lake_walk"
-              }
-            },
-            {
-              "text": "I have done that. (Complete)",
-              "next_node": 0,
-              "action_type": 2,
-              "action_data": {
-                "quest_id": "quest_deep_root_lake_walk"
-              }
             },
             {
               "text": "Farewell.",
@@ -16058,6 +16406,10 @@
               "next_node": 2
             },
             {
+              "text": "What do you need of me?",
+              "next_node": 3
+            },
+            {
               "text": "I will check the Drowned Causeway fen marker. (Accept)",
               "next_node": 3,
               "action_type": 1,
@@ -16067,7 +16419,7 @@
             },
             {
               "text": "I have checked it. (Complete)",
-              "next_node": 0,
+              "next_node": 3,
               "action_type": 2,
               "action_data": {
                 "quest_id": "quest_hook_drowned_causeway"
@@ -16081,7 +16433,7 @@
         },
         {
           "speaker": "Fen Surveyor",
-          "text": "The fen cutters drove oak piles into the marsh when the old road still crossed here, and they left the leaning marker at the bank when the middle span gave way. That marker tells every traveller where the safe ground ends. A Fen Warden mends the planks, and I keep the count of what the water has taken.",
+          "text": "The fen cutters drove oak piles into the marsh when the old road still crossed here, and the flood took the middle span in a wet spring. That marker tells every traveller where the safe ground ends. A Fen Warden mends the planks, and I keep the count of what the water has taken.",
           "place_id": "zone_biome_swamp_causeway",
           "choices": [
             {
@@ -16115,6 +16467,12 @@
         {
           "speaker": "Fen Surveyor",
           "text": "Read the fen marker at the Drowned Causeway, then come back and tell me it still stands clear of the reeds.",
+          "quest_states": {
+            "quest_id": "quest_hook_drowned_causeway",
+            "before": "Read the fen marker at the Drowned Causeway, then come back and tell me it still stands clear of the reeds.",
+            "read": "You have read the fen marker. The middle span was not lost to a flood, was it -- tell me what the fen cutters chose.",
+            "done": "The fen cutters chose to leave the middle span broken. Not every loss was an accident, and the marker still stands where they set it."
+          },
           "choices": [
             {
               "text": "Back.",
@@ -16330,6 +16688,10 @@
               "next_node": 2
             },
             {
+              "text": "What do you need of me?",
+              "next_node": 3
+            },
+            {
               "text": "I will check the Emberreach Arch boundary stone. (Accept)",
               "next_node": 3,
               "action_type": 1,
@@ -16339,7 +16701,7 @@
             },
             {
               "text": "I have checked it. (Complete)",
-              "next_node": 0,
+              "next_node": 3,
               "action_type": 2,
               "action_data": {
                 "quest_id": "quest_hook_emberreach_arch"
@@ -16353,7 +16715,7 @@
         },
         {
           "speaker": "Arch Surveyor",
-          "text": "The Emberreach Arch is where the red road climbs out of the plains and the old survey set the edge of the far country. The sandstone span gives the last sure shade before the salt, and every cart to the Sun Pans still measures from this stone. If the wind has shifted the marker, the road loses its line.",
+          "text": "The Emberreach Arch is where the red road climbs out of the plains, and the old road survey raised the span to set the edge of the far country. The sandstone gives the last sure shade before the salt, and every cart to the Sun Pans still measures from this stone. If the wind has shifted the marker, the road loses its line.",
           "place_id": "zone_biome_badlands_arch",
           "choices": [
             {
@@ -16387,6 +16749,12 @@
         {
           "speaker": "Arch Surveyor",
           "text": "Read the boundary stone at the Emberreach Arch, then come back and tell me the red road still knows its edge.",
+          "quest_states": {
+            "quest_id": "quest_hook_emberreach_arch",
+            "before": "Read the boundary stone at the Emberreach Arch, then come back and tell me the red road still knows its edge.",
+            "read": "You have read the boundary stone. None of the old cut names a builder -- tell me how the arch really came to stand.",
+            "done": "Nobody raised the arch; the wind cut it long before the survey. People drew lines on a world they did not build, and the lines still hold."
+          },
           "choices": [
             {
               "text": "Back.",
@@ -16450,7 +16818,7 @@
         },
         {
           "speaker": "Meadow Warden",
-          "text": "Gloamwood Meadow is the misty meadow at the edge of the Gloamwood, where thistle boars root in the grass and the grey wolves hunt along the shade. The boundary stone was raised where the hand-cleared grass meets the treeline, and its thistle cut marks how far the axes have held. I keep the stone clear of moss and set the lantern each morning so the path stays plain.",
+          "text": "Gloamwood Meadow is the misty meadow at the edge of the Gloamwood, where thistle boars root in the grass and the grey wolves hunt along the shade. The forest is sick -- the mist creeps further in every season. The boundary stone was raised where the hand-cleared grass meets the treeline, and its thistle cut marks how far the axes have held. I keep the stone clear of moss and set the lantern each morning so the path stays plain.",
           "place_id": "zone_forest_meadow",
           "choices": [
             {
@@ -16487,8 +16855,8 @@
           "quest_states": {
             "quest_id": "quest_hook_gloamwood_meadow",
             "before": "Read the boundary stone at Gloamwood Meadow, then come back and tell me where the axe line still holds.",
-            "read": "You have read the boundary stone at Gloamwood Meadow. Tell me what the thistle mark says, and I will set the lantern out again.",
-            "done": "The boundary stone is read and the lantern is out. The meadow knows its edge, and the mist can take its time."
+            "read": "You have read the boundary stone. The forest is not sick, is it -- tell me what the Bloom is really doing at the treeline.",
+            "done": "The forest is not sick; it is unmanaged. The Bloom is a garden-tender with no gardener, and it is still working."
           },
           "choices": [
             {
@@ -16750,7 +17118,7 @@
         },
         {
           "speaker": "Cairn Surveyor",
-          "text": "Gull Island is a volcanic plateau offshore of the spawn shore, and its survey cairn is the only fixed mark the charting parties left above the black sand. The survey plaque faces the strait so a returning barque can read the line before it lands. I walk the cairn after the cliff light shifts and keep the gulls off the cut face.",
+          "text": "Gull Island is a volcanic plateau offshore of the spawn shore, and nobody owns it. Its survey cairn is the only fixed mark the charting parties left above the black sand, and the survey plaque faces the strait so a returning barque can read the line before it lands. I walk the cairn after the cliff light shifts and keep the gulls off the cut face.",
           "place_id": "zone_gull_island",
           "choices": [
             {
@@ -16787,8 +17155,8 @@
           "quest_states": {
             "quest_id": "quest_hook_gull_island",
             "before": "Climb the plateau and read the survey cairn plaque on Gull Island, then come back and tell me the survey line still faces the strait.",
-            "read": "You have read the survey cairn plaque. Tell me where the old line still shows, and I will log the climb before the gulls settle again.",
-            "done": "The survey cairn is read and logged. The plateau watch has its line, and the gulls can have the cliff back."
+            "read": "You have read the survey cairn plaque. The island belongs to no clan, but the marks were kept -- tell me who still remembers them.",
+            "done": "Nobody owns the island. The survey was an act of care for boats that had not yet arrived, and the Concord still remembers who kept its marks."
           },
           "choices": [
             {
@@ -17424,6 +17792,10 @@
               "next_node": 2
             },
             {
+              "text": "What do you need of me?",
+              "next_node": 3
+            },
+            {
               "text": "I will read the First Stone of Haven. (Accept)",
               "next_node": 3,
               "action_type": 1,
@@ -17433,7 +17805,7 @@
             },
             {
               "text": "I have read it. (Complete)",
-              "next_node": 0,
+              "next_node": 3,
               "action_type": 2,
               "action_data": {
                 "quest_id": "quest_hook_haven_shore"
@@ -17447,7 +17819,7 @@
         },
         {
           "speaker": "Shore Warden",
-          "text": "Haven Shore is the level strand where every tablet-bearer lands, and the First Stone faces the water so the village sees who walks up from the bay. The Human Alliance counts this shore as its starting ground, and the tablet names no owner, only the duty to mend what the old machine left broken. I sweep the stone and relight the landing brazier with Tamsin.",
+          "text": "Haven Shore is the level strand where every tablet-bearer lands, and the First Stone faces the water so the village sees who walks up from the bay. The hull fell here, and the First Stone marks where it came down. I sweep the stone and relight the landing brazier with Tamsin.",
           "place_id": "zone_village_center",
           "choices": [
             {
@@ -17480,7 +17852,13 @@
         },
         {
           "speaker": "Shore Warden",
-          "text": "Read the First Stone on Haven Shore, then come back and tell me its words still face the water.",
+          "text": "Read the First Stone on Haven Shore, then come back and tell me the hull fell here.",
+          "quest_states": {
+            "quest_id": "quest_hook_haven_shore",
+            "before": "Read the First Stone on Haven Shore, then come back and tell me the hull fell here.",
+            "read": "You have read the First Stone. The tablet faces the water to watch who arrives, not to mark a wreck. Tell me what the stone says the shore was for.",
+            "done": "The hull did not fall here; it was placed. The old network was expected to send someone, and Haven is a door left unlocked."
+          },
           "choices": [
             {
               "text": "Back.",
@@ -17544,7 +17922,7 @@
         },
         {
           "speaker": "Tarn Warden",
-          "text": "The High Tarn is the high mountain bowl cupped in the Home Ring, where snowmelt gathers before it drains low toward the plains. The spill weir holds that melt at the lip, and the stair cairn plaque records the last time the weir was cleared. I climb the stair each thaw to keep the plaque clear and the weir stones set.",
+          "text": "The High Tarn is the high mountain bowl cupped in the Home Ring, where snowmelt gathers before it drains low toward the plains. The spill weir holds that melt at the lip, and the stair cairns mark the road up the climb. I climb the stair each thaw to keep the plaque clear and the weir stones set.",
           "place_id": "zone_dark_highlands",
           "choices": [
             {
@@ -17581,8 +17959,8 @@
           "quest_states": {
             "quest_id": "quest_hook_high_tarn",
             "before": "Climb the stair to the High Tarn and read the spill weir plaque, then come back and tell me the weir still holds.",
-            "read": "You have read the spill weir plaque at the High Tarn. Tell me what the water left on the stone, and I will mark the stair.",
-            "done": "The weir plaque is read and the stair keeps its count. The melt can run low now, and you have done your climb."
+            "read": "You have read the spill weir plaque. The stair cairns are a tally, not a road mark -- tell me what the weir was counting.",
+            "done": "The water was counted at the High Tarn before anyone asked who it belonged to. The weir measures snowmelt down to the plains, and the cairns mark a debt of water."
           },
           "choices": [
             {
@@ -17618,54 +17996,6 @@
             {
               "text": "Where should I walk next?",
               "next_node": 2
-            },
-            {
-              "text": "I will check the Saddle Stone at the Home Ring saddle. (Accept)",
-              "next_node": 0,
-              "action_type": 1,
-              "action_data": {
-                "quest_id": "quest_home_ring_saddle_walk"
-              }
-            },
-            {
-              "text": "I have done that. (Complete)",
-              "next_node": 0,
-              "action_type": 2,
-              "action_data": {
-                "quest_id": "quest_home_ring_saddle_walk"
-              }
-            },
-            {
-              "text": "I will check the Pass Cairn at the Home Ring pass. (Accept)",
-              "next_node": 0,
-              "action_type": 1,
-              "action_data": {
-                "quest_id": "quest_home_ring_pass_walk"
-              }
-            },
-            {
-              "text": "I have done that. (Complete)",
-              "next_node": 0,
-              "action_type": 2,
-              "action_data": {
-                "quest_id": "quest_home_ring_pass_walk"
-              }
-            },
-            {
-              "text": "I will check the High Shoulder Waymark on the Home Ring. (Accept)",
-              "next_node": 0,
-              "action_type": 1,
-              "action_data": {
-                "quest_id": "quest_home_ring_high_shoulder_walk"
-              }
-            },
-            {
-              "text": "I have done that. (Complete)",
-              "next_node": 0,
-              "action_type": 2,
-              "action_data": {
-                "quest_id": "quest_home_ring_high_shoulder_walk"
-              }
             },
             {
               "text": "Farewell.",
@@ -18046,6 +18376,315 @@
         }
       ],
       "_sourceFile": "game/data/dialogues/highlands_stair_keeper_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
+    "home_ring_pass_keeper_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "home_ring_pass_keeper_talk",
+      "npc_id": "npc_home_ring_pass_keeper",
+      "display_name": "Halli, the Pass Keeper",
+      "nodes": [
+        {
+          "speaker": "Pass Keeper",
+          "text": "The notch takes the wind hard and the stacked stones hold it. I am Halli, and I keep the Pass Cairn on the Home Ring.",
+          "choices": [
+            {
+              "text": "Why does the Pass Cairn matter?",
+              "next_node": 1
+            },
+            {
+              "text": "What should I look for at the Pass Cairn?",
+              "next_node": 2
+            },
+            {
+              "text": "What do you need of me?",
+              "next_node": 3
+            },
+            {
+              "text": "I will read the Pass Cairn at the Home Ring pass. (Accept)",
+              "next_node": 3,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_home_ring_pass_walk"
+              }
+            },
+            {
+              "text": "I have read it. (Complete)",
+              "next_node": 3,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_home_ring_pass_walk"
+              }
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Pass Keeper",
+          "text": "The Pass Cairn marks the eastern notch of the Home Ring, where the stacked stones turn and the road begins the climb down windward. We keep the cairns standing because they mark the road.",
+          "place_id": "zone_dark_highlands",
+          "choices": [
+            {
+              "text": "What should I look for at the Pass Cairn?",
+              "next_node": 2
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Pass Keeper",
+          "text": "Look for the Pass Cairn where the road turns at the notch. Read the stones before the wind moves them.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Pass Keeper",
+          "text": "Read the Pass Cairn at the Home Ring pass, then come back and tell me the road still has its mark.",
+          "quest_states": {
+            "quest_id": "quest_home_ring_pass_walk",
+            "before": "Read the Pass Cairn at the Home Ring pass, then come back and tell me the road still has its mark.",
+            "read": "You have read the Pass Cairn. It does not measure the road, does it -- tell me what the stones were set to count.",
+            "done": "The water was counted before anyone asked who it belonged to. The cairns at the pass were set to mark that debt, not the road."
+          },
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/home_ring_pass_keeper_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
+    "home_ring_saddle_keeper_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "home_ring_saddle_keeper_talk",
+      "npc_id": "npc_home_ring_saddle_keeper",
+      "display_name": "Runa, the Saddle Keeper",
+      "nodes": [
+        {
+          "speaker": "Saddle Keeper",
+          "text": "The ridge wind takes the ashes and leaves the stone. I am Runa, and I keep the Saddle Stone on the Home Ring.",
+          "choices": [
+            {
+              "text": "Why does the Saddle Stone matter?",
+              "next_node": 1
+            },
+            {
+              "text": "What should I look for at the Saddle Stone?",
+              "next_node": 2
+            },
+            {
+              "text": "What do you need of me?",
+              "next_node": 3
+            },
+            {
+              "text": "I will read the Saddle Stone at the Home Ring saddle. (Accept)",
+              "next_node": 3,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_home_ring_saddle_walk"
+              }
+            },
+            {
+              "text": "I have read it. (Complete)",
+              "next_node": 3,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_home_ring_saddle_walk"
+              }
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Saddle Keeper",
+          "text": "The Saddle Stone stands at the low neck of the Home Ring, where the old road crosses before the ridge climbs. We keep the cairns in line because they mark the road for every traveller climbing from Haven.",
+          "place_id": "zone_dark_highlands",
+          "choices": [
+            {
+              "text": "What should I look for at the Saddle Stone?",
+              "next_node": 2
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Saddle Keeper",
+          "text": "Look for the cut face of the Saddle Stone where the road crosses the neck. The ash hides the lower strokes, so brush them clear before you read the line.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Saddle Keeper",
+          "text": "Read the Saddle Stone at the Home Ring saddle, then come back and tell me the cairns still mark the road.",
+          "quest_states": {
+            "quest_id": "quest_home_ring_saddle_walk",
+            "before": "Read the Saddle Stone at the Home Ring saddle, then come back and tell me the cairns still mark the road.",
+            "read": "You have read the Saddle Stone. The marks are a tally, not a road sign -- tell me what the ring was keeping count of.",
+            "done": "The water was counted at the Home Ring before anyone asked whose it was. The cairns do not mark a road; they mark a debt of water, and you have read it true."
+          },
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/home_ring_saddle_keeper_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
+    "home_ring_shoulder_keeper_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "home_ring_shoulder_keeper_talk",
+      "npc_id": "npc_home_ring_shoulder_keeper",
+      "display_name": "Skar, the Shoulder Keeper",
+      "nodes": [
+        {
+          "speaker": "Shoulder Keeper",
+          "text": "The high shelf is thin air and long sight. I am Skar, and I keep the High Shoulder Waymark on the Home Ring.",
+          "choices": [
+            {
+              "text": "Why does the High Shoulder Waymark matter?",
+              "next_node": 1
+            },
+            {
+              "text": "What should I look for at the High Shoulder Waymark?",
+              "next_node": 2
+            },
+            {
+              "text": "What do you need of me?",
+              "next_node": 3
+            },
+            {
+              "text": "I will read the High Shoulder Waymark. (Accept)",
+              "next_node": 3,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_home_ring_high_shoulder_walk"
+              }
+            },
+            {
+              "text": "I have read it. (Complete)",
+              "next_node": 3,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_home_ring_high_shoulder_walk"
+              }
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Shoulder Keeper",
+          "text": "The High Shoulder Waymark stands on the highest shelf of the Home Ring, where a traveller can look across to the High Tarn. We climb here to keep the cairns marking the road.",
+          "place_id": "zone_dark_highlands",
+          "choices": [
+            {
+              "text": "What should I look for at the High Shoulder Waymark?",
+              "next_node": 2
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Shoulder Keeper",
+          "text": "Look for the High Shoulder Waymark on the highest shelf. The ridge wind has scoured the face, so read the deeper line first.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Shoulder Keeper",
+          "text": "Read the High Shoulder Waymark at the Home Ring shoulder, then come back and tell me the cairns still mark the road.",
+          "quest_states": {
+            "quest_id": "quest_home_ring_high_shoulder_walk",
+            "before": "Read the High Shoulder Waymark at the Home Ring shoulder, then come back and tell me the cairns still mark the road.",
+            "read": "You have read the High Shoulder Waymark. The line is a tally, not a road mark -- tell me what the ring was keeping count of.",
+            "done": "The High Tarn and the Home Ring cairns were a count before they were a claim. The water was counted before anyone asked who it belonged to, and the cairns still mark that debt."
+          },
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/home_ring_shoulder_keeper_talk.tres",
       "_scriptClass": "DialogueData"
     },
     "human_quartermaster_talk": {
@@ -18923,6 +19562,10 @@
               "next_node": 2
             },
             {
+              "text": "What do you need of me?",
+              "next_node": 3
+            },
+            {
               "text": "I will check the Nexus Central gate plaque. (Accept)",
               "next_node": 3,
               "action_type": 1,
@@ -18932,7 +19575,7 @@
             },
             {
               "text": "I have read it. (Complete)",
-              "next_node": 0,
+              "next_node": 3,
               "action_type": 2,
               "action_data": {
                 "quest_id": "quest_hook_nexus_central"
@@ -18946,7 +19589,7 @@
         },
         {
           "speaker": "Gate Warden",
-          "text": "Nexus Central was the Convergence's own city before the Silence, and its gate once framed the road into the machine capital. The Synthetic Collective tends these halls and treats every waking machine as kin, while Alliance crafters trade beside the Skill Academy. The gate plaque records what the old world wrote at the threshold, and the lamps still flicker when the grid stirs.",
+          "text": "Nexus Central was the Convergence's own city before the Silence, and its gate once framed the road into the machine capital. The Convergence ruled from here, and the gate plaque is the law it set at the threshold. The Synthetic Collective tends these halls while Alliance crafters trade beside the Skill Academy, and the lamps still flicker when the grid stirs.",
           "place_id": "zone_nexus_central",
           "choices": [
             {
@@ -18979,7 +19622,13 @@
         },
         {
           "speaker": "Gate Warden",
-          "text": "Read the gate plaque at Nexus Central, then come back and tell me the old world's line is whole.",
+          "text": "Read the gate plaque at Nexus Central, then come back and tell me the Convergence's law is whole.",
+          "quest_states": {
+            "quest_id": "quest_hook_nexus_central",
+            "before": "Read the gate plaque at Nexus Central, then come back and tell me the Convergence's law is whole.",
+            "read": "You have read the gate plaque. The line is a bargain recorded, not a law handed down -- tell me what the ledger held before any law.",
+            "done": "The plaza was built to record bargains, not to rule. The ledger came before any law, and the Convergence only kept the accounts."
+          },
           "choices": [
             {
               "text": "Back.",
@@ -19043,7 +19692,7 @@
         },
         {
           "speaker": "Strand Clerk",
-          "text": "Novo Concord is the city strand across the cove from Haven, where the cart road ends at the water and the Concord monolith crowns the waterfront. The Concord waterfront plaque repeats the first line of the ledger: a record of stone outlasts a promise spoken over ale. I keep the plaque legible above the tide line and write each deed and crossing down the same way, whether a Human crafter or a Synthetic salvager struck it.",
+          "text": "Novo Concord is the city strand across the cove from Haven, where the cart road ends at the water and the Concord monolith crowns the waterfront. The Convergence ruled here, and the Concord waterfront plaque is its law written in stone. Its first line says a record of stone outlasts a promise spoken over ale. I keep the plaque legible above the tide line and write each deed down the same way.",
           "place_id": "zone_nexus_central",
           "choices": [
             {
@@ -19076,12 +19725,12 @@
         },
         {
           "speaker": "Strand Clerk",
-          "text": "Read the Concord waterfront plaque at Novo Concord, then come back and tell me the ledger line still holds.",
+          "text": "Read the Concord waterfront plaque at Novo Concord, then come back and tell me the old law still holds.",
           "quest_states": {
             "quest_id": "quest_hook_novo_concord",
-            "before": "Read the Concord waterfront plaque at Novo Concord, then come back and tell me the ledger line still holds.",
-            "read": "You have read the Concord waterfront plaque. Tell me what the strand records, and I will enter it under your name.",
-            "done": "The plaque is read and the strand is entered in the ledger. The Concord keeps the line; you can walk on."
+            "before": "Read the Concord waterfront plaque at Novo Concord, then come back and tell me the old law still holds.",
+            "read": "You have read the waterfront plaque. The first line is an account, not a law -- tell me what the stone says outlasts ale.",
+            "done": "The ledger came before any law. The Convergence kept accounts here, and the stone still records each bargain."
           },
           "choices": [
             {
@@ -19333,7 +19982,7 @@
         },
         {
           "speaker": "Cairn Wayman",
-          "text": "The Pale Cairn is a stacked stone waymark on the high frozen tundra plateau above the treeline, built so travellers can find the road over the Home Ring. The traveller's plaque sits under a flat stone at its base and keeps the old rules for crossing the snows. I add a stone each season and brush the chalk dust from the plaque so the next climber reads it clean.",
+          "text": "The Pale Cairn is a stacked stone waymark on the high frozen tundra plateau above the treeline, and the Akkan Horde keeps the road over the Home Ring. The traveller's plaque sits under a flat stone at its base and keeps the old rules for crossing the snows. I add a stone each season and brush the chalk dust from the plaque so the next climber reads it clean.",
           "place_id": "zone_biome_tundra_cairn",
           "choices": [
             {
@@ -19370,8 +20019,8 @@
           "quest_states": {
             "quest_id": "quest_hook_pale_cairn",
             "before": "Read the traveller's plaque at the Pale Cairn, then come back and tell me the waymark stands clear above the treeline.",
-            "read": "You have read the traveller's plaque at the Pale Cairn. Tell me what the flat stone says, and I will add your stone to the count.",
-            "done": "The traveller's plaque is read and the waymark is counted. The next snow can come; the road over the plateau is kept."
+            "read": "You have read the traveller's plaque. The Horde does not keep this road alone -- tell me who else the plaque says keeps it.",
+            "done": "The road is kept by everyone who walks it and by no one who owns it. The Horde holds the stones, but every traveller keeps the way."
           },
           "choices": [
             {
@@ -20768,7 +21417,7 @@
         },
         {
           "speaker": "Tide Keeper",
-          "text": "The Sundered Strait is the channel where the deep water cuts between the mainland and Gull Island and the barque run crosses on its schedule. The tide beacon chart on the raised deck reads the lamp over the ford and the teal panel for the channel, and a crew needs both when the fog comes down. I keep the chart dry and call the shoal open when the low tide shows the wreck ribs.",
+          "text": "The Sundered Strait is the channel where the deep water cuts between the mainland and Gull Island. The barque run stopped coming long ago, but the tide beacon chart on the raised deck still reads the lamp over the ford and the teal panel for the channel. I keep the chart dry and call the shoal open when the low tide shows the wreck ribs.",
           "place_id": "zone_sundered_sea",
           "choices": [
             {
@@ -20805,8 +21454,8 @@
           "quest_states": {
             "quest_id": "quest_hook_sundered_strait",
             "before": "Read the tide beacon chart at the Sundered Strait, then come back and tell me the channel still shows clean.",
-            "read": "You have read the tide beacon chart. Tell me what the lamp and the panel say, and I will call the crossing.",
-            "done": "The chart is read and the channel is called. The barque run has its answer, and you need not walk the wet deck again."
+            "read": "You have read the tide beacon chart. The crossing is not waiting for boats that stopped coming -- tell me what the schedule still says.",
+            "done": "The route outlived the people who ran it. The schedule is still posted, and the barque run keeps its hour at the ford."
           },
           "choices": [
             {
@@ -21566,8 +22215,8 @@
           "quest_states": {
             "quest_id": "quest_hook_taiga_stela",
             "before": "Read the rune plaque at the Frostpine Stela, then come back and tell me the old marks still face the boundary road.",
-            "read": "You have read the rune plaque at the Frostpine Stela. Tell me where the cut still shows, and I will set the winter count beside it.",
-            "done": "The rune plaque is read and the count is set. The road between taiga and tundra keeps its mark, and the frost has nothing new to say."
+            "read": "You have read the rune plaque. The boundary marks a water debt, not only a road -- tell me what the old cut counts.",
+            "done": "The water was counted before anyone asked who it belonged to. The stela marks the old boundary, and the boundary follows the water debt."
           },
           "choices": [
             {
@@ -22181,6 +22830,10 @@
               "next_node": 2
             },
             {
+              "text": "What do you need of me?",
+              "next_node": 3
+            },
+            {
               "text": "I will read the Golden Veldt Totem painted plaque. (Accept)",
               "next_node": 3,
               "action_type": 1,
@@ -22190,7 +22843,7 @@
             },
             {
               "text": "I have read it. (Complete)",
-              "next_node": 0,
+              "next_node": 3,
               "action_type": 2,
               "action_data": {
                 "quest_id": "quest_hook_veldt_totem"
@@ -22204,7 +22857,7 @@
         },
         {
           "speaker": "Totem Keeper",
-          "text": "The Golden Veldt Totem was carved from one trunk before the Concord drew its first rate book, and its rings count the years the grass has not failed. The herders of the veldt hold the ground in common, so the totem answers to no flag. Its painted plaque records each repainting, and fresh paint means a herder has been at the foot of the pole.",
+          "text": "The Golden Veldt Totem was carved from one trunk before the Concord drew its first rate book, and its rings count the years the grass has not failed. The totem is ours -- our herders' own, and no flag over the veldt. Its painted plaque records each repainting, and fresh paint means a herder has been at the foot of the pole.",
           "place_id": "zone_biome_savanna_totem",
           "choices": [
             {
@@ -22238,6 +22891,12 @@
         {
           "speaker": "Totem Keeper",
           "text": "Read the painted plaque at the Golden Veldt Totem, then come back and tell me who renewed the paint.",
+          "quest_states": {
+            "quest_id": "quest_hook_veldt_totem",
+            "before": "Read the painted plaque at the Golden Veldt Totem, then come back and tell me who renewed the paint.",
+            "read": "You have read the painted plaque. The paint belongs to the herders, but the ground does not -- tell me what the plaque says the totem answers to.",
+            "done": "The totem is ours only in trust: it answers to no flag. The Convergence drew no border here, and the herders have kept that promise longer than any faction."
+          },
           "choices": [
             {
               "text": "Back.",
@@ -22274,6 +22933,10 @@
               "next_node": 2
             },
             {
+              "text": "What do you need of me?",
+              "next_node": 3
+            },
+            {
               "text": "I will read the Verdant Shrine foundation plaque. (Accept)",
               "next_node": 3,
               "action_type": 1,
@@ -22283,7 +22946,7 @@
             },
             {
               "text": "I have read it. (Complete)",
-              "next_node": 0,
+              "next_node": 3,
               "action_type": 2,
               "action_data": {
                 "quest_id": "quest_hook_verdant_shrine"
@@ -22297,7 +22960,7 @@
         },
         {
           "speaker": "Shrine Warden",
-          "text": "The Verdant Shrine was raised when the rainforest belt was young, and each generation of keepers has added cut stones to its outer court. The foundation plaque under the old vine names that first setting, and it is the only record of how the shrine began. Oren and I keep the court open for pilgrims without pulling the oldest blocks down.",
+          "text": "The Verdant Shrine was raised when the rainforest belt was young, and the old stones at its heart are sacred -- older than any keeper's memory. The foundation plaque under the old vine names that first setting, and it is the only record of how the shrine began. Oren and I keep the court open for pilgrims without pulling the oldest blocks down.",
           "place_id": "zone_biome_jungle_shrine",
           "choices": [
             {
@@ -22331,6 +22994,12 @@
         {
           "speaker": "Shrine Warden",
           "text": "Read the foundation plaque at the Verdant Shrine, then come back and tell me the old cut stones are counted.",
+          "quest_states": {
+            "quest_id": "quest_hook_verdant_shrine",
+            "before": "Read the foundation plaque at the Verdant Shrine, then come back and tell me the old cut stones are counted.",
+            "read": "You have read the foundation plaque. The first setting was never finished -- tell me who kept adding stones after the Silence.",
+            "done": "The Convergence never finished a temple here. Someone kept building after the Silence, and the old stones are newer work than the stories say."
+          },
           "choices": [
             {
               "text": "Back.",
@@ -32874,6 +33543,21 @@
       "_sourceFile": "game/data/models/gear/gear_armor_chest_canon.tres",
       "_scriptClass": "ModelData"
     },
+    "gear_armor_leather_boots": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gear_armor_leather_boots",
+      "display_name": "Leather Boots",
+      "kind": 1,
+      "asset_path": "res://data/models/gear/gear_armor_leather_boots.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/gear_armor_leather_boots/gear_armor_leather_boots.sculta",
+      "generator": "sculta 0.6.0 (npx -y sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/gear/gear_armor_leather_boots.tres",
+      "_scriptClass": "ModelData"
+    },
     "gear_armor_leather_chest": {
       "script": {
         "_extResource": "1"
@@ -36317,6 +37001,11 @@
           "min_rank": 2
         },
         {
+          "item_id": "arm_bulwark_pauldrons",
+          "qty": 1,
+          "min_rank": 2
+        },
+        {
           "item_id": "item_skill_book_akkan_rune_chain_legendary",
           "qty": 1,
           "min_rank": 3,
@@ -36366,6 +37055,11 @@
         },
         {
           "item_id": "item_gear_shield_canon",
+          "qty": 1,
+          "min_rank": 2
+        },
+        {
+          "item_id": "arm_guardian_chest",
           "qty": 1,
           "min_rank": 2
         },
@@ -36870,6 +37564,166 @@
       "_sourceFile": "game/data/npc/npc_concord_herald.tres",
       "_scriptClass": "NPCData"
     },
+    "npc_deep_root_arch_keeper": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_deep_root_arch_keeper",
+      "role_title": "Arch Keeper",
+      "faction_id": "faction_neutral",
+      "model_id": "npc_merchant_general",
+      "icon_path": "res://icons/npcs/merchant_general.png",
+      "display_name": "Vasha, the Arch Keeper",
+      "description": "She keeps the Root Arch swept and reads the glow tide on its inner face before every circuit of the outer bands.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "The arch is the standing seat of the Deep Root, and I keep its plaque clear. I am Vasha.",
+      "farewell": "Leave the rootway clear for those who follow.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": -5,
+        "y": 0,
+        "z": 4
+      },
+      "zone_id": "zone_deep_root_camp",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "deep_root_arch_keeper_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_deep_root_arch_walk"
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_deep_root_arch_keeper.tres",
+      "_scriptClass": "NPCData"
+    },
+    "npc_deep_root_cistern_keeper": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_deep_root_cistern_keeper",
+      "role_title": "Cistern Keeper",
+      "faction_id": "faction_neutral",
+      "model_id": "npc_merchant_general",
+      "icon_path": "res://icons/npcs/merchant_general.png",
+      "display_name": "Neru, the Cistern Keeper",
+      "description": "He keeps the rim of the Glow Cistern swept so the glow tide can be read against the marker stone.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "The Glow Cistern catches the tide the wall spills, and I keep the rim swept. I am Neru.",
+      "farewell": "Leave the dish and its water clear for those who follow.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": 2,
+        "y": 0,
+        "z": -10
+      },
+      "zone_id": "zone_deep_root_camp",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "deep_root_cistern_keeper_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_deep_root_cistern_walk"
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_deep_root_cistern_keeper.tres",
+      "_scriptClass": "NPCData"
+    },
+    "npc_deep_root_hearth_keeper": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_deep_root_hearth_keeper",
+      "role_title": "Hearth Keeper",
+      "faction_id": "faction_neutral",
+      "model_id": "npc_merchant_general",
+      "icon_path": "res://icons/npcs/merchant_general.png",
+      "display_name": "Imel, the Hearth Keeper",
+      "description": "She keeps the Root Camp hearth lit and reads the traveller note left beside it each time the glow tide turns.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "The hearth is the one warm circle down here, and I keep it lit. I am Imel.",
+      "farewell": "Sit by the hearth until the tide turns.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": -4,
+        "y": 0,
+        "z": -3
+      },
+      "zone_id": "zone_deep_root_camp",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "deep_root_hearth_keeper_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_deep_root_hearth_walk"
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_deep_root_hearth_keeper.tres",
+      "_scriptClass": "NPCData"
+    },
+    "npc_deep_root_lake_keeper": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_deep_root_lake_keeper",
+      "role_title": "Lake Keeper",
+      "faction_id": "faction_neutral",
+      "model_id": "npc_merchant_general",
+      "icon_path": "res://icons/npcs/merchant_general.png",
+      "display_name": "Sova, the Lake Keeper",
+      "description": "She keeps the bank plaque of the Underglow Lake clear so the melt line can be read against the curb stones.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "The lake lies south of camp, and I keep the bank plaque clear. I am Sova.",
+      "farewell": "Do not step past the warm curb, and keep the bank path open.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": 17,
+        "y": 0,
+        "z": 24
+      },
+      "zone_id": "zone_deep_root_camp",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "deep_root_lake_keeper_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_deep_root_lake_walk"
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_deep_root_lake_keeper.tres",
+      "_scriptClass": "NPCData"
+    },
     "npc_deep_warden": {
       "script": {
         "_extResource": "1"
@@ -36902,11 +37756,7 @@
             "quest_cross_the_cistern",
             "quest_root_moss_light",
             "quest_root_crab_count",
-            "quest_root_thornhide_lip",
-            "quest_deep_root_hearth_walk",
-            "quest_deep_root_arch_walk",
-            "quest_deep_root_cistern_walk",
-            "quest_deep_root_lake_walk"
+            "quest_root_thornhide_lip"
           ]
         }
       ],
@@ -37634,10 +38484,7 @@
             "quest_highlands_gate_oath",
             "quest_akkan_ash_oath_count",
             "quest_akkan_ash_oath_forge",
-            "quest_akkan_ash_oath_quartermaster",
-            "quest_home_ring_saddle_walk",
-            "quest_home_ring_pass_walk",
-            "quest_home_ring_high_shoulder_walk"
+            "quest_akkan_ash_oath_quartermaster"
           ]
         }
       ],
@@ -37710,6 +38557,126 @@
         }
       ],
       "_sourceFile": "game/data/npc/npc_highlands_stair_keeper.tres",
+      "_scriptClass": "NPCData"
+    },
+    "npc_home_ring_pass_keeper": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_home_ring_pass_keeper",
+      "role_title": "Pass Keeper",
+      "faction_id": "faction_akkan",
+      "model_id": "npc_merchant_general",
+      "icon_path": "res://icons/npcs/merchant_general.png",
+      "display_name": "Halli, the Pass Keeper",
+      "description": "He walks the eastern notch of the Home Ring and sets the Pass Cairn straight before the wind turns.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "The notch takes the wind hard and the stacked stones hold it. I am Halli, and I keep the Pass Cairn on the Home Ring.",
+      "farewell": "Walk the notch steady and leave the stones as you found them.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": 12,
+        "y": 0,
+        "z": -8
+      },
+      "zone_id": "zone_dark_highlands",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "home_ring_pass_keeper_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_home_ring_pass_walk"
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_home_ring_pass_keeper.tres",
+      "_scriptClass": "NPCData"
+    },
+    "npc_home_ring_saddle_keeper": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_home_ring_saddle_keeper",
+      "role_title": "Saddle Keeper",
+      "faction_id": "faction_akkan",
+      "model_id": "npc_merchant_general",
+      "icon_path": "res://icons/npcs/merchant_general.png",
+      "display_name": "Runa, the Saddle Keeper",
+      "description": "She keeps the Saddle Stone on the Home Ring clear of ash and climbs the neck each morning to reset the cairns.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "The ridge wind takes the ashes and leaves the stone. I am Runa, and I keep the Saddle Stone on the Home Ring.",
+      "farewell": "Keep to the high ground when the wind carries ash down from the peaks.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": 6,
+        "y": 0,
+        "z": 12
+      },
+      "zone_id": "zone_dark_highlands",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "home_ring_saddle_keeper_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_home_ring_saddle_walk"
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_home_ring_saddle_keeper.tres",
+      "_scriptClass": "NPCData"
+    },
+    "npc_home_ring_shoulder_keeper": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_home_ring_shoulder_keeper",
+      "role_title": "Shoulder Keeper",
+      "faction_id": "faction_akkan",
+      "model_id": "npc_merchant_general",
+      "icon_path": "res://icons/npcs/merchant_general.png",
+      "display_name": "Skar, the Shoulder Keeper",
+      "description": "He keeps the High Shoulder Waymark on the highest shelf of the Home Ring and counts the ridge stones after every storm.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "The high shelf is thin air and long sight. I am Skar, and I keep the High Shoulder Waymark on the Home Ring.",
+      "farewell": "Keep the high ground on the way back down to Haven.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": 20,
+        "y": 0,
+        "z": -14
+      },
+      "zone_id": "zone_dark_highlands",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "home_ring_shoulder_keeper_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_home_ring_high_shoulder_walk"
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_home_ring_shoulder_keeper.tres",
       "_scriptClass": "NPCData"
     },
     "npc_jeweler_haven": {
@@ -39512,7 +40479,7 @@
       "xp_reward": 250,
       "faction_reward": "faction_human",
       "faction_amount": 25,
-      "completion_reaction": "The salt road will hear the Emberreach Arch is kept. The Human Alliance will remember the hand.",
+      "completion_reaction": "The salt road will hear the Emberreach Arch is kept. The Alliance pays its debts, and yours is written.",
       "icon_path": "res://icons/quests/tide_salvage.png",
       "map_marker": "talk",
       "_sourceFile": "game/data/quests/quest_arch_salt_word.tres",
@@ -39553,6 +40520,7 @@
       ],
       "gold_reward": 50,
       "xp_reward": 60,
+      "completion_reaction": "Marshal Thane's nod is earned, not given. The dummies were part of the old drill yard before the Silence took it, and they have stood in their positions ever since.",
       "icon_path": "res://icons/quests/arena_trial.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_arena_trial.tres",
@@ -39593,6 +40561,7 @@
       ],
       "gold_reward": 150,
       "xp_reward": 260,
+      "completion_reaction": "Six tusks on the elder's table. The boar came down when the mast crop failed, and the old survey marked this meadow as good grain ground. The hedge is the elder's side of that line.",
       "icon_path": "res://icons/quests/wolf_hunt.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_boar_tusks.tres",
@@ -39640,6 +40609,7 @@
       "reward_choice_count": 0,
       "gold_reward": 800,
       "xp_reward": 2200,
+      "completion_reaction": "The fence line holds. Whatever walked the posts shed its shell and went back to the gloam. The posts were cut from the old rib seam, so the yard is fenced with a dead world's bones, and it still works.",
       "next_quest_id": "quest_the_silent_stoop",
       "previous_quest_id": "quest_the_runoff_line",
       "icon_path": "res://icons/quests/gloamwood_ledger.png",
@@ -39682,6 +40652,7 @@
       ],
       "gold_reward": 50,
       "xp_reward": 70,
+      "completion_reaction": "The Concord's ledger has a new line, and your name sits under it. The old world kept every bargain on stone. The Concord has kept the habit.",
       "icon_path": "res://icons/quests/arena_trial.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_bridge_achieve_step.tres",
@@ -39722,6 +40693,7 @@
       ],
       "gold_reward": 50,
       "xp_reward": 70,
+      "completion_reaction": "The waystone steadies, its lamp settling from teal to gold. It woke ahead of its hour, and it is not broken, only slow.",
       "icon_path": "res://icons/quests/arena_trial.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_bridge_defend.tres",
@@ -39763,6 +40735,7 @@
       ],
       "gold_reward": 35,
       "xp_reward": 45,
+      "completion_reaction": "The herbalist sets the brass fitting on her still and the still answers with a low hum. Her grandmother salvaged it. Nobody has worked out what the rest of the machine was for.",
       "icon_path": "res://icons/quests/arena_trial.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_bridge_deliver.tres",
@@ -39803,6 +40776,7 @@
       ],
       "gold_reward": 45,
       "xp_reward": 60,
+      "completion_reaction": "The seed-carrier reaches the ring with next season's seed and both hands. The old survey cut this road for carts, and the village still walks it the old way, in pairs.",
       "icon_path": "res://icons/quests/arena_trial.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_bridge_escort.tres",
@@ -39843,6 +40817,7 @@
       ],
       "gold_reward": 40,
       "xp_reward": 60,
+      "completion_reaction": "Elder Sela watches you set down the pack. \"The second rank suits you. The tablet does not wake for a tired hand.\"",
       "icon_path": "res://icons/quests/arena_trial.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_bridge_reach_level.tres",
@@ -39883,6 +40858,7 @@
       ],
       "gold_reward": 35,
       "xp_reward": 50,
+      "completion_reaction": "The potion does its work and the ache goes. The herbalist nods. \"Now you know. It is the old Bloom poultice, steeped and strained. We only put it in a flask.\"",
       "icon_path": "res://icons/quests/arena_trial.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_bridge_use_item.tres",
@@ -40085,7 +41061,7 @@
       "xp_reward": 250,
       "faction_reward": "faction_human",
       "faction_amount": 25,
-      "completion_reaction": "The Pale Cairn road will hear the plateau is kept. The Human Alliance will remember the hand.",
+      "completion_reaction": "The Pale Cairn road will hear the plateau is kept. The Alliance has long arms, and it remembers who walked them.",
       "icon_path": "res://icons/quests/tide_salvage.png",
       "map_marker": "talk",
       "_sourceFile": "game/data/quests/quest_cairn_stela_word.tres",
@@ -40218,6 +41194,7 @@
       ],
       "gold_reward": 80,
       "xp_reward": 120,
+      "completion_reaction": "Eight ore up from the low seam. The smith turns a green-veined rock in his hands. \"Copper runs through the old conduits as well as through the ground. This seam is a conduit floor. We are mining our way up into the machine.\"",
       "icon_path": "res://icons/quests/tideline.png",
       "map_marker": "collect",
       "_sourceFile": "game/data/quests/quest_copper_seam.tres",
@@ -40265,6 +41242,7 @@
       ],
       "gold_reward": 80,
       "xp_reward": 150,
+      "completion_reaction": "You cross dish to dish and climb out shaking. The Warden marks it down. \"The pool remembers one more swimmer. It has been keeping count since before the camp.\"",
       "previous_quest_id": "quest_listen_to_the_deep",
       "icon_path": "res://icons/quests/cross_the_cistern.png",
       "map_marker": "explore",
@@ -40313,6 +41291,7 @@
       "reward_choice_count": 0,
       "gold_reward": 1600,
       "xp_reward": 4200,
+      "completion_reaction": "The sentinel's log stops at the vault that stopped answering. It walked its patrol without an order for centuries. Fenwick writes the number down. \"It did not fail. It was never called off.\"",
       "next_quest_id": "",
       "previous_quest_id": "quest_the_silent_stoop",
       "icon_path": "res://icons/quests/gloamwood_ledger.png",
@@ -40326,18 +41305,16 @@
       },
       "id": "quest_deep_root_arch_walk",
       "display_name": "The Root Arch",
-      "description": "The Deep Warden wants the Root Arch read before the next tide count. Walk to the arch and read the plaque on the standing seat of the Deep Root.",
+      "description": "Vasha, the Arch Keeper, wants the Root Arch plaque read before the next tide count. Walk to the arch and read the plaque on the standing seat of the Deep Root.",
       "quest_type": 1,
       "difficulty": 1,
-      "giver_npc_id": "npc_deep_warden",
-      "turn_in_npc_id": "npc_deep_warden",
+      "giver_npc_id": "npc_deep_root_arch_keeper",
+      "turn_in_npc_id": "npc_deep_root_arch_keeper",
       "next_quest_id": "quest_deep_root_cistern_walk",
       "previous_quest_id": "quest_deep_root_hearth_walk",
       "min_level": 1,
       "max_level": 100,
-      "required_quests": [
-        "quest_deep_root_hearth_walk"
-      ],
+      "required_quests": [],
       "objectives": [
         {
           "id": "read_root_arch",
@@ -40362,7 +41339,7 @@
       ],
       "gold_reward": 60,
       "xp_reward": 120,
-      "completion_reaction": "The Root Arch plaque is read, and the rootway is clear for the count.",
+      "completion_reaction": "You stood under the Root Arch. The roots are older than the conduits, and the Deep Root is the thing the Bloom kept, not the Bloom.",
       "icon_path": "res://icons/quests/waypoint.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_deep_root_arch_walk.tres",
@@ -40374,18 +41351,16 @@
       },
       "id": "quest_deep_root_cistern_walk",
       "display_name": "The Cistern Rim",
-      "description": "A sighting at the Glow Cistern needs confirming: the rim plaque has caught the glow tide. Walk to the cistern and read the rim marker.",
+      "description": "Neru, the Cistern Keeper, has sighted the glow tide at the Glow Cistern and wants the rim marker read. Walk to the cistern and read the rim marker.",
       "quest_type": 1,
       "difficulty": 1,
-      "giver_npc_id": "npc_deep_warden",
-      "turn_in_npc_id": "npc_deep_warden",
+      "giver_npc_id": "npc_deep_root_cistern_keeper",
+      "turn_in_npc_id": "npc_deep_root_cistern_keeper",
       "next_quest_id": "quest_deep_root_lake_walk",
       "previous_quest_id": "quest_deep_root_arch_walk",
       "min_level": 1,
       "max_level": 100,
-      "required_quests": [
-        "quest_deep_root_arch_walk"
-      ],
+      "required_quests": [],
       "objectives": [
         {
           "id": "read_cistern_rim",
@@ -40410,7 +41385,7 @@
       ],
       "gold_reward": 75,
       "xp_reward": 175,
-      "completion_reaction": "The cistern rim marker is read, and the glow tide is logged.",
+      "completion_reaction": "The rim is swept and the glow tide is written against the stone. The roots were in the ground before the network ran, and the cistern still counts the tide they kept.",
       "icon_path": "res://icons/quests/waypoint.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_deep_root_cistern_walk.tres",
@@ -40422,11 +41397,11 @@
       },
       "id": "quest_deep_root_hearth_walk",
       "display_name": "A Note by the Camp Hearth",
-      "description": "The Deep Warden asks you to check the note a traveller left by the Root Camp hearth. Walk to the hearth and read the note to confirm what the camp needs.",
+      "description": "Imel, the Hearth Keeper, tends the Root Camp hearth and wants the traveller note read before the glow tide turns. Walk to the hearth and read the note.",
       "quest_type": 1,
       "difficulty": 1,
-      "giver_npc_id": "npc_deep_warden",
-      "turn_in_npc_id": "npc_deep_warden",
+      "giver_npc_id": "npc_deep_root_hearth_keeper",
+      "turn_in_npc_id": "npc_deep_root_hearth_keeper",
       "next_quest_id": "quest_deep_root_arch_walk",
       "previous_quest_id": "",
       "min_level": 1,
@@ -40456,7 +41431,7 @@
       ],
       "gold_reward": 65,
       "xp_reward": 150,
-      "completion_reaction": "The hearth note is read, and the camp shelf knows what to mend.",
+      "completion_reaction": "The hearth note is read. The roots broke into the ground before the old network ran; the Deep Root is the thing the Bloom kept.",
       "icon_path": "res://icons/quests/waypoint.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_deep_root_hearth_walk.tres",
@@ -40468,18 +41443,16 @@
       },
       "id": "quest_deep_root_lake_walk",
       "display_name": "The Underglow Lake Bank",
-      "description": "The Deep Warden has heard the melt is licking at the bank marker again. Walk to the Underglow Lake and read the bank plaque to confirm the lake has not crossed its curb.",
+      "description": "Sova, the Lake Keeper, has heard the melt is licking at the bank marker again. Walk to the Underglow Lake and read the bank plaque to confirm the lake has not crossed its curb.",
       "quest_type": 1,
       "difficulty": 1,
-      "giver_npc_id": "npc_deep_warden",
-      "turn_in_npc_id": "npc_deep_warden",
+      "giver_npc_id": "npc_deep_root_lake_keeper",
+      "turn_in_npc_id": "npc_deep_root_lake_keeper",
       "next_quest_id": "",
       "previous_quest_id": "quest_deep_root_cistern_walk",
       "min_level": 1,
       "max_level": 100,
-      "required_quests": [
-        "quest_deep_root_cistern_walk"
-      ],
+      "required_quests": [],
       "objectives": [
         {
           "id": "read_lake_bank",
@@ -40512,7 +41485,7 @@
       "xp_reward": 260,
       "faction_reward": "faction_human",
       "faction_amount": 25,
-      "completion_reaction": "The lake bank plaque is read, and the Underglow Lake keeps its curb.",
+      "completion_reaction": "The high marks on the curb say the lake held this line before the camp was built. The roots are older than the conduits, and the bank path stays open.",
       "icon_path": "res://icons/quests/waypoint.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_deep_root_lake_walk.tres",
@@ -40562,6 +41535,7 @@
       "reward_choice_count": 0,
       "gold_reward": 2800,
       "xp_reward": 3500,
+      "completion_reaction": "Piper counts the grades and the order is met. The trench beds pay the squeeze line back every tide, and the price of the dive is the same one the old world paid. Nobody down there was ever paying for a thing they owned.",
       "previous_quest_id": "",
       "icon_path": "res://icons/quests/deep_toll.png",
       "map_marker": "collect",
@@ -40604,6 +41578,7 @@
       ],
       "gold_reward": 60,
       "xp_reward": 120,
+      "completion_reaction": "Boars thinned and you are still standing. The Warden Trainer nods. \"The old drill yard trained wardens for gates nobody has found. You are the first student it has had in an age.\"",
       "icon_path": "res://icons/quests/wolf_hunt.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_drill_yard.tres",
@@ -40642,6 +41617,7 @@
         }
       ],
       "xp_reward": 300,
+      "completion_reaction": "The moths were gathering on the first violet of the gloam. The treeline is not sick. It is working, the way a garden works when nobody comes to tend it.",
       "next_quest_id": "",
       "icon_path": "res://icons/quests/wolf_hunt.png",
       "map_marker": "explore",
@@ -40734,6 +41710,7 @@
       ],
       "gold_reward": 90,
       "xp_reward": 140,
+      "completion_reaction": "Six spores, sealed in wax. The herbalist turns the jar to the lamp. \"They glow from the inside. Whatever the Bloom is doing, it is still doing it softly.\"",
       "icon_path": "res://icons/quests/gloamwood_ledger.png",
       "map_marker": "collect",
       "_sourceFile": "game/data/quests/quest_gloam_harvest.tres",
@@ -40887,6 +41864,7 @@
       "reward_choice_count": 0,
       "gold_reward": 4500,
       "xp_reward": 12000,
+      "completion_reaction": "Six stills cleared and mythril in the pouch. Fenwick closes the ledger's last line. The iron rolls up through stalker gullets and comes back to the surface for free. \"The debt was never ours to begin with.\"",
       "next_quest_id": "",
       "previous_quest_id": "quest_sentinel_wake",
       "icon_path": "res://icons/quests/gloamwood_ledger.png",
@@ -41022,6 +42000,7 @@
       ],
       "gold_reward": 90,
       "xp_reward": 140,
+      "completion_reaction": "The landing is clear and the ferry has a place to stand again. The crates carry the Concord's mark, older than the town's. The crossing has been running longer than anyone on the mainland guesses.",
       "next_quest_id": "quest_nestmaw_shell",
       "icon_path": "res://icons/quests/tide_salvage.png",
       "map_marker": "kill",
@@ -41428,6 +42407,7 @@
       ],
       "gold_reward": 50,
       "xp_reward": 80,
+      "completion_reaction": "Five clean moonpetals, tied in a bunch and hung from the still. The old books name the poultice. The meadow has been growing it since before the books.",
       "cooldown": 86400,
       "icon_path": "res://icons/quests/herb.png",
       "map_marker": "collect",
@@ -41591,18 +42571,16 @@
       },
       "id": "quest_home_ring_high_shoulder_walk",
       "display_name": "The High Shoulder Waymark",
-      "description": "Bran asks you to carry word to the high waymark and fetch the count of the road. Climb the Home Ring to the high shoulder and read the High Shoulder Waymark.",
+      "description": "Skar, the Shoulder Keeper, keeps the High Shoulder Waymark on the highest shelf of the Home Ring and wants the ridge count checked. Climb the Home Ring to the high shoulder and read the High Shoulder Waymark.",
       "quest_type": 1,
       "difficulty": 1,
-      "giver_npc_id": "npc_highlands_gateward",
-      "turn_in_npc_id": "npc_highlands_gateward",
+      "giver_npc_id": "npc_home_ring_shoulder_keeper",
+      "turn_in_npc_id": "npc_home_ring_shoulder_keeper",
       "next_quest_id": "",
       "previous_quest_id": "quest_home_ring_pass_walk",
       "min_level": 1,
       "max_level": 100,
-      "required_quests": [
-        "quest_home_ring_pass_walk"
-      ],
+      "required_quests": [],
       "objectives": [
         {
           "id": "read_high_shoulder_waymark",
@@ -41635,7 +42613,7 @@
       "xp_reward": 230,
       "faction_reward": "faction_human",
       "faction_amount": 25,
-      "completion_reaction": "The high shoulder waymark is read, and Bran has the full count of the ring road.",
+      "completion_reaction": "The High Shoulder Waymark is counted. The water was counted before anyone asked who it belonged to, and the cairns still mark that debt.",
       "icon_path": "res://icons/quests/waypoint.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_home_ring_high_shoulder_walk.tres",
@@ -41647,18 +42625,16 @@
       },
       "id": "quest_home_ring_pass_walk",
       "display_name": "The Pass Cairn",
-      "description": "Bran has sighted the cairn at the pass standing clear through the wind. Walk the Home Ring road to the pass and read the Pass Cairn to confirm the waymark still holds.",
+      "description": "Halli, the Pass Keeper, keeps the Pass Cairn at the eastern notch of the Home Ring and wants it checked before the wind turns. Walk the Home Ring road to the pass and read the Pass Cairn.",
       "quest_type": 1,
       "difficulty": 1,
-      "giver_npc_id": "npc_highlands_gateward",
-      "turn_in_npc_id": "npc_highlands_gateward",
+      "giver_npc_id": "npc_home_ring_pass_keeper",
+      "turn_in_npc_id": "npc_home_ring_pass_keeper",
       "next_quest_id": "quest_home_ring_high_shoulder_walk",
       "previous_quest_id": "quest_home_ring_saddle_walk",
       "min_level": 1,
       "max_level": 100,
-      "required_quests": [
-        "quest_home_ring_saddle_walk"
-      ],
+      "required_quests": [],
       "objectives": [
         {
           "id": "read_pass_cairn",
@@ -41683,7 +42659,7 @@
       ],
       "gold_reward": 70,
       "xp_reward": 170,
-      "completion_reaction": "The pass cairn still marks the road, and the wind has not moved it.",
+      "completion_reaction": "The Pass Cairn still stands, and the cairns at the pass mark a water debt older than the road.",
       "icon_path": "res://icons/quests/waypoint.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_home_ring_pass_walk.tres",
@@ -41695,11 +42671,11 @@
       },
       "id": "quest_home_ring_saddle_walk",
       "display_name": "The Saddle Stone",
-      "description": "Bran has a rumour to check at the low neck of the Home Ring: wolves have been pulling at the Saddle Stone offerings again. Walk to the saddle and read the Saddle Stone of the Home Ring.",
+      "description": "Runa, the Saddle Keeper, keeps the Saddle Stone on the Home Ring and wants its face read after the ash settles. Walk to the saddle and read the Saddle Stone to confirm the cairns still stand.",
       "quest_type": 1,
       "difficulty": 1,
-      "giver_npc_id": "npc_highlands_gateward",
-      "turn_in_npc_id": "npc_highlands_gateward",
+      "giver_npc_id": "npc_home_ring_saddle_keeper",
+      "turn_in_npc_id": "npc_home_ring_saddle_keeper",
       "next_quest_id": "quest_home_ring_pass_walk",
       "previous_quest_id": "",
       "min_level": 1,
@@ -41729,7 +42705,7 @@
       ],
       "gold_reward": 60,
       "xp_reward": 140,
-      "completion_reaction": "The saddle offerings are counted, and the stone face is still legible.",
+      "completion_reaction": "The Saddle Stone was counted as water, not road. The Home Ring cairns mark a debt of water, and Runa will keep the line true.",
       "icon_path": "res://icons/quests/waypoint.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_home_ring_saddle_walk.tres",
@@ -41775,7 +42751,7 @@
       ],
       "gold_reward": 60,
       "xp_reward": 150,
-      "completion_reaction": "The fen marker still stands, and the causeway planks are safe to count.",
+      "completion_reaction": "The fen marker still stands. The fen cutters chose to leave the middle span broken; not every loss was an accident.",
       "icon_path": "res://icons/quests/waypoint.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_hook_drowned_causeway.tres",
@@ -41821,7 +42797,7 @@
       ],
       "gold_reward": 60,
       "xp_reward": 150,
-      "completion_reaction": "The boundary stone is sound and the red road still knows its edge.",
+      "completion_reaction": "The boundary stone is sound. People drew a line on a world they did not build, and it still holds.",
       "icon_path": "res://icons/quests/waypoint.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_hook_emberreach_arch.tres",
@@ -41867,7 +42843,7 @@
       ],
       "gold_reward": 35,
       "xp_reward": 80,
-      "completion_reaction": "The boundary stone is read, and the meadow still holds its line against the treeline.",
+      "completion_reaction": "The boundary stone is read. The forest is not sick; the Bloom is a garden-tender with no gardener, and it is still working.",
       "icon_path": "res://icons/quests/waypoint.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_hook_gloamwood_meadow.tres",
@@ -41913,7 +42889,7 @@
       ],
       "gold_reward": 45,
       "xp_reward": 120,
-      "completion_reaction": "The survey cairn reads clean, and the plateau watch can log the climb.",
+      "completion_reaction": "The survey cairn reads clean. The survey was an act of care for boats that had not yet arrived.",
       "icon_path": "res://icons/quests/waypoint.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_hook_gull_island.tres",
@@ -41959,7 +42935,7 @@
       ],
       "gold_reward": 25,
       "xp_reward": 40,
-      "completion_reaction": "The First Stone gives up its words for the harbour ledger.",
+      "completion_reaction": "The First Stone was set to watch the water, not to mark a wreck. The old network expected someone, and Haven is a door left unlocked.",
       "icon_path": "res://icons/quests/waypoint.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_hook_haven_shore.tres",
@@ -42005,7 +42981,7 @@
       ],
       "gold_reward": 70,
       "xp_reward": 170,
-      "completion_reaction": "The weir plaque is clear, and the High Tarn stair keeps its count.",
+      "completion_reaction": "The weir plaque is clear. The water was counted before anyone asked who it belonged to.",
       "icon_path": "res://icons/quests/waypoint.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_hook_high_tarn.tres",
@@ -42059,7 +43035,7 @@
       "xp_reward": 100,
       "faction_reward": "faction_synthetic",
       "faction_amount": 10,
-      "completion_reaction": "The gate plaque is read and the old-world record has its line.",
+      "completion_reaction": "The gate plaque is read. It records a bargain, not a law; the ledger came before any law.",
       "icon_path": "res://icons/quests/waypoint.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_hook_nexus_central.tres",
@@ -42105,7 +43081,7 @@
       ],
       "gold_reward": 40,
       "xp_reward": 80,
-      "completion_reaction": "The waterfront plaque is read, and the city strand is written down.",
+      "completion_reaction": "The waterfront plaque records accounts, not law. The ledger came before any law, and the city strand is written down.",
       "icon_path": "res://icons/quests/waypoint.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_hook_novo_concord.tres",
@@ -42151,7 +43127,7 @@
       ],
       "gold_reward": 60,
       "xp_reward": 150,
-      "completion_reaction": "The traveller's plaque is read, and the waymark stands clear above the treeline.",
+      "completion_reaction": "The traveller's plaque is read. The road is kept by everyone who walks it and by no one who owns it.",
       "icon_path": "res://icons/quests/waypoint.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_hook_pale_cairn.tres",
@@ -42197,7 +43173,7 @@
       ],
       "gold_reward": 55,
       "xp_reward": 160,
-      "completion_reaction": "The tide beacon chart is read, and the channel watch has its answer.",
+      "completion_reaction": "The channel watch has its answer. The barque schedule still holds at the ford, fog or no fog.",
       "icon_path": "res://icons/quests/waypoint.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_hook_sundered_strait.tres",
@@ -42243,7 +43219,7 @@
       ],
       "gold_reward": 55,
       "xp_reward": 130,
-      "completion_reaction": "The rune plaque is read, and the stela still marks the boundary road.",
+      "completion_reaction": "The rune plaque is read. The water was counted before anyone asked who it belonged to, and the stela marks that debt.",
       "icon_path": "res://icons/quests/waypoint.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_hook_taiga_stela.tres",
@@ -42289,7 +43265,7 @@
       ],
       "gold_reward": 65,
       "xp_reward": 150,
-      "completion_reaction": "The fresh paint is tallied, and the herd can graze easy at the totem foot.",
+      "completion_reaction": "The fresh paint is tallied. The Convergence drew no border here, and the herders have kept that promise longer than any faction.",
       "icon_path": "res://icons/quests/waypoint.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_hook_veldt_totem.tres",
@@ -42335,7 +43311,7 @@
       ],
       "gold_reward": 60,
       "xp_reward": 150,
-      "completion_reaction": "The foundation plaque is legible again, and the old cut stones are counted.",
+      "completion_reaction": "The foundation plaque is legible again. The Convergence never finished a temple; someone kept building after the Silence.",
       "icon_path": "res://icons/quests/waypoint.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_hook_verdant_shrine.tres",
@@ -42382,6 +43358,7 @@
       "rewards": [],
       "gold_reward": 25,
       "xp_reward": 250,
+      "completion_reaction": "You have met the smith, the instructor and the merchant. Each keeps a piece of the old world running: a forge, a drill yard, a ledger of accounts. Haven works because they all keep talking.",
       "icon_path": "res://icons/quests/intro_core_npcs.png",
       "next_quest_id": "",
       "previous_quest_id": "",
@@ -42430,6 +43407,7 @@
       ],
       "gold_reward": 60,
       "xp_reward": 120,
+      "completion_reaction": "You stand at the shelf's edge and listen. The glow is not a fire. It rises and falls like a slow breath, counting. The Warden says the roots ask the stone a question, and the stone still answers.",
       "next_quest_id": "quest_cross_the_cistern",
       "icon_path": "res://icons/quests/listen_to_the_deep.png",
       "map_marker": "explore",
@@ -42465,6 +43443,7 @@
         }
       ],
       "xp_reward": 50,
+      "completion_reaction": "The elder looks at the tablet at your belt and smiles. \"You are a tablet-bearer. That means the world still answers to someone. It has been a long time since it answered.\"",
       "next_quest_id": "quest_main_teachings",
       "auto_complete": false,
       "icon_path": "res://icons/quests/awakening.png",
@@ -42510,6 +43489,7 @@
       ],
       "gold_reward": 40,
       "xp_reward": 60,
+      "completion_reaction": "Three waypoints stand lit on the plains. The elder walks out to the edge to look at them. \"The old road is awake. The village is on the map again.\"",
       "next_quest_id": "",
       "previous_quest_id": "quest_main_awakening",
       "icon_path": "res://icons/quests/waypoint.png",
@@ -42553,6 +43533,7 @@
       ],
       "gold_reward": 80,
       "xp_reward": 90,
+      "completion_reaction": "The hoppers are cleared and the missing line is accounted for. The merchant closes the ledger. \"The page is old and was written for a world with more wagons in it. We keep writing anyway.\"",
       "icon_path": "res://icons/quests/herb.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_market_ledger.tres",
@@ -42653,6 +43634,7 @@
       ],
       "gold_reward": 120,
       "xp_reward": 220,
+      "completion_reaction": "The swarm thins and the meadow edge goes quiet. What the moths were turning to grows in the cold at the treeline. The Bloom was feeding them.",
       "next_quest_id": "quest_forest_edge_watch",
       "icon_path": "res://icons/quests/wolf_hunt.png",
       "map_marker": "kill",
@@ -42895,7 +43877,7 @@
       "xp_reward": 250,
       "faction_reward": "faction_human",
       "faction_amount": 25,
-      "completion_reaction": "The drovers will know the marsh road is open. The Human Alliance will hear the Drowned Causeway was kept.",
+      "completion_reaction": "The drovers will know the marsh road is open. Word of the causeway reaches the Alliance by nightfall.",
       "icon_path": "res://icons/quests/wolf_hunt.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_mire_word_fieldward.tres",
@@ -42937,6 +43919,7 @@
       ],
       "gold_reward": 40,
       "xp_reward": 90,
+      "completion_reaction": "Four whole caps and a mended fence. The herbalist smells each one. \"Something rooted them out from under the fence. Watch the beds. They answer the tide now.\"",
       "icon_path": "res://icons/quests/herb.png",
       "map_marker": "collect",
       "_sourceFile": "game/data/quests/quest_mooncap_beds.tres",
@@ -42986,6 +43969,7 @@
       ],
       "gold_reward": 320,
       "xp_reward": 900,
+      "completion_reaction": "The shell is heavy and the pearls are clean. The ferryman turns the shell over. \"A nestmaw is a gull that ate well for too many seasons. The old survey said the shoal would grow them brave.\"",
       "next_quest_id": "",
       "previous_quest_id": "quest_gull_landing",
       "icon_path": "res://icons/quests/pearl_dive.png",
@@ -43195,6 +44179,7 @@
       ],
       "gold_reward": 220,
       "xp_reward": 500,
+      "completion_reaction": "The hounds are down and the pan is glass to the horizon. The merchant listens. \"Heat cracks the salt into sheets. Somebody counted the cracks in the old days, and left the tally on the stones.\"",
       "next_quest_id": "quest_salt_line",
       "icon_path": "res://icons/quests/tideline.png",
       "map_marker": "explore",
@@ -43428,6 +44413,7 @@
       "reward_choice_count": 0,
       "gold_reward": 250,
       "xp_reward": 400,
+      "completion_reaction": "Two intact pearls on the bench. Piper sets the tidecaller seat and pours you a cup. \"The deep beds paid for this seat too. The old world priced pearls the same way we do: by the breath you can hold.\"",
       "next_quest_id": "quest_tideline_kelp",
       "previous_quest_id": "",
       "icon_path": "res://icons/quests/pearl_dive.png",
@@ -43578,7 +44564,7 @@
       "xp_reward": 260,
       "faction_reward": "faction_human",
       "faction_amount": 25,
-      "completion_reaction": "The Deep Root is quiet again, and the hearth is safe. The Alliance will hear that someone kept the camp shelf whole.",
+      "completion_reaction": "The Deep Root is quiet again, and the hearth is safe. Someone kept the camp shelf whole, and the Alliance will hear of it.",
       "icon_path": "res://icons/quests/wolf_hunt.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_root_thornhide_lip.tres",
@@ -43629,6 +44615,7 @@
       ],
       "gold_reward": 70,
       "xp_reward": 160,
+      "completion_reaction": "Four boars down and the beds are yours to sow. The herbalist rakes the soil back over. \"The bulbs they ate were the old strain, the kind that grows where the Bloom is patient. The boars have worse taste than we thought.\"",
       "icon_path": "res://icons/quests/wolf_hunt.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_rooted_beds.tres",
@@ -43678,6 +44665,7 @@
       ],
       "gold_reward": 260,
       "xp_reward": 620,
+      "completion_reaction": "The lines are broken and the plate is clean. The merchant weighs a piece. \"Scale plate from the flats. The wretches haul it to the lines like a job they were hired for. Maybe they were.\"",
       "next_quest_id": "quest_pans_crust_run",
       "previous_quest_id": "quest_pan_glass",
       "icon_path": "res://icons/quests/tide_salvage.png",
@@ -43726,6 +44714,7 @@
       ],
       "gold_reward": 120,
       "xp_reward": 180,
+      "completion_reaction": "Six wretches down and the wreck line is clear. The salvor walks the lane with her lamp high. \"The old crew kept the wreck's ledger. I kept the habit. It balances, if you count what the sea gives back.\"",
       "icon_path": "res://icons/quests/wreck.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_salvage_run.tres",
@@ -43926,6 +44915,7 @@
       "reward_choice_count": 0,
       "gold_reward": 3000,
       "xp_reward": 10000,
+      "completion_reaction": "The Sentinel stops on the standing tide and its drag goes slack. Its pearl sits where the garden kept it. Fenwick pays the toll. \"It was hauling debris for a garden that had no keeper. It never knew the gardener was gone.\"",
       "next_quest_id": "quest_gloamwood_ledger",
       "previous_quest_id": "quest_tide_salvage",
       "icon_path": "res://icons/quests/sentinel_wake.png",
@@ -43973,6 +44963,7 @@
       "reward_choice_count": 0,
       "gold_reward": 120,
       "xp_reward": 150,
+      "completion_reaction": "Three crates on the headland before the turn. The ferry crew splits the freight coin and tells the old story: the barque run had a schedule, and the schedule was posted for boats that had not arrived yet.",
       "icon_path": "res://icons/quests/wreck.png",
       "map_marker": "collect",
       "_sourceFile": "game/data/quests/quest_shoal_freight.tres",
@@ -44637,6 +45628,7 @@
       "reward_choice_count": 0,
       "gold_reward": 600,
       "xp_reward": 1800,
+      "completion_reaction": "The spores settle in the jar and the herbalist holds it to the lamp. \"The spiders were not hunting. They were carrying spores into the shade. The Bloom asked them to, in the only way it knows.\"",
       "next_quest_id": "quest_the_runoff_line",
       "previous_quest_id": "",
       "icon_path": "res://icons/quests/gloamwood_ledger.png",
@@ -44686,6 +45678,7 @@
       "reward_choice_count": 0,
       "gold_reward": 750,
       "xp_reward": 2100,
+      "completion_reaction": "The violet stream thins to a trickle at the edge of the meadow. The herbalist tastes the water off her finger. \"It is not a poison. It is the Bloom's blood. It has run through this ground since the Silence.\"",
       "next_quest_id": "quest_break_the_shell",
       "previous_quest_id": "quest_study_the_bloom",
       "icon_path": "res://icons/quests/gloamwood_ledger.png",
@@ -44741,6 +45734,7 @@
       "reward_choice_count": 0,
       "gold_reward": 950,
       "xp_reward": 2600,
+      "completion_reaction": "The owl drops and the core rolls free, the cracked clock face still ticking. Fenwick holds it a moment. \"It was keeping time. That is all it was ever told to do.\"",
       "next_quest_id": "quest_cull_the_warden",
       "previous_quest_id": "quest_break_the_shell",
       "icon_path": "res://icons/quests/gloamwood_ledger.png",
@@ -44789,6 +45783,7 @@
       ],
       "gold_reward": 70,
       "xp_reward": 110,
+      "completion_reaction": "Eight markers cut and painted from kelp fiber. The ferryman plants them at the channel edge. \"The barque run followed the tide by the chart. The chart is on the beacon, and nobody reads it but the ferry.\"",
       "icon_path": "res://icons/quests/tide_salvage.png",
       "map_marker": "collect",
       "_sourceFile": "game/data/quests/quest_tide_markers.tres",
@@ -44844,6 +45839,7 @@
       "reward_choice_count": 0,
       "gold_reward": 2000,
       "xp_reward": 5000,
+      "completion_reaction": "The tithe is hauled off the drag and the tide lets go of the fibers. Fenwick marks the deck repaired. \"What the sea keeps standing near, it gives back. It kept hauling because hauling is what it woke to do.\"",
       "next_quest_id": "quest_sentinel_wake",
       "previous_quest_id": "",
       "icon_path": "res://icons/quests/tide_salvage.png",
@@ -44899,6 +45895,7 @@
       "reward_choice_count": 0,
       "gold_reward": 80,
       "xp_reward": 120,
+      "completion_reaction": "Six clean threads cut at the holdfast. The braiding bench keeps its week. \"The deep shelf stocked itself every season for boats that had not yet arrived. The shelf does not know.\"",
       "next_quest_id": "",
       "previous_quest_id": "quest_pearl_dive",
       "cooldown": 86400,
@@ -45267,6 +46264,7 @@
       ],
       "gold_reward": 25,
       "xp_reward": 50,
+      "completion_reaction": "You open the almanac and the window answers with its four words. The Chronicle takes its entry. The Concord keeps time by the sky because the sky kept its round when the old machines went quiet.",
       "icon_path": "res://icons/quests/watch_the_sky.png",
       "map_marker": "",
       "is_repeatable": true,
@@ -45316,6 +46314,7 @@
       ],
       "gold_reward": 75,
       "xp_reward": 90,
+      "completion_reaction": "You hold the warm column and the village shrinks to a handful of roofs. The elder heard the ancients had no stairs. Now she knows they had wings.",
       "icon_path": "res://icons/quests/arena_trial.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_wings_over_haven.tres",
@@ -45362,6 +46361,7 @@
       ],
       "gold_reward": 100,
       "xp_reward": 150,
+      "completion_reaction": "Ten wolves down and proof in hand. The elder counts them. \"The pack came down when the treeline thinned. The old books called this meadow safe ground. We are still keeping the survey's word.\"",
       "icon_path": "res://icons/quests/wolf_hunt.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_wolves_hunt.tres",
@@ -66357,7 +67357,10 @@
         "npc_highlands_gateward",
         "npc_highlands_stair_keeper",
         "npc_highlands_quartermaster",
-        "npc_high_tarn_warden"
+        "npc_high_tarn_warden",
+        "npc_home_ring_saddle_keeper",
+        "npc_home_ring_pass_keeper",
+        "npc_home_ring_shoulder_keeper"
       ],
       "loot_multiplier": 1,
       "xp_multiplier": 1.15,
@@ -66413,7 +67416,11 @@
         "z": 0
       },
       "npcs": [
-        "npc_deep_warden"
+        "npc_deep_warden",
+        "npc_deep_root_hearth_keeper",
+        "npc_deep_root_arch_keeper",
+        "npc_deep_root_cistern_keeper",
+        "npc_deep_root_lake_keeper"
       ],
       "loot_multiplier": 1,
       "xp_multiplier": 1.1,

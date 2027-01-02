@@ -1,0 +1,48 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "deep_root_lake_keeper_talk"
+npc_id = "npc_deep_root_lake_keeper"
+display_name = "Sova, the Lake Keeper"
+nodes = [
+    {
+        "speaker": "Lake Keeper",
+        "text": "The lake lies south of camp, and I keep the bank plaque clear. I am Sova.",
+        "choices": [
+            {"text": "Why does the Underglow Lake matter?", "next_node": 1},
+            {"text": "What should I look for at the bank plaque?", "next_node": 2},
+            {"text": "What do you need of me?", "next_node": 3},
+            {"text": "I will read the Underglow Lake bank plaque. (Accept)", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_deep_root_lake_walk"}}, {"text": "I have read it. (Complete)", "next_node": 3, "action_type": 2, "action_data": {"quest_id": "quest_deep_root_lake_walk"}}, {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Lake Keeper",
+        "text": "The Underglow Lake lies south of camp, and I keep the bank plaque clear so the melt line can be read against the curb. The old story is that the Deep Root is the Bloom, and the lake is where it drinks.",
+        "place_id": "zone_deep_root_camp",
+        "choices": [
+            {"text": "What should I look for at the bank plaque?", "next_node": 2},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Lake Keeper",
+        "text": "Look for the bank plaque on the shore of the Underglow Lake. Read the high marks on the curb.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Lake Keeper",
+        "text": "Read the Underglow Lake bank plaque, then come back and tell me whether the Deep Root is the Bloom.",
+        "quest_states": {"quest_id": "quest_deep_root_lake_walk", "before": "Read the Underglow Lake bank plaque, then come back and tell me whether the Deep Root is the Bloom.", "read": "You have read the bank plaque. The lake held this line before the camp was built -- tell me what that says about the Deep Root.", "done": "The roots are older than the conduits and older than the camp. The Deep Root is not the Bloom; it is the thing the Bloom kept, and the lake keeps its count."},
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

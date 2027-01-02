@@ -1,0 +1,48 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "deep_root_cistern_keeper_talk"
+npc_id = "npc_deep_root_cistern_keeper"
+display_name = "Neru, the Cistern Keeper"
+nodes = [
+    {
+        "speaker": "Cistern Keeper",
+        "text": "The Glow Cistern catches the tide the wall spills, and I keep the rim swept. I am Neru.",
+        "choices": [
+            {"text": "Why does the Glow Cistern matter?", "next_node": 1},
+            {"text": "What should I look for at the rim marker?", "next_node": 2},
+            {"text": "What do you need of me?", "next_node": 3},
+            {"text": "I will read the Glow Cistern rim marker. (Accept)", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_deep_root_cistern_walk"}}, {"text": "I have read it. (Complete)", "next_node": 3, "action_type": 2, "action_data": {"quest_id": "quest_deep_root_cistern_walk"}}, {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Cistern Keeper",
+        "text": "The Glow Cistern catches the tide the wall spills, and I keep the rim marker swept. Down here the old stories say the Deep Root is the Bloom, and the cistern is its breathing.",
+        "place_id": "zone_deep_root_camp",
+        "choices": [
+            {"text": "What should I look for at the rim marker?", "next_node": 2},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Cistern Keeper",
+        "text": "Look for the rim marker at the lip of the cistern. Read the count of fills on the stone.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Cistern Keeper",
+        "text": "Read the Glow Cistern rim marker, then come back and tell me whether the Deep Root is the Bloom.",
+        "quest_states": {"quest_id": "quest_deep_root_cistern_walk", "before": "Read the Glow Cistern rim marker, then come back and tell me whether the Deep Root is the Bloom.", "read": "You have read the rim marker. It carries no owner's name, only a count -- tell me what the roots were doing before anyone kept the cistern.", "done": "The roots were already in the stone before the network ran. The Deep Root is the thing the Bloom kept, and the cistern only counts the tide it still gives."},
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

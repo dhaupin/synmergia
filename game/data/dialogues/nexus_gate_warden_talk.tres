@@ -14,12 +14,13 @@ nodes = [
         "choices": [
             {"text": "Why does Nexus Central matter?", "next_node": 1},
             {"text": "What should I look for on the gate plaque?", "next_node": 2},
-            {"text": "I will check the Nexus Central gate plaque. (Accept)", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_hook_nexus_central"}}, {"text": "I have read it. (Complete)", "next_node": 0, "action_type": 2, "action_data": {"quest_id": "quest_hook_nexus_central"}}, {"text": "Farewell.", "next_node": -1}
+            {"text": "What do you need of me?", "next_node": 3},
+            {"text": "I will check the Nexus Central gate plaque. (Accept)", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_hook_nexus_central"}}, {"text": "I have read it. (Complete)", "next_node": 3, "action_type": 2, "action_data": {"quest_id": "quest_hook_nexus_central"}}, {"text": "Farewell.", "next_node": -1}
         ]
     },
     {
         "speaker": "Gate Warden",
-        "text": "Nexus Central was the Convergence's own city before the Silence, and its gate once framed the road into the machine capital. The Synthetic Collective tends these halls and treats every waking machine as kin, while Alliance crafters trade beside the Skill Academy. The gate plaque records what the old world wrote at the threshold, and the lamps still flicker when the grid stirs.",
+        "text": "Nexus Central was the Convergence's own city before the Silence, and its gate once framed the road into the machine capital. The Convergence ruled from here, and the gate plaque is the law it set at the threshold. The Synthetic Collective tends these halls while Alliance crafters trade beside the Skill Academy, and the lamps still flicker when the grid stirs.",
         "place_id": "zone_nexus_central",
         "choices": [
             {"text": "What should I look for on the gate plaque?", "next_node": 2},
@@ -37,7 +38,8 @@ nodes = [
     },
     {
         "speaker": "Gate Warden",
-        "text": "Read the gate plaque at Nexus Central, then come back and tell me the old world's line is whole.",
+        "text": "Read the gate plaque at Nexus Central, then come back and tell me the Convergence's law is whole.",
+        "quest_states": {"quest_id": "quest_hook_nexus_central", "before": "Read the gate plaque at Nexus Central, then come back and tell me the Convergence's law is whole.", "read": "You have read the gate plaque. The line is a bargain recorded, not a law handed down -- tell me what the ledger held before any law.", "done": "The plaza was built to record bargains, not to rule. The ledger came before any law, and the Convergence only kept the accounts."},
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

@@ -19,7 +19,7 @@ nodes = [
             {"text": "What grows under the Gloamwood?", "next_node": 12},
             {"text": "What is the Root Camp?", "next_node": 13},
             {"text": "Where should I walk next?", "next_node": 11},
-            {"text": "I will read the note by the Root Camp hearth. (Accept)", "next_node": 0, "action_type": 1, "action_data": {"quest_id": "quest_deep_root_hearth_walk"}}, {"text": "I have done that. (Complete)", "next_node": 0, "action_type": 2, "action_data": {"quest_id": "quest_deep_root_hearth_walk"}}, {"text": "I will read the Root Arch plaque. (Accept)", "next_node": 0, "action_type": 1, "action_data": {"quest_id": "quest_deep_root_arch_walk"}}, {"text": "I have done that. (Complete)", "next_node": 0, "action_type": 2, "action_data": {"quest_id": "quest_deep_root_arch_walk"}}, {"text": "I will read the Glow Cistern rim marker. (Accept)", "next_node": 0, "action_type": 1, "action_data": {"quest_id": "quest_deep_root_cistern_walk"}}, {"text": "I have done that. (Complete)", "next_node": 0, "action_type": 2, "action_data": {"quest_id": "quest_deep_root_cistern_walk"}}, {"text": "I will read the Underglow Lake bank plaque. (Accept)", "next_node": 0, "action_type": 1, "action_data": {"quest_id": "quest_deep_root_lake_walk"}}, {"text": "I have done that. (Complete)", "next_node": 0, "action_type": 2, "action_data": {"quest_id": "quest_deep_root_lake_walk"}}, {"text": "Farewell.", "next_node": -1},
+            {"text": "Farewell.", "next_node": -1},
             {"text": "Have you another chain of work for me?", "next_node": 14}
         ]
     },

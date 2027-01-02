@@ -41,7 +41,10 @@ func _run() -> void:
 	# fighter (in a live bout).
 	var E: GDScript = load("res://core/entities/entity.gd")
 	var eid_map: Dictionary = {}
-	for pid in ["pres_leader", "pres_queuer", "pres_fighter"]:
+	# pres_seeker is the body a DUNGEON post petitions: pres_fighter already holds
+	# an open party invite from section D, and one target is one open invite
+	# (T0G392-SYN-PCQPF), so a second petition to them is refused by name.
+	for pid in ["pres_leader", "pres_queuer", "pres_fighter", "pres_seeker"]:
 		var e = E.new()
 		e.entity_id = pid
 		e.display_name = pid
@@ -120,7 +123,7 @@ func _run() -> void:
 	# ---- F. Petition routes through PartyService invites -----------------
 	if cd != null:
 		cd.cancel_cooldown("pres_leader", "party_invite")
-	_check("dungeon post petition fires", lobby.petition_lfg(dpost_id, "pres_fighter"))
+	_check("dungeon post petition fires", lobby.petition_lfg(dpost_id, "pres_seeker"))
 
 	if _fails == 0:
 		print("SOCIAL PRESENCE PROBE PASSED (%d checks)" % _checks)

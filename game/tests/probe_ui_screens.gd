@@ -51,10 +51,27 @@ func _init() -> void:
 	call_deferred("_run")
 
 
+## THE AUDIT HAS TWO PASSES, and only the ink one needs a display. The measure
+## pass (rects, minimum sizes, text, the pane board) is pure Control layout and
+## runs anywhere; the ink pass photographs the viewport. `frame_post_draw` NEVER
+## fires under --headless, so awaiting it unconditionally hung the whole audit on
+## a host with no X server -- thirteen screens measured nothing and the round had
+## no receipt. A headless run is a NAMED mode now, not a hang.
+static func display_present(server_name: String = "") -> bool:
+	var here := server_name if server_name != "" else DisplayServer.get_name()
+	return here != "headless"
+
+
+## How many DRAWN frames a pass waits for. Zero with no display: there is no draw
+## to wait for, and the signal that would carry it never fires.
+static func draw_waits(present: bool) -> int:
+	return 2 if present else 0
+
+
 func _wait_frames(n: int = 3) -> void:
 	for i in range(n):
 		await process_frame
-	for i in range(2):
+	for i in range(draw_waits(display_present())):
 		await RenderingServer.frame_post_draw
 
 
@@ -66,6 +83,10 @@ func _grab() -> Image:
 
 
 func _shot(name: String) -> Image:
+	if not display_present():
+		# NAMED, never silent: a skipped ink pass must not read as a clean frame.
+		print("  INK SKIPPED %s (no display: the measure pass still judged it)" % name)
+		return null
 	var img := _grab()
 	if img == null or img.is_empty():
 		print("  FAIL no image for %s" % name)
@@ -495,20 +516,51 @@ func _drop(node: Node) -> void:
 		node.queue_free()
 
 
+## WHERE A SCREEN IS STAGED. With a display the root window IS the canvas the
+## project stretches, so a screen lands there. With no window there is no stretch
+## and no canvas, so the pass stages into a SubViewport of the canvas size -- the
+## same rect a player's screen has, which is what every measurement assumes.
+var _stage: SubViewport = null
+
+
+func _stage_root(canvas: Vector2) -> Node:
+	if display_present():
+		return root
+	if _stage == null:
+		_stage = SubViewport.new()
+		_stage.name = "MeasureCanvas"
+		_stage.size = Vector2i(int(canvas.x), int(canvas.y))
+		_stage.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		root.add_child(_stage)
+	return _stage
+
+
 func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT_DIR)
-	print("probe_ui_screens: viewport %s window %s renderer=%s" % [
-		str(root.get_visible_rect().size), str(root.size), RenderingServer.get_video_adapter_name()])
+	var present := display_present()
 	# The project STRETCHES one canvas into the window, so a smaller glass does not
 	# re-flow a single panel: a WIDTH/HEIGHT run measures the same layout the default
 	# run does. Say so, or a clean 800x450 report reads as proof the small window is
 	# fine when it was never laid out at that size.
 	var canvas := root.get_visible_rect().size
+	if not present:
+		# THE CANVAS IS THE STRETCH TARGET, not the window: with no window the root
+		# answers a square default, so a panel that asks the viewport for room (the
+		# settings board picks its tall-canvas size that way) measured 1101x1101 on a
+		# 1280x720 canvas. Screens stage in a SubViewport of the canvas, so every
+		# viewport read answers what a player's screen answers.
+		canvas = Vector2(float(ProjectSettings.get_setting("display/window/size/viewport_width", 1280)),
+			float(ProjectSettings.get_setting("display/window/size/viewport_height", 720)))
+	print("probe_ui_screens: canvas %s window %s renderer=%s" % [
+		str(canvas), str(root.size), RenderingServer.get_video_adapter_name()])
 	if Vector2(root.size) != canvas:
 		print("  NOTE the canvas is %s inside a %s window (stretch): every rect measured is canvas" % [
 			str(canvas), str(root.size)])
-	if RenderingServer.get_video_adapter_name().to_lower().contains("dummy"):
-		print("  FAIL the dummy renderer is active: run under a display, not --headless")
+	print("  MODE %s (%s)" % ["full: measure + ink" if present else "measurement-only: the ink pass is skipped by name", DisplayServer.get_name()])
+	# A dummy renderer is EXPECTED in measurement mode. It is a defect only when a
+	# display says it is there and nothing draws -- that reads as a clean frame.
+	if present and RenderingServer.get_video_adapter_name().to_lower().contains("dummy"):
+		print("  FAIL a display is present but the dummy renderer is active")
 		_fails += 1
 
 	var UITheme = load("res://core/ui/ui_theme.gd")
@@ -536,7 +588,7 @@ func _run() -> void:
 			print("  SKIP %s (could not instantiate)" % name)
 			continue
 		node.name = name
-		root.add_child(node)
+		_stage_root(canvas).add_child(node)
 		if node is Control:
 			(node as Control).set_anchors_preset(Control.PRESET_FULL_RECT)
 		await _wait_frames(3)
@@ -550,9 +602,10 @@ func _run() -> void:
 			node.call("refresh")
 		await _wait_frames(3)
 		var img := _shot(name)
-		var st := _frame_stats(img)
-		print("  %s  %dx%d ink=%.2f colours=%d" % [name, st.get("w", 0), st.get("h", 0),
-			st.get("ink", 0.0), st.get("colours", 0)])
+		if img != null:
+			var st := _frame_stats(img)
+			print("  %s  %dx%d ink=%.2f colours=%d" % [name, st.get("w", 0), st.get("h", 0),
+				st.get("ink", 0.0), st.get("colours", 0)])
 		_audit(name, node)
 		if name == "11_shop":
 			await _audit_shop_offer(name, node as Control)
@@ -566,9 +619,10 @@ func _run() -> void:
 			node.call("_on_species_card_selected", "human")
 			await _wait_frames(6)
 			var strip_img := _shot("02b_class_strip")
-			var strip_st := _frame_stats(strip_img)
-			print("  02b_class_strip  %dx%d ink=%.2f colours=%d" % [strip_st.get("w", 0),
-				strip_st.get("h", 0), strip_st.get("ink", 0.0), strip_st.get("colours", 0)])
+			if strip_img != null:
+				var strip_st := _frame_stats(strip_img)
+				print("  02b_class_strip  %dx%d ink=%.2f colours=%d" % [strip_st.get("w", 0),
+					strip_st.get("h", 0), strip_st.get("ink", 0.0), strip_st.get("colours", 0)])
 			_audit("02b_class_strip", node)
 			# THE SUMMARY READS IN TWO LINES once a class is chosen: who the hero is,
 			# then what the choice unlocks. The band grew to hold both, so a second

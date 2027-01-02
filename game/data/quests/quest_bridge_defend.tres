@@ -17,5 +17,6 @@ objectives = [{"id": "hold_the_stone", "type": 3, "target": "errand_defend_haven
 rewards = [{"type": "gold", "id": "", "quantity": 50}, {"type": "experience", "id": "", "quantity": 70}]
 gold_reward = 50
 xp_reward = 70
+completion_reaction = "The waystone steadies, its lamp settling from teal to gold. It woke ahead of its hour, and it is not broken, only slow."
 icon_path = "res://icons/quests/arena_trial.png"
 map_marker = "kill"

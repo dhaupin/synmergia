@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="NPCData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "npc_home_ring_saddle_keeper"
+role_title = "Saddle Keeper"
+faction_id = "faction_akkan"
+model_id = "npc_merchant_general"
+icon_path = "res://icons/npcs/merchant_general.png"
+display_name = "Runa, the Saddle Keeper"
+description = "She keeps the Saddle Stone on the Home Ring clear of ash and climbs the neck each morning to reset the cairns."
+level = 1
+faction = "friendly"
+scene_path = "res://scenes/npcs/merchant_general.tscn"
+greeting = "The ridge wind takes the ashes and leaves the stone. I am Runa, and I keep the Saddle Stone on the Home Ring."
+farewell = "Keep to the high ground when the wind carries ash down from the peaks."
+location_type = 1
+buy_multiplier = 0.5
+sell_multiplier = 1.0
+spawn_offset = Vector3(6, 0, 12)
+zone_id = "zone_dark_highlands"
+includes = [
+  {"type": "dialogue", "dialogue_id": "home_ring_saddle_keeper_talk"},
+  {"type": "quest", "quest_ids": ["quest_home_ring_saddle_walk"]}
+]

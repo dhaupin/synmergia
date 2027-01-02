@@ -1144,37 +1144,52 @@ func _build_camp() -> void:
 ## SpawnService.configure path as every other NPC: one pipeline, two
 ## coordinate frames.
 func _build_camp_keeper() -> void:
-	var npc_data: NPCData = DataService.get_npc("npc_deep_warden") if DataService else null
-	if npc_data == null:
-		GameLog.warn("GlobeUnderworld: npc_deep_warden missing; the camp stays empty")
+	if DataService == null or SpawnService == null or not SpawnService.has_method("spawn_npc_entity"):
+		GameLog.warn("GlobeUnderworld: DataService or SpawnService absent; the camp stays empty")
 		return
-	if SpawnService == null or not SpawnService.has_method("spawn_npc_entity"):
-		GameLog.warn("GlobeUnderworld: SpawnService absent; the camp stays empty")
-		return
+	var zone = ZoneManager.get_zone(ZONE_ID) if ZoneManager and ZoneManager.has_method("get_zone") else null
+	var roster: Array = []
+	if zone != null and zone.npcs is Array:
+		roster = zone.npcs
+	if roster.is_empty():
+		roster = ["npc_deep_warden"]
 	# The keeper stands on the SAME walk line the player lands on (see the
 	# arrival seat): base shell + draw lift + terrain height + shell skin.
 	# It used to be placed at the bare base shell, one skin under the player.
+	# Each seat NPC in the camp roster takes its own authored spawn_offset
+	# in the camp tangent frame, the way the camp readables stand.
 	var land_dir: Vector3 = CAMP_HEAD_POS.normalized()
 	var land_h: float = float(_provider.walk_height(land_dir)) if _provider != null else 0.0
-	var surface := CAMP_HEAD_POS + Vector3(0, TILE_LIFT + land_h + PLAYER_SKIN, 0)
-	var entity = SpawnService.spawn_npc_entity(WORLD_ID, surface, npc_data)
-	if entity == null:
-		return
-	# Reparent under the world root so the NPC folds away with the
-	# globe (the camp is conjured content, not persistent world state).
-	if entity.get_parent() != world_root:
-		entity.get_parent().remove_child(entity)
-		world_root.add_child(entity)
-	entity.global_position = world_root.global_position + surface
-	# Zone bookkeeping WITHOUT the planar ZoneManager position path:
-	# the zone exists for quest/EXPLORE credit and rosters; the globe
-	# IS the place, the planar distance check is meaningless here.
-	if ZoneManager and ZoneManager.has_method("get_zone"):
-		var zone = ZoneManager.get_zone(ZONE_ID)
-		if zone != null and ZoneManager.has_method("entity_enter_zone"):
-			ZoneManager.entity_enter_zone(entity, zone)
-	_npc_spawns.append(entity)
-	GameLog.info("GlobeUnderworld: the Deep Warden keeps the camp (%s)" % npc_data.id)
+	var ground: Vector3 = CAMP_HEAD_POS + Vector3(0, TILE_LIFT + land_h + PLAYER_SKIN, 0)
+	for npc_id in roster:
+		var npc_data: NPCData = DataService.get_npc(str(npc_id))
+		if npc_data == null:
+			GameLog.warn("GlobeUnderworld: %s missing; the camp seat stays empty" % str(npc_id))
+			continue
+		var surface: Vector3 = ground
+		if str(npc_data.id) != "npc_deep_warden" and npc_data.spawn_offset.length_squared() > 0.000001:
+			var off: Vector3 = npc_data.spawn_offset
+			var dir: Vector3 = (CAMP_HEAD_POS + Vector3(off.x, 0.0, off.z)).normalized()
+			var h: float = float(_provider.walk_height(dir)) if _provider != null else 0.0
+			surface = dir * (planet_radius + TILE_LIFT + h + PLAYER_SKIN)
+		var entity = SpawnService.spawn_npc_entity(WORLD_ID, surface, npc_data)
+		if entity == null:
+			continue
+		# Reparent under the world root so the NPC folds away with the
+		# globe (the camp is conjured content, not persistent world state).
+		if entity.get_parent() != world_root:
+			entity.get_parent().remove_child(entity)
+			world_root.add_child(entity)
+		entity.global_position = world_root.global_position + surface
+		# Zone bookkeeping WITHOUT the planar ZoneManager position path:
+		# the zone exists for quest/EXPLORE credit and rosters; the globe
+		# IS the place, the planar distance check is meaningless here.
+		if ZoneManager and ZoneManager.has_method("get_zone"):
+			var z = ZoneManager.get_zone(ZONE_ID)
+			if z != null and ZoneManager.has_method("entity_enter_zone"):
+				ZoneManager.entity_enter_zone(entity, z)
+		_npc_spawns.append(entity)
+		GameLog.info("GlobeUnderworld: %s keeps the camp (%s)" % [str(npc_data.display_name), str(npc_data.id)])
 
 
 ## ROUND 20: the world-level Deep Root landmark stands at the underworld's

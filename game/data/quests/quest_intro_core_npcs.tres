@@ -20,6 +20,7 @@ objectives = [
 rewards = []
 gold_reward = 25
 xp_reward = 250
+completion_reaction = "You have met the smith, the instructor and the merchant. Each keeps a piece of the old world running: a forge, a drill yard, a ledger of accounts. Haven works because they all keep talking."
 icon_path = "res://icons/quests/intro_core_npcs.png"
 next_quest_id = ""
 previous_quest_id = ""

@@ -1,0 +1,48 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "home_ring_saddle_keeper_talk"
+npc_id = "npc_home_ring_saddle_keeper"
+display_name = "Runa, the Saddle Keeper"
+nodes = [
+    {
+        "speaker": "Saddle Keeper",
+        "text": "The ridge wind takes the ashes and leaves the stone. I am Runa, and I keep the Saddle Stone on the Home Ring.",
+        "choices": [
+            {"text": "Why does the Saddle Stone matter?", "next_node": 1},
+            {"text": "What should I look for at the Saddle Stone?", "next_node": 2},
+            {"text": "What do you need of me?", "next_node": 3},
+            {"text": "I will read the Saddle Stone at the Home Ring saddle. (Accept)", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_home_ring_saddle_walk"}}, {"text": "I have read it. (Complete)", "next_node": 3, "action_type": 2, "action_data": {"quest_id": "quest_home_ring_saddle_walk"}}, {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Saddle Keeper",
+        "text": "The Saddle Stone stands at the low neck of the Home Ring, where the old road crosses before the ridge climbs. We keep the cairns in line because they mark the road for every traveller climbing from Haven.",
+        "place_id": "zone_dark_highlands",
+        "choices": [
+            {"text": "What should I look for at the Saddle Stone?", "next_node": 2},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Saddle Keeper",
+        "text": "Look for the cut face of the Saddle Stone where the road crosses the neck. The ash hides the lower strokes, so brush them clear before you read the line.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Saddle Keeper",
+        "text": "Read the Saddle Stone at the Home Ring saddle, then come back and tell me the cairns still mark the road.",
+        "quest_states": {"quest_id": "quest_home_ring_saddle_walk", "before": "Read the Saddle Stone at the Home Ring saddle, then come back and tell me the cairns still mark the road.", "read": "You have read the Saddle Stone. The marks are a tally, not a road sign -- tell me what the ring was keeping count of.", "done": "The water was counted at the Home Ring before anyone asked whose it was. The cairns do not mark a road; they mark a debt of water, and you have read it true."},
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

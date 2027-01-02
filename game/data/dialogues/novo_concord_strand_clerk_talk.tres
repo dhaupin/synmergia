@@ -20,7 +20,7 @@ nodes = [
     },
     {
         "speaker": "Strand Clerk",
-        "text": "Novo Concord is the city strand across the cove from Haven, where the cart road ends at the water and the Concord monolith crowns the waterfront. The Concord waterfront plaque repeats the first line of the ledger: a record of stone outlasts a promise spoken over ale. I keep the plaque legible above the tide line and write each deed and crossing down the same way, whether a Human crafter or a Synthetic salvager struck it.",
+        "text": "Novo Concord is the city strand across the cove from Haven, where the cart road ends at the water and the Concord monolith crowns the waterfront. The Convergence ruled here, and the Concord waterfront plaque is its law written in stone. Its first line says a record of stone outlasts a promise spoken over ale. I keep the plaque legible above the tide line and write each deed down the same way.",
         "place_id": "zone_nexus_central",
         "choices": [
             {"text": "What should I look for on the waterfront plaque?", "next_node": 2},
@@ -38,8 +38,8 @@ nodes = [
     },
     {
         "speaker": "Strand Clerk",
-        "text": "Read the Concord waterfront plaque at Novo Concord, then come back and tell me the ledger line still holds.",
-        "quest_states": {"quest_id": "quest_hook_novo_concord", "before": "Read the Concord waterfront plaque at Novo Concord, then come back and tell me the ledger line still holds.", "read": "You have read the Concord waterfront plaque. Tell me what the strand records, and I will enter it under your name.", "done": "The plaque is read and the strand is entered in the ledger. The Concord keeps the line; you can walk on."},
+        "text": "Read the Concord waterfront plaque at Novo Concord, then come back and tell me the old law still holds.",
+        "quest_states": {"quest_id": "quest_hook_novo_concord", "before": "Read the Concord waterfront plaque at Novo Concord, then come back and tell me the old law still holds.", "read": "You have read the waterfront plaque. The first line is an account, not a law -- tell me what the stone says outlasts ale.", "done": "The ledger came before any law. The Convergence kept accounts here, and the stone still records each bargain."},
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

@@ -1,0 +1,48 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "deep_root_hearth_keeper_talk"
+npc_id = "npc_deep_root_hearth_keeper"
+display_name = "Imel, the Hearth Keeper"
+nodes = [
+    {
+        "speaker": "Hearth Keeper",
+        "text": "The hearth is the one warm circle down here, and I keep it lit. I am Imel.",
+        "choices": [
+            {"text": "Why does the hearth matter?", "next_node": 1},
+            {"text": "What should I look for at the hearth?", "next_node": 2},
+            {"text": "What do you need of me?", "next_node": 3},
+            {"text": "I will read the note by the Root Camp hearth. (Accept)", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_deep_root_hearth_walk"}}, {"text": "I have read it. (Complete)", "next_node": 3, "action_type": 2, "action_data": {"quest_id": "quest_deep_root_hearth_walk"}}, {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Hearth Keeper",
+        "text": "The Root Camp hearth is the one warm circle down here, and I keep it lit. The old stories say the Deep Root is the Bloom -- that the whole place is one waking thing.",
+        "place_id": "zone_deep_root_camp",
+        "choices": [
+            {"text": "What should I look for at the hearth?", "next_node": 2},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Hearth Keeper",
+        "text": "Look for the note beside the hearth. Read it before the glow tide shifts.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Hearth Keeper",
+        "text": "Read the note by the Root Camp hearth, then come back and tell me whether the Deep Root is the Bloom.",
+        "quest_states": {"quest_id": "quest_deep_root_hearth_walk", "before": "Read the note by the Root Camp hearth, then come back and tell me whether the Deep Root is the Bloom.", "read": "You have read the hearth note. It says the Deep Root breathes, not that it is the Bloom -- tell me what the note says the roots did first.", "done": "The roots broke into the ground before the old network ever ran. The Deep Root is not the Bloom; it is the thing the Bloom kept, and the hearth is older than the conduits."},
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

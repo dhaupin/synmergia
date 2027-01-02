@@ -22,6 +22,7 @@ door without an image service.
 | One real mesh through the door | **done, no image service**: `gear_armor_leather_chest`, 24 parts / 576 tris / lint clean, 0.438 x 0.505 x 0.340 m measured, mounted on the real body through `arm_leather_chest` |
 | Its close-range art pass | **done** (T0G35H-SYN-1RHD1): stitched side seam + strap-joint buckle plate, 492 -> 576 tris, same door, same lint |
 | The leather legs | **done** (T0G361-SYN-7GDZD): `gear_armor_leather_legs`, 21 parts / 604 tris / lint clean, **0.432 x 0.360 x 0.334 m measured**, worn by the smithy-sold `arm_leather_legs` |
+| The leather boots | **done** (T0G393-SYN-QAKDN): `gear_armor_leather_boots`, 24 parts / 512 tris / lint clean, **0.165 x 0.420 x 0.305 m measured**, a mirrored PAIR off one asset, worn by the smithy-sold `arm_leather_boots` |
 | The plate pieces themselves | **BLOCKED ON A KEY** -- see "What is blocked" below |
 
 ## The one thing the pipe proved without a key
@@ -309,3 +310,43 @@ evaluator on the first two cuts:
 
 Both are the same class of mistake: a butt joint is a *face* meeting a *face*,
 so every offset has to be computed from the face the part actually touches.
+
+## The leather boots (T0G393-SYN-QAKDN)
+
+The third piece of the leather kit, built to the boots row of this brief and
+through the same door.
+
+| fact | value |
+|---|---|
+| authored world size (this brief, boots row) | 0.16 x 0.42 x 0.30 m |
+| **measured** | **0.165 x 0.420 x 0.305 m** (x +5 mm, height exact, depth +5 mm) |
+| **part count** | **24** |
+| **triangles** | **512** (chest 576, legguards 604 -- the family holds) |
+| lint | clean, 0 findings **on the first build** |
+| door | `scripts/model_import.sh ... --kind 1` |
+| item that wears it | `arm_leather_boots` (Leather Boots, level 2, **sold by `vendor_smithy_iron`**) |
+| mount | ONE asset on `foot_l`, `gear_fit = BONE`, `gear_pair = true` -- the skeleton spec mirrors it onto `foot_r` |
+
+**The shape**: a sole, a stitched welt, the vamp, a tall shaft, a folded cuff
+with a brass rim, a heel counter, an instep strap with its buckle, a lace
+placket with three thread bars and six brass eyelets, three thread bars across
+the toe, and two rivets on the cuff.
+
+**The fit law did not move, and the pair is the reason this slot is different.**
+The canon `gear_boots_canon` authors a SINGLE boot with `attach_bone "foot_l"`,
+`gear_fit BONE` and `gear_pair true`; the mirror bone comes from
+`rigstruct/skeleton.json`, not from the model. So the file authors one boot and
+the item record's `gear_pair` makes the pair -- the probe's own leg says it
+back: *"is a pair: two attachments on ["foot_l", "foot_r"]"*. **Do not author
+two boots in the mesh**: a mirrored asset would then mirror into four.
+
+The origin is the ANKLE, which is the frame the canon boot uses (sole 0.08 m
+below it, shaft to 0.34 m above it) -- `GearMount` scales the whole thing by the
+foot bone's length ratio from there.
+
+**The lesson this slot adds to the family notes**: a PAIRED slot is not a
+symmetric piece of one body. Everything that must read as "the outside of each
+boot" belongs in the single asset only if it is on the boot's own midline; an
+asymmetric detail placed on one side mirrors to the other side of the matching
+boot, which is why the lace placket, the eyelets and the toe seam all sit on the
+midline here and only the cuff rivets are mirrored pairs.
