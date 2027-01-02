@@ -319,7 +319,8 @@ func _prune_locked() -> int:
 			removed += 1
 			continue
 		candidates.append({"path": path, "size": size, "rank": _rank_of(name), "live": path == live})
-	candidates.sort_custom(func(a, b): return int(a["rank"]) < int(b["rank"]))
+	# Oldest first: the prune must take the tail of the rotation, never the newest file.
+	candidates.sort_custom(func(a, b): return int(a["rank"]) > int(b["rank"]))
 	var total := 0
 	for c in candidates:
 		total += int(c["size"])

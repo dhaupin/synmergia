@@ -24,6 +24,7 @@ func _init() -> void:
 	_leg_long_line_is_cut()
 	_leg_rotation_and_total_budget()
 	_leg_prune_by_age()
+	_leg_prune_by_budget()
 	_leg_race_cannot_interleave_or_lose()
 	_leg_unwritable_dir_is_counted()
 
@@ -195,6 +196,24 @@ func _leg_rotation_and_total_budget() -> void:
 	_ok("rotate: the newest line is in the open file", open_lines.size() > 0 and open_lines[open_lines.size() - 1] == last,
 		"last line of the open file: %s" % (open_lines[open_lines.size() - 1] if open_lines.size() > 0 else "<none>"))
 	_ok("rotate: the books balance across rotations", bool(s["balanced"]), str(s))
+	sink.close()
+
+## The total-byte rule is the one rotation cannot satisfy: files already on disk
+## (a budget that shrank, a crash before a rotate) are pruned oldest-first until
+## the directory fits, and the newest files are the ones that survive.
+func _leg_prune_by_budget() -> void:
+	var sink := _sink("budget_prune", {"max_bytes_per_file": 1024, "max_line_bytes": 256,
+		"max_files": 10, "max_total_bytes": 2048})
+	for i in range(1, 6):
+		_write(sink.path_of(".%d" % i), "z".repeat(1000) + "\n")
+	var removed := sink.prune()
+	var s := sink.stats()
+	_ok("budget: the directory is pruned to max_total_bytes", int(s["dir_bytes"]) <= 2048,
+		"%d bytes on disk" % int(s["dir_bytes"]))
+	_ok("budget: the prunes are counted", removed >= 3 and int(s["pruned_files"]) >= 3,
+		"%d removed" % removed)
+	_ok("budget: the NEWEST files survive", FileAccess.file_exists(sink.path_of(".1"))
+		and not FileAccess.file_exists(sink.path_of(".5")), "pruned from the wrong end")
 	sink.close()
 
 ## Age pruning deletes a stale file and keeps a fresh one, whatever the counts.
