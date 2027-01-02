@@ -75,7 +75,11 @@ const ALLOWLIST := {
 # logout, committed with the row set) and ParcelTradeService's ONE `_notify`
 # helper now answers an absent player with that letter instead of dropping
 # the toast on the floor. No new file and no UI screen entered the closure.
-const AUTOLOAD_CLOSURE_LINE_CEILING := 131159
+# T0G32C-DATA-1YXAR raised it to 131,170, measured at 131,163 after merging
+# that head: NPCData is in the boot closure and gained the role_title and
+# faction_id fields for the six named quest-seat NPCs (+4 lines). No new file
+# and no UI screen entered the closure -- AUTOLOAD_CLOSURE_BANNED is clean.
+const AUTOLOAD_CLOSURE_LINE_CEILING := 131170
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [

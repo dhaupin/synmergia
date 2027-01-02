@@ -203,6 +203,77 @@ func _run() -> void:
 			missing_quest.append("%s (%d readable(s))" % [lid, (readable_landmarks[lid] as Array).size()])
 	_check("every readable landmark (%d) is reachable from at least one EXPLORE quest (%s)" % [readable_landmarks.size(), str(missing_quest)],
 		readable_landmarks.size() == all.size() and missing_quest.is_empty())
+	# G. people/place drift (round 23): every landmark with a quest must be
+	# spoken about by at least one NPC whose tree names the landmark (or one
+	# of its readables) AND who offers or hands off a quest that targets it.
+	var npc_list: Array = ds.get_all_npcs() if ds.has_method("get_all_npcs") else []
+	var drift_bad: Array = []
+	for lid in readable_landmarks.keys():
+		var lm = ds.get_landmark(lid)
+		var lm_name := str(lm.display_name).to_lower() if lm != null else ""
+		var readable_names: Array = []
+		var seat_quests := {}
+		for src in readable_landmarks[lid]:
+			readable_names.append(str(src.display_name).to_lower())
+			var sid2 := str(src.id)
+			var szid := str(src.zone_id)
+			for q in all_quests:
+				if q == null:
+					continue
+				for obj in q.objectives:
+					if obj is Dictionary and int(obj.get("type", -1)) == 4:
+						var ot2 := str(obj.get("target", ""))
+						var orid2 := str(obj.get("record_id", ""))
+						if ot2 == sid2 or orid2 == sid2 or (szid != "" and (ot2 == szid or orid2 == szid)):
+							seat_quests[str(q.id)] = true
+		if seat_quests.is_empty():
+			continue
+		var speakers: Array = []
+		for npc in npc_list:
+			if npc == null:
+				continue
+			var spoke_place := false
+			var spoke_quest := false
+			var offered: Array = npc.get_quest_offer_ids() if npc.has_method("get_quest_offer_ids") else []
+			for qid in offered:
+				if seat_quests.has(str(qid)):
+					spoke_quest = true
+			for inc in npc.includes:
+				if not (inc is Dictionary) or str(inc.get("type", "")) != "dialogue":
+					continue
+				var did := str(inc.get("dialogue_id", ""))
+				if did == "" or not ResourceLoader.exists("res://data/dialogues/%s.tres" % did):
+					continue
+				var tree = load("res://data/dialogues/%s.tres" % did)
+				if tree == null:
+					continue
+				for node in tree.nodes:
+					if not (node is Dictionary):
+						continue
+					var txt := str(node.get("text", "")).to_lower()
+					if lm_name != "" and txt.find(lm_name) >= 0:
+						spoke_place = true
+					for rn in readable_names:
+						if rn != "" and txt.find(rn) >= 0:
+							spoke_place = true
+					for ch in node.get("choices", []):
+						if not (ch is Dictionary):
+							continue
+						var ctxt := str(ch.get("text", "")).to_lower()
+						if lm_name != "" and ctxt.find(lm_name) >= 0:
+							spoke_place = true
+						for rn in readable_names:
+							if rn != "" and ctxt.find(rn) >= 0:
+								spoke_place = true
+						var ad: Variant = ch.get("action_data", {})
+						if ad is Dictionary and seat_quests.has(str(ad.get("quest_id", ""))):
+							spoke_quest = true
+			if spoke_place and spoke_quest:
+				speakers.append(str(npc.id))
+		if speakers.is_empty():
+			drift_bad.append("%s: no NPC speaks about it and hands off a seat quest" % lid)
+	_check("every readable landmark (%d) with a quest has an NPC speaker tied to it (%s)" % [readable_landmarks.size(), str(drift_bad)],
+		drift_bad.is_empty())
 	var seat_chains := {
 		"Home Ring": {"landmark": "landmark_home_ring", "quests": ["quest_home_ring_saddle_walk", "quest_home_ring_pass_walk", "quest_home_ring_high_shoulder_walk"]},
 		"underworld": {"landmark": "landmark_deep_root", "quests": ["quest_deep_root_hearth_walk", "quest_deep_root_arch_walk", "quest_deep_root_cistern_walk", "quest_deep_root_lake_walk"]},

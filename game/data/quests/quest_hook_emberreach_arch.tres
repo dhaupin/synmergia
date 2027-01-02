@@ -6,11 +6,11 @@
 script = ExtResource("1")
 id = "quest_hook_emberreach_arch"
 display_name = "The Arch Boundary Stone"
-description = "Corren, the Archward, has heard the wind shifting the boundary stone at the Emberreach Arch. Walk to the arch and read the boundary stone to confirm it still marks the red road."
+description = "Halda, the Arch Surveyor, has heard the wind shifting the boundary stone at the Emberreach Arch. Walk to the arch and read the boundary stone to confirm it still marks the red road."
 quest_type = 1
 difficulty = 1
-giver_npc_id = "npc_emberreach_archward"
-turn_in_npc_id = "npc_emberreach_archward"
+giver_npc_id = "npc_emberreach_surveyor"
+turn_in_npc_id = "npc_emberreach_surveyor"
 next_quest_id = ""
 previous_quest_id = ""
 min_level = 1

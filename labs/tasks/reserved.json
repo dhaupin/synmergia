@@ -26,6 +26,14 @@
       "state": "released"
     },
     {
+      "id": "T0G32C-DATA-1YXAR",
+      "lane": "DATA",
+      "owner": "data-buffy",
+      "at": "2027-01-02",
+      "seq": 5,
+      "state": "released"
+    },
+    {
       "id": "T0G2YG-SYN-CPTEN",
       "lane": "SYN",
       "owner": "openhands-synmergia-experiences",

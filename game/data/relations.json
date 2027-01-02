@@ -1100,6 +1100,13 @@
     },
     {
       "family": "npc",
+      "field": "faction_id",
+      "target": "factions",
+      "kind": "ref",
+      "required": false
+    },
+    {
+      "family": "npc",
       "field": "includes.dialogue_id",
       "target": "dialogues",
       "kind": "nested",

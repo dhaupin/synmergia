@@ -141,6 +141,9 @@ const CURATED = {
   'gates.key_mount_ids': { target: 'mounts', kind: 'refs' },
   'mounts.source_ref': { target: 'loot_tables', kind: 'ref' },
   'npc.includes.ref_id': { target: 'npc_offerings', kind: 'nested' },
+  // Round 23: a named seat NPC may carry its faction banner; ordinary
+  // friendly townsfolk leave it empty.
+  'npc.faction_id': { target: 'factions', kind: 'ref', required: false },
   // A quest reward names any item id (`item_gear_cloak_canon`,
   // `item_quest_sealed_writ`), so the union is the item family set, not a
   // hand-written triple that drifts from ITEM_FAMILIES the next time a family
