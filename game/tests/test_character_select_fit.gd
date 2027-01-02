@@ -94,6 +94,13 @@ func _run() -> void:
 	_check(cards.size() > 0, "the strip has cards to judge")
 	_report_cards(cards, "1280x720")
 	_assert_inside(cards, scroll, "1280x720 canvas")
+	# Containment is not legibility. A card can sit wholly inside the viewport and
+	# still be unreadable: the 1280x720 frame showed grey caption lines over a
+	# bright class portrait ("Support", "Armor: Cloth / Leather") and a description
+	# cut mid-word ("slowin..."). Both halves are graded here, from the BUILT card,
+	# so a scene edit that fades the scrim or a dress pass that reverts the trim
+	# fails this gate instead of shipping a quieter card.
+	_assert_card_legibility(cards, "1280x720 canvas")
 
 	# The FIRST PAINTED frame must already fit. A wasm first visit to this screen
 	# costs seconds per frame, so a fit that needs two frames shows a two-row
@@ -165,6 +172,38 @@ func _run() -> void:
 		print("natural-size hint: visible=%s text=%s" % [str(hint.visible), String(hint.text)])
 
 	_finish()
+
+
+## The scrim a class card's text needs. 0.8 is the authored floor: below it the
+## portrait's highlights come through under the caption rows and a secondary
+## label stops reading (0.6 was the shipped value when the frame was taken).
+const MIN_CARD_TOP_VEIL := 0.8
+
+
+## The two legibility laws a class card carries: its picture is scrimmed hard
+## enough to be a FIELD for the text, and a description it has to cut stops at a
+## word rather than inside one.
+func _assert_card_legibility(cards: Array, label: String) -> void:
+	var thin: Array = []
+	var mid_word: Array = []
+	for card in cards:
+		if card == null or not is_instance_valid(card):
+			continue
+		var art: Node = (card as Node).get_node_or_null("Art")
+		if art != null:
+			var veil: float = float(art.get("top_veil"))
+			if veil < MIN_CARD_TOP_VEIL:
+				thin.append("%s=%.2f" % [String(card.name), veil])
+		var desc: Label = (card as Node).get_node_or_null("Margin/VBox/Desc") as Label
+		if desc != null:
+			# A natural card shows the whole sentence; a compact one ellipsises.
+			# The only forbidden state is a LETTER cut, which reads as a broken label.
+			if desc.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS:
+				mid_word.append(String(card.name))
+	_check(thin.is_empty(), "every class card scrims its portrait enough to read (%s)%s"
+			% [label, "" if thin.is_empty() else ": " + ", ".join(thin)])
+	_check(mid_word.is_empty(), "no class description is cut inside a word (%s)%s"
+			% [label, "" if mid_word.is_empty() else ": " + ", ".join(mid_word)])
 
 
 func _report_cards(cards: Array, label: String) -> void:
