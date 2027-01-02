@@ -618,10 +618,19 @@ func _run() -> void:
 	# The marshal's trial dummies are entity-free and fabricated at bout
 	# time (BoutHostService.TRIAL_DUMMY_NAME), so they are not in data/enemies.
 	enemy_names["marshal's dummies"] = true
+	var enemy_id_set := {}
+	var enemy_bases := _load_ids("data/enemies")
+	for eb in enemy_bases:
+		enemy_id_set[str(enemy_bases[eb])] = true
 	var item_names := _load_display_names("data/items")
-	for extra_dir in ["data/misc", "data/accessories", "data/resources"]:
+	for extra_dir in ["data/misc", "data/accessories", "data/resources", "data/consumables"]:
 		for dn in _load_display_names(extra_dir):
 			item_names[dn] = true
+	var item_ids_all := {}
+	for item_dir in ["data/items", "data/resources", "data/consumables", "data/accessories", "data/weapons", "data/armors", "data/misc"]:
+		var item_bases := _load_ids(item_dir)
+		for ib in item_bases:
+			item_ids_all[str(item_bases[ib])] = true
 	var ocean_ids := _load_ids("data/oceans")
 	var ocean_id_set := {}
 	for ob in ocean_ids:
@@ -657,26 +666,45 @@ func _run() -> void:
 			var tl := line.strip_edges()
 			if not tl.begins_with("{"):
 				continue
+			var rec_m := RegEx.new()
+			rec_m.compile("\"record_id\":\\s*\"([^\"]*)\"")
+			var rec_match = rec_m.search(tl)
+			var record_id := rec_match.get_string(1) if rec_match != null else ""
 			for om in _objective_regex().search_all(tl):
 				var otype := int(om.get_string(1))
 				var otarget := om.get_string(2)
 				var why := ""
 				match otype:
 					0:
-						if not enemy_names.has(otarget):
-							why = "KILL target is not an enemy display_name"
+						if not enemy_names.has(otarget) and not enemy_id_set.has(otarget):
+							why = "KILL target is not an enemy id or display_name"
+						if record_id != "" and not enemy_id_set.has(record_id):
+							why = "KILL record_id is not an enemy id"
 					1:
-						if not item_names.has(otarget):
-							why = "COLLECT target is not an item display_name"
+						if not item_names.has(otarget) and not item_ids_all.has(otarget):
+							why = "COLLECT target is not an item id or display_name"
+						if record_id != "" and not item_ids_all.has(record_id):
+							why = "COLLECT record_id is not an item id"
 					4:
 						if not zone_id_set.has(otarget):
 							why = "EXPLORE target is not a zone id"
+						if record_id != "" and not zone_id_set.has(record_id):
+							why = "EXPLORE record_id is not a zone id"
 					8:
 						if not recipe_id_set.has(otarget):
 							why = "CRAFT target is not a recipe id"
+						if record_id != "" and not recipe_id_set.has(record_id):
+							why = "CRAFT record_id is not a recipe id"
 					5:
 						if not npc_id_set.has(otarget):
 							why = "TALK target is not an npc_ id"
+						if record_id != "" and not npc_id_set.has(record_id):
+							why = "TALK record_id is not an npc_ id"
+					7:
+						if not item_names.has(otarget) and not item_ids_all.has(otarget):
+							why = "USE_ITEM target is not an item id or display_name"
+						if record_id != "" and not item_ids_all.has(record_id):
+							why = "USE_ITEM record_id is not an item id"
 					11:
 						if otarget != "sky_insight":
 							why = "RECORD_INSIGHT target must be 'sky_insight'"

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_haven_hull_notice"
+display_name = "Notice from the Hull Keeper"
+kind = "notice"
+zone_id = "zone_village_center"
+quest_id = "quest_haven_rib_line"
+npc_id = "npc_haven_hull_keeper"
+faction_id = "faction_human"
+body = "The Human Alliance exists to mend what the old machine left broken: to wake the old network and set it turning for the living again. Tamsin, the Hull Keeper, asks every traveller in Haven to give the old hull a wide berth while the rib timber dries. The great limb over the square is not dead metal: it shifts when the wind turns, and a loose plate can take a finger. The Human Alliance pays coin for good rib timber, and the Smithy forge has room for every beam brought in. If a wolf pack drifts down from the treeline, report it to the Keeper before you walk the edge. Haven keeps its warmth because someone mends the seam every morning."
+world_offset = Vector3(4, 0, 10)

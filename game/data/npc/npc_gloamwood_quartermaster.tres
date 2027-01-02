@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="NPCData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "npc_gloamwood_quartermaster"
+model_id = "npc_tidewright_fenwick"
+icon_path = "res://icons/npcs/tidewright_fenwick.png"
+display_name = "Wynn, the Free Quartermaster"
+description = "A road-keeper who trades with anyone who walks the open paths and asks no banner at the door."
+level = 1
+faction = "friendly"
+scene_path = "res://scenes/npcs/merchant_general.tscn"
+greeting = "No hall owns this meadow. I keep a pack for those who walk the open road and carry their own weight."
+farewell = "Safe roads, freewalker."
+location_type = 0
+buy_multiplier = 0.5
+sell_multiplier = 1.0
+spawn_offset = Vector3(10, 0, -4)
+zone_id = "zone_forest_meadow"
+includes = [
+  {"type": "dialogue", "dialogue_id": "neutral_quartermaster_talk"},
+  {"type": "offering", "ref_id": "vendor_quartermaster_neutral"}
+]

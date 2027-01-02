@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_stela_tea_check"
+display_name = "Tea at the Treeline"
+description = "The last of the Stela Pine Tea needs a steady test before Sella sends it down the road. She asks you to drink one flask at the edge of the pines."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_stela_provisioner"
+turn_in_npc_id = "npc_stela_provisioner"
+next_quest_id = ""
+previous_quest_id = "quest_stela_boundary_walk"
+min_level = 1
+max_level = 100
+required_quests = ["quest_stela_boundary_walk"]
+objectives = [{"id": "test_stela_tea", "type": 7, "target": "Stela Pine Tea", "record_id": "tea_stela_pine", "count": 1, "description": "Use one Stela Pine Tea at the edge of the pines"}]
+rewards = [{"type": "gold", "id": "", "quantity": 85}, {"type": "experience", "id": "", "quantity": 195}, {"type": "item", "id": "res_frostpine_resin", "quantity": 1, "chance": 1.0}]
+gold_reward = 85
+xp_reward = 195
+completion_reaction = "The tea is sharp and clear. It will carry down the road without losing its bite."
+icon_path = "res://icons/quests/herb.png"
+map_marker = ""

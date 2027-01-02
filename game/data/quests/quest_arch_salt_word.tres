@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_arch_salt_word"
+display_name = "Word for the Saltwright"
+description = "Corren keeps the Emberreach Arch for travellers bound for the Sun Pans. Carry word of the red road to Halim the Saltwright at the pans."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_emberreach_archward"
+turn_in_npc_id = "npc_emberreach_archward"
+next_quest_id = ""
+previous_quest_id = "quest_arch_red_seam"
+min_level = 1
+max_level = 10
+required_quests = ["quest_arch_red_seam"]
+objectives = [{"id": "tell_saltwright", "type": 5, "target": "npc_sun_pans_saltwright", "record_id": "npc_sun_pans_saltwright", "count": 1, "description": "Carry Corren's word to Halim the Saltwright"}]
+rewards = [{"type": "gold", "id": "", "quantity": 100}, {"type": "experience", "id": "", "quantity": 250}, {"type": "item", "id": "potion_health_small", "quantity": 1, "chance": 1.0}]
+gold_reward = 100
+xp_reward = 250
+faction_reward = "faction_human"
+faction_amount = 25
+completion_reaction = "The salt road will hear the Emberreach Arch is kept. The Human Alliance will remember the hand."
+icon_path = "res://icons/quests/tide_salvage.png"
+map_marker = "talk"

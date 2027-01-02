@@ -1,0 +1,17 @@
+; Minimal Godot project for scale-test guest processes (T147-SYN-FJ4ZX).
+; nm_scale_client.gd is a pure SceneTree ENet peer holder and needs none of
+; the game's 80+ autoloads. Run it with:
+;   godot --headless --path game/tests/support/scale_guest \
+;     --script <absolute path>/game/tests/support/nm_scale_client.gd -- <args>
+; Guest RSS drops from ~286 MB to ~134 MB (31 MB anonymous + 102 MB shared
+; engine files) because no game autoloads or data tables load.
+config_version=5
+
+[application]
+config/name="SynmergiaScaleGuest"
+config/description="Minimal project for real ENet scale-test guest peers"
+run/low_processor_mode=true
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"

@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="TitleData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/title_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "alliance_honoured"
+display_name = "Honoured of the Alliance"
+description = "The Human Alliance has raised your name in its hall: Honoured, and trusted at the archive gate."
+prefix_form = "Honoured of the Alliance"
+suffix_form = "honoured of the Alliance"
+category = 1
+rarity = 1
+unlock_method = 9
+unlock_faction = "faction_human"
+unlock_rank = 2
+is_account_title = false
+icon_path = ""
+sort_order = 131

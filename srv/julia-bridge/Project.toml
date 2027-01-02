@@ -5,7 +5,7 @@ SHA = "ea8e919c-243c-51af-8825-aaa63cd721ce"
 UUIDs = "cf7118a7-6976-5b1a-9a39-7adc72f591a4"
 
 [compat]
-HTTP = "0.9"
+HTTP = "1.10"
 JSON = "0.21"
 SHA = "0.7"
 UUIDs = "1.1"

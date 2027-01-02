@@ -22,6 +22,7 @@ const DictStore = preload("res://adapters/persistence/dict_store.gd")
 const SwimStateScript = preload("res://core/frame/srv/swim_state.gd")
 const MountDataScript = preload("res://core/schemas/mount_data.gd")
 const GliderStateScript = preload("res://core/frame/srv/glider_state.gd")
+const Item = preload("res://core/schemas/item.gd")
 const NotifKind = preload("res://core/notifications/notification_kind.gd").NotifKind
 
 ## Fired on every summon/dismiss (R45): the runtime body (globe_player)
@@ -171,6 +172,19 @@ func owns_mount(player_id: String, mount_id: String) -> bool:
 	return _owned[player_id].has(mount_id)
 
 
+## The ONE ownership question, asked by the stable's shop: a BEAST is owned on
+## the ride ledger, a WING is owned in the bag (worn or carried). The shop asks
+## this, so a bought wing stops being a "Buy" row exactly like a bought beast --
+## without the wing ever entering the summonable ledger.
+func owns_record(player_id: String, mount_id: String) -> bool:
+	var record = DataService.get_mount(mount_id) if DataService != null else null
+	if record != null and record.has_method("is_glider") and record.is_glider():
+		var inv = InventoryService.get_inventory(player_id) if InventoryService != null else null
+		if inv != null and inv.has_method("get_equipped_glider"):
+			return _carries_wing(inv, mount_id)
+	return owns_mount(player_id, mount_id)
+
+
 ## The rider's book, read-only: the ledger owner exposes it so the stable
 ## panel never re-derives the store namespace (a second DictStore("default")
 ## read of the durable row silently returned nothing). Sorted for stable rows.
@@ -196,6 +210,11 @@ func grant_mount(player_id: String, mount_id: String) -> bool:
 	if int(mount.source) == MountDataScript.MountSource.GM and not _rider_is_gm(player_id):
 		GameLog.warn("RideService: grant refused, GM mount for a non-warden: " + mount_id)
 		return false
+	# ONE acquisition law: a WING is owned in the bag, so every door that grants
+	# a mount record (GM grant, achievement, purchase) gives a wing the same way.
+	# A wing put on the ride ledger would be an owned thing nothing can ride.
+	if mount.has_method("is_glider") and mount.is_glider():
+		return _grant_wing(player_id, mount)
 	_load_owned(player_id)
 	if _owned[player_id].has(mount_id):
 		return false
@@ -356,6 +375,24 @@ func purchase_mount(player_id: String, mount_id: String) -> Dictionary:
 			return {"success": false, "message": "Not enough gold (need %d, have %d)" % [cost, inv.get_gold()]}
 		if not inv.remove_gold(cost):
 			return {"success": false, "message": "Not enough gold"}
+	# A WING IS OWNED BY THE BAG, not by the ride ledger: the stable sells the
+	# same record to the same door, and what a player receives is the GLIDER-slot
+	# ownership row (whose glider_id names this record). The purse has already
+	# paid, so a refusal here refunds exactly like a ledger refusal does.
+	if bool(mount.is_glider()):
+		var refund := func() -> void:
+			if favor:
+				inv.add_currency(cur, cost)
+			else:
+				inv.add_gold(cost)
+		if not _give_wing(inv, mount):
+			refund.call()
+			return {"success": false, "message": _wing_refusal(inv, mount)}
+		GameLog.info("RideService: wing purchased: %s (%s)" % [mount_id, player_id])
+		_notify_mount(NotifKind.MOUNT_ACQUIRED, player_id, str(mount.display_name),
+			"You have acquired the %s" % str(mount.display_name))
+		return {"success": true, "message": "Purchased %s" % str(mount.display_name),
+			"mount_id": mount_id, "wing": true}
 	if not grant_mount(player_id, mount_id):
 		if favor:
 			inv.add_currency(cur, cost)  # the ledger is the law; refund what the chain refused
@@ -370,6 +407,58 @@ func purchase_mount(player_id: String, mount_id: String) -> Dictionary:
 	_notify_mount(NotifKind.MOUNT_ACQUIRED, player_id, str(mount.display_name),
 		"You have acquired the %s" % str(mount.display_name))
 	return {"success": true, "message": "Purchased %s" % str(mount.display_name), "mount_id": mount_id}
+
+
+## Give a wing to a rider's bag: the ONE acquisition step every wing door uses
+## (the stable's purchase, a GM grant, the starter kit's own call). Refuses a
+## duplicate (a worn or carried wing is already owned) and a full bag; arms an
+## empty GLIDER slot so a first wing is worn without a second click.
+func _give_wing(inv, mount) -> bool:
+	if inv == null or mount == null:
+		return false
+	var mount_id := str(mount.id)
+	if inv.has_method("get_equipped_glider") and _carries_wing(inv, mount_id):
+		return false
+	var row = DataService.get_glider_item(mount_id) if DataService != null else null
+	if row == null:
+		return false
+	var wing: Item = Item.from_dict(row.to_dict())
+	if wing == null or not inv.add_item(wing):
+		GameLog.warn("RideService: wing refused, no room in the bag: " + mount_id)
+		return false
+	if inv.get_equipped(Item.EquipSlot.GLIDER) == null:
+		var bag_slot: int = inv.find_item(mount_id)
+		if bag_slot >= 0:
+			inv.equip_item(bag_slot, Item.EquipSlot.GLIDER)
+	return true
+
+
+## Why a wing could not be given -- spoken in the door's own words.
+func _wing_refusal(inv, mount) -> String:
+	var worn_dup: bool = inv != null and mount != null
+	if worn_dup:
+		worn_dup = inv.has_method("get_equipped_glider") and _carries_wing(inv, str(mount.id))
+	return "You already carry this one" if worn_dup else "No room in your bag"
+
+
+## The grant door's wing half: resolve the rider's bag and give the wing.
+func _grant_wing(player_id: String, mount) -> bool:
+	var inv = InventoryService.get_inventory(player_id) if InventoryService != null else null
+	if not _give_wing(inv, mount):
+		return false
+	_notify_mount(NotifKind.MOUNT_ACQUIRED, player_id, str(mount.display_name),
+		"You have acquired the %s" % str(mount.display_name))
+	GameLog.info("RideService: wing granted: %s (%s)" % [str(mount.id), player_id])
+	return true
+
+
+## Does this bag already hold the wing of this record, worn or carried? The
+## wing is one unique item, so a second purchase is a duplicate, not a spare.
+func _carries_wing(inv, mount_id: String) -> bool:
+	var worn = inv.get_equipped_glider()
+	if worn != null and str(worn.glider_id) == mount_id:
+		return true
+	return inv.find_item(mount_id) >= 0
 
 
 ## Dismount: clear the session book and hand the body back humanoid

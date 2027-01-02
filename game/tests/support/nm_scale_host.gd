@@ -2,21 +2,55 @@
 ##
 ## Starts the REAL NetworkManager ENet server (start_server, MAX_PLAYERS slots
 ## plus REFUSAL_SLOTS), seats one world row per live connected peer, and sends
-## the same per-tick state snapshot to every connected peer through the real
-## `NetworkManager.broadcast_world_state()` door at 20 Hz (the tick rate
-## TickService uses): one snapshot is built and serialized once per tick and
-## the same bytes go to every connected peer. It measures, tick by tick:
+## the per-tick state snapshot to every connected peer at 20 Hz (the tick rate
+## TickService uses).
+##
+## Two transport modes (round 4, T142-SYN-2MWMJ):
+##   - --aoi_radius=0 (default): the legacy full broadcast through the real
+##     `NetworkManager.broadcast_world_state()` door. One snapshot is built and
+##     serialized once per tick and the same bytes go to every connected peer.
+##   - --aoi_radius=R > 0: per-peer AOI/diff scoping through
+##     `NetworkManager.broadcast_world_state_scoped()`. Each live peer row sits
+##     at a deterministic grid slot (slot = peer_id % 100 on a 10x10 grid 12 m
+##     apart); a peer sees only rows whose anchor is within R metres of its own
+##     position, plus the global `world/host` row (no anchor). With
+##     --delta=1 (default) a peer's later ticks carry only rows changed since
+##     its previous tick plus `del` rows for rows that left its view.
+##
+## Row layout (same rows in both modes, so the full-broadcast byte figure is
+## measured on the same snapshot):
+##   - world/host: global row (no anchor).
+##   - agent/peer_<pid>: one row per live peer at its grid slot; about 10% of
+##     rows step 0.25 m every tick (bounded), so delta scoping has real changes
+##     to report. The tick counter lives in the payload envelope only, never in
+##     a row state.
+##
+## It measures, tick by tick:
 ##   - the host tick cost in microseconds (build + serialize + queue for every
 ##     connected peer), reported as p50 / p99 / max against the 50 ms budget;
-##   - the snapshot size per tick (serialized payload bytes x connected peers);
+##   - the bytes queued per tick: bytes_per_tick_peak is the REAL peak total
+##     serialized payload bytes sent in one tick across all peers (full mode:
+##     snapshot x peers; scoped mode: the scoped door's returned bytes);
 ##   - joins and leaves (churn) through NetworkManager's own signals;
-##   - host RSS / peak RSS and CPU ms over the run.
-## A peer past the cap is refused by NetworkManager by name ("server full
-## (N players)"); the runner reads that line from this log.
+##   - host RSS / peak RSS and CPU ms over the run;
+##   - join-queue counters (round 4 item 2, T143-SYN-JJCNW): a peer past the
+##     cap is queued (peer_queued) for up to NetworkManager.join_queue_timeout_ms;
+##     a freed seat promotes the oldest waiter (peer_queue_promoted); a timeout
+##     refuses by name ("server full (N players)") and disconnects after 0.2 s
+##     (peer_queue_refused with timed_out=true); a full queue refuses at once
+##     (timed_out=false). The runner reads the named line from this log.
+##
+## Loopback firewall note: every guest socket shares 127.0.0.1, and the
+## production AppFirewall per-IP cap is 3 connections. This load harness lifts
+## that per-IP cap to cap + 16 for its own run (the real clients in a
+## deployment have distinct addresses); the firewall gate itself stays pinned
+## by game/tests/test_net_limits.gd.
 ##
 ## Run it through `sh scripts/nm_scale_harness.sh`. Alone:
 ##   godot --headless --path game --script res://tests/support/nm_scale_host.gd \
 ##     -- --port=18320 --clients=8 --hold=40
+##   godot --headless --path game --script res://tests/support/nm_scale_host.gd \
+##     -- --port=18320 --clients=8 --hold=40 --aoi_radius=25 --delta=1
 ##
 ## Prints:
 ##   HOST READY pid, port, cap, expected
@@ -26,17 +60,31 @@
 ##   HOST RESULT pid, cap, expected, peak_peers, joins, leaves, ticks, tick_us,
 ##               tick_p50_us, tick_p99_us, tick_max_us, tick_over_budget,
 ##               tick_gap_max_us, first_join_ms, last_join_ms,
-##               snap_bytes, snap_bytes_per_tick, snap_bytes_per_tick_max,
+##               snap_bytes, snap_bytes_peak, bytes_per_tick_peak,
+##               bytes_per_tick_max, bytes_per_tick_avg,
+##               full_broadcast_bytes_per_tick, mode, aoi_radius, delta,
 ##               bytes_sent, rss_kb, rss_peak_kb, cpu_ms, wall_ms,
-##               host_mem_samples
-## --settle_ms=<n> keeps the loop alive <n> ms past --hold so the memory
-## curve shows the post-run settle with no peers left.
+##               host_mem_samples, queue_queued, queue_promoted,
+##               queue_refused_timeout, queue_refused_full, queue_peak,
+##               queue_max, join_queue_timeout_ms
+## snap_bytes / snap_bytes_peak are the FULL-broadcast snapshot size at the
+## peak live count (cached; the same measure as round 3). In scoped mode that
+## is the comparison baseline, not what was queued; bytes_per_tick_peak is
+## always the real peak bytes queued in one tick, and bytes_per_tick_avg is
+## bytes_sent / ticks.
+## --settle_ms=<n> keeps the host alive <n> ms AFTER the last peer leaves so
+## the memory curve shows the post-run settle with no peers left (it no
+## longer waits out the 90 s hold pad: a 30-minute soak ends ~SETTLE_MS after
+## its clients finish).
 extends SceneTree
 
 const TICK_USEC: int = 50000
 const TICK_BUDGET_US: int = 50000
 const QUIET_EXIT_MS: int = 3000
 const JOIN_WAIT_MS: int = 30000
+const GRID_COLS: int = 10
+const GRID_SPACING_M: float = 12.0
+const GRID_ORIGIN: Vector3 = Vector3(10.0, 0.0, 40.0)
 
 var _nm
 var _port: int = 18320
@@ -66,12 +114,21 @@ var _settle_ms: int = 0
 var _mem_samples: int = 0
 var _next_mem_ms: int = 0
 var _bytes_sent: int = 0
-var _snap_bytes: int = 0
-var _snap_bytes_per_tick_max: int = 0
-var _snap_bytes_last: int = 0
+var _bytes_per_tick_max: int = 0
+## Round 4 scoping: --aoi_radius=0 is the full broadcast baseline; > 0 scopes
+## each peer's rows by distance (and --delta = 1 sends per-peer deltas).
+var _aoi_radius: float = 0.0
+var _aoi_radius_text: String = "0"
+var _delta: bool = true
 var _rss_kb: int = -1
 var _rss_peak_kb: int = -1
 var _cpu_ms_end: int = -1
+## Join-queue counters (T143-SYN-JJCNW).
+var _queue_queued: int = 0
+var _queue_promoted: int = 0
+var _queue_refused_timeout: int = 0
+var _queue_refused_full: int = 0
+var _queue_peak: int = 0
 
 
 func _initialize() -> void:
@@ -85,6 +142,11 @@ func _run() -> void:
 	_hold_sec = int(args.get("hold", "40"))
 	_mem_every_ms = int(args.get("mem_every_ms", "5000"))
 	_settle_ms = int(args.get("settle_ms", "0"))
+	_aoi_radius_text = str(args.get("aoi_radius", "0")).strip_edges()
+	if _aoi_radius_text == "":
+		_aoi_radius_text = "0"
+	_aoi_radius = float(_aoi_radius_text)
+	_delta = str(args.get("delta", "1")) == "1"
 	await process_frame
 	await process_frame
 	_nm = root.get_node_or_null("NetworkManager")
@@ -92,7 +154,16 @@ func _run() -> void:
 		print("HOST REFUSED: no NetworkManager autoload")
 		quit(1)
 		return
+	if _aoi_radius > 0.0 and not _nm.has_method("broadcast_world_state_scoped"):
+		print("HOST REFUSED: NetworkManager has no broadcast_world_state_scoped")
+		quit(1)
+		return
 	_cap = int(_nm.MAX_PLAYERS)
+	# Loopback load test: 100 guests share 127.0.0.1, so lift the per-IP
+	# connection cap (default 3) for this harness process only.
+	var fw = root.get_node_or_null("AppFirewall")
+	if fw != null and fw.has_method("configure"):
+		fw.configure(-1, -1, _cap + 16)
 	if not _nm.start_server(_port):
 		print("HOST REFUSED: NetworkManager.start_server(%d) returned false" % _port)
 		quit(1)
@@ -101,6 +172,12 @@ func _run() -> void:
 	_root_hash.fill(7)
 	_nm.peer_connected.connect(_on_peer_joined)
 	_nm.peer_disconnected.connect(_on_peer_left)
+	if _nm.has_signal("peer_queued"):
+		_nm.peer_queued.connect(_on_peer_queued)
+	if _nm.has_signal("peer_queue_promoted"):
+		_nm.peer_queue_promoted.connect(_on_peer_promoted)
+	if _nm.has_signal("peer_queue_refused"):
+		_nm.peer_queue_refused.connect(_on_peer_refused)
 	var started_ms: int = Time.get_ticks_msec()
 	_ready_ms = started_ms
 	var cpu_start: int = _proc_cpu_ms()
@@ -112,18 +189,21 @@ func _run() -> void:
 	_next_mem_ms = started_ms
 	var settle_deadline_ms: int = deadline_ms + _settle_ms
 	var next_tick_us: int = Time.get_ticks_usec() + TICK_USEC
-	var quiet_since_ms: int = -1
+	# With --settle_ms > 0 the host stays SETTLE_MS after the last peer leaves
+	# (empty_since_ms), not until deadline + settle: a 30-minute soak must show
+	# its post-run window without also waiting out the 90 s hold pad.
+	var empty_since_ms: int = -1
 	while Time.get_ticks_msec() < deadline_ms or Time.get_ticks_msec() < settle_deadline_ms:
 		await process_frame
 		var now_us: int = Time.get_ticks_usec()
 		var now_ms: int = Time.get_ticks_msec()
+		if _nm.has_method("get_join_queue_size"):
+			var qs: int = int(_nm.get_join_queue_size())
+			if qs > _queue_peak:
+				_queue_peak = qs
 		if now_ms >= _next_mem_ms:
 			_next_mem_ms = now_ms + _mem_every_ms
 			_sample_mem(now_ms - started_ms)
-		if now_ms >= deadline_ms and _settle_ms > 0 and _live_peers() == 0:
-			# Everyone left: keep sampling until settle_deadline_ms so the
-			# curve shows whether RSS returns after the queue drains.
-			pass
 		if now_us >= next_tick_us:
 			if _prev_tick_us > 0:
 				var gap_us: int = now_us - _prev_tick_us
@@ -140,15 +220,20 @@ func _run() -> void:
 		if not _full_printed and live >= _cap:
 			_full_printed = true
 			print("HOST FULL live=%d" % live)
-		# Stop early once every expected peer has joined and the session has
-		# been empty for a quiet window (churn gaps are far shorter than this).
-		if _settle_ms <= 0 and _joins >= _expected and live == 0 and _joins > 0:
-			if quiet_since_ms < 0:
-				quiet_since_ms = Time.get_ticks_msec()
-			elif Time.get_ticks_msec() - quiet_since_ms >= QUIET_EXIT_MS:
+		# Stop once every expected peer has joined and the session has been
+		# empty for its settle window (with --settle_ms > 0) or the quiet window
+		# (churn gaps are far shorter than either).
+		if _joins >= _expected and live == 0 and _joins > 0:
+			if empty_since_ms < 0:
+				empty_since_ms = now_ms
+			var empty_for_ms: int = now_ms - empty_since_ms
+			if _settle_ms > 0:
+				if empty_for_ms >= _settle_ms:
+					break
+			elif empty_for_ms >= QUIET_EXIT_MS:
 				break
 		else:
-			quiet_since_ms = -1
+			empty_since_ms = -1
 		# Nobody ever came: stop at the join wait instead of burning the hold.
 		if _joins == 0 and Time.get_ticks_msec() - started_ms >= JOIN_WAIT_MS:
 			break
@@ -167,13 +252,25 @@ func _run() -> void:
 		if int(us) > TICK_BUDGET_US:
 			over += 1
 	var snap_peak: int = _payload_bytes(_peak_peers)
-	var per_tick_peak: int = snap_peak * _peak_peers
-	print("HOST RESULT pid=%d port=%d cap=%d expected=%d peak_peers=%d joins=%d leaves=%d ticks=%d tick_us=%d tick_p50_us=%d tick_p99_us=%d tick_max_us=%d tick_over_budget=%d tick_gap_max_us=%d first_join_ms=%d last_join_ms=%d snap_bytes=%d snap_bytes_peak=%d bytes_per_tick_peak=%d bytes_per_tick_max=%d bytes_sent=%d rss_kb=%d rss_peak_kb=%d cpu_ms=%d wall_ms=%d host_mem_samples=%d" % [
+	var full_per_tick_peak: int = snap_peak * _peak_peers
+	var ticks: int = _tick_us.size()
+	var per_tick_avg: int = int(float(_bytes_sent) / float(max(1, ticks)))
+	var mode: String = "full"
+	if _aoi_radius > 0.0:
+		mode = "aoi_delta" if _delta else "aoi"
+	var qmax_raw: Variant = _nm.get("max_join_queue")
+	var queue_max: int = int(qmax_raw) if qmax_raw != null else -1
+	var qt_raw: Variant = _nm.get("join_queue_timeout_ms")
+	var join_timeout_ms: int = int(qt_raw) if qt_raw != null else -1
+	print("HOST RESULT pid=%d port=%d cap=%d expected=%d peak_peers=%d joins=%d leaves=%d ticks=%d tick_us=%d tick_p50_us=%d tick_p99_us=%d tick_max_us=%d tick_over_budget=%d tick_gap_max_us=%d first_join_ms=%d last_join_ms=%d snap_bytes=%d snap_bytes_peak=%d bytes_per_tick_peak=%d bytes_per_tick_max=%d bytes_per_tick_avg=%d full_broadcast_bytes_per_tick=%d mode=%s aoi_radius=%s delta=%d bytes_sent=%d rss_kb=%d rss_peak_kb=%d cpu_ms=%d wall_ms=%d host_mem_samples=%d queue_queued=%d queue_promoted=%d queue_refused_timeout=%d queue_refused_full=%d queue_peak=%d queue_max=%d join_queue_timeout_ms=%d" % [
 		OS.get_process_id(), _port, _cap, _expected, _peak_peers, _joins, _leaves,
-		_tick_us.size(), _tick_us.size(), p50, p99, worst, over, _tick_gap_max_us,
+		ticks, ticks, p50, p99, worst, over, _tick_gap_max_us,
 		_first_join_ms, _last_join_rel_ms, snap_peak,
-		snap_peak, per_tick_peak, _snap_bytes_per_tick_max, _bytes_sent, _rss_kb,
-		_rss_peak_kb, _cpu_ms_end, wall_ms, _mem_samples])
+		snap_peak, _bytes_per_tick_max, _bytes_per_tick_max, per_tick_avg,
+		full_per_tick_peak, mode, _aoi_radius_text, int(_delta),
+		_bytes_sent, _rss_kb, _rss_peak_kb, _cpu_ms_end, wall_ms, _mem_samples,
+		_queue_queued, _queue_promoted, _queue_refused_timeout, _queue_refused_full,
+		_queue_peak, queue_max, join_timeout_ms])
 	_nm.stop_server()
 	quit(0)
 
@@ -205,8 +302,24 @@ func _on_peer_left(_id: int) -> void:
 	_leaves += 1
 
 
+func _on_peer_queued(_id: int) -> void:
+	_queue_queued += 1
+
+
+func _on_peer_promoted(_id: int) -> void:
+	_queue_promoted += 1
+
+
+func _on_peer_refused(_id: int, _reason: String, timed_out: bool) -> void:
+	if timed_out:
+		_queue_refused_timeout += 1
+	else:
+		_queue_refused_full += 1
+
+
 ## One host tick: build the state snapshot from the live peers and hand it to
-## every connected peer through the real per-peer send door. The timer only
+## every connected peer through the real send door (full broadcast when
+## --aoi_radius=0, per-peer AOI/delta scoping otherwise). The timer only
 ## covers the tick work itself (build + serialize + queue), not the 50 ms wait.
 func _run_tick() -> void:
 	var ids: Array = _nm.connected_peers.keys()
@@ -216,34 +329,73 @@ func _run_tick() -> void:
 	var t0: int = Time.get_ticks_usec()
 	_tick += 1
 	var payload: Dictionary = _build_payload(ids)
-	_nm.broadcast_world_state(payload)
+	var per_tick: int = 0
+	if _aoi_radius > 0.0:
+		var scoped: Dictionary = _nm.broadcast_world_state_scoped(
+			payload, _build_views(ids), _build_anchors(ids), _aoi_radius, _delta)
+		per_tick = int(scoped.get("bytes", 0))
+	else:
+		var full: Dictionary = _nm.broadcast_world_state(payload)
+		per_tick = int(full.get("bytes", 0)) * int(full.get("peers", 0))
 	var cost: int = Time.get_ticks_usec() - t0
 	_tick_us.append(cost)
-	var peers: int = ids.size()
-	var snap: int = _payload_bytes(peers)
-	_snap_bytes = snap
-	_bytes_sent += snap * peers
-	var per_tick: int = snap * peers
-	_snap_bytes_last = per_tick
-	if per_tick > _snap_bytes_per_tick_max:
-		_snap_bytes_per_tick_max = per_tick
+	_bytes_sent += per_tick
+	if per_tick > _bytes_per_tick_max:
+		_bytes_per_tick_max = per_tick
+
+
+## Deterministic 10x10 grid seat for a peer: slot = peer_id % 100, 12 m apart.
+## About 10% of rows step 0.25 m every tick (the row stays at the new offset
+## until its next step), so delta scoping has real changed rows to send and
+## positions stay bounded near the grid seat.
+func _peer_pos(peer_id: int, tick: int) -> Vector3:
+	var slot: int = absi(peer_id) % 100
+	var col: int = slot % GRID_COLS
+	var row_i: int = int(slot / GRID_COLS)
+	var pos := Vector3(GRID_ORIGIN.x + float(col) * GRID_SPACING_M, 0.0,
+		GRID_ORIGIN.z + float(row_i) * GRID_SPACING_M)
+	var phase: int = int((tick + slot) / 10)
+	if (phase + slot) % 2 == 0:
+		pos.x += 0.25
+	return pos
 
 
 func _build_payload(ids: Array) -> Dictionary:
 	var rows: Array = []
 	var t: int = _tick
 	rows.append({"op": "set", "path": "world/host",
-		"state": {"p": [10.0, 0.0, 40.0], "y": 0.0, "hp": 100, "tick": t}})
-	for i in range(ids.size()):
-		var x: float = 10.0 + float(i % 50)
-		rows.append({"op": "set", "path": "agent/peer_%d" % i,
-			"state": {"p": [x, 0.0, 40.0], "y": 0.0, "hp": 100, "tick": t}})
+		"state": {"p": [GRID_ORIGIN.x, 0.0, GRID_ORIGIN.z], "y": 0.0, "hp": 100}})
+	for raw in ids:
+		var pid: int = int(raw)
+		var pos: Vector3 = _peer_pos(pid, t)
+		rows.append({"op": "set", "path": "agent/peer_%d" % pid,
+			"state": {"p": [pos.x, 0.0, pos.z], "y": 0.0, "hp": 100}})
 	return {"tick": t, "root_hash": _root_hash, "diff": rows, "lod_level": 0}
 
 
+## Per-peer world positions for the scoped door (one per live peer).
+func _build_views(ids: Array) -> Dictionary:
+	var views: Dictionary = {}
+	for raw in ids:
+		var pid: int = int(raw)
+		views[pid] = _peer_pos(pid, _tick)
+	return views
+
+
+## Row anchors for the scoped door; `world/host` is deliberately absent so it
+## stays a global row every peer receives.
+func _build_anchors(ids: Array) -> Dictionary:
+	var anchors: Dictionary = {}
+	for raw in ids:
+		var pid: int = int(raw)
+		anchors["agent/peer_%d" % pid] = _peer_pos(pid, _tick)
+	return anchors
+
+
 ## The exact byte size `NetworkManager._serialize_payload` produces for one
-## snapshot at `live` peers (cached per peer count: the row shape depends only
-## on the count, so the measurement is not charged to every tick).
+## FULL-broadcast snapshot at `live` peers (cached per peer count: the row
+## shape depends only on the count, so the measurement is not charged to every
+## tick). Used for the full_broadcast_bytes_per_tick comparison figure.
 var _size_cache: Dictionary = {}
 func _payload_bytes(live: int) -> int:
 	if _size_cache.has(live):

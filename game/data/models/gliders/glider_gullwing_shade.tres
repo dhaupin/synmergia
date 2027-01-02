@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "glider_gullwing_shade"
+display_name = "Gullwing Shade"
+description = "Slate canvas panels that bend up at the tips the way a gull's wing does, over an iron frame with a rusted kingpost. Base at the grip bar, inner panel 0.64 m and raised tip 0.96 m above it -- the tallest body in the family, and the most lift."
+kind = 1
+asset_path = "res://data/models/gliders/glider_gullwing_shade.glb"
+scale = 1.0
+source_path = "game/data/art/src/glider_gullwing_shade/glider_gullwing_shade.sculta"
+attachment_points = {"grip": Vector3(0, 0.02, -0.16)}
+generator = "sculta 0.6.0 (sculta eval --scene --critique)"
+license = "MIT"

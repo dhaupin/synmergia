@@ -476,12 +476,14 @@ receipts, not current state).
   `training_dummy`, which promises it never fights back. Enemy control fans by
   the monster's own band rung, and the line-of-sight query is one
   centre-to-centre ray with no cover or height nuance.
-- **The 100 m bench carries the plaza frame.** `world_bench.tres` authors the
-  paving (66.00 m fully flat), and all four structures build on it; the natural
-  paving at the same radius still refuses the WHOLE frame by name with both
-  numbers, and is the negative control (`test_village_frames`,
-  `test_bench_boot_law`). On the 20 km planet all four build at their authored
-  32 / 29 / 30 / 60 m.
+- **The plaza frame is measured on the shipped world.** On the 20 km planet all
+  four structures build at their authored 32 / 29 / 30 / 60 m and the village
+  probe (`probe_starter_village`) reads them in the planet frame -- the floating
+  origin moves `world_root`, so a global position is not a radius. The small-stage
+  control lives in `test_village_frames`: a 100 m fixture authors its own paving
+  (66.00 m fully flat), the frame stands whole on it, and the natural paving at
+  the same radius still refuses the WHOLE frame by name with both numbers. The
+  DEV_ONLY `world_bench.tres` record that used to own that stage is retired.
 - **Audio is a mixer, not a soundtrack experience.** Four category buses exist,
   per-category volume persists and moves its strip, `ZoneData.music` plays on
   the zone-announcement door, loop points read the decoded frame count, and

@@ -37,28 +37,29 @@
     "build:embedded": "node scripts/build_embedded_bundle.mjs",
     "check:embedded": "node scripts/build_embedded_bundle.mjs --check",
     "test:pck-serving": "node scripts/web_probe/test_pck_serving.mjs",
+    "test:staging-pack": "node scripts/web_probe/test_staging_pack.mjs",
     "verify:pack": "node scripts/web_probe/verify_pack_live.mjs"
   },
   "dependencies": {
     "canvas-confetti": "^1.9.4",
-    "lucide-react": "^1.83.0",
-    "motion": "^14.14.0",
+    "lucide-react": "^1.96.0",
+    "motion": "^15.0.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.7"
+    "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@types/canvas-confetti": "^1.9.0",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.0",
-    "freestruct": "1.4.1",
+    "@vitejs/plugin-react": "^6.4.0",
+    "freestruct": "1.7.0",
     "gamestruct": "^1.7.1",
-    "prestruct": "^1.6.0",
+    "prestruct": "^1.8.0",
     "tailwindcss": "^4.3.5",
-    "tsx": "^4.23.13",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.0"
+    "tsx": "^4.23.18",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
   }
 }

@@ -32,6 +32,7 @@ func load_declaration(path: String = DECL_PATH) -> bool:
 	edges = []
 	edges.append_array(decl.get("edges", []))
 	edges.append_array(decl.get("pathEdges", []))
+	edges.append_array(decl.get("deepEdges", []))
 	baselines = decl.get("baselines", [])
 	virtual_families = decl.get("virtualFamilies", {}) if decl.get("virtualFamilies", {}) is Dictionary else {}
 	_index_schemas()
@@ -71,11 +72,27 @@ func schema_fields_of(schema: String) -> Dictionary:
 	if schema_fields.has(key):
 		return schema_fields[key]
 	var out := {}
-	var txt := FileAccess.get_file_as_string(str(schema_files[key]))
-	var re := RegEx.new()
-	re.compile("(?m)^(?:@export\\w*(?:\\([^)]*\\))?\\s+var|var)\\s+([A-Za-z_][A-Za-z0-9_]*)")
-	for m in re.search_all(txt):
-		out[m.get_string(1)] = true
+	# Walk the `extends` chain: a schema that extends another (GliderData
+	# extends MountData) inherits every field its parent declares. Read only
+	# the direct exports would call an inherited field a phantom.
+	var seen := {}
+	var cur := schema
+	var hops := 0
+	while cur != "" and hops < 8:
+		var ck := _schema_key(cur)
+		if ck == "" or seen.has(ck):
+			break
+		seen[ck] = true
+		var txt := FileAccess.get_file_as_string(str(schema_files[ck]))
+		var re := RegEx.new()
+		re.compile("(?m)^(?:@export\\w*(?:\\([^)]*\\))?\\s+var|var)\\s+([A-Za-z_][A-Za-z0-9_]*)")
+		for m in re.search_all(txt):
+			out[m.get_string(1)] = true
+		var pre := RegEx.new()
+		pre.compile("(?m)^extends\\s+([A-Za-z_][A-Za-z0-9_]*)")
+		var ph := pre.search(txt)
+		cur = ph.get_string(1) if ph != null else ""
+		hops += 1
 	schema_fields[key] = out
 	return out
 
@@ -158,25 +175,31 @@ func edge_values(rec: Dictionary, edge: Dictionary) -> Array:
 		var v: Variant = res.get(parts[0])
 		if v != null:
 			_collect_strings(v, out)
-	elif parts.size() == 2:
+	elif parts.size() >= 2:
 		var parent: Variant = res.get(parts[0])
-		_extract_child(parent, parts[1], out)
+		_extract_path(parent, parts, 1, out)
 	return out
 
-func _extract_child(parent: Variant, leaf: String, out: Array) -> void:
+## Walk parts[index..] through parent. Arrays fan out at every level; a dict
+## without the next key searches its values (legacy nested-leaf shape), so a
+## two-part path keeps its old result and a longer path (dialogue choice
+## action_data.quest_id) walks each list level.
+func _extract_path(parent: Variant, parts: PackedStringArray, index: int, out: Array) -> void:
+	if index >= parts.size():
+		return
+	var part := parts[index]
 	if parent is Dictionary:
-		if parent.has(leaf):
-			_collect_strings(parent[leaf], out)
+		if parent.has(part):
+			if index == parts.size() - 1:
+				_collect_strings(parent[part], out)
+			else:
+				_extract_path(parent[part], parts, index + 1, out)
 		else:
 			for v in parent.values():
-				_extract_child(v, leaf, out)
+				_extract_path(v, parts, index, out)
 	elif parent is Array:
 		for x in parent:
-			if x is Dictionary:
-				if x.has(leaf):
-					_collect_strings(x[leaf], out)
-				else:
-					_extract_child(x, leaf, out)
+			_extract_path(x, parts, index, out)
 
 func _values_for_family(family: String, edge: Dictionary) -> Array:
 	var out: Array = []

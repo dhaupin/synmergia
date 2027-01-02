@@ -16,6 +16,7 @@ nodes = [
             {"text": "Do you have work for me?", "next_node": 2},
             {"text": "What does the Gloamwood hide?", "next_node": 3},
             {"text": "What does the Concord expect of Haven?", "next_node": 6},
+            {"text": "What is the ring of stone at Haven's edge?", "next_node": 10},
             {"text": "Where should I walk next?", "next_node": 9},
             {"text": "Farewell.", "next_node": -1}
         ]
@@ -83,6 +84,15 @@ nodes = [
     {
         "speaker": "Village Elder",
         "text": "The record keeps every path beyond the fence, young one. Read it, and walk what is left.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Village Elder",
+        "text": "The Haven Coliseum, young one -- a ring of old stone and new timber where the six species settle old wars in small, honest groups. The marshals call the bouts and keep the shield. It is the one place at Haven's edge where nobody asks which side you were born to.",
+        "place_id": "zone_arena_coliseum",
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

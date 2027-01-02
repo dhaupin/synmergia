@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="TitleData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/title_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "horde_hearth_bound"
+display_name = "Hearth-Bound"
+description = "The Akkan Horde names you Hearth-Bound, of the horde's own hearth."
+prefix_form = "Hearth-Bound"
+suffix_form = "hearth-bound"
+category = 1
+rarity = 2
+unlock_method = 9
+unlock_faction = "faction_akkan"
+unlock_rank = 3
+is_account_title = false
+icon_path = ""
+sort_order = 135

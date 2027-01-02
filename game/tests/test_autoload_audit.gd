@@ -37,7 +37,13 @@ const ALLOWLIST := {
 # this scanner then read 303 files / 118,604 lines (split("\n") counts the
 # trailing newline as one more line per file). The ceiling leaves room for
 # growth but catches a UI tree slipping back in.
-const AUTOLOAD_CLOSURE_LINE_CEILING := 129000
+# T162-SYN-8KHHK added core/admin/ban_authority.gd and the ban-ledger doors
+# to AppFirewall/NetworkManager, and T0G2JW added core/admin/admin_rank.gd,
+# which AdminCommands preloads -- both reach the autoloads at boot. Measured
+# on this branch over the newest cairn: 129,811 lines (129,728 before the
+# named-landmark builders). The margin stays small on purpose: the ceiling
+# exists to catch a UI tree slipping back into boot, not to absorb it.
+const AUTOLOAD_CLOSURE_LINE_CEILING := 129850
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [
@@ -84,6 +90,12 @@ func _init() -> void:
 	for rel in closure:
 		closure_lines += int(closure[rel])
 	_ok("autoload preload closure measured", str(closure.size()) + " files, " + str(closure_lines) + " lines")
+	# The receipt a ceiling needs: the heaviest files in the closure, so a raise
+	# names where the lines came from instead of absorbing a UI tree silently.
+	var ranked := closure.keys()
+	ranked.sort_custom(func(a, b): return int(closure[a]) > int(closure[b]))
+	for i in range(min(10, ranked.size())):
+		print("   closure %6d  %s" % [int(closure[ranked[i]]), ranked[i]])
 	if closure.size() < 200:
 		_fail("autoload preload closure looks truncated", str(closure.size()) + " files")
 	if closure_lines <= AUTOLOAD_CLOSURE_LINE_CEILING:

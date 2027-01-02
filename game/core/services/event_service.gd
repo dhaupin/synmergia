@@ -91,6 +91,11 @@ static func _product(field: String, entity_level: int, zone_id: String, now: Str
 			continue
 		if entity_level > 0 and ev.has_method("affects_level") and not ev.affects_level(entity_level):
 			continue
+		# A zone-scoped event never answers an unscoped query: the kill/loot
+		# path without a zone context must not receive every biome's bonus.
+		var scope_v: Variant = ev.get("affected_zones")
+		if zone_id == "" and scope_v is Array and not (scope_v as Array).is_empty():
+			continue
 		if zone_id != "" and ev.has_method("affects_zone") and not ev.affects_zone(zone_id):
 			continue
 		var mult := float(ev.get(field))

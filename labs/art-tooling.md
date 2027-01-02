@@ -89,7 +89,7 @@ No API key for any third-party image service is set in the workspace env.
 ## 2. Sculta (3D modeling)
 
 - **What it is:** [wrong-nebula/sculta](https://github.com/wrong-nebula/sculta),
-  a pure-Rust headless 3D polyhedral modeling engine for agents (GPL-3.0,
+  a pure-Rust headless 3D polyhedral modeling engine for agents (MIT,
   ~1.7 MB native / ~0.8 MB WASM): the Sculta-Pipe declarative language
   (`box | bevel | shell | cut`) with semantic selectors (`top_rim`,
   `vertical`, ...), strict-by-default manifold CSG booleans, transactional
@@ -103,10 +103,62 @@ No API key for any third-party image service is set in the workspace env.
   npx -y sculta-3d eval --scene --critique --json \
     -o waystone.glb --render waystone.png --size 512 waystone.sculta
   ```
-  The package is cached under `~/.npm/_npx/25a423798c737677/`. A native
-  static binary is also offered (`install.sh` puts `sculta` and
-  `sculta-mcp` in `~/.local/bin`); `cargo` is not installed in this
-  sandbox.
+  The package is cached under `~/.npm/_npx/25a423798c737677/`.
+- **The 0.6.0 spelling (used 2027-01-01, T0G2JK-SYN-XANEQ).** Pin the
+  version, name the view, and write the render to a path outside the
+  checkout:
+  ```sh
+  npx --yes sculta-3d@0.6.0 eval --scene --view iso --size 512 \
+    --render /tmp/wing.png --json game/data/art/src/<id>/<id>.sculta
+  ```
+  `--view` takes `quad|front|back|left|right|top|iso`; without `--json` the
+  command prints the human text report. Eval of one glider answers
+  `ok: true`, 28 parts, `boolean_approximate: false`, every part
+  `watertight`, `non_manifold_edges: 0`, in ~100 ms, so a full six-wing
+  re-render is a couple of seconds of CPU and no GPU.
+- **The studio render is a PICTURE, not a cutout (limits worth knowing).**
+  Its ground is an opaque near-white gradient (245/247/251 -> 234/237/244)
+  with a soft cast shadow, and there is no `--background`/`--alpha` switch:
+  keying it out is unsafe because a wing's own light-grey surface sits within
+  a few levels of the shadow. When an icon needs transparency, take the
+  SILHOUETTE from the shipped GLB instead (`scripts/gen_glider_icons.py`
+  projects the model onto Godot X/Z), and keep the render for looking at the
+  shape. A `--view top` render of a wing is its plan, filled flat.
+- **Both lanes are installed (2026-12-30).** The native static release
+  (v0.6.0, `sculta-linux-x86_64-musl.tar.gz`, sha256 verified) puts
+  `sculta` and `sculta-mcp` in `~/.local/bin` -- `sculta --version` answers
+  `sculta 0.6.0`, `sculta spec` prints the language reference, and a
+  `sculta eval --scene --critique --json` of
+  `game/data/art/src/waystone/waystone.sculta` answers `ok: true`, 7 parts,
+  `lint.clean: true`. `npx -y sculta-3d` (the WASM package, also v0.6.0)
+  works beside it, so the recipe below runs unchanged. `cargo` is still not
+  installed: nothing here needs it.
+- **Six bodies from one generator (2027-01-01, T0G2N3-SYN-FR5VD).** The six
+  gliders used to ship ONE plan scaled to each record's span. The authoring lane
+  is `scripts/gen_glider_bodies.py`: each wing's PLAN is data in `PLANS`
+  (span, chord, the half-plan polygon, and its own feature -- dorsal blades, torn
+  ribs, a gull elbow, a forked tail, a lattice), and the script emits
+  `game/data/art/src/<id>/<id>.sculta`, evals it, and can `--measure` (span/lift
+  from the shipped GLB), `--check` (six distinct plans) and `--sheet` (a
+  labelled iso+plan receipt). Five laws it cost to learn:
+  1. **A member that only TOUCHES `x = 0` makes `mirror(x)` a shifted-tool
+     boolean** (`SCULTA_BOOLEAN_APPROXIMATE ... displacement 4.35 m`, refused).
+     Start every centreline member 8 cm ACROSS the axis: an overlap unions
+     cleanly, a tangency does not.
+  2. **A grazing union is a non-manifold refusal** (`19 bad edges` where a torn
+     panel's corner met a rib's end cap). Stop the panel 3 % inside the tube.
+  3. **A coplanar overlap fails the same way one dimension down** -- two panels
+     sharing a rib line at the same z are one non-manifold sheet. Inset 2 cm.
+  4. **Bare members that cross each other cannot be one union.** The reclaimer's
+     ribs cross at the keel and cross their own panels (`109 bad edges`), so it
+     ships as two parts, `ribs` and `salvage` -- which is what it physically is.
+  5. **A GLB part is a NODE with its own translation** (frame at y 0.51, wing at
+     y 0.60, harness at z -0.16). Reading the vertex buffers without walking the
+     node transforms reports every wing as "lift 0.510 m" (the harness's own
+     height); walk `nodes[].translation/scale/rotation` first.
+  A wing's identity is its PLAN: put the tear, the fork, the spine and the
+  elbow where the TOP view shows them, because the icon is that projection
+  (`gen_glider_icons.py`) and a detail hidden at the keel reads as a slab.
 - **Command cheat sheet:**
   - `sculta spec` -- ~485-token language reference
   - `sculta eval --strict --critique --out out.glb script.sculta` --
@@ -177,7 +229,7 @@ No API key for any third-party image service is set in the workspace env.
   ground reads clearly beside the hero with the HUD on.
 - **Next:** build the next prop the same way (a second sculta prop, or a
   Blender-built model once a background Blender session works); terrain look
-  work now starts from `skills/terrain/SKILL.md` and `skills/biome/SKILL.md`.
+  work now starts from `.agents/skills/terrain/SKILL.md` and `.agents/skills/biome/SKILL.md`.
   The waystone could later carry the Waystone Ledger recall law
   (`labs/prd-monetization.md` sec 20, not built).
 - **Second wave (2026-12-24):** eleven furnishing props built the same way:
@@ -248,6 +300,48 @@ No API key for any third-party image service is set in the workspace env.
   `labs/reports/T106-SYN-M9F66-door-front.png`; icon review sheets
   `labs/reports/T106-SYN-M9F66-icons-equipment_{a,b,c,d}.png` and
   `labs/reports/T106-SYN-M9F66-icons-fix.png`.
+
+- **Seventh wave (2026-12-30, T159-SYN-RAMPF):** the eleven mount models, the
+  first `mounts` family. Built with the same sculta recipe (`box`/`cone`/
+  `bevel`), imported with `scripts/model_import.sh <glb> <id> mounts`. Every
+  mount pivots at its base with `+Y` up and `-Z` forward (the head) and carries
+  a saddle pad whose top is `attachment_points.seat_driver` = 1.35 m, so one
+  seat number serves a quadruped, a winged moth and a whale howdah. Lessons:
+  `bevel` needs a unit-box source, so a saddle pad is a scaled box on the back
+  rather than a bevelled slab; a wide short `cone` reads as a tower, not a
+  limb, so legs are `box` segments with a `cone` hoof; hand-tuning two or three
+  cones tapers a tail more cheaply than a sweep. Four-view contact sheets per
+  model: `labs/reports/T159-SYN-RAMPF-mount_<name>.png`.
+
+- **Eighth wave (2026-12-31, the glider family):** the six sewn gliders
+  (`glider_drift_kite`, `glider_gullwing_shade`, `glider_reclaimer_ribs`,
+  `glider_sewn_swallow`, `glider_storm_spine`, `glider_weaver_kite`) under
+  `data/models/gliders/`, imported with the same one door
+  (`scripts/model_import.sh <glb> <id> gliders`). A glider is a WEARABLE, not
+  a saddle: the model pivots at its GRIP BAR (`attachment_points.grip`, 0.02 m
+  above the base), the body lifts the model to the shoulder line
+  (`GliderVisual.GRIP_ABOVE_FEET_M` = 1.70 m) so the skin rides over the head,
+  and `MountData.model_path` names the record exactly as a mount's does (the
+  registry already folds `data/gliders` into the `mounts` category, so
+  `get_mount` serves both). Lessons: a wing is TWO angled panels per side, not
+  one flat slab -- a single box per wing reads as a plank from every angle;
+  `union` of two panels that share an edge leaves a FLUSH finding, so author
+  them as separate parts meeting the keel; and the four-view contact sheet is
+  the only way to see that a tail is floating (it hides behind the wings in
+  the front view). Sheets:
+  `labs/reports/T0G06V-SYN-0XPWG-glider_<name>.png`.
+  Worn frames came from a STAGED receipt, not a world boot:
+  `game/tests/probe_glider_worn.gd` builds a ground plane, a stand-in body and
+  the real `GliderVisual`, then photographs it under Xvfb + lavapipe
+  (`xvfb-run -a -s "-screen 0 1280x720x24" godot --path game/
+  --rendering-driver vulkan --resolution 1280x720 --script
+  res://tests/probe_glider_worn.gd`; a headless viewport has no texture to
+  read, so it is pinned `untriaged`). Frames:
+  `labs/reports/T0G06V-SYN-0XPWG-worn_<glider>_<view>.png`. Lesson the frames
+  taught: the grip height is a DESIGN number, and both of my first guesses
+  read wrong -- 1.55 m buried the bar in the head, 1.90 m left it hanging in
+  the air above the crown, and 1.70 m (the crown of a 1.70 m body) is the one
+  that reads as held. Photograph a wearable before believing its socket.
 
 ## 3. Blender (context)
 

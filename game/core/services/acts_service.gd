@@ -40,6 +40,14 @@ signal mystery_solved(mystery_id: String, player_id: String)
 
 const _KV := "acts:"
 
+## The named store this service's rows live in (T0G0F9-SYN-GKV0M).
+## The Concord Chronicle's recorded/solved ledgers are the acts a player
+## witnessed and the mysteries they answered.
+## The unnamed "default" store is plain memory on a memory backend, so a row
+## written there died with the client process -- the bag/vault defect one round
+## over.
+const STORE_NAME: String = "chronicle"
+
 var _acts: Dictionary = {}
 var _mysteries: Dictionary = {}
 ## act_id -> {chapter_index(int) -> day_index(int)} recorded ledgers.
@@ -366,6 +374,11 @@ func _count_recorded() -> int:
 ## Persistence (DictStore KV, the SignService pattern)
 ## ------------------------------------------------------------------
 
+## The ONE door to this service's rows. Every reader and writer goes through
+## it, so a row can never be written into a different book than it is read from.
+func _store() -> DictStore:
+	return DictStore.new(STORE_NAME)
+
 func _load_acts() -> void:
 	if DataService == null:
 		GameLog.warn("ActsService: DataService missing -- no acts")
@@ -382,7 +395,7 @@ func _load_mysteries() -> void:
 
 
 func _load_state() -> void:
-	var store := DictStore.new()
+	var store := _store()
 	var keys: Array = store.all_keys()
 	for k in keys:
 		var ks := str(k)
@@ -429,10 +442,10 @@ func _normalize_solved() -> void:
 
 
 func _save_recorded() -> void:
-	var store := DictStore.new()
+	var store := _store()
 	store.set_kv(_KV + "recorded", _recorded.duplicate())
 
 
 func _save_solved() -> void:
-	var store := DictStore.new()
+	var store := _store()
 	store.set_kv(_KV + "solved", _solved.duplicate())

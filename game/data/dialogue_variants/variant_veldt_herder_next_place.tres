@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_veldt_herder_next_place"
+next_unwalked = "some"
+dialogue_id = "savanna_veldt_herder_talk"
+node_index = 2
+speaker = "Veldt Herder"
+priority = -1
+text = "Where should you walk? I know the veldt and the totem and the road the herders take, but the record keeps the rest of the ground. It says: {next_unwalked}. Walk it, then come back and tell me what grew there."

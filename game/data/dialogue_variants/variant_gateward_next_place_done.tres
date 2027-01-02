@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_gateward_next_place_done"
+next_unwalked = "none"
+dialogue_id = "highlands_gateward_talk"
+node_index = 2
+speaker = "Highlands Gateward"
+priority = -1
+text = "You have walked every place the record keeps, and the road has fewer corners for you now. The record says: {next_unwalked}. Stand a while by the gate and let the wind pass."

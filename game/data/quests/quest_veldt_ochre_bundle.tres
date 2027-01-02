@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_veldt_ochre_bundle"
+display_name = "Tea for the Totem"
+description = "Nuru wants a flask of Veldt Gold Tea brewed at the cauldron for the herders at the totem foot: two bundles of golden grass and a moonpetal. Bring the flask back to Nuru."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_veldt_totem_dyer"
+turn_in_npc_id = "npc_veldt_totem_dyer"
+next_quest_id = ""
+previous_quest_id = "quest_veldt_gold_delivery"
+min_level = 1
+max_level = 100
+required_quests = ["quest_veldt_gold_delivery"]
+objectives = [{"id": "brew_veldt_gold_tea", "type": 8, "target": "recipe_veldt_gold_tea", "record_id": "recipe_veldt_gold_tea", "count": 1, "description": "Brew a Veldt Gold Tea at the cauldron"}]
+rewards = [{"type": "gold", "id": "", "quantity": 145}, {"type": "experience", "id": "", "quantity": 310}, {"type": "item", "id": "tea_veldt_gold", "quantity": 1, "chance": 1.0}]
+gold_reward = 145
+xp_reward = 310
+completion_reaction = "The tea will keep the herders going through the dry wind."
+icon_path = "res://icons/quests/herb.png"
+map_marker = "collect"

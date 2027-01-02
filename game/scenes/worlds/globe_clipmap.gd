@@ -38,6 +38,9 @@ extends RefCounted
 const FacePatches = preload("res://core/frame/math/icosahedral_faces.gd")
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
 const PropLayer = preload("res://core/world/prop_layer.gd")
+## T144: the grass law's tier profile (stop radius) drives the distant meadow
+## blend's camera-distance band, so far ground agrees with the near carpet.
+const GrassCarpet = preload("res://core/world/grass_carpet.gd")
 const TerrainProvider = preload("res://scenes/worlds/terrain_provider.gd")
 const SectorCache = preload("res://core/frame/kv/sector_cache.gd")
 const WaterKit = preload("res://core/world/water_kit.gd")
@@ -139,6 +142,19 @@ var _cold_stale: Array = []       # [{task, ctx, book}]: superseded, await reap
 ## _memo_height and _memo_color.
 
 const _skin_shader = preload("res://data/shaders/terrain_splat.gdshader")
+## T149: the waterfall ribbon material (unshaded foam streaks, zero samplers).
+const WATERFALL_SHADER = preload("res://data/shaders/waterfall.gdshader")
+const WATERFALL_KEEP_M: float = 900.0
+const WATERFALL_SEARCH_M: float = 160.0   # TerrainGen.cliff_fall_site's default search disc
+var _waterfall_node: MeshInstance3D = null
+var _waterfall_dir: Vector3 = Vector3.ZERO
+var _waterfall_mat: ShaderMaterial = null
+var _waterfall_site: Dictionary = {}
+var _wf_task: int = -1                    # in-flight fall search (T164)
+var _wf_book: Dictionary = {}
+var _wf_ctx = null
+var _wf_dir: Vector3 = Vector3.ZERO
+var _wf_stale: Array = []
 const QualityTierRef = preload("res://core/world/quality_tier.gd")
 var _skin_mat: ShaderMaterial = null
 ## THE DETAIL PATCH (the LOD seam): authored regions named by the provider's
@@ -180,6 +196,11 @@ const CAP_ROW_FRAC: Array = [0.08, 0.16, 0.24, 0.31, 0.385, 0.4615, 0.6, 0.8, 1.
 var _detail: Array = []
 var _detail_meshes: Array = []
 var _detail_tri_counts: Array = []
+## T146: per detail level, the mesh surface index that carries the standing
+## water sheet (-1 when none). The detail patch's surface 1 is the SEA sheet;
+## the standing-water sheet is appended after it so the near field around the
+## player draws ponds and lake shallows with still_water.gdshader too.
+var _detail_sheet_surface: Dictionary = {}
 var _detail_tris: int = 0
 var _near_index: int = -1
 ## THE SEA LOOK on the detail patch: the world's own ocean material (handed
@@ -195,11 +216,19 @@ var _planet_center: Vector3 = Vector3.ZERO
 ## raised road-deck mesh. Both read vertex colours, so the tint/bridge laws
 ## the retired streamer authored actually show (its materials left
 ## `vertex_color_use_as_albedo` off, so its water/deck tints never rendered).
-var _water_mat: StandardMaterial3D = null
+## T146: a ShaderMaterial from data/shaders/still_water.gdshader (depth falloff,
+## ripple normal, foam line, sparkle, underwater branch); a StandardMaterial
+## fallback when the shader file is absent.
+var _water_mat: Material = null
 var _deck_mesh: MeshInstance3D = null
 var _sea: float = -1.0e9
-## Minimum water depth (m) for a sheet to draw (the retired streamer's Hydro.BEACH_MIN).
-const WATER_BEACH_MIN: float = 0.35
+## T146: the still-water shader path.
+const STILL_WATER_SHADER_PATH: String = "res://data/shaders/still_water.gdshader"
+## Minimum water depth (m) for a sheet to draw. T146 lowered this from 0.35 to
+## the sheet's shallow line (WaterClarity.SHEET_MIN_DEPTH = 0.10, the same line
+## the wading reed law uses), so the shallow fringe the reeds stand in is
+## drawn water, not bare wet ground.
+const WATER_BEACH_MIN: float = 0.10
 ## The cartway ribbon half-width, radians of arc (~64 m at the canon radius).
 ## OWNED BY THE ROAD LAW: TerrainGen draws the same number, because the law
 ## that carves the road also decides how much ground the deck occupies (the
@@ -264,9 +293,16 @@ func set_planet_center(c: Vector3) -> void:
 ## shell draws with) so the detail patch's local sea surface reads the same.
 func set_sea_look(mat: Material) -> void:
 	_sea_look = mat
-	for mi in _detail_meshes:
-		if mi != null and mi.mesh != null and mi.mesh.get_surface_count() > 1:
-			mi.set_surface_override_material(1, _sea_surface_material())
+	for lv in range(_detail_meshes.size()):
+		var mi = _detail_meshes[lv]
+		if mi == null or mi.mesh == null:
+			continue
+		var sc: int = mi.mesh.get_surface_count()
+		# A mesh with NO sea sheet but a standing-water sheet at surface 1
+		# keeps still_water there; the sea surface sits at 2 only in that case.
+		var sea_i: int = 2 if int(_detail_sheet_surface.get(lv, -1)) == 1 else 1
+		if sc > sea_i:
+			mi.set_surface_override_material(sea_i, _sea_surface_material())
 
 
 ## Push a moved sun direction into the EXISTING local sea-sheet material in
@@ -329,6 +365,7 @@ func _setup_detail() -> void:
 	_detail.clear()
 	_detail_meshes.clear()
 	_detail_tri_counts.clear()
+	_detail_sheet_surface.clear()
 	_detail_tris = 0
 	_near_index = -1
 	if radius < DETAIL_MIN_RADIUS:
@@ -439,6 +476,13 @@ func update(player_pos: Vector3) -> Dictionary:
 			_cold_supersede()
 			_queue_all()
 
+	# T149: the waterfall ribbon follows the centre (a new fall face is
+	# searched only when the centre moved past WATERFALL_KEEP_M).
+	# T164: the fall search lands on ANY tick -- a teleport submits it, and the
+	# ribbon installs once the pool answers, without waiting for the next recentre.
+	_wf_poll()
+	if recenter and terrain_on:
+		_maybe_update_waterfall()
 	# Rebuild the deck whenever the lattice re-centres: its reach cull
 	# follows the drawn ground, so a moving player keeps planks on real
 	# terrain (the deck is cheap -- one quad per road node).
@@ -480,7 +524,8 @@ func build_all() -> int:
 	for i in range(jobs.size()):
 		var pair: Array = derived[i]
 		var water: Array = pair[1] if pair.size() > 1 else []
-		_install_mesh(str(jobs[i]["kind"]), int(jobs[i]["level"]), pair[0], water)
+		var sheet: Array = pair[2] if pair.size() > 2 else []
+		_install_mesh_sheet(str(jobs[i]["kind"]), int(jobs[i]["level"]), pair[0], water, sheet)
 	_install_deck()
 	return Time.get_ticks_msec() - t0
 
@@ -634,6 +679,7 @@ func _advance_cold_build(budget_ms: float) -> Array:
 			if pair is Array and (pair as Array).size() >= 2:
 				job["data"] = pair[0]
 				job["water"] = pair[1]
+				job["sheet"] = pair[2] if (pair as Array).size() > 2 else []
 			else:
 				job["data"] = null
 		if installed_any and Time.get_ticks_usec() >= deadline_us:
@@ -646,6 +692,7 @@ func _advance_cold_build(budget_ms: float) -> Array:
 			var ins = job.get("install")
 			if ins == null:
 				ins = _install_begin(k, lv, data, job.get("water", []))
+				ins["sheet"] = job.get("sheet", [])
 				job["install"] = ins
 			if not _install_step(ins, deadline_us):
 				break
@@ -910,8 +957,8 @@ func _installed_name(kind: String, level: int) -> Variant:
 ## budget; cap and ring installs use the same stage (T109).
 ## `_install_mesh` is the synchronous wrapper: both paths call `_apply_mesh`,
 ## so the installed mesh is identical.
-func _install_begin(kind: String, level: int, arrays: Array, water_arrays: Array = []) -> Dictionary:
-	return {"kind": kind, "level": level, "arrays": arrays, "water": water_arrays,
+func _install_begin(kind: String, level: int, arrays: Array, water_arrays: Array = [], sheet_arrays: Array = []) -> Dictionary:
+	return {"kind": kind, "level": level, "arrays": arrays, "water": water_arrays, "sheet": sheet_arrays,
 		"smooth": _smooth_begin(arrays), "done": false}
 
 
@@ -922,8 +969,135 @@ func _install_step(st: Dictionary, deadline_us: int = 0) -> bool:
 	if not _smooth_step(sm, deadline_us):
 		return false
 	st["done"] = true
-	_apply_mesh(str(st["kind"]), int(st["level"]), sm.get("shaped", st["arrays"]), st.get("water", []))
+	_apply_mesh(str(st["kind"]), int(st["level"]), sm.get("shaped", st["arrays"]), st.get("water", []), st.get("sheet", []))
 	return true
+
+
+## T149: find the steepest fall face around the centre (TerrainGen's pure
+## cliff_fall_site law) and rebuild the ribbon mesh when the centre moved far
+## enough. A centre with no fall face drops the ribbon (no stale node).
+## T164: the fall search costs ~330 ms (a 33x33 exact-sample sweep plus a
+## refine walk), which a teleport tick cannot afford -- the same tick already
+## submits the cold rebuild, so the tick measured 400-494 ms against R5's
+## 250 ms bound while the mesh path stayed at p50 2.7 ms. A memo hit still
+## installs here (free); a miss goes to a worker and `_wf_poll` installs the
+## ribbon on a later tick. The ribbon is decoration: it may lag a teleport by
+## a frame or two, and nothing else in the tick reads it.
+func _maybe_update_waterfall() -> void:
+	if _center_dir == Vector3.ZERO or provider == null:
+		return
+	if _waterfall_dir != Vector3.ZERO and _waterfall_dir.angle_to(_center_dir) * radius < WATERFALL_KEEP_M:
+		return
+	_waterfall_dir = _center_dir
+	var look: Dictionary = TerrainGen.cliff_fall_site_lookup(_center_dir, world_seed, WATERFALL_SEARCH_M)
+	if not bool(look.get("known", false)):
+		_wf_submit(_center_dir)
+		return
+	_install_waterfall(_center_dir, look.get("site", {}), [])
+
+
+## Submit the fall search for `dir` on the pool. One task in flight: a newer
+## centre supersedes the old task (its result is reaped and dropped).
+func _wf_submit(dir: Vector3) -> void:
+	_wf_reap()
+	if _wf_task >= 0:
+		_wf_stale.append({"task": _wf_task, "ctx": _wf_ctx, "book": _wf_book})
+		_wf_task = -1
+	var ctx = get_script().new()
+	ctx.radius = radius
+	ctx.world_seed = world_seed
+	var book: Dictionary = {"mutex": Mutex.new(), "site": {}, "arrays": [], "done": false}
+	_wf_ctx = ctx
+	_wf_book = book
+	_wf_dir = dir
+	_wf_task = WorkerThreadPool.add_task(Callable(ctx, "_wf_derive").bind(book, dir), false, "clipmap waterfall")
+
+
+## The pool half: search the fall site and build the ribbon arrays. Runs on a
+## detached snapshot and writes only into `book`.
+func _wf_derive(book: Dictionary, dir: Vector3) -> void:
+	var site: Dictionary = TerrainGen.cliff_fall_site_uncached(dir, world_seed, WATERFALL_SEARCH_M)
+	var arr: Array = []
+	if not site.is_empty():
+		arr = TerrainGen.waterfall_ribbon_arrays(site, radius)
+	var m: Mutex = book["mutex"]
+	m.lock()
+	book["site"] = site
+	book["arrays"] = arr
+	book["done"] = true
+	m.unlock()
+
+
+## Install a finished fall search on the main thread (and memoize it there).
+func _wf_poll() -> void:
+	_wf_reap()
+	if _wf_task < 0 or not WorkerThreadPool.is_task_completed(_wf_task):
+		return
+	WorkerThreadPool.wait_for_task_completion(_wf_task)
+	var site: Dictionary = _wf_book.get("site", {})
+	var arr: Array = _wf_book.get("arrays", [])
+	var dir: Vector3 = _wf_dir
+	_wf_task = -1
+	_wf_book = {}
+	_wf_ctx = null
+	if dir != _center_dir:
+		return
+	_install_waterfall(dir, site, arr)
+
+
+## Release finished superseded tasks (never blocks on a running one).
+func _wf_reap() -> void:
+	if _wf_stale.is_empty():
+		return
+	var keep: Array = []
+	for entry in _wf_stale:
+		var tid: int = int(entry["task"])
+		if WorkerThreadPool.is_task_completed(tid):
+			WorkerThreadPool.wait_for_task_completion(tid)
+		else:
+			keep.append(entry)
+	_wf_stale = keep
+
+
+## Build the ribbon mesh for `site` (arrays precomputed on a worker when the
+## derive went to the pool) and hand the site to the main-thread memo.
+func _install_waterfall(dir: Vector3, site: Dictionary, prebuilt: Array) -> void:
+	if site.is_empty():
+		if _waterfall_node != null and is_instance_valid(_waterfall_node):
+			_waterfall_node.queue_free()
+		_waterfall_node = null
+		_waterfall_site = {}
+		return
+	var arr: Array = prebuilt if prebuilt != null and prebuilt.size() >= 4 else TerrainGen.waterfall_ribbon_arrays(site, radius)
+	if arr.is_empty():
+		return
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = arr[0]
+	arrays[Mesh.ARRAY_TEX_UV] = arr[1]
+	arrays[Mesh.ARRAY_NORMAL] = arr[2]
+	arrays[Mesh.ARRAY_INDEX] = arr[3]
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	if _waterfall_mat == null:
+		_waterfall_mat = ShaderMaterial.new()
+		_waterfall_mat.shader = WATERFALL_SHADER
+	if _waterfall_node == null or not is_instance_valid(_waterfall_node):
+		_waterfall_node = MeshInstance3D.new()
+		_waterfall_node.name = "WaterfallRibbon"
+		_waterfall_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_root.add_child(_waterfall_node)
+	_waterfall_node.mesh = mesh
+	_waterfall_node.material_override = _waterfall_mat
+	_waterfall_site = site
+	TerrainGen.remember_fall_site(dir, world_seed, WATERFALL_SEARCH_M, site)
+
+
+## T149: read the current waterfall ribbon state (probes / tests).
+func waterfall_info() -> Dictionary:
+	return {"site": _waterfall_site, "has_node": _waterfall_node != null and is_instance_valid(_waterfall_node),
+		"tris": int(_waterfall_site.get("points", []).size() - 1) * 2 if not _waterfall_site.is_empty() else 0,
+		"dir": _waterfall_dir}
 
 
 func _install_mesh(kind: String, level: int, arrays: Array, water_arrays: Array = []) -> void:
@@ -931,10 +1105,17 @@ func _install_mesh(kind: String, level: int, arrays: Array, water_arrays: Array 
 	_apply_mesh(kind, level, ga, water_arrays)
 
 
+## T146: the synchronous install WITH the detail patch's standing-water sheet
+## (the 4-argument `_install_mesh` stays the pinned entry point above).
+func _install_mesh_sheet(kind: String, level: int, arrays: Array, water_arrays: Array, sheet_arrays: Array) -> void:
+	var ga: Array = _smooth_terrain_normals(arrays)
+	_apply_mesh(kind, level, ga, water_arrays, sheet_arrays)
+
+
 ## Build the ArrayMesh from the smoothed arrays and assign it to the clipmap's
 ## node. Shared by the synchronous `_install_mesh` and the budgeted
 ## `_install_step` (T108).
-func _apply_mesh(kind: String, level: int, arrays: Array, water_arrays: Array = []) -> void:
+func _apply_mesh(kind: String, level: int, arrays: Array, water_arrays: Array = [], sheet_arrays: Array = []) -> void:
 	var ga: Array = arrays
 	var mesh := ArrayMesh.new()
 	# THE CUSTOM CHANNEL (CUSTOM0 = biome tint + wetness): SurfaceTool
@@ -962,6 +1143,17 @@ func _apply_mesh(kind: String, level: int, arrays: Array, water_arrays: Array = 
 		has_water = wv != null and wv.size() > 0
 	if has_water:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, water_arrays)
+	# T146: the near detail patch also draws the STANDING-WATER sheet (ponds,
+	# lake shallows) as one more surface, on still_water.gdshader -- the base
+	# rings are cut away under the near patch, so before this the sheet
+	# vanished around the player and only the bare bed showed.
+	var has_sheet: bool = false
+	if kind == "detail" and sheet_arrays != null and sheet_arrays.size() > Mesh.ARRAY_VERTEX:
+		var sv = sheet_arrays[Mesh.ARRAY_VERTEX]
+		has_sheet = sv != null and sv.size() > 0
+	var sheet_idx: int = 1 + (1 if has_water else 0)
+	if has_sheet:
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, sheet_arrays)
 	if kind == "detail":
 		var dmi: MeshInstance3D = _detail_meshes[level]
 		if dmi == null:
@@ -973,6 +1165,9 @@ func _apply_mesh(kind: String, level: int, arrays: Array, water_arrays: Array = 
 		dmi.set_surface_override_material(0, _skin_material())
 		if has_water:
 			dmi.set_surface_override_material(1, _sea_surface_material())
+		_detail_sheet_surface[level] = sheet_idx if has_sheet else -1
+		if has_sheet:
+			dmi.set_surface_override_material(sheet_idx, _water_material())
 		var dv = arrays[Mesh.ARRAY_VERTEX]
 		var dtris: int = int(dv.size()) / 3 if dv != null else 0
 		if level >= 0 and level < _detail_tri_counts.size():
@@ -1149,6 +1344,15 @@ func async_shutdown() -> void:
 	for entry in _cold_stale:
 		WorkerThreadPool.wait_for_task_completion(int(entry["task"]))
 	_cold_stale = []
+	# T164: the fall search is the second pool task this node owns.
+	if _wf_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_wf_task)
+		_wf_task = -1
+	for entry in _wf_stale:
+		WorkerThreadPool.wait_for_task_completion(int(entry["task"]))
+	_wf_stale = []
+	_wf_book = {}
+	_wf_ctx = null
 	_cold_gen += 1
 	# The prop layer owns its own worker tasks (R5): release them too.
 	if _prop_layer != null and _prop_layer.has_method("shutdown"):
@@ -1275,6 +1479,7 @@ func _skin_material() -> ShaderMaterial:
 	_bind_worn_trails()
 	_bind_atmosphere()
 	_bind_shore()
+	_bind_meadow_far()
 	_push_ground_frame(_center_dir if _center_dir != Vector3.ZERO else _spawn_dir())
 	return _skin_mat
 
@@ -1415,6 +1620,27 @@ func _bind_shore() -> void:
 				puddle = 0.40
 		_skin_mat.set_shader_parameter("u_puddle", puddle)
 		_skin_mat.set_shader_parameter("u_puddle_tint", Vector3(0.30, 0.40, 0.48))
+
+
+## DISTANT MEADOW BLEND (T144): the terrain splat shader turns grass-splat
+## ground past the grass stop radius into meadow canopy colour (lush green /
+## olive / straw gold by the same wetness-tint dryness law the grass carpet
+## uses), so the carpet does not end on a bare scanned-tile boundary and the
+## far field costs no instances. The band rides the tier's own stop radius
+## (GrassCarpet.tier_profile): blended from 0.85x to 1.6x the radius. The
+## shader measures camera distance in view space, so the band follows the
+## camera every frame with no per-frame rebind.
+const MEADOW_FAR_STRENGTH: float = 0.86
+const MEADOW_FAR_START_K: float = 0.85
+const MEADOW_FAR_END_K: float = 1.60
+
+func _bind_meadow_far() -> void:
+	if _skin_mat == null or not _shader_has_uniform("u_meadow_far"):
+		return
+	var r: float = float(GrassCarpet.tier_profile()["radius_m"])
+	_skin_mat.set_shader_parameter("u_meadow_far", MEADOW_FAR_STRENGTH)
+	_skin_mat.set_shader_parameter("u_meadow_far_start", r * MEADOW_FAR_START_K)
+	_skin_mat.set_shader_parameter("u_meadow_far_end", r * MEADOW_FAR_END_K)
 
 
 ## Bind the terrain shader's ground tangent frame to the clipmap's current
@@ -2198,13 +2424,17 @@ func _detail_base_sample(d: Vector3) -> Dictionary:
 ## the ground triangle plus its sea-surface triangle where the patch is
 ## under the sea line (the local water sheet that keeps the drawn waterline
 ## exactly on the patch's own beach).
-func _emit_detail_quad(st: SurfaceTool, stw: SurfaceTool, upper: Array, lower: Array, ix: int, ai: int) -> void:
+func _emit_detail_quad(st: SurfaceTool, stw: SurfaceTool, stw2: SurfaceTool, upper: Array, lower: Array, ix: int, ai: int) -> void:
 	if not _in_near_cover(upper[ix], upper[ix + 1], lower[ix + 1], ai):
 		_tri(st, upper[ix], upper[ix + 1], lower[ix + 1])
 		_add_detail_water(stw, upper[ix], upper[ix + 1], lower[ix + 1])
+		if stw2 != null:
+			_add_water(stw2, upper[ix], upper[ix + 1], lower[ix + 1])
 	if not _in_near_cover(upper[ix], lower[ix + 1], lower[ix], ai):
 		_tri(st, upper[ix], lower[ix + 1], lower[ix])
 		_add_detail_water(stw, upper[ix], lower[ix + 1], lower[ix])
+		if stw2 != null:
+			_add_water(stw2, upper[ix], lower[ix + 1], lower[ix])
 
 
 ## Emit ONE sea-surface triangle of the detail patch when any corner is at or
@@ -2241,6 +2471,8 @@ func _derive_detail_arrays(ai: int) -> Array:
 	st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
 	var stw := SurfaceTool.new()
 	stw.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var stw2 := SurfaceTool.new()
+	stw2.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var cols: int = int(a["cols"])
 	var rows: int = int(a["rows"])
 	var upper: Array = []
@@ -2250,9 +2482,9 @@ func _derive_detail_arrays(ai: int) -> Array:
 			lower.append(_detail_vertex(a, ix, iz))
 		if iz >= 1:
 			for ix in range(cols - 1):
-				_emit_detail_quad(st, stw, upper, lower, ix, ai)
+				_emit_detail_quad(st, stw, stw2, upper, lower, ix, ai)
 		upper = lower
-	return [st.commit_to_arrays(), stw.commit_to_arrays()]
+	return [st.commit_to_arrays(), stw.commit_to_arrays(), stw2.commit_to_arrays()]
 
 
 ## Incremental detail-patch job: one grid row + one quad row per step,
@@ -2264,6 +2496,7 @@ func _step_detail(job: Dictionary, done: Array, deadline: int) -> void:
 	var st: SurfaceTool
 	var stw_v = job["stw"]
 	var stw: SurfaceTool
+	var stw2: SurfaceTool
 	if st_v == null:
 		st = SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -2272,9 +2505,13 @@ func _step_detail(job: Dictionary, done: Array, deadline: int) -> void:
 		stw = SurfaceTool.new()
 		stw.begin(Mesh.PRIMITIVE_TRIANGLES)
 		job["stw"] = stw
+		stw2 = SurfaceTool.new()
+		stw2.begin(Mesh.PRIMITIVE_TRIANGLES)
+		job["stw2"] = stw2
 	else:
 		st = st_v
 		stw = stw_v
+		stw2 = job.get("stw2")
 	var grid: Array = job["grid"]
 	var ri: int = int(job["ri"])
 	var phase: String = str(job["phase"])
@@ -2298,7 +2535,7 @@ func _step_detail(job: Dictionary, done: Array, deadline: int) -> void:
 		var lower: Array = grid[ri]
 		var ci: int = int(job["qci"])
 		while ci < qcols:
-			_emit_detail_quad(st, stw, upper, lower, ci, ai)
+			_emit_detail_quad(st, stw, stw2, upper, lower, ci, ai)
 			ci += 1
 			if ci < qcols and Time.get_ticks_msec() >= deadline:
 				job["qci"] = ci
@@ -2313,6 +2550,7 @@ func _step_detail(job: Dictionary, done: Array, deadline: int) -> void:
 		# T108: the install is budgeted -- `_advance_build` advances it on
 		# the following ticks and appends "detail" to `done` when it lands.
 		job["install"] = _install_begin("detail", ai, st.commit_to_arrays(), stw.commit_to_arrays())
+		job["install"]["sheet"] = stw2.commit_to_arrays() if stw2 != null else []
 
 
 ## The planet-relative direction for angular cell `ang` at radius `rr`,
@@ -2371,10 +2609,16 @@ func _add_water(st_w: SurfaceTool, a: Dictionary, b: Dictionary, c: Dictionary) 
 	var d_mid: Vector3 = ((a["d"] + b["d"] + c["d"]) / 3.0).normalized()
 	var g_mid: float = (float(a["gh"]) + float(b["gh"]) + float(c["gh"])) / 3.0
 	var tint: Color = provider.water_tint(d_mid, t_h - g_mid)
+	var murk: float = _water_murk_at(d_mid)
 	var wpos: Array = [_water_vertex(a["d"], float(a["ws"])), _water_vertex(b["d"], float(b["ws"])), _water_vertex(c["d"], float(c["ws"]))]
+	# T146: UV.x carries the water DEPTH above the ground at that corner (m),
+	# read by still_water.gdshader for the clarity falloff, foam line and glow.
+	# ROUND 33: UV.y carries the water body murk (0 clear .. 1 bog).
+	var wdep: Array = [maxf(float(a["ws"]) - float(a["gh"]), 0.0), maxf(float(b["ws"]) - float(b["gh"]), 0.0), maxf(float(c["ws"]) - float(c["gh"]), 0.0)]
 	for i in IcosahedralFaces.front_order(wpos[0], wpos[1], wpos[2], d_mid):
 		st_w.set_normal(d_mid)
 		st_w.set_color(tint)
+		st_w.set_uv(Vector2(wdep[i], murk))
 		st_w.add_vertex(wpos[i])
 	return true
 
@@ -2402,15 +2646,48 @@ func _vertex_of(dir: Vector3) -> Dictionary:
 ## now owns it too, so retiring the retired streamer loses no drawn water. The sea
 ## itself is NOT drawn here -- the globe's WaterShell sphere floods it.
 
-func _water_material() -> StandardMaterial3D:
+func _water_material() -> Material:
 	if _water_mat != null:
 		return _water_mat
-	_water_mat = StandardMaterial3D.new()
-	# The streamer left vertex colours OFF, so its water/deck tints never
-	# rendered; the clipmap turns them ON so the tint law actually shows.
-	_water_mat.vertex_color_use_as_albedo = true
-	_water_mat.roughness = 0.12
-	_water_mat.metallic = 0.0
+	var mat: Material = null
+	if ResourceLoader.exists(STILL_WATER_SHADER_PATH):
+		var sh: Shader = load(STILL_WATER_SHADER_PATH) as Shader
+		if sh != null:
+			var sm := ShaderMaterial.new()
+			sm.shader = sh
+			sm.set_meta("still_water", true)
+			var wc = preload("res://core/world/water_clarity.gd")
+			sm.set_shader_parameter("u_min_depth", float(wc.SHEET_MIN_DEPTH))
+			sm.set_shader_parameter("u_clear_depth", float(wc.CLEAR_DEPTH))
+			sm.set_shader_parameter("u_deep_depth", float(wc.DEEP_DEPTH))
+			sm.set_shader_parameter("u_clear_alpha", float(wc.CLEAR_ALPHA))
+			sm.set_shader_parameter("u_deep_alpha", float(wc.DEEP_ALPHA))
+			sm.set_shader_parameter("u_alpha_power", float(wc.ALPHA_POWER))
+			sm.set_shader_parameter("u_teal_tint", wc.TEAL_TINT)
+			sm.set_shader_parameter("u_deep_tint", wc.DEEP_TINT)
+			sm.set_shader_parameter("u_foam_depth_m", float(wc.FOAM_DEPTH_M))
+			sm.set_shader_parameter("u_under_alpha_add", float(wc.UNDER_ALPHA_ADD))
+			sm.set_shader_parameter("u_under_deep_mix", float(wc.UNDER_DEEP_MIX))
+			# T0G06T-SYN-BGNAZ: the kelp bed look -- generated weed texture on the
+			# underwater bed, ripple-normal refraction, animated caustics.
+			sm.set_shader_parameter("u_weed_uv", float(wc.WEED_UV_SCALE))
+			sm.set_shader_parameter("u_weed_mix", float(wc.WEED_MIX))
+			sm.set_shader_parameter("u_refract", float(wc.REFRACT))
+			sm.set_shader_parameter("u_caustics", float(wc.CAUSTICS))
+			sm.set_shader_parameter("u_caustic_tint", wc.CAUSTIC_TINT)
+			var weed_tex: Texture2D = load("res://data/textures/kelp/weed.png") as Texture2D
+			if weed_tex != null:
+				sm.set_shader_parameter("weed_tex", weed_tex)
+			mat = sm
+	if mat == null:
+		# The streamer left vertex colours OFF, so its water/deck tints never
+		# rendered; the clipmap turns them ON so the tint law actually shows.
+		var fb := StandardMaterial3D.new()
+		fb.vertex_color_use_as_albedo = true
+		fb.roughness = 0.12
+		fb.metallic = 0.0
+		mat = fb
+	_water_mat = mat
 	return _water_mat
 
 
@@ -2419,6 +2696,12 @@ func _water_material() -> StandardMaterial3D:
 ## line (so a sheet never fires above it).
 func _water_surface_at(dir: Vector3) -> float:
 	return provider.water_surface(dir)
+
+
+func _water_murk_at(dir: Vector3) -> float:
+	if provider != null and provider.has_method("water_murk"):
+		return clampf(float(provider.water_murk(dir)), 0.0, 1.0)
+	return 0.0
 
 
 ## The world-space vertex for a tile corner at radius (radius + draw_lift +
@@ -2450,13 +2733,18 @@ func _water_arrays_for(tri_dirs: Array, tri_ground: Array) -> Array:
 	var d_mid: Vector3 = ((tri_dirs[0] + tri_dirs[1] + tri_dirs[2]) / 3.0).normalized()
 	var g_mid: float = (float(tri_ground[0]) + float(tri_ground[1]) + float(tri_ground[2])) / 3.0
 	var tint: Color = provider.water_tint(d_mid, t_h - g_mid)
+	var murk: float = _water_murk_at(d_mid)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var n: Vector3 = d_mid
 	var wpos: Array = [_water_vertex(tri_dirs[0], t_h), _water_vertex(tri_dirs[1], t_h), _water_vertex(tri_dirs[2], t_h)]
+	# T146: UV.x = water depth above the ground at each corner (m).
+	# ROUND 33: UV.y = water body murk (0 clear .. 1 bog).
+	var wdep: Array = [maxf(float(surf[0]) - float(tri_ground[0]), 0.0), maxf(float(surf[1]) - float(tri_ground[1]), 0.0), maxf(float(surf[2]) - float(tri_ground[2]), 0.0)]
 	for i in IcosahedralFaces.front_order(wpos[0], wpos[1], wpos[2], d_mid):
 		st.set_normal(n)
 		st.set_color(tint)
+		st.set_uv(Vector2(wdep[i], murk))
 		st.add_vertex(wpos[i])
 	return [st.commit_to_arrays(), 1]
 

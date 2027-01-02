@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_gull_cliff_count"
+display_name = "Gulls on the Cliff Face"
+description = "The cliff gulls of Gull Island have learned to steal from the survey cairns themselves. Nessa wants three coast peckers culled before she can climb to the highest cairn."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_gull_cairn_watcher"
+turn_in_npc_id = "npc_gull_cairn_watcher"
+next_quest_id = "quest_gull_kelp_catch"
+previous_quest_id = ""
+min_level = 1
+max_level = 10
+objectives = [{"id": "cull_peckers", "type": 0, "target": "coast_pecker", "record_id": "coast_pecker", "count": 3, "description": "Cull 3 coast peckers on the plateau"}]
+rewards = [{"type": "gold", "id": "", "quantity": 45}, {"type": "experience", "id": "", "quantity": 120}]
+gold_reward = 45
+xp_reward = 120
+completion_reaction = "Three fewer thieves on the cliff face. The cairns are clear enough to climb now."
+icon_path = "res://icons/quests/tide_salvage.png"
+map_marker = "kill"

@@ -9,6 +9,14 @@ const AchievementData = preload("res://core/schemas/achievement_data.gd")
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
 ## Instance-level so test harnesses can isolate their store namespace.
 var _kv_prefix: String = "achievement:player:"
+
+## The named store this service's rows live in (T0G0F9-SYN-GKV0M).
+## An unlocked achievement is permanent by definition; a restart
+## that forgets it is a lie in the profile pane.
+## The unnamed "default" store is plain memory on a memory backend, so a row
+## written there died with the client process -- the bag/vault defect one round
+## over.
+const STORE_NAME: String = "player_achievements"
 ## .tres fallback scan dir when DataService is unavailable (--script tests).
 const _TRES_DIR := "res://data/achievements/"
 
@@ -33,6 +41,11 @@ func _log(level: String, msg: String) -> void:
 	var gl := _service("GameLog")
 	if gl != null and gl.has_method(level):
 		gl.call(level, msg)
+
+## The ONE door to this service's rows. Every reader and writer goes through
+## it, so a row can never be written into a different book than it is read from.
+func _store() -> DictStore:
+	return DictStore.new(STORE_NAME)
 
 func _load_achievement_definitions() -> void:
 	var ds := _service("DataService")
@@ -325,7 +338,7 @@ func _service(autoload_name: String) -> Node:
 	return root_node.get_node_or_null(autoload_name)
 
 func _load_player_achievements() -> void:
-	var store := DictStore.new()
+	var store := _store()
 	_player_achievements.clear()
 	var loaded: Dictionary = store.load_prefix(_kv_prefix)
 	for key in loaded:
@@ -337,7 +350,7 @@ func _load_player_achievements() -> void:
 			_player_achievements[player_id] = data
 
 func _persist_player_achievements(player_id: String) -> void:
-	var store := DictStore.new()
+	var store := _store()
 	var achievements: Dictionary = _player_achievements.get(player_id, {})
 	if achievements.is_empty():
 		store.erase(_kv_prefix + player_id)

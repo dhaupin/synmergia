@@ -279,6 +279,15 @@
       "width": 1351,
       "height": 622,
       "note": "Vault interior: octagonal Agent Core door, root-overgrown shelving, valuation counter and Aether-Conduit. (cropped from concept/47_interior_vault.webp)"
+    },
+    {
+      "id": "zone_drowned_causeway",
+      "kind": "zone",
+      "title": "The Drowned Causeway",
+      "file": "zone_drowned_causeway.webp",
+      "width": 1392,
+      "height": 752,
+      "note": "Low marsh around a broken timber causeway, reed beds closing around leaning waymarker posts, still water on both sides, amber lantern in the mist."
     }
   ]
 }

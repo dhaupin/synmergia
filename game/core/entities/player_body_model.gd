@@ -177,6 +177,75 @@ static func play(anim: AnimationPlayer, model: ModelData, state: String) -> Stri
 	return wanted
 
 
+## The Y a named bone's ORIGIN sits at inside `root` (the ModelRoot the body
+## model hangs from), in root-local metres. A rig clip keys ROTATIONS only, so
+## an anchor bone's origin is the same in every pose -- which is what lets a
+## seat law place a rider without waiting for an animation to settle.
+## INF when the root carries no such bone.
+static func bone_origin_y(root: Node3D, bone: String) -> float:
+	if root == null or not is_instance_valid(root):
+		return INF
+	var skel := find_skeleton(root)
+	if skel == null:
+		return INF
+	var idx := skel.find_bone(bone)
+	if idx < 0:
+		return INF
+	var to_root: Transform3D = root.global_transform.affine_inverse()
+	var pose: Transform3D = skel.get_bone_global_pose(idx)
+	var world: Vector3 = to_root * (skel.global_transform * pose.origin)
+	return world.y
+
+
+## The model root's local Y that puts a seat pose's ANCHOR BONE on the pad:
+## `pad_local_y` is where the pad's top sits in the body's own space and
+## `seat` is the clip's `mount_seat` record. NAN when the anchor cannot be
+## measured, so a caller keeps the standing law rather than guessing.
+static func seat_root_y(root: Node3D, seat: Dictionary, pad_local_y: float) -> float:
+	if seat.is_empty():
+		return NAN
+	var anchor_y := bone_origin_y(root, str(seat.get("anchor_bone", "")))
+	if anchor_y == INF:
+		return NAN
+	return pad_local_y + float(seat.get("clearance_m", 0.0)) - anchor_y
+
+
+## The lowest drawn point of the body model inside `root`, in root-local
+## metres (the walk GlobeWorldPlayer._seat_species_model does to stand a body
+## on the ground). INF when the root draws nothing.
+static func lowest_y(root: Node3D) -> float:
+	if root == null or not is_instance_valid(root):
+		return INF
+	var to_root: Transform3D = root.global_transform.affine_inverse()
+	var lowest: float = INF
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+		if n is MeshInstance3D and (n as MeshInstance3D).is_visible_in_tree():
+			var mi := n as MeshInstance3D
+			var ab: AABB = mi.get_aabb()
+			var xform: Transform3D = to_root * mi.global_transform
+			for xi in [ab.position.x, ab.end.x]:
+				for yi in [ab.position.y, ab.end.y]:
+					for zi in [ab.position.z, ab.end.z]:
+						var p: Vector3 = xform * Vector3(xi, yi, zi)
+						lowest = minf(lowest, p.y)
+	return lowest
+
+
+## The body's skeleton -- the one finder, like find_animation_player.
+static func find_skeleton(n: Node) -> Skeleton3D:
+	if n is Skeleton3D:
+		return n
+	for c in n.get_children():
+		var found := find_skeleton(c)
+		if found != null:
+			return found
+	return null
+
+
 ## The body's AnimationPlayer. Public because the emote service and any
 ## other rig-aware surface must find it the same way -- a second finder is
 ## a second opinion about which node animates a body.

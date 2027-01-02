@@ -54,7 +54,10 @@ func _run() -> void:
 	for q in all_quests:
 		if not (q is QuestDataScript):
 			continue
-		if int(q.min_level) <= 1 and low == null:
+		# Round 25: a faction-gated quest (required_faction set) is not open to a
+		# fresh neutral player by law; pick an ungated level-1 quest here and let
+		# test_world_factions own the gated-chain receipts.
+		if int(q.min_level) <= 1 and str(q.get("required_faction")) == "" and low == null:
 			low = q
 		elif int(q.min_level) > 1 and high == null:
 			high = q

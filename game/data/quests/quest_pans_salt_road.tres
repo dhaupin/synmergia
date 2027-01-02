@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_pans_salt_road"
+display_name = "The Salt Road"
+description = "The salt road runs between the pan edge and the outer badlands, and the salt wretches have taken to hauling sunstone off the flats. Break their line, carry back two sunstones, and Halim will send word to Haven."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_sun_pans_saltwright"
+turn_in_npc_id = "npc_sun_pans_saltwright"
+next_quest_id = "quest_pans_haven_setting"
+previous_quest_id = "quest_pans_crust_run"
+min_level = 10
+max_level = 100
+required_quests = ["quest_pans_crust_run"]
+objectives = [{"id": "clear_the_road", "type": 0, "target": "Salt Wretch", "count": 6}, {"id": "collect_sunstone", "type": 1, "target": "Sunstone", "record_id": "res_pans_sunstone", "count": 2}]
+rewards = [{"type": "gold", "id": "", "quantity": 340}, {"type": "experience", "id": "", "quantity": 720}, {"type": "item", "id": "res_pans_sunstone", "quantity": 1, "chance": 1.0}]
+gold_reward = 340
+xp_reward = 720
+faction_reward = "faction_neutral"
+faction_amount = 12
+completion_reaction = "The salt road is clear and the sunstone is cut loose."
+icon_path = "res://icons/quests/tide_salvage.png"
+map_marker = "kill"

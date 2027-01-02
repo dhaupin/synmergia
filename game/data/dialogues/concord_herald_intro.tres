@@ -14,6 +14,9 @@ nodes = [
         "choices": [
             {"text": "What is this pillar, exactly?", "next_node": 1},
             {"text": "What does the Concord keep?", "next_node": 2},
+            {"text": "What does the Concord keep of the Sundered Valley?", "next_node": 5},
+            {"text": "What is Nexus Central?", "next_node": 6},
+            {"text": "Have you work for the pillar?", "next_node": 7},
             {"text": "Where should I walk next?", "next_node": 4},
             {"text": "Just looking. Farewell.", "next_node": -1}
         ]
@@ -43,5 +46,80 @@ nodes = [
         "speaker": "Concord Herald",
         "text": "The pillar keeps a line for every place walked. Ask again when the record is quiet.",
         "choices": []
+    },
+    {
+        "speaker": "Concord Herald",
+        "text": "The Sundered Valley. A rift-scarred valley kept sealed since the last war, its floor cut by old wounds in the land and its far edges lost in fog. No one lives there -- the marshals walk the bounds between seasons and keep the tally of those who may enter, and the Concord writes both down.",
+        "place_id": "zone_royale_valley",
+        "choices": [
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Concord Herald",
+        "text": "Nexus Central is the dormant machine capital, where the old machine's ribs arch over the roofscape and conduit lines still hum beneath ancient plazas. This was the Convergence's own city before the Silence, and the people who woke here during the Long Sleep chose to stay and build a workshop that outlived its owner. Synthetic salvagers trade beside human crafters now, and the Skill Academy, armory, vault, fixer stall and this Herald's pillar all crowd the plaza.",
+        "place_id": "zone_nexus_central",
+        "choices": [
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Concord Herald",
+        "text": "The nexus letter relay has gone quiet since the last salvage tide, and the pillar's ledger has no entry for it. Carry my tally to Unit Seven, the Nexus Quartermaster, and ask what the relay holds.",
+        "choices": [
+            {"text": "I will carry the tally to Unit Seven.", "next_node": 8, "action_type": 1, "action_data": {"quest_id": "quest_nexus_relay_tally"}},
+            {"text": "The tally is delivered.", "next_node": 9, "action_type": 2, "action_data": {"quest_id": "quest_nexus_relay_tally"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Concord Herald",
+        "text": "Unit Seven keeps the relay keys. Ask what the splice needs and bring the answer back to me.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Concord Herald",
+        "text": "Unit Seven says the relay splice has corroded and no letter has moved in three days. The gantry post holds a spare coil only in scraps, so bring me two lengths of conduit wire from the salvage yard and I will see the relay speak again.",
+        "choices": [
+            {"text": "I will bring two lengths of conduit wire.", "next_node": 10, "action_type": 1, "action_data": {"quest_id": "quest_nexus_relay_wire"}},
+            {"text": "Here is the conduit wire.", "next_node": 11, "action_type": 2, "action_data": {"quest_id": "quest_nexus_relay_wire"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Concord Herald",
+        "text": "Two lengths of conduit wire, pulled whole from the salvage yard. The splice will hold.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Concord Herald",
+        "text": "The wire is true and the relay can speak again. The gantry lease beside the pillar still wants a seal: ask the Concord Banker to write it, and carry the sealed word back to me.",
+        "choices": [
+            {"text": "I will ask the Concord Banker to seal the lease.", "next_node": 12, "action_type": 1, "action_data": {"quest_id": "quest_nexus_gantry_lease"}},
+            {"text": "The lease is sealed.", "next_node": 13, "action_type": 2, "action_data": {"quest_id": "quest_nexus_gantry_lease"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Concord Herald",
+        "text": "The Concord Banker holds the seal. Ask for the gantry lease by name and the pillar will keep the copy.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Concord Herald",
+        "text": "The lease is sealed and the relay stands. Wear the Relay-Kin name, and let the Collective know you carried the word.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
     }
 ]

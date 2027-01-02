@@ -25,6 +25,7 @@ extends SceneTree
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
 const InvComp = preload("res://core/components/inventory_component.gd")
 const SVC_PATH := "res://core/services/mail_service.gd"
+const DurableRestart = preload("res://tests/durable_restart.gd")
 
 const SENDER := "mail_sender"
 const RECEIVER := "mail_receiver"
@@ -55,6 +56,12 @@ class EntityStub extends Node:
 
 
 func _init() -> void:
+	# A child of DurableRestart runs ONE scenario and quits; the suite only runs
+	# in the parent, so a two-process receipt cannot recurse.
+	var scenario := DurableRestart.child_scenario()
+	if not scenario.is_empty():
+		call_deferred("_run_child", scenario)
+		return
 	call_deferred("_run")
 
 
@@ -106,8 +113,8 @@ func _bag_count(bag, item_id: String) -> int:
 	return total
 
 
-func _mailboxes_snapshot() -> String:
-	return str(DictStore.new().get_kv("mail:mailboxes", {}))
+func _mailboxes_snapshot(store_name: String) -> String:
+	return str(DictStore.new(store_name).get_kv("mail:mailboxes", {}))
 
 
 func _find_row(rows: Array, mail_id: int) -> Dictionary:
@@ -115,6 +122,72 @@ func _find_row(rows: Array, mail_id: int) -> Dictionary:
 		if int((row as Dictionary).get("id", -1)) == mail_id:
 			return row as Dictionary
 	return {}
+
+
+## One scenario, run in a child process by DurableRestart: `write` sends a mail
+## into the named durable store, `read` looks for it in a LATER process, and the
+## `-default` pair is the negative control (the same two processes, the unnamed
+## store -- which is plain memory and must lose the row).
+func _run_child(scenario: Array) -> void:
+	OS.set_environment("SYN_DURABLE", "1")
+	var root_node := get_root()
+	var bf = root_node.get_node_or_null("BackendFactory")
+	if bf == null:
+		DurableRestart.child_answer({"error": "no BackendFactory autoload"})
+		quit(1)
+		return
+	# The autoloads may have booted before the env was read; boot again so the
+	# named stores open their snapshot in THIS process.
+	bf.boot_defaults()
+	var mode := str(scenario[0])
+	var nonce := str(scenario[1]) if scenario.size() > 1 else ""
+	var Svc = load(SVC_PATH)
+	var subject := "Restart receipt " + nonce
+	if mode == "write-default" or mode == "read-default":
+		var plain := DictStore.new()
+		if mode == "write-default":
+			plain.set_kv("mail:probe", subject)
+			DurableRestart.child_answer({"mode": mode, "nonce": nonce, "snapshots": _snapshots_on("default")})
+			quit(0)
+			return
+		var seen: Variant = plain.get_kv("mail:probe", null)
+		DurableRestart.child_answer({"mode": mode, "nonce": nonce, "found": seen != null,
+			"subject": str(seen), "snapshots": _snapshots_on("default")})
+		quit(0)
+		return
+	var stub := EntityStub.new()
+	stub.name = "MailChildStub"
+	root_node.add_child(stub)
+	var svc = Svc.new()
+	svc.name = "MailChildSvc"
+	svc.set_service_override("EntityService", stub)
+	root_node.add_child(svc)
+	var sender := _body(root_node, SENDER, "Sender One", 1000)
+	var receiver := _body(root_node, RECEIVER, "Receiver Two", 500)
+	stub.bodies[SENDER] = sender
+	stub.bodies[RECEIVER] = receiver
+	if mode == "write":
+		var sent: Dictionary = svc.send_mail(sender, RECEIVER, subject, "Written by one process.", [], 25)
+		DurableRestart.child_answer({"mode": mode, "nonce": nonce, "sent": bool(sent.get("ok", false)),
+			"mail_id": int(sent.get("mail_id", 0)), "receipt_id": int(sent.get("receipt_id", 0)),
+			"snapshots": _snapshots_on()})
+		quit(0 if bool(sent.get("ok", false)) else 1)
+		return
+	var hit: Dictionary = {}
+	for row in svc.list_mailbox(RECEIVER):
+		if str((row as Dictionary).get("subject", "")) == subject:
+			hit = row as Dictionary
+	var receipt: Dictionary = svc.latest_receipt_for(RECEIVER)
+	DurableRestart.child_answer({"mode": mode, "nonce": nonce, "found": not hit.is_empty(),
+		"subject": str(hit.get("subject", "")), "cash": int(hit.get("cash", 0)),
+		"receipt_id": int(receipt.get("id", 0)), "receipt_kind": str(receipt.get("kind", "")),
+		"snapshots": _snapshots_on()})
+	quit(0 if not hit.is_empty() else 1)
+
+
+## Did THIS child ride the snapshotting store (not plain memory)?
+func _snapshots_on(store_name: String = "mail") -> Dictionary:
+	return DurableRestart.snapshots_on(store_name, get_root())
 
 
 func _run() -> void:
@@ -130,8 +203,9 @@ func _run() -> void:
 		_fail("mail_service.gd did not load")
 		_finish()
 		return
-	DictStore.new().set_kv("mail:mailboxes", {})
-	DictStore.new().set_kv("mail:receipts", [])
+	var store_name := str(Svc.STORE_NAME)
+	DictStore.new(store_name).set_kv("mail:mailboxes", {})
+	DictStore.new(store_name).set_kv("mail:receipts", [])
 	var stub := EntityStub.new()
 	stub.name = "MailEntityStub"
 	root_node.add_child(stub)
@@ -235,7 +309,7 @@ func _run() -> void:
 		"rid=%d sender=%s receiver=%s text=%s" % [rid, str(sender_sees), str(receiver_sees), receipt_text])
 
 	# --- C. clean refusals ----------------------------------------------------
-	var boxes_before := _mailboxes_snapshot()
+	var boxes_before := _mailboxes_snapshot(str(Svc.STORE_NAME))
 	var sender_gold_ref := int(sender.gold)
 	var sender_bed_ref := _bag_count(sender_bag, "furn_plank_bed")
 	var unknown_rec: Dictionary = svc.send_mail(sender, "nobody_known", "Hi", "Hello?")
@@ -257,7 +331,7 @@ func _run() -> void:
 		"unknown recipient, empty letter+parcel, short purse and oversized parcel are refused with their reason and a receipt",
 		"unknown=%s empty=%s cash=%s big=%s" % [str(unknown_rec.get("reason")), str(empty_rec.get("reason")),
 			str(over_cash.get("reason")), str(too_big.get("reason"))])
-	var boxes_after_refusals := _mailboxes_snapshot()
+	var boxes_after_refusals := _mailboxes_snapshot(str(Svc.STORE_NAME))
 	_check(boxes_after_refusals == boxes_before and int(sender.gold) == sender_gold_ref \
 			and _bag_count(sender_bag, "furn_plank_bed") == sender_bed_ref,
 		"the four refusals left the mailboxes, the gold and the sender bag byte-for-byte unchanged",
@@ -268,12 +342,12 @@ func _run() -> void:
 		var fill: Dictionary = svc.send_mail(sender, FULL_TARGET, "Note %d" % i, "Filling the mailbox.")
 		if bool(fill.get("ok", false)):
 			filled += 1
-	var full_before := _mailboxes_snapshot()
+	var full_before := _mailboxes_snapshot(str(Svc.STORE_NAME))
 	var full_gold_before := int(sender.gold)
 	var full_rec: Dictionary = svc.send_mail(sender, FULL_TARGET, "One too many", "No room.")
 	_check(filled == svc.mailbox_capacity() and str(full_rec.get("reason", "")) == "mailbox_full" \
 			and not bool(full_rec.get("ok", true)) and svc.mailbox_count(FULL_TARGET) == svc.mailbox_capacity() \
-			and _mailboxes_snapshot() == full_before and int(sender.gold) == full_gold_before,
+			and _mailboxes_snapshot(str(Svc.STORE_NAME)) == full_before and int(sender.gold) == full_gold_before,
 		"a full mailbox (%d mails) refuses the next send (mailbox_full); the box and gold stay unchanged" % svc.mailbox_capacity(),
 		"filled=%d answer=%s count=%d" % [filled, str(full_rec), svc.mailbox_count(FULL_TARGET)])
 	# --- D. cash on delivery --------------------------------------------------
@@ -449,6 +523,41 @@ func _run() -> void:
 		"the claim, COD and expiry receipts survive the restart and both parties still read them",
 		"sender_rids=%s receiver_rids=%s" % [str(r_rids_sender), str(r_rids_receiver)])
 
+	# --- G. a REAL second process: the only proof of durability ---------------
+	# The legs above build a second SERVICE in this process, which only proves
+	# the load path. A client close kills the process, so the receipt spawns the
+	# engine twice: process 1 sends, process 2 looks for the mail.
+	var nonce := "%d_%d" % [int(Time.get_unix_time_from_system()), OS.get_process_id()]
+	var snap_root := "user://durable_receipts/mail_%s" % nonce
+	var w := DurableRestart.run("res://tests/test_mail_service.gd", ["write", nonce], snap_root)
+	var r := DurableRestart.run("res://tests/test_mail_service.gd", ["read", nonce], snap_root)
+	var w_res: Dictionary = w.get("result", {})
+	var r_res: Dictionary = r.get("result", {})
+	_check(bool(w_res.get("sent", false)) and int(w_res.get("mail_id", 0)) > 0,
+		"process %d sent mail #%d and committed it to the named store" % [int(w.get("pid", -1)), int(w_res.get("mail_id", 0))],
+		"write=%s" % str(w.get("lines", [])))
+	_check(bool(r_res.get("found", false)) and str(r_res.get("subject", "")) == "Restart receipt " + nonce \
+			and int(r_res.get("cash", 0)) == 25 and int(r_res.get("receipt_id", 0)) > 0,
+		"process %d read that mail back, cash and receipt included -- a real restart" % int(r.get("pid", -1)),
+		"read=%s" % str(r.get("lines", [])))
+	_check(int(w.get("pid", -1)) > 0 and int(r.get("pid", -1)) > 0 \
+			and int(w.get("pid", -1)) != int(r.get("pid", -1)) \
+			and int(r.get("pid", -1)) != OS.get_process_id(),
+		"the writer and the reader are different processes from this one",
+		"writer=%s reader=%s this=%s" % [str(w.get("pid")), str(r.get("pid")), str(OS.get_process_id())])
+	_check(bool(w_res.get("snapshots", {}).get("enabled", false)) and bool(r_res.get("snapshots", {}).get("enabled", false)),
+		"both children rode the SNAPSHOTTING 'mail' store, not plain memory",
+		"write=%s read=%s" % [str(w_res.get("snapshots")), str(r_res.get("snapshots"))])
+	# Negative control: the SAME two processes on the unnamed store must lose it.
+	var cw := DurableRestart.run("res://tests/test_mail_service.gd", ["write-default", nonce], snap_root)
+	var cr := DurableRestart.run("res://tests/test_mail_service.gd", ["read-default", nonce], snap_root)
+	_check(not bool(cr.get("result", {}).get("found", true)),
+		"negative control: the unnamed \"default\" store lost the row across the same two processes",
+		"control=%s" % str(cr.get("lines", [])))
+	_check(not bool(cw.get("result", {}).get("snapshots", {}).get("enabled", true)),
+		"negative control: the \"default\" store really is the non-snapshotting one",
+		"control=%s" % str(cw.get("result", {}).get("snapshots")))
+
 	# --- clean up -------------------------------------------------------------
 	svc.clear_test_state()
 	restart.clear_test_state()
@@ -469,6 +578,6 @@ func _run() -> void:
 			if n.get_parent() != null:
 				n.get_parent().remove_child(n)
 			n.free()
-	DictStore.new().set_kv("mail:mailboxes", {})
-	DictStore.new().set_kv("mail:receipts", [])
+	DictStore.new(store_name).set_kv("mail:mailboxes", {})
+	DictStore.new(store_name).set_kv("mail:receipts", [])
 	_finish()

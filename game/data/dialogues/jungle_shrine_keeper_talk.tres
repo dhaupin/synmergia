@@ -1,0 +1,88 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "jungle_shrine_keeper_talk"
+npc_id = "npc_jungle_shrine_keeper"
+display_name = "Oren, the Shrine Keeper"
+nodes = [
+    {
+        "speaker": "Shrine Keeper",
+        "text": "The stones remember every hand that set them. Step softly in the green.",
+        "choices": [
+            {"text": "What is the Verdant Shrine?", "next_node": 1},
+            {"text": "Farewell.", "next_node": -1},
+            {"text": "Have you work in the outer court?", "next_node": 2}
+        ]
+    },
+    {
+        "speaker": "Shrine Keeper",
+        "text": "The Verdant Shrine is a vine-wrapped shrine in the warm rainforest belt, half-swallowed by the green where the canopy closes overhead. The shrine was raised when the belt was young and has never been abandoned; each generation adds its own cut stones and lets the older ones weather. My family keeps the outer court cut back for pilgrims and herb gatherers without disturbing the growth.",
+        "place_id": "zone_biome_jungle_shrine",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Shrine Keeper",
+        "text": "Blight lizards are nesting between the cut stones of the outer court. Three of them must go before pilgrims can walk the steps.",
+        "choices": [
+            {"text": "I will clear the lizards.", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_shrine_outer_briars"}},
+            {"text": "The court is clear.", "next_node": 4, "action_type": 2, "action_data": {"quest_id": "quest_shrine_outer_briars"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Shrine Keeper",
+        "text": "The Note Left at the Verdant Shrine already names this work under the offering stone. They bask on the warm stones just past the threshold where the canopy opens.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Shrine Keeper",
+        "text": "The outer court breathes again. The old stones are clear enough to sweep. A pilgrim burned her hands on the cook fire. Two mooncap from the shade behind the old wall would make a poultice that does what the shrine asks of us.",
+        "choices": [
+            {"text": "I will gather the mooncap.", "next_node": 5, "action_type": 1, "action_data": {"quest_id": "quest_shrine_old_stone_moss"}},
+            {"text": "I have the mooncap.", "next_node": 6, "action_type": 2, "action_data": {"quest_id": "quest_shrine_old_stone_moss"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Shrine Keeper",
+        "text": "They grow where the wall keeps the sun off, close to the older stones. Take only the caps you need.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Shrine Keeper",
+        "text": "The poultice will do. The pilgrim can hold a cup again by morning. The court is clear, but Meadowhaven should hear that the old shrine still stands. Carry my word to Maren, the Fieldward, and tell her the green has not forgotten its shape.",
+        "choices": [
+            {"text": "I will carry your word to Maren.", "next_node": 7, "action_type": 1, "action_data": {"quest_id": "quest_shrine_pilgrim_word"}},
+            {"text": "Maren has the word.", "next_node": 8, "action_type": 2, "action_data": {"quest_id": "quest_shrine_pilgrim_word"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Shrine Keeper",
+        "text": "Maren keeps the Fieldward post at Meadowhaven, past the forest edge where the road opens into the plains.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Shrine Keeper",
+        "text": "Maren has the word now. The Human Alliance will hear the Verdant Shrine was kept, and the old stones stand a season longer.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

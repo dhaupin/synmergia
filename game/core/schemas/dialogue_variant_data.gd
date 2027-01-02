@@ -42,16 +42,18 @@ class_name DialogueVariantData
 ## "some" applies while DataService.next_unwalked_place(ledger) returns a
 ## place, "none" applies when every place is walked. `text` may carry
 ## `{next_unwalked}`, filled with DataService.next_unwalked_hint(ledger) --
-## the same wording as the arrival card, Chronicle and Codex. Empty = no
-## condition.
+## the same wording as the arrival card, Chronicle and Codex. `{hinted_detail}`
+## (T151) is filled from the arrived place's own lore row by
+## DataService.get_place_detail(). Empty = no condition.
 @export var next_unwalked: String = ""
 ## The callback state for the next-unwalked hint (T142): "arrived" applies
 ## on a speaker's opening node after this tree gave the local player a
 ## next-unwalked hint (a `next_unwalked = "some"` row was shown) and the
 ## hinted place is now in the visited ledger. `text` may carry
-## `{hinted_place}`, filled with the hinted place's title. The pending hint
-## is consumed when the row is shown, so it fires once per choice. Empty =
-## no callback condition.
+## `{hinted_place}`, filled with the hinted place's title, and (T151)
+## `{hinted_detail}` from DataService.get_place_detail() -- one true detail of
+## the arrived place. The pending hint is consumed when the row is shown, so
+## it fires once per choice. Empty = no callback condition.
 @export var hint_return: String = ""
 ## The dialogue tree the line belongs to. Empty = any tree.
 @export var dialogue_id: String = ""
@@ -115,9 +117,10 @@ func lore_source_id() -> String:
 
 ## The spoken text with `{lore_detail}` filled from the place's own lore row,
 ## `{next_unwalked}` filled with the shared next-unwalked hint, and
-## `{hinted_place}` filled with the title of the place this speaker hinted.
-## A row without the placeholders returns its text unchanged.
-func resolved_text(lore_detail: String = "", next_unwalked_hint: String = "", hinted_place_title: String = "") -> String:
+## `{hinted_place}` / `{hinted_detail}` filled with the title and one true
+## detail of the place this speaker hinted. A row without the placeholders
+## returns its text unchanged.
+func resolved_text(lore_detail: String = "", next_unwalked_hint: String = "", hinted_place_title: String = "", hinted_place_detail: String = "") -> String:
 	var out := text
 	if out.find("{lore_detail}") >= 0:
 		out = out.replace("{lore_detail}", lore_detail)
@@ -125,4 +128,6 @@ func resolved_text(lore_detail: String = "", next_unwalked_hint: String = "", hi
 		out = out.replace("{next_unwalked}", next_unwalked_hint)
 	if out.find("{hinted_place}") >= 0:
 		out = out.replace("{hinted_place}", hinted_place_title)
+	if out.find("{hinted_detail}") >= 0:
+		out = out.replace("{hinted_detail}", hinted_place_detail)
 	return out

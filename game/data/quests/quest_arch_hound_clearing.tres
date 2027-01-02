@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_arch_hound_clearing"
+display_name = "Hounds at the Arch"
+description = "Mirage hounds have come up from the Sun Pans and are hunting the shade under the Emberreach Arch. Corren, the Archward, asks for two of them to be cleared before they scatter the road goats."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_emberreach_archward"
+turn_in_npc_id = "npc_emberreach_archward"
+next_quest_id = "quest_arch_red_seam"
+previous_quest_id = ""
+min_level = 1
+max_level = 10
+objectives = [{"id": "clear_hounds", "type": 0, "target": "mirage_hound", "record_id": "mirage_hound", "count": 2, "description": "Clear 2 mirage hounds from the red road"}]
+rewards = [{"type": "gold", "id": "", "quantity": 60}, {"type": "experience", "id": "", "quantity": 150}]
+gold_reward = 60
+xp_reward = 150
+completion_reaction = "The hounds are down and the red road is quiet."
+icon_path = "res://icons/quests/wolf_hunt.png"
+map_marker = "kill"

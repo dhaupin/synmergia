@@ -407,15 +407,6 @@
       "round": 5
     },
     {
-      "path": "game/data/consumables/tea_kelp_broth.tres",
-      "reader": {
-        "file": "game/core/services/vendor_service.gd",
-        "symbol": "_get_items_by_categories"
-      },
-      "reason": "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists",
-      "round": 5
-    },
-    {
       "path": "game/data/containers/container_configs.tres",
       "reader": {
         "file": "game/core/services/data_service.gd",
@@ -423,15 +414,6 @@
       },
       "reason": "code-owned: DataService.load_containers installs ContainerConfigData.current(); SlotService and InventoryComponent read it by ContainerType, no data record names it",
       "round": 8
-    },
-    {
-      "path": "game/data/factions/faction_neutral.tres",
-      "reader": {
-        "file": "game/ui/social/faction_ui.gd",
-        "symbol": "_refresh_factions"
-      },
-      "reason": "referenced as a map key in other factions' relations and shown by FactionUI._refresh_factions via FactionManager.get_all_factions; no data record points at it",
-      "round": 6
     },
     {
       "path": "game/data/hitbox_profiles/hitbox_npc.tres",
@@ -543,15 +525,6 @@
     },
     {
       "path": "game/data/oceans/lava_underglow_lake.tres",
-      "reader": {
-        "file": "game/core/services/ocean_service.gd",
-        "symbol": "ensure_loaded"
-      },
-      "reason": "code-owned: OceanService scans data/oceans and resolves volumes by id; no data record names it",
-      "round": 8
-    },
-    {
-      "path": "game/data/oceans/ocean_deep_root_pool.tres",
       "reader": {
         "file": "game/core/services/ocean_service.gd",
         "symbol": "ensure_loaded"
@@ -926,15 +899,6 @@
         "symbol": "_grant_level_titles"
       },
       "reason": "code-owned: PlayerManager.level_up -> TitleService._grant_level_titles grants LEVEL-method titles at unlock_level 50 (core/services/title_service.gd); no data record points at it",
-      "round": 6
-    },
-    {
-      "path": "game/data/worlds/world_bench.tres",
-      "reader": {
-        "file": "game/tests/support/globe_boot.gd",
-        "symbol": "boot"
-      },
-      "reason": "code-owned: DEV_ONLY 100 m test bench booted by GlobeBoot in tests/probes ('bench'); content_world points at main and no data record targets it",
       "round": 6
     }
   ]

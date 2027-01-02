@@ -21,6 +21,9 @@ extends SceneTree
 const MOUNT_UI := "res://ui/components/mount_ui.gd"
 const UIStyles := preload("res://ui/components/ui_styles.gd")
 const UITheme := preload("res://core/ui/ui_theme.gd")
+## One caption line: the status line is ellipsised and clipped, so a refusal
+## that wrapped (the 658 px board) is the failure this bounds.
+const STATUS_LINE_MAX_H_PX: float = 32.0
 
 ## A rider body: the only fields the stable's doors read.
 class Body:
@@ -62,6 +65,19 @@ func _frames(n: int = 2) -> void:
 func _clear_ledger() -> void:
 	for mid in _rides.owned_mount_ids(_pid):
 		_rides.revoke_mount(_pid, str(mid))
+	# A WING is owned in the bag, not the ledger: "nothing owned" has to empty
+	# both homes or the shop keeps a row the rider really does own.
+	if _inv != null:
+		while _inv.get_equipped_glider() != null:
+			_inv.unequip_item(Item.EquipSlot.GLIDER)
+		var carried: Array = []
+		for mid in _rides.get_shop_catalog():
+			var wid := str(mid.get("id", ""))
+			var rec = _ds.get_mount(wid) if _ds != null else null
+			if rec != null and rec.has_method("is_glider") and rec.is_glider() and _inv.find_item(wid) >= 0:
+				carried.append(wid)
+		for wid in carried:
+			_inv.remove_item_by_id(wid, 1)
 	_rides.dismiss(_pid)
 
 
@@ -305,6 +321,13 @@ func _run() -> void:
 	# --- E. a refused purchase speaks on the status line ---------------------
 	_inv.remove_gold(_inv.get_gold())
 	_inv.add_gold(50)
+	# The board's height BEFORE the press: the status line is the ONLY thing
+	# this press adds (a refusal keeps its shop row and adds no owned row), so
+	# the growth it may cause is one caption line. The leg used to pin an
+	# absolute 560 px, which red the moment the catalog grew a legitimate row
+	# (the six sewn wings joined the stable) instead of the moment the status
+	# line misbehaved.
+	var board_h_before: float = board.get_global_rect().size.y
 	var buy_btn: Button = board.get_node_or_null(
 		"Main/ShopList/ShopRow_mount_meadow_pacer/Buy_mount_meadow_pacer")
 	if buy_btn != null:
@@ -320,9 +343,16 @@ func _run() -> void:
 		and board.get_node_or_null("Main/MountList/Row_mount_meadow_pacer") == null,
 		"E -- a refused purchase adds no owned row",
 		"owned=%d" % _panel._list.get_child_count())
-	_check(board.get_global_rect().size.y <= 560.0,
-		"E -- the status line does not blow the board up (a wrapping label measured at width 0 did: 658 px)",
-		"board_h=%.1f" % board.get_global_rect().size.y)
+	var board_h_after: float = board.get_global_rect().size.y
+	var seat_cap: float = root.get_visible_rect().size.y * 0.92
+	var status_h: float = _panel._status_label.get_global_rect().size.y
+	_check(status_h <= STATUS_LINE_MAX_H_PX
+			and board_h_after - board_h_before <= status_h + UIStyles.space("md")
+			and board_h_after <= seat_cap,
+		"E -- the status line is ONE caption line and adds only itself plus its gap, and the board stays inside the 92 % seat cap",
+		"before=%.1f after=%.1f grow=%.1f status_h=%.1f cap=%.1f" % [
+			board_h_before, board_h_after,
+			board_h_after - board_h_before, status_h, seat_cap])
 	_seat_ok("E")
 
 	# --- E2. a favor wallet's refusal names the wallet's words, never its id --
@@ -381,7 +411,14 @@ func _run() -> void:
 		"status='%s' vis=%s" % [_panel.status_line(), str(_panel._status_label.visible)])
 
 	# --- G. every mount owned: the heading goes with its list ----------------
+	# A wing is owned in the BAG (grant_mount arms it there), so the stable sells
+	# none -- but a wing is not a summonable row: it lives on the character pane.
+	var beast_ids: Array = []
 	for mid in catalog_ids:
+		var mrec = _ds.get_mount(str(mid))
+		var is_wing: bool = mrec != null and mrec.has_method("is_glider") and mrec.is_glider()
+		if not is_wing:
+			beast_ids.append(str(mid))
 		_rides.grant_mount(_pid, str(mid))
 	_panel.refresh()
 	await _frames(5)
@@ -393,8 +430,8 @@ func _run() -> void:
 		and _panel._shop_empty.text == "You own every mount the stable sells.",
 		"G -- the shop section closes with a clear line instead of a dangling heading",
 		"text='%s'" % _panel._shop_empty.text)
-	_check(_panel._list.get_child_count() == catalog_ids.size() and _shop_rows().is_empty(),
-		"G -- every catalog mount is an owned row and the shop is empty",
+	_check(_panel._list.get_child_count() == beast_ids.size() and _shop_rows().is_empty(),
+		"G -- every BEAST is an owned row and the shop is empty",
 		"owned=%d shop=%d" % [_panel._list.get_child_count(), _shop_rows().size()])
 	_rows_ok("G", "PrimaryButton", "GoldButton")
 	_seat_ok("G")

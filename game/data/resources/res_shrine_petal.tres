@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="Item" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/item.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "res_shrine_petal"
+display_name = "Shrine Petal"
+description = "A pale waxy petal from the flowers that open in the shrine's green shade. Steeped or crushed, it soothes a raw throat and a tired eye."
+icon_path = "res://icons/resources/moonpetal.png"
+item_category = 4
+rarity = 1
+equip_slot = 0
+stack_size = 100
+sell_price = 10
+buy_price = 28
+required_level = 0

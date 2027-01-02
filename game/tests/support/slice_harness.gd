@@ -338,7 +338,7 @@ func _join_lobby(zone_id: String) -> Dictionary:
 		join = svc.join_dungeon(_player, zone_id, party) if svc != null else {}
 		if str(join.get("instance_id", "")) == "":
 			tries += 1
-			await _wait(1.0)
+			await _wait(_join_retry_wait())
 	var room := str(join.get("instance_id", ""))
 	if room == "" and svc != null:
 		room = str(svc.live_instance_id(zone_id))
@@ -350,6 +350,22 @@ func _join_lobby(zone_id: String) -> Dictionary:
 			seated = true
 	return {"room": room, "join": join, "tries": tries, "seated": seated,
 		"roster": roster, "kind": kind}
+
+
+## How long to wait before knocking on the instance door again. Instance
+## creation is 0.05/s per owner (20 s a token), so a room joined seconds
+## after another is refused -- and four 1 s retries can never reach it
+## (measured: the vault beat read tries=4, room='', and the resolve beat
+## failed whenever it had to mint a room inside the window). Ask the
+## limiter for its remaining window and spend it; a refusal that is NOT
+## the limiter answers zero and keeps the short retry, so a closed door
+## still fails fast.
+func _join_retry_wait() -> float:
+	var pid := str(_player.entity_id) if _player != null and "entity_id" in _player else ""
+	var qos = root.get_node_or_null("QoSService")
+	if qos == null or not qos.has_method("seconds_until_allowed"):
+		return 1.0
+	return maxf(1.0, float(qos.seconds_until_allowed(pid, "instance")) + 0.5)
 
 
 ## Earn a zone's written level gate through the real XP door, and answer the

@@ -47,6 +47,26 @@ var fall_time: float = 0.0
 ## Last thermal strength the driver fed us (for diagnostics/UI).
 var last_thermal: float = 0.0
 
+## Per-WING flight numbers, stamped from the worn record (GliderData) by the
+## body. 0.0 means "unauthored": the shipped constants above answer, so an
+## unequipped body glides exactly as the mechanic always has and a data
+## mistake can never make a wing fly better than the frame allows.
+var sink_speed: float = 0.0
+var level_speed: float = 0.0
+var dive_speed: float = 0.0
+## The wing's measured span (m), 0.0 when unknown. The camera seat reads it
+## (a wider wing needs a further seat); it never changes the physics.
+var span_m: float = 0.0
+
+
+## Stamp a wing's record onto this machine. "" fields (0.0) leave the shipped
+## constant in charge, which is what a wing with no record gets.
+func stamp_wing(sink_mps: float, level_mps: float, dive_mps: float, span: float) -> void:
+	sink_speed = sink_mps if sink_mps > 0.0 else 0.0
+	level_speed = level_mps if level_mps > 0.0 else 0.0
+	dive_speed = dive_mps if dive_mps > 0.0 else 0.0
+	span_m = span if span > 0.0 else 0.0
+
 
 func reset() -> void:
 	state = State.GROUNDED
@@ -112,14 +132,17 @@ func tick(delta: float, altitude: float, thermal: float = 0.0) -> int:
 ## launch).
 func glide_vertical_speed(thermal: float = 0.0) -> float:
 	var lift: float = minf(thermal * THERMAL_LIFT_MAX, THERMAL_LIFT_MAX)
-	return GLIDE_SINK_SPEED - lift
+	var sink: float = sink_speed if sink_speed > 0.0 else GLIDE_SINK_SPEED
+	return sink - lift
 
 
 ## Forward speed while gliding: pitch from the driver (0 = level,
 ## 1 = full dive) maps onto the level/dive speed range.
 func glide_forward_speed(dive_pitch: float = 0.0) -> float:
 	var pitch: float = clampf(dive_pitch, 0.0, 1.0)
-	return lerpf(GLIDE_SPEED_LEVEL, GLIDE_SPEED_DIVE, pitch)
+	var level: float = level_speed if level_speed > 0.0 else GLIDE_SPEED_LEVEL
+	var dive: float = dive_speed if dive_speed > 0.0 else GLIDE_SPEED_DIVE
+	return lerpf(level, dive, pitch)
 
 
 ## Should the wing have popped by now? (Driver diagnostic: auto mode

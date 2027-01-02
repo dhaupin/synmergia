@@ -7,6 +7,8 @@ script = ExtResource("1")
 id = "faction_synthetic"
 display_name = "Synthetic Collective"
 description = "The Convergence's own people, who woke during the Long Sleep and chose sides. The Collective tends the halls of Nexus Central and asks what the Convergence was for -- to wake a machine is to wake a relative."
+purpose = "The Synthetic Collective exists to tend the halls of Nexus Central and to treat every waking machine as kin."
+ranks = [{"name": "Neutral", "threshold": 0}, {"name": "Acknowledged", "threshold": 100}, {"name": "Linked", "threshold": 250}, {"name": "Kin", "threshold": 500}]
 faction_type = 1
 icon_path = "res://icons/factions/agent.png"
 pvp_rule = 1
@@ -17,7 +19,10 @@ relations = {
 "faction_akkan": 0,
 "faction_neutral": 1
 }
-shop_discount = 0.0
+rival_faction_id = "faction_neutral"
+rival_loss_fraction = 0.5
+rival_floor = 0
+shop_discount = 0.05
 quest_rewards_bonus = 0.0
 is_joinable = true
 is_default = false

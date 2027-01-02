@@ -344,12 +344,14 @@ func _shop_rows(player_id: String) -> Array:
 	var rows: Array = []
 	if _ride_service == null or _data_svc() == null:
 		return rows
-	var owned: Dictionary = {}
-	for mid in _owned_mount_ids(player_id):
-		owned[str(mid)] = true
 	for entry in _ride_service.get_shop_catalog():
 		var mount_id := str(entry.get("id", ""))
-		if mount_id.is_empty() or owned.has(mount_id):
+		if mount_id.is_empty():
+			continue
+		# One ownership question, two homes: a beast is on the ride ledger,
+		# a WING is in the bag. Asking only the ledger left a bought wing's
+		# "Buy" row lit forever.
+		if _owns_record(player_id, mount_id):
 			continue
 		var display := _mount_label(mount_id)
 		var currency := str(entry.get("currency", ""))
@@ -452,6 +454,14 @@ func _active_line(player_id: String) -> String:
 func _mount_label(mount_id: String) -> String:
 	var mount = _mount_data(mount_id)
 	return str(mount.display_name) if mount != null else mount_id
+
+
+func _owns_record(player_id: String, mount_id: String) -> bool:
+	if _ride_service == null:
+		return false
+	if _ride_service.has_method("owns_record"):
+		return bool(_ride_service.owns_record(player_id, mount_id))
+	return _owned_mount_ids(player_id).has(mount_id)
 
 
 ## The rider's book, read-only. Read through the SERVICE that owns the

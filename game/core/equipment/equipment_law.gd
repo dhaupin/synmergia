@@ -39,6 +39,7 @@ const SUSPICIOUS_CODES: Array = [
 	"head_identity",
 	"breather_identity",
 	"tablet_identity",
+	"glider_identity",
 	"duplicate_instance",
 	"duplicate_unique",
 	"preexisting_invalid_state",
@@ -69,6 +70,8 @@ static func can_place(item: Item, target_slot: int, equipment: Dictionary, capac
 		return _deny("breather_identity", "BREATHER accepts only a breather", target_slot, item.id, true)
 	if target_slot == Item.EquipSlot.TABLET and not item.is_tablet():
 		return _deny("tablet_identity", "TABLET accepts only a tablet", target_slot, item.id, true)
+	if target_slot == Item.EquipSlot.GLIDER and not item.is_glider():
+		return _deny("glider_identity", "GLIDER accepts only a worn wing", target_slot, item.id, true)
 	# A two-hander attempted in the off hand is a hand-posture refusal, not a
 	# suspicious cross-slot hack; classify it before the fixed-slot identity
 	# check so a normal UI mis-target does not raise anti-cheat suspicion.

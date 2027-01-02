@@ -1,0 +1,108 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "veldt_totem_dyer_talk"
+npc_id = "npc_veldt_totem_dyer"
+display_name = "Nuru, the Totem Dyer"
+nodes = [
+    {
+        "speaker": "Totem Dyer",
+        "text": "The rings on the totem fade when the dry wind scours them, and the herders like them bright before the season turns. I am Nuru. I keep the color on the pole.",
+        "choices": [
+            {"text": "What needs doing at the totem?", "next_node": 1},
+            {"text": "Here is the ochre paint.", "next_node": 3},
+            {"text": "Sefa has the parcel.", "next_node": 6},
+            {"text": "The gold tea is ready.", "next_node": 9},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Totem Dyer",
+        "text": "Grind a pot of Veldt Ochre Paint at the workbench: two lumps of veldt ochre dug from the shaded bank, and one bundle of golden grass. Bring it to me and I will color the rings.",
+        "choices": [
+            {"text": "I will grind the ochre paint.", "next_node": 2, "action_type": 1, "action_data": {"quest_id": "quest_veldt_ochre_pot"}},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Totem Dyer",
+        "text": "The ochre sits in the shaded bank below the totem. The grass is tallest along the dry edge, where the wind can cure it.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Totem Dyer",
+        "text": "A good thick stripe. Set it down. Sefa has been walking the herd hard and could use a gift from the totem foot. Carry a Veldt Ochre Parcel to her at the shaded side of the pole.",
+        "choices": [
+            {"text": "Here is the ochre paint.", "next_node": 4, "action_type": 2, "action_data": {"quest_id": "quest_veldt_ochre_pot"}},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Totem Dyer",
+        "text": "Sefa the Veldt Herder will take one Veldt Ochre Parcel from you at the totem's shaded side. Press E at her door and she will take it from your bag.",
+        "choices": [
+            {"text": "I will carry the parcel to Sefa.", "next_node": 5, "action_type": 1, "action_data": {"quest_id": "quest_veldt_gold_delivery"}},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Totem Dyer",
+        "text": "Sefa stands by the totem's shaded side with the herd. Bring her the parcel before the sun climbs too high.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Totem Dyer",
+        "text": "Sefa took the parcel and the herd is calmer for it. Last, brew a flask of Veldt Gold Tea at the cauldron: two bundles of golden grass and a moonpetal. Bring it to me for the totem's own cup.",
+        "choices": [
+            {"text": "Sefa has the parcel.", "next_node": 7, "action_type": 2, "action_data": {"quest_id": "quest_veldt_gold_delivery"}},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Totem Dyer",
+        "text": "Steep two bundles of golden grass with a moonpetal at the cauldron, then bring the flask back to me. The herders share it at the totem foot when the dry wind rises.",
+        "choices": [
+            {"text": "I will brew the Veldt Gold Tea.", "next_node": 8, "action_type": 1, "action_data": {"quest_id": "quest_veldt_ochre_bundle"}},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Totem Dyer",
+        "text": "The cauldron does the steeping; bring the flask back to the totem when it is poured.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Totem Dyer",
+        "text": "The tea is ready? Set it by the pole. The herders will pass the flask around when the wind drops. Take this for your trouble, and walk with the grass at your back.",
+        "choices": [
+            {"text": "The gold tea is ready.", "next_node": 10, "action_type": 2, "action_data": {"quest_id": "quest_veldt_ochre_bundle"}},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Totem Dyer",
+        "text": "The totem's rings will hold another season. Walk easy through the tall grass, walker.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

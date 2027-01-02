@@ -37,13 +37,46 @@ const SPEAKERS := [
 		"some": "variant_ferryman_next_place", "none": "variant_ferryman_next_place_done"},
 	{"tree": "jeweler_haven_intro", "speaker": "Haven Jeweler", "node": 5,
 		"some": "variant_jeweler_next_place", "none": "variant_jeweler_next_place_done"},
+	{"tree": "sundered_salvor_talk", "speaker": "Mag", "node": 9,
+		"some": "variant_salvor_next_place", "none": "variant_salvor_next_place_done"},
+	{"tree": "tidewright_fenwick_intro", "speaker": "Haven Tidewright", "node": 5,
+		"some": "variant_tidewright_next_place", "none": "variant_tidewright_next_place_done"},
+	{"tree": "gull_moor_keeper_talk", "speaker": "Moor Keeper", "node": 2,
+		"some": "variant_moor_keeper_next_place", "none": "variant_moor_keeper_next_place_done"},
+	{"tree": "gull_cairn_watcher_talk", "speaker": "Cairn Watcher", "node": 2,
+		"some": "variant_cairn_watcher_next_place", "none": "variant_cairn_watcher_next_place_done"},
+	{"tree": "highlands_gateward_talk", "speaker": "Highlands Gateward", "node": 2,
+		"some": "variant_gateward_next_place", "none": "variant_gateward_next_place_done"},
+	{"tree": "highlands_stair_keeper_talk", "speaker": "High Tarn Stair Keeper", "node": 2,
+		"some": "variant_stair_keeper_next_place", "none": "variant_stair_keeper_next_place_done"},
+	{"tree": "haven_hull_keeper_talk", "speaker": "Haven Hull Keeper", "node": 2,
+		"some": "variant_haven_hull_keeper_next_place", "none": "variant_haven_hull_keeper_next_place_done"},
+	{"tree": "meadowhaven_fieldward_talk", "speaker": "Meadowhaven Fieldward", "node": 2,
+		"some": "variant_meadowhaven_fieldward_next_place", "none": "variant_meadowhaven_fieldward_next_place_done"},
+	{"tree": "gloamwood_woodcutter_talk", "speaker": "Gloamwood Woodcutter", "node": 2,
+		"some": "variant_gloamwood_woodcutter_next_place", "none": "variant_gloamwood_woodcutter_next_place_done"},
+	{"tree": "sundered_wreck_diver_talk", "speaker": "Wreck Diver", "node": 2,
+		"some": "variant_wreck_diver_next_place", "none": "variant_wreck_diver_next_place_done"},
+	{"tree": "savanna_veldt_herder_talk", "speaker": "Veldt Herder", "node": 2,
+		"some": "variant_veldt_herder_next_place", "none": "variant_veldt_herder_next_place_done"},
 ]
 const NEXT_ROWS := [
-	"variant_warden_next_place", "variant_warden_next_place_done",
-	"variant_elder_next_place", "variant_elder_next_place_done",
-	"variant_herald_next_place", "variant_herald_next_place_done",
+	"variant_warden_next_place", "variant_warden_next_place_b", "variant_warden_next_place_done",
+	"variant_elder_next_place", "variant_elder_next_place_b", "variant_elder_next_place_done",
+	"variant_herald_next_place", "variant_herald_next_place_b", "variant_herald_next_place_done",
 	"variant_ferryman_next_place", "variant_ferryman_next_place_b", "variant_ferryman_next_place_done",
 	"variant_jeweler_next_place", "variant_jeweler_next_place_b", "variant_jeweler_next_place_done",
+	"variant_salvor_next_place", "variant_salvor_next_place_done",
+	"variant_tidewright_next_place", "variant_tidewright_next_place_done",
+	"variant_moor_keeper_next_place", "variant_moor_keeper_next_place_done",
+	"variant_cairn_watcher_next_place", "variant_cairn_watcher_next_place_done",
+	"variant_gateward_next_place", "variant_gateward_next_place_done",
+	"variant_stair_keeper_next_place", "variant_stair_keeper_next_place_done",
+	"variant_haven_hull_keeper_next_place", "variant_haven_hull_keeper_next_place_done",
+	"variant_meadowhaven_fieldward_next_place", "variant_meadowhaven_fieldward_next_place_done",
+	"variant_gloamwood_woodcutter_next_place", "variant_gloamwood_woodcutter_next_place_done",
+	"variant_wreck_diver_next_place", "variant_wreck_diver_next_place_done",
+	"variant_veldt_herder_next_place", "variant_veldt_herder_next_place_done",
 ]
 
 var _pass: int = 0
@@ -182,7 +215,7 @@ func _run() -> void:
 			next_rows.append(row)
 			rows_by_id[str(row.id)] = row
 	_check(next_rows.size() == NEXT_ROWS.size(),
-		"exactly twelve rows carry the next_unwalked condition", "%d rows" % next_rows.size())
+		"exactly %d rows carry the next_unwalked condition" % NEXT_ROWS.size(), "%d rows" % next_rows.size())
 	var bad_rows: Array = []
 	for rid in NEXT_ROWS:
 		if not rows_by_id.has(rid):
@@ -214,7 +247,7 @@ func _run() -> void:
 					or str(row.get("next_unwalked")) != state:
 				speaker_bad.append("%s wiring" % rid)
 	_check(speaker_bad.is_empty(),
-		"the five named speakers each own one some row and one none row on their Where should I walk next node", str(speaker_bad))
+		"the %d named speakers each own one some row and one none row on their Where should I walk next node" % SPEAKERS.size(), str(speaker_bad))
 	_check(bad_rows.is_empty(),
 		"every row carries the condition, the shared placeholder and clean ASCII voice", str(bad_rows))
 

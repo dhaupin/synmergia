@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_wreck_diver_next_place"
+next_unwalked = "some"
+dialogue_id = "sundered_wreck_diver_talk"
+node_index = 2
+speaker = "Wreck Diver"
+priority = -1
+text = "Where should you walk? I know the channel, the shoal and the headland path, and the rest is dry ground I leave to you. The record says: {next_unwalked}. Walk it and come back with the salt still on your boots."

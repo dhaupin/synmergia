@@ -1,0 +1,68 @@
+# SYN
+
+One row per task. Column order is fixed and checked. `status` is one of
+`todo`, `in progress`, `blocked`, `cancelled`, `done`; `links` is space-separated
+refs. What shipped belongs in `log/<date>.md`, not in a row.
+
+| id | title | status | owner | updated | links |
+| --- | --- | --- | --- | --- | --- |
+| T162-SYN-8KHHK | SECURITY: one ban ledger, named and durable, and every door that reads it -- an issued ban reaches the world, a blind shard refuses to start | done | SYN-openhands | 2027-01-01 | #482 |
+| T163-SYN-24F3Q | PERF: raise the H2 mesh ceiling for the content that landed since T107, naming the movers | done | SYN-openhands | 2026-12-31 | #507 |
+| T164-SYN-Q9KZD | TERRAIN: the teleport tick's fall search rides the pool, so a re-centre no longer stalls the frame | done | SYN-openhands | 2026-12-31 | #512 |
+| T165-SYN-657XV | SCALE: probe_clipmap G5 split into the two costs it had -- the clipmap budget and the flora install are graded, the full-tick budget is pinned to #516 | done | SYN-openhands | 2026-12-31 | #516 |
+| T166-SYN-9WZCJ | LEDGER: the log treadmill -- per-lane day files under log/<date>/<lane>.md plus a generated day index, filed as appstruct#138 (design in labs/prd-task-logs.md) | done | SYN-openhands | 2026-12-31 | appstruct#138 |
+| T167-SYN-12TKW | EXPERIENCES: name the admin and money stores, with the audit trail they need | done | SYN-openhands | 2026-12-31 | #524 |
+| T168-SYN-12TKW | EXPERIENCES: the processor owns the premium amount -- a complete states it, a mismatch is refused | done | SYN-openhands | 2026-12-31 | #528 |
+| T169-SYN-12TKW | ART: probe_placeable_stations went red in #525 -- the placed bench's Craft press and the mount law | done | - | 2026-12-31 | #528 #523 |
+| T170-SYN-12TKW | EXPERIENCES: give sessions a consumer -- the reconnect registry | done | SYN-openhands | 2026-12-31 | #529 |
+| T171-SYN-GR90X | WORLD: The Bench world is retired -- a 100 m stage is a fixture, not a world record | done | SYN-openhands | 2027-01-01 | #550 |
+| T172-SYN-G1C90 | SECURITY: the moderation brain is off -- AutoResponse is disabled by default, so a cheat detection counts nothing, alerts no moderator and bans nobody | todo | - | 2027-01-01 | #482 |
+| T173-SYN-K7M2X | UX: the first ten minutes read -- the class strip, the journal's empty state and the interior-pane header band, with an audit instrument and frames | in progress | ux-openhands | 2027-01-01 | - |
+| T174-SYN-XHV37 | WORLD: the ground-riding sweep -- one seat law (`GroundSeat`), the capitol belt that stood 9 km off it, and a probe that fails a hand-set Y | done | SYN-openhands | 2027-01-02 | #562 |
+| T0G06T-SYN-2MQPM | WORLD: housing, mail, quests and title IDs -- every system already has a row, a service and a test | done | world-freebuff | 2026-12-31 | #492 |
+| T0G06T-SYN-7JY32 | DATA: dead content and honest reachability -- every quest, item, recipe and gate reaches a door that reads its own fields | done | data-buffy | 2026-12-31 | #496 |
+| T0G06T-SYN-B0SCT | SECURITY: gate the baseline sweep and close the untrusted-input boundary | done | - | 2026-12-31 | #501 #499 #500 |
+| T0G06T-SYN-BGNAZ | TERRAIN: finish the rewild correction, then kelp caustics, refraction and a weed texture | done | SYN-openhands | 2026-12-31 | #495 |
+| T0G06T-SYN-MMS5J | TERRAIN: attribute the -18.6% hill capture and refresh the stale dry-grass control | done | SYN-openhands | 2026-12-31 | #505 |
+| T0G06T-SYN-MXTAX | SCALE: tick budget, client cap, soak and cross-shard handoff -- measured, not asserted | done | SYN-openhands | 2026-12-31 | #488 |
+| T0G06V-SYN-0XPWG | ART: an art round on the shipped models, with frames as the receipt | in progress | art-openhands | 2026-12-31 | #494 |
+| T0G06V-SYN-26635 | TASKS: adopt the slot store -- migrate the board, gate it in CI | done | openhands | 2026-12-31 | #487 |
+| T0G06V-SYN-2MJ1T | EXPERIENCES: the finished experiences the systems add up to | done | SYN-openhands | 2026-12-31 | #491 |
+| T0G06V-SYN-VPQ1A | ENGINEERING: keep the gates honest -- the full 831-test run, the playthrough driver, the terrain probes and the heal on write | done | engineering-openhands | 2026-12-31 | #490 |
+| T0G08A-SYN-P142B | SCALE: cross-shard handoff and a real long 100-client soak | done | SYN-openhands | 2027-01-01 | - |
+| T0G08Q-SYN-6515B | SCALE: the 6x100 soak asserts a fixed 100 while the derived cap varies under load | done | SYN-openhands | 2026-12-31 | #488 #497 |
+| T0G09F-SYN-P6RNN | WORLD: swamp biome site -- The Drowned Causeway (landmark, lore and hub chain) | done | world-freebuff | 2026-12-31 | #504 |
+| T0G09G-SYN-4ZZY9 | DATA: content depth -- quests, items and recipes the hubs and biomes do not have yet | done | data-buffy | 2026-12-31 | #503 |
+| T0G0BJ-SYN-19GCV | CI: the two red checks every PR carried -- dependabot cooldown keys and the ws advisory | done | art-openhands | 2026-12-31 | #506 |
+| T0G0BK-SYN-F3VQH | ART: glider span and silhouette pass, then an in-world gliding receipt | done | art-openhands | 2026-12-31 | #508 |
+| T0G0CT-SYN-3JZ8F | DATA: the next hub and biome content pass -- NPCs, chains and resource spread | done | data-buffy | 2026-12-31 | #509 |
+| T0G0D7-SYN-6QRK9 | ART: a glide camera -- wider, higher, further seat while gliding | done | art-openhands | 2026-12-31 | #511 |
+| T0G0DB-SYN-XN3YJ | WORLD: the next biome hub and the lore hooks around it | done | world-freebuff | 2026-12-31 | #510 |
+| T0G0F6-SYN-AK5V0 | WORLD: the next thin biome hub, plus rendered frames of the last two | done | world-freebuff | 2026-12-31 | #515 |
+| T0G0F9-SYN-GKV0M | EXPERIENCES: the remaining unnamed DictStore sites -- name what owns a row, leave what does not | done | SYN-openhands | 2026-12-31 | #514 |
+| T0G0F9-SYN-ZE4F0 | SECURITY: the ws advisory -- #498's bump rode #503, record it | done | SYN-openhands | 2026-12-31 | #503 |
+| T0G0G9-SYN-GZ8M8 | DATA: the remaining thin hubs and the biome goods they should sell | done | data-buffy | 2026-12-31 | #519 |
+| T0G0HM-SYN-SKA3H | ART: a glider equip lane -- slot, GliderData records and one reachable acquisition path | done | art-openhands | 2026-12-31 | #525 |
+| T0G0HZ-SYN-5RVJH | WORLD: make the CauseWay and Emberreach sit in their ground, and clean the hub HUD labels | done | world-freebuff | 2026-12-31 | #527 |
+| T0G0JJ-SYN-7633T | DATA: side content and the systems players touch daily -- chests, mail rewards, event tables | done | data-buffy | 2026-12-31 | #523 |
+| T0G0PM-SYN-QFHZ0 | DATA: make the hazard cache seals require a focused ward | done | data-buffy | 2026-12-31 | #530 |
+| T0G0R7-SYN-TA1TH | DATA: the other factions get standing and a face | done | data-buffy | 2026-12-31 | #532 |
+| T0G0RM-SYN-K6P65 | WORLD: arch stone that reads as stone, and water that reads as water | done | world-freebuff | 2026-12-31 | #533 |
+| T0G2FK-SYN-2K6CQ | WORLD: still water checked on every lake, and an Arch with a real silhouette | done | world-freebuff | 2027-01-01 | #538 |
+| T0G2FQ-SYN-ZBSQH | DATA: the graph drift closes, and the re-dressed places get lore | done | data-buffy | 2027-01-01 | #537 |
+| T0G2JH-SYN-TWCFR | WORLD: rugged Arch shafts, clearer lakes, and the lake backdrop check | done | world-freebuff | 2027-01-01 | #552 |
+| T0G2JK-SYN-AKY2C | ART: glider_storm_spine reaches a door, priced as the fastest wing | done | art-openhands | 2027-01-01 | #547 |
+| T0G2JK-SYN-CFV2G | ART: the wing silhouette brief -- span and lift carry identity | done | art-openhands | 2027-01-01 | #547 |
+| T0G2JK-SYN-XANEQ | ART: six wing icons, one per glider record, in the mount icon surface | done | art-openhands | 2027-01-01 | #547 |
+| T0G2JW-SYN-HAZST | EXPERIENCES: the admin model -- three ranks, and every privileged power behind a logged-in GM-class body | done | SYN-openhands | 2027-01-01 | #549 |
+| T0G2M0-SYN-NV43D | EXPERIENCES: the web admin dashboard rebuilt on the real ladder -- Guide/GM/Admin from #549, the GM-class body, the Skywarden and the owner key, and the real server commands | done | SYN-openhands | 2027-01-01 | #549 #551 #555 |
+| T0G2MM-SYN-TVBTF | SCALE: the session follows a handed-off player (stream, sequence, state) | done | SYN-openhands | 2027-01-01 | #554 |
+| T0G2N3-SYN-FR5VD | ART: six wing bodies -- each glider gets its own silhouette from sculta | done | art-openhands | 2027-01-01 | #559 |
+| T0G2Q2-SYN-98ZH3 | CI: a superseded run reads CANCELLED, not a failed gate | done | SYN-openhands | 2027-01-01 | #555 |
+| T0G2QB-SYN-3T134 | GATE: the closure leg prints the heaviest ten files, so a raise names its source | done | art-openhands | 2027-01-01 | #559 |
+| T0G2R6-SYN-0FEVS | BOARD: a round is a file and the day index is generated; a key can carry the work lane as a tag | done | SYN-openhands | 2027-01-01 | #562 |
+| T0G2RP-SYN-7GJ4B | ENGINEERING: the journey probe waits on the world, not on a clock -- cairn's g8 red was a 12 s wall bound, not a broken flow | done | SYN-openhands | 2027-01-01 | #564 |
+| T0G2RV-SYN-01Q6P | BOARD: staging publishes a playable web build, and a lane claims its own row (next --claim) instead of a hand-written brief | done | SYN-openhands | 2027-01-01 | #563 #565 |
+| T0G2SJ-SYN-WSM9N | BOARD: a preview proxies the pack, the engine and the tiles from production, so a promote is playable with no dashboard step | done | SYN-openhands | 2027-01-01 | #565 |
+| T0G2SV-SYN-AY1Y3 | DOCS: the eight repo skills live where OpenHands loads them, and the image steps name a tool both agents have | in progress | art-openhands | 2027-01-01 | #567 |
+| T0G2TZ-SYN-MZTES | PERF: the receipt's node, mesh, material and triangle ceilings are re-derived from a census, and a settle that times out no longer measures a partial bill | done | SYN-openhands | 2027-01-01 | #572 |

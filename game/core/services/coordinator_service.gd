@@ -31,6 +31,7 @@ signal shard_registered(shard_id: String, info: Dictionary)
 signal shard_unregistered(shard_id: String)
 signal cross_shard_event_emitted(event: Dictionary)
 signal player_shard_changed(player_id: String, from_shard: String, to_shard: String)
+signal player_handoff(player_id: String, from_shard: String, to_shard: String, reason: String)
 signal shard_status_changed(shard_id: String, status: String)
 
 const _kv_prefix := "coordinator:"
@@ -46,6 +47,34 @@ const BUS_TOPIC := "coordinator:events"
 const MESH_TOPIC := "coordinator:mesh"
 const MSG_REGISTER := "mesh_register"
 const MSG_UNREGISTER := "mesh_unregister"
+## Targeted cross-shard routing (mesh receipt, T144-SYN-EMGD9): shards publish
+## route requests to ROUTE_TOPIC (only the coordinator subscribes); each tick
+## the coordinator resolves the destination and publishes a routed envelope to
+## the destination shard's own topic SHARD_TOPIC_PREFIX + shard_id.
+const ROUTE_TOPIC := "coordinator:route"
+const SHARD_TOPIC_PREFIX := "coordinator:shard:"
+const COORDINATOR_TICK_BUDGET_MS: float = 50.0
+const COORDINATOR_TICK_BUDGET_US: int = 50000
+const COORDINATOR_DRAIN_RESERVE_US: int = 2000
+## Round 11 strict wall gate: stop starting new coordinator work well before
+## the 50 ms wall budget so OS scheduling jitter or a host pause cannot push a
+## tick over. At the default 50 ms budget 50% reserve leaves a 25 ms work
+## deadline so 5,000 events/s stays inside the budget; excess route/publish
+## work carries in FIFO order and drains on the next ticks (the 6 ms median
+## leaves spare capacity). Shards keep their 50 ms budget and rely on a short
+## broadcast slice + carry queues.
+const COORDINATOR_WORK_HEADROOM_PCT: int = 50
+const COORDINATOR_MESH_POLL_MAX_US: int = 2000
+## Publish at most this many route groups / events per publish_many syscall
+## so one batch can never swallow the whole tick deadline while keeping the
+## syscall count low at 5,000 events/s / 50 target shards.
+const COORDINATOR_PUBLISH_BATCH_GROUPS: int = 12
+const COORDINATOR_PUBLISH_BATCH_EVENTS: int = 144
+## A per-target routed group is split after this many events so one publish
+## call stays small under a backlog drain.
+const COORDINATOR_PUBLISH_GROUP_MAX: int = 96
+const MSG_SHARD_ROUTE := "shard_route"
+const MSG_SHARD_ROUTED := "shard_routed"
 const _RATE_LIMIT_WINDOW_SEC: float = 1.0
 const _RATE_LIMIT_MAX_QUERIES: int = 10
 ## One shard process holds one ENet transport, so the default and ceiling
@@ -63,6 +92,16 @@ var _player_shard_map: Dictionary = {}  # player_id -> shard_id
 ## Player presence tracking: player_id -> {shard_id, last_seen}
 var _player_presence: Dictionary = {}  # player_id -> {shard_id, last_seen}
 
+var _handoff_count: int = 0
+var _handoff_seq: int = 0
+var _handoff_last: Dictionary = {}
+var _handoff_refusals: Dictionary = {}  # refusal code -> count
+var _handoff_notes: int = 0
+## Where each player's CLIENT is connected, learned from the shard's own
+## roster_add (its source shard IS the socket shard). A handoff never
+## touches this map: ownership moves, the socket does not.
+var _socket_shard: Dictionary = {}
+
 ## Rate limit tracker for get_online_players: player_id -> [timestamps]
 var _rate_limit_tracker: Dictionary = {}  # query_key -> [timestamps]
 
@@ -79,10 +118,42 @@ var _initialized: bool = false
 var _hlc_counter: int = 0
 
 ## The cross-shard transport seam (Phase 1 of prd-shard-mesh.md). The
-## registry seeds a MemoryShardBus; the mesh swaps in a RedisShardBus.
+## registry seeds a MemoryShardBus; the mesh swaps in a RedisShardBus or a
+## TcpShardBus (mesh-broker sidecar).
 var _bus_registry = null
 var _bus = null
 var _bus_self_id: String = ""
+
+## Coordinator tick counters (T144-SYN-EMGD9). coordinator_tick() drains
+## ROUTE_TOPIC, resolves each destination, routes it to the target shard's
+## topic, and records the tick cost against the 50 ms budget.
+var _coord_tick_count: int = 0
+var _coord_routed_total: int = 0
+var _coord_dropped_total: int = 0
+var _coord_by_player_total: int = 0
+var _coord_by_shard_total: int = 0
+var _coord_roster_messages: int = 0
+var _coord_tick_last_us: int = 0
+var _coord_tick_max_us: int = 0
+var _coord_tick_over_budget: int = 0
+var _coord_route_batch_max: int = 0
+## Phase maxima inside coordinator_tick (ingest / poll / route / publish) so
+## a slow tick can be attributed without re-running under a profiler.
+var _coord_phase_ingest_max_us: int = 0
+var _coord_phase_poll_max_us: int = 0
+var _coord_phase_route_max_us: int = 0
+var _coord_phase_publish_max_us: int = 0
+## Round 11 (T157-SYN-ZPJ83): budgeted coordinator tick FIFO carry queues.
+## Raw route requests, per-target publish groups and mesh registration mail
+## wait here when a tick reaches its deadline; nothing is dropped or
+## reordered, and the next tick continues from the front.
+var _coord_pending_mesh: Array = []
+var _coord_pending_route: Array = []
+var _coord_pending_publish: Array = []
+var _coord_pending_mesh_max: int = 0
+var _coord_pending_route_max: int = 0
+var _coord_pending_publish_max: int = 0
+var _coord_deferred_ticks: int = 0
 
 ## Runtime autoload lookup (script-mode-safe; bare identifiers fail to
 ## compile in --script mode where autoloads are not registered).
@@ -124,6 +195,15 @@ func _bind_bus() -> void:
 				_bus = rbus
 			else:
 				GameLog.warn("CoordinatorService: redis bus unavailable; using memory bus")
+	elif want == "tcp":
+		var tcp_script: GDScript = load("res://core/mesh/tcp_shard_bus.gd")
+		if tcp_script != null and tcp_script.can_instantiate():
+			var tbus = tcp_script.new()
+			if tbus.open({}) == 0:
+				bus_registry().register(tbus, true)
+				_bus = tbus
+			else:
+				GameLog.warn("CoordinatorService: tcp bus unavailable; using memory bus")
 	var active = bus()
 	if active == null:
 		return
@@ -135,6 +215,9 @@ func _bind_bus() -> void:
 	active.set_self_id(_bus_self_id)
 	active.subscribe(BUS_TOPIC)
 	active.subscribe(MESH_TOPIC)
+	# Only the coordinator consumes ROUTE_TOPIC; shards publish to it.
+	if MeshRole.is_coordinator():
+		active.subscribe(ROUTE_TOPIC)
 	GameLog.info("CoordinatorService: Cross-shard bus = %s (self=%s, role=%s)" % [active.get_id(), _bus_self_id, MeshRole.resolve()])
 
 ## Get the current HLC timestamp (physical + logical)
@@ -258,25 +341,66 @@ func announce_unregister_to_mesh(shard_id: String) -> void:
 ## a shard's announce lands here and becomes a normal registry entry. It
 ## never re-publishes (no loop) and ignores its own mail (the bus already
 ## no-echoes a publisher). Safe to call before the bus binds (no-op).
+func _apply_mesh_message(msg: Variant) -> void:
+	if not (msg is Dictionary):
+		return
+	var kind := str(msg.get("kind", ""))
+	var sid := str(msg.get("shard_id", ""))
+	if sid.is_empty() or sid == MeshRole.COORDINATOR_ID:
+		return
+	match kind:
+		MSG_REGISTER:
+			var info: Dictionary = msg.get("info", {})
+			_apply_remote_registration(sid, info)
+		MSG_UNREGISTER:
+			_apply_remote_unregistration(sid)
+		_:
+			pass
+
 func _ingest_mesh_mail() -> void:
 	var active = bus()
 	if active == null:
 		return
+	if not _coord_pending_mesh.is_empty():
+		var pending: Array = _coord_pending_mesh
+		_coord_pending_mesh = []
+		for msg in pending:
+			_apply_mesh_message(msg)
 	for msg in active.poll(MESH_TOPIC):
-		if not (msg is Dictionary):
-			continue
-		var kind := str(msg.get("kind", ""))
-		var sid := str(msg.get("shard_id", ""))
-		if sid.is_empty() or sid == MeshRole.COORDINATOR_ID:
-			continue
-		match kind:
-			MSG_REGISTER:
-				var info: Dictionary = msg.get("info", {})
-				_apply_remote_registration(sid, info)
-			MSG_UNREGISTER:
-				_apply_remote_unregistration(sid)
-			_:
-				pass
+		_apply_mesh_message(msg)
+
+func _note_pending_publish_max() -> void:
+	var total: int = _pending_publish_event_count()
+	if total > _coord_pending_publish_max:
+		_coord_pending_publish_max = total
+
+func _pending_publish_event_count() -> int:
+	var total: int = 0
+	for entry in _coord_pending_publish:
+		if entry is Dictionary:
+			var evs: Variant = entry.get("events", [])
+			if evs is Array:
+				total += (evs as Array).size()
+	return total
+
+func _bus_poll_budgeted(active, topic: String, budget_us: int) -> Array:
+	if budget_us > 0 and active.has_method("poll_many"):
+		return active.poll(topic, budget_us)
+	return active.poll(topic)
+
+func _append_route_batch(raw_batch: Array) -> int:
+	var added: int = 0
+	for item in raw_batch:
+		if item is Array:
+			for sub in item:
+				_coord_pending_route.append(sub)
+				added += 1
+		else:
+			_coord_pending_route.append(item)
+			added += 1
+	if _coord_pending_route.size() > _coord_pending_route_max:
+		_coord_pending_route_max = _coord_pending_route.size()
+	return added
 
 ## Apply a remote shard registration without re-announcing (the coordinator
 ## side of announce_self_to_mesh). Idempotent: a repeat announce refreshes
@@ -348,38 +472,113 @@ func get_shard_for_player(player_id: String) -> String:
 	return _player_shard_map.get(player_id, "")
 
 ## Assign a player to a shard (called on login/character select).
-## Idempotent: a repeat assignment to the SAME shard refreshes presence but
-## does NOT re-count, so the per-shard player_count is a live roster, not a
-## running tally of every login call. Only a first assignment or a real
-## shard move moves the counts (and a move emits player_shard_changed + the
-## cross-shard migration event).
+## Idempotent: a repeat assignment to the SAME shard refreshes presence but does
+## NOT re-count, so player_count is a live roster. A real MOVE is a handoff.
 func assign_player_to_shard(player_id: String, shard_id: String) -> void:
 	var old_shard: String = _player_shard_map.get(player_id, "")
-	var moved: bool = old_shard != "" and old_shard != shard_id
+	if old_shard != "" and old_shard != shard_id:
+		_handoff_move(player_id, old_shard, shard_id, "assign")
+		return
 	_player_shard_map[player_id] = shard_id
 	_player_presence[player_id] = {
 		"shard_id": shard_id,
 		"last_seen": Time.get_unix_time_from_system()
 	}
-	if moved:
-		player_shard_changed.emit(player_id, old_shard, shard_id)
-		emit_cross_shard_event(
-			"player_migration",
-			old_shard,
-			{"player_id": player_id, "target_shard": shard_id},
-			_get_hlc_timestamp()
-		)
-	# A first assignment or a move into a new shard adds one; a repeat
-	# assignment to the same shard is a no-op (the double-count bug).
+	# A first assignment into a new shard adds one; a repeat assignment to the
+	# same shard is a no-op (the double-count bug).
 	if old_shard != shard_id and _shards.has(shard_id):
 		_shards[shard_id].player_count += 1
 		update_shard_info(shard_id, _shards[shard_id].player_count)
-	if moved and _shards.has(old_shard):
-		var old_count: int = _shards[old_shard].player_count
-		_shards[old_shard].player_count = max(0, old_count - 1)
-		update_shard_info(old_shard, _shards[old_shard].player_count)
 	_persist_state()
 	GameLog.debug("CoordinatorService: Assigned player %s to shard %s" % [player_id, shard_id])
+
+## Hand a player's ownership to another shard as ONE law: the source is NAMED
+## (a stale caller cannot move a player another shard owns), the target must be
+## online, and every refusal is counted and returned by name.
+func handoff_player(player_id: String, from_shard: String, to_shard: String, reason: String = "") -> Dictionary:
+	_ingest_mesh_mail()
+	var current: String = str(_player_shard_map.get(player_id, ""))
+	if player_id.is_empty() or from_shard.is_empty() or to_shard.is_empty():
+		return _refuse_handoff(player_id, from_shard, to_shard, reason, "empty_ids")
+	if current.is_empty():
+		return _refuse_handoff(player_id, from_shard, to_shard, reason, "no_player")
+	if current != from_shard:
+		return _refuse_handoff(player_id, from_shard, to_shard, reason, "source_mismatch")
+	if from_shard == to_shard:
+		return _refuse_handoff(player_id, from_shard, to_shard, reason, "same_shard")
+	if not is_shard_online(to_shard):
+		return _refuse_handoff(player_id, from_shard, to_shard, reason, "target_offline")
+	return _handoff_move(player_id, from_shard, to_shard, reason)
+
+## One roster row, one count each way, one HLC-stamped migration event.
+func _handoff_move(player_id: String, from_shard: String, to_shard: String, reason: String) -> Dictionary:
+	_player_shard_map[player_id] = to_shard
+	_player_presence[player_id] = {"shard_id": to_shard, "handed_off_from": from_shard,
+		"last_seen": Time.get_unix_time_from_system()}
+	if _shards.has(to_shard):
+		_shards[to_shard].player_count = int(_shards[to_shard].player_count) + 1
+		update_shard_info(to_shard, _shards[to_shard].player_count)
+	if _shards.has(from_shard):
+		_shards[from_shard].player_count = max(0, int(_shards[from_shard].player_count) - 1)
+		update_shard_info(from_shard, _shards[from_shard].player_count)
+	_handoff_seq += 1
+	_handoff_count += 1
+	_handoff_last = {
+		"handoff_id": _handoff_seq, "player_id": player_id, "from": from_shard, "to": to_shard,
+		"reason": reason, "at": Time.get_unix_time_from_system()}
+	player_shard_changed.emit(player_id, from_shard, to_shard)
+	player_handoff.emit(player_id, from_shard, to_shard, reason)
+	emit_cross_shard_event("player_migration", from_shard,
+		{"player_id": player_id, "target_shard": to_shard, "reason": reason},
+		_get_hlc_timestamp())
+	_session_note_handoff(player_id, from_shard, to_shard)
+	_persist_state()
+	return {"ok": true, "refused": "", "player_id": player_id, "from": from_shard,
+		"to": to_shard, "handoff_id": _handoff_seq}
+
+## The session registry is a LATER autoload (and absent in a bare mesh process),
+## so both doors resolve it by name at use, never at _ready.
+func _session() -> Node:
+	var loop := Engine.get_main_loop()
+	if not (loop is SceneTree):
+		return null
+	return (loop as SceneTree).root.get_node_or_null("LoginService")
+
+
+## A handoff moves ROSTER ownership; the session row records the new OWNER and
+## keeps its `shard` (where the client's socket is), because delivery follows
+## the socket: moving that field stranded the client's stream at every seam.
+func _session_note_handoff(player_id: String, from_shard: String, to_shard: String) -> void:
+	var login = _session()
+	if login == null or not login.has_method("note_handoff"):
+		return
+	_handoff_notes += int(login.call("note_handoff", player_id, from_shard, to_shard))
+
+
+## Where a routed event for this player must LAND: the shard holding the
+## client's socket (the session row) when one names it, else the roster owner.
+func delivery_shard_for(player_id: String) -> String:
+	var login = _session()
+	if login != null and login.has_method("delivery_shard"):
+		var sock: String = str(login.call("delivery_shard", player_id))
+		if sock != "" and _shards.has(sock):
+			return sock
+	var sock_learned: String = str(_socket_shard.get(player_id, ""))
+	if sock_learned != "" and _shards.has(sock_learned):
+		return sock_learned
+	return str(_player_shard_map.get(player_id, ""))
+
+func _refuse_handoff(player_id: String, from_shard: String, to_shard: String, reason: String, code: String) -> Dictionary:
+	_handoff_refusals[code] = int(_handoff_refusals.get(code, 0)) + 1
+	return {"ok": false, "refused": code, "player_id": player_id, "from": from_shard,
+		"to": to_shard, "handoff_id": 0}
+
+func get_handoff_stats() -> Dictionary:
+	var refused_total: int = 0
+	for code in _handoff_refusals.values():
+		refused_total += int(code)
+	return {"count": _handoff_count, "last": _handoff_last.duplicate(), "refusals": _handoff_refusals.duplicate(),
+		"refused_total": refused_total, "handoff_notes": _handoff_notes}
 
 ## Remove a player from their shard assignment (called on logout)
 func remove_player_from_shard(player_id: String) -> void:
@@ -685,4 +884,435 @@ func to_dict() -> Dictionary:
 		"cross_shard_pointers": _cross_shard_pointers.duplicate(),
 		"hlc_counter": _hlc_counter,
 		"event_queue_size": _event_queue.size()
+	}
+
+## === Targeted cross-shard routing tick (T144-SYN-EMGD9) ===
+
+## The bus topic a shard process subscribes to for events routed TO it.
+func shard_topic(shard_id: String) -> String:
+	return SHARD_TOPIC_PREFIX + shard_id
+
+func _drain_mesh_pending_under(deadline_us: int, budgeted: bool, out: Dictionary) -> bool:
+	var n: int = _coord_pending_mesh.size()
+	if n == 0:
+		return false
+	var i: int = 0
+	while i < n:
+		if budgeted and Time.get_ticks_usec() >= deadline_us:
+			break
+		_apply_mesh_message(_coord_pending_mesh[i])
+		i += 1
+		out["mesh"] = int(out.get("mesh", 0)) + 1
+	if i > 0:
+		_coord_pending_mesh = _coord_pending_mesh.slice(i) if i < n else []
+	if _coord_pending_mesh.size() > _coord_pending_mesh_max:
+		_coord_pending_mesh_max = _coord_pending_mesh.size()
+	return not _coord_pending_mesh.is_empty()
+
+func _account_published(entry: Dictionary, delivered: int, out: Dictionary) -> void:
+	var evs_v: Variant = entry.get("events", [])
+	var count: int = (evs_v as Array).size() if evs_v is Array else 0
+	if delivered > 0:
+		out["routed"] = int(out.get("routed", 0)) + count
+		out["by_player"] = int(out.get("by_player", 0)) + int(entry.get("by_player", 0))
+		out["by_shard"] = int(out.get("by_shard", 0)) + int(entry.get("by_shard", 0))
+	else:
+		out["dropped"] = int(out.get("dropped", 0)) + count
+
+## Publish queued per-target groups in FIFO order under the tick deadline.
+## With publish_many available one syscall carries a bounded batch of groups;
+## without it each group is one publish call. A group not started before the
+## deadline stays queued for the next tick. Returns true when work remains.
+func _publish_pending_under(deadline_us: int, budgeted: bool, active, out: Dictionary) -> bool:
+	var n: int = _coord_pending_publish.size()
+	if n == 0:
+		return false
+	if active == null:
+		return true
+	var i: int = 0
+	var use_many: bool = active.has_method("publish_many")
+	while i < n:
+		if budgeted and Time.get_ticks_usec() >= deadline_us:
+			break
+		if active.has_method("tx_backpressure") and bool(active.tx_backpressure()):
+			break
+		if use_many:
+			var entries: Array = []
+			var entry_indices: Array = []
+			var batch_events: int = 0
+			while i < n and entries.size() < COORDINATOR_PUBLISH_BATCH_GROUPS:
+				var cand: Variant = _coord_pending_publish[i]
+				if not (cand is Dictionary):
+					i += 1
+					continue
+				var ce: Dictionary = cand
+				var cev_v: Variant = ce.get("events", [])
+				var cev_n: int = (cev_v as Array).size() if cev_v is Array else 0
+				if not entries.is_empty() and batch_events + cev_n > COORDINATOR_PUBLISH_BATCH_EVENTS:
+					break
+				entries.append([shard_topic(str(ce.get("target", ""))), cev_v])
+				entry_indices.append(i)
+				batch_events += cev_n
+				i += 1
+			if entries.is_empty():
+				continue
+			var results: Array = active.publish_many(entries)
+			for k in range(entries.size()):
+				var idx: int = int(entry_indices[k])
+				var delivered: int = int(results[k]) if k < results.size() else 0
+				var entry: Dictionary = _coord_pending_publish[idx]
+				_account_published(entry, delivered, out)
+		else:
+			var entry_raw: Variant = _coord_pending_publish[i]
+			i += 1
+			if not (entry_raw is Dictionary):
+				continue
+			var ed: Dictionary = entry_raw
+			var evs_v: Variant = ed.get("events", [])
+			var ok: int = int(active.publish(shard_topic(str(ed.get("target", ""))), evs_v))
+			_account_published(ed, ok, out)
+	if i > 0:
+		_coord_pending_publish = _coord_pending_publish.slice(i) if i < n else []
+	return not _coord_pending_publish.is_empty()
+
+## Route queued raw requests in FIFO order under the tick deadline. Valid
+## events are grouped per target shard and appended to the publish carry queue
+## (oldest groups first); invalid/unknown-target requests are counted dropped
+## exactly once. Roster ops update the maps in order and publish nothing.
+## Returns true when raw requests remain for the next tick.
+func _route_pending_under(deadline_us: int, budgeted: bool, out: Dictionary) -> bool:
+	var n: int = _coord_pending_route.size()
+	if n == 0:
+		return false
+	var i: int = 0
+	var groups: Dictionary = {}
+	var group_order: Array = []
+	while i < n:
+		if budgeted and Time.get_ticks_usec() >= deadline_us:
+			break
+		var raw_v: Variant = _coord_pending_route[i]
+		i += 1
+		if not (raw_v is Dictionary):
+			out["dropped"] = int(out.get("dropped", 0)) + 1
+			continue
+		var msg: Dictionary = raw_v
+		var ev_type: String = str(msg.get("event_type", MSG_SHARD_ROUTE))
+		var source_shard: String = str(msg.get("source_shard", ""))
+		var payload_raw: Variant = msg.get("payload", {})
+		if ev_type != MSG_SHARD_ROUTE or not (payload_raw is Dictionary) or source_shard.is_empty():
+			out["dropped"] = int(out.get("dropped", 0)) + 1
+			continue
+		var payload: Dictionary = payload_raw
+		var kind: String = str(payload.get("kind", "event"))
+		if kind == "roster_add":
+			var pid_add: String = str(payload.get("player_id", ""))
+			if pid_add.is_empty():
+				out["dropped"] = int(out.get("dropped", 0)) + 1
+				continue
+			_player_shard_map[pid_add] = source_shard
+			_socket_shard[pid_add] = source_shard
+			_player_presence[pid_add] = {
+				"shard_id": source_shard,
+				"last_seen": Time.get_unix_time_from_system()
+			}
+			if _shards.has(source_shard) and payload.has("count"):
+				_shards[source_shard].player_count = max(0, int(payload.get("count", 0)))
+			out["roster"] = int(out.get("roster", 0)) + 1
+			continue
+		if kind == "roster_remove":
+			var pid_del: String = str(payload.get("player_id", ""))
+			if pid_del.is_empty():
+				out["dropped"] = int(out.get("dropped", 0)) + 1
+				continue
+			_player_shard_map.erase(pid_del)
+			_player_presence.erase(pid_del)
+			_socket_shard.erase(pid_del)
+			if _shards.has(source_shard):
+				if payload.has("count"):
+					_shards[source_shard].player_count = max(0, int(payload.get("count", 0)))
+				else:
+					_shards[source_shard].player_count = max(0, int(_shards[source_shard].player_count) - 1)
+			out["roster"] = int(out.get("roster", 0)) + 1
+			continue
+		var target_player: String = str(payload.get("target_player", ""))
+		var target_shard: String = str(payload.get("target_shard", ""))
+		var resolved_by: String = ""
+		if not target_player.is_empty() and _player_shard_map.has(target_player):
+			target_shard = delivery_shard_for(target_player)
+			resolved_by = "player"
+		elif not target_shard.is_empty() and _shards.has(target_shard):
+			resolved_by = "shard"
+		else:
+			out["dropped"] = int(out.get("dropped", 0)) + 1
+			continue
+		if resolved_by == "player" and not _shards.has(target_shard):
+			out["dropped"] = int(out.get("dropped", 0)) + 1
+			continue
+		var routed_ev: Dictionary = {
+			"event_type": MSG_SHARD_ROUTED,
+			"source_shard": source_shard,
+			"target_shard": target_shard,
+			"source_entity_id": str(msg.get("source_entity_id", "")),
+			"payload": payload,
+			"hlc_timestamp": int(msg.get("hlc_timestamp", 0)),
+			"routed_by": resolved_by,
+		}
+		if not groups.has(target_shard):
+			groups[target_shard] = [[], 0, 0]
+			group_order.append(target_shard)
+		var bucket: Array = groups[target_shard]
+		var group_events: Array = bucket[0]
+		group_events.append(routed_ev)
+		if resolved_by == "player":
+			bucket[1] = int(bucket[1]) + 1
+		else:
+			bucket[2] = int(bucket[2]) + 1
+		if group_events.size() >= COORDINATOR_PUBLISH_GROUP_MAX:
+			_coord_pending_publish.append({
+				"target": target_shard, "events": group_events,
+				"by_player": int(bucket[1]), "by_shard": int(bucket[2]),
+			})
+			groups[target_shard] = [[], 0, 0]
+	if i > 0:
+		_coord_pending_route = _coord_pending_route.slice(i) if i < n else []
+	for target in group_order:
+		if not groups.has(target):
+			continue
+		var bucket_out: Array = groups[target]
+		var evs: Array = bucket_out[0]
+		if evs.is_empty():
+			continue
+		_coord_pending_publish.append({
+			"target": str(target), "events": evs,
+			"by_player": int(bucket_out[1]), "by_shard": int(bucket_out[2]),
+		})
+	_note_pending_publish_max()
+	if _coord_pending_route.size() > _coord_pending_route_max:
+		_coord_pending_route_max = _coord_pending_route.size()
+	return not _coord_pending_route.is_empty()
+
+## Exit-only lossless drain: process every queued mesh/route/publish item and
+## any mailbox lines still on the socket without a per-tick budget. It does
+## not increment tick counters; totals are folded into the coordinator stats
+## so routed + dropped stay exact.
+func flush_coordinator_pending() -> Dictionary:
+	var out: Dictionary = {"routed": 0, "dropped": 0, "by_player": 0, "by_shard": 0, "roster": 0, "mesh": 0}
+	var active = bus()
+	if not _coord_pending_mesh.is_empty():
+		var pending: Array = _coord_pending_mesh
+		_coord_pending_mesh = []
+		for msg in pending:
+			_apply_mesh_message(msg)
+			out["mesh"] = int(out["mesh"]) + 1
+	if active != null:
+		while true:
+			var raw_mesh: Array = active.poll(MESH_TOPIC)
+			if raw_mesh.is_empty():
+				break
+			for msg in raw_mesh:
+				_apply_mesh_message(msg)
+				out["mesh"] = int(out["mesh"]) + 1
+			if raw_mesh.size() < 512:
+				break
+		while true:
+			var raw_route: Array = active.poll(ROUTE_TOPIC)
+			if raw_route.is_empty():
+				break
+			_append_route_batch(raw_route)
+			if raw_route.size() < 512:
+				break
+	if active != null:
+		var guard: int = 0
+		while (not _coord_pending_route.is_empty() or not _coord_pending_publish.is_empty()) and guard < 10000:
+			guard += 1
+			if active.has_method("tx_backpressure") and bool(active.tx_backpressure()):
+				if active.has_method("wait_tx_drain"):
+					active.wait_tx_drain(50, 0)
+				continue
+			_publish_pending_under(0, false, active, out)
+			_route_pending_under(0, false, out)
+			_publish_pending_under(0, false, active, out)
+	_coord_routed_total += int(out.get("routed", 0))
+	_coord_dropped_total += int(out.get("dropped", 0))
+	_coord_by_player_total += int(out.get("by_player", 0))
+	_coord_by_shard_total += int(out.get("by_shard", 0))
+	_coord_roster_messages += int(out.get("roster", 0))
+	return out
+
+## One coordinator tick: ingest mesh registration mail, drain ROUTE_TOPIC,
+## resolve each request's destination (player roster first, explicit target
+## shard second), publish a routed envelope to the destination shard's topic,
+## and record the tick cost against COORDINATOR_TICK_BUDGET_MS. Roster ops
+## (kind roster_add / roster_remove) ride the same pipe and update the roster
+## without publishing. Round 11 (T157-SYN-ZPJ83) bounds every phase under a
+## 50 ms default budget: polling is budgeted at line boundaries, and route /
+## publish work that does not fit carries in FIFO order to the next tick.
+## Returns the per-tick counters and tick_us.
+func coordinator_tick(budget_us: int = COORDINATOR_TICK_BUDGET_US) -> Dictionary:
+	var t0: int = Time.get_ticks_usec()
+	var budget_eff: int = clampi(budget_us, 1000, COORDINATOR_TICK_BUDGET_US)
+	var reserve_us: int = maxi(COORDINATOR_DRAIN_RESERVE_US,
+		budget_eff * COORDINATOR_WORK_HEADROOM_PCT / 100)
+	reserve_us = mini(reserve_us, budget_eff * 90 / 100)
+	var deadline: int = t0 + budget_eff - reserve_us
+	var deferred: bool = false
+	var active = bus()
+	var out: Dictionary = {
+		"routed": 0, "dropped": 0, "by_player": 0, "by_shard": 0,
+		"roster": 0, "mesh": 0,
+	}
+	var ingest_io_us: int = 0
+	var ingest_parse_us: int = 0
+	var ingest_lines: int = 0
+	var ingest_bytes: int = 0
+	var read_io_us: int = 0
+	var read_parse_us: int = 0
+	var read_lines: int = 0
+	var read_bytes: int = 0
+	var batch_size: int = 0
+	# --- mesh registration mail (bounded poll + FIFO apply) ---
+	deferred = _drain_mesh_pending_under(deadline, true, out) or deferred
+	if active != null and Time.get_ticks_usec() < deadline:
+		var rem_mesh: int = deadline - Time.get_ticks_usec()
+		var mesh_budget: int = mini(rem_mesh, COORDINATOR_MESH_POLL_MAX_US)
+		var raw_mesh: Array = _bus_poll_budgeted(active, MESH_TOPIC, mesh_budget)
+		if active.has_method("get_poll_debug"):
+			var dbg_in: Dictionary = active.get_poll_debug()
+			ingest_io_us = int(dbg_in.get("io_us", 0))
+			ingest_parse_us = int(dbg_in.get("parse_us", 0))
+			ingest_lines = int(dbg_in.get("lines", 0))
+			ingest_bytes = int(dbg_in.get("bytes", 0))
+			if bool(dbg_in.get("budget_stopped", false)):
+				deferred = true
+		if not raw_mesh.is_empty():
+			_coord_pending_mesh.append_array(raw_mesh)
+			if _coord_pending_mesh.size() > _coord_pending_mesh_max:
+				_coord_pending_mesh_max = _coord_pending_mesh.size()
+		deferred = _drain_mesh_pending_under(deadline, true, out) or deferred
+	elif active != null:
+		deferred = true
+	var t_ingest: int = Time.get_ticks_usec()
+	# --- route mailbox poll / flatten into FIFO carry queue ---
+	if active != null and Time.get_ticks_usec() < deadline:
+		var rem_poll: int = deadline - Time.get_ticks_usec()
+		var raw_batch: Array = _bus_poll_budgeted(active, ROUTE_TOPIC, rem_poll)
+		if active.has_method("get_poll_debug"):
+			var dbg_rd: Dictionary = active.get_poll_debug()
+			read_io_us = int(dbg_rd.get("io_us", 0))
+			read_parse_us = int(dbg_rd.get("parse_us", 0))
+			read_lines = int(dbg_rd.get("lines", 0))
+			read_bytes = int(dbg_rd.get("bytes", 0))
+			if bool(dbg_rd.get("budget_stopped", false)):
+				deferred = true
+		batch_size = _append_route_batch(raw_batch)
+		if batch_size > _coord_route_batch_max:
+			_coord_route_batch_max = batch_size
+	elif active != null:
+		deferred = true
+	var t_poll: int = Time.get_ticks_usec()
+	# --- publish old carry first, route under deadline, publish new carry ---
+	var publish_us_acc: int = 0
+	var tp0: int = Time.get_ticks_usec()
+	deferred = _publish_pending_under(deadline, true, active, out) or deferred
+	publish_us_acc += Time.get_ticks_usec() - tp0
+	var tr0: int = Time.get_ticks_usec()
+	deferred = _route_pending_under(deadline, true, out) or deferred
+	var t_route: int = Time.get_ticks_usec()
+	var route_us: int = t_route - tr0
+	var tp1: int = t_route
+	deferred = _publish_pending_under(deadline, true, active, out) or deferred
+	publish_us_acc += Time.get_ticks_usec() - tp1
+	var t_publish: int = Time.get_ticks_usec()
+	if not _coord_pending_mesh.is_empty() or not _coord_pending_route.is_empty() or not _coord_pending_publish.is_empty():
+		deferred = true
+	var tick_us: int = t_publish - t0
+	var ingest_us: int = t_ingest - t0
+	var poll_us: int = t_poll - t_ingest
+	var publish_us: int = publish_us_acc
+	if ingest_us > _coord_phase_ingest_max_us:
+		_coord_phase_ingest_max_us = ingest_us
+	if poll_us > _coord_phase_poll_max_us:
+		_coord_phase_poll_max_us = poll_us
+	if route_us > _coord_phase_route_max_us:
+		_coord_phase_route_max_us = route_us
+	if publish_us > _coord_phase_publish_max_us:
+		_coord_phase_publish_max_us = publish_us
+	var routed: int = int(out.get("routed", 0))
+	var dropped: int = int(out.get("dropped", 0))
+	var by_player: int = int(out.get("by_player", 0))
+	var by_shard: int = int(out.get("by_shard", 0))
+	var roster: int = int(out.get("roster", 0))
+	_coord_tick_count += 1
+	_coord_tick_last_us = tick_us
+	if tick_us > _coord_tick_max_us:
+		_coord_tick_max_us = tick_us
+	if tick_us > COORDINATOR_TICK_BUDGET_US:
+		_coord_tick_over_budget += 1
+	if deferred:
+		_coord_deferred_ticks += 1
+	_coord_routed_total += routed
+	_coord_dropped_total += dropped
+	_coord_by_player_total += by_player
+	_coord_by_shard_total += by_shard
+	_coord_roster_messages += roster
+	return {
+		"routed": routed,
+		"dropped": dropped,
+		"by_player": by_player,
+		"by_shard": by_shard,
+		"roster": roster,
+		"batch": batch_size,
+		"ingest_us": ingest_us,
+		"ingest_io_us": ingest_io_us,
+		"ingest_parse_us": ingest_parse_us,
+		"ingest_lines": ingest_lines,
+		"ingest_bytes": ingest_bytes,
+		"poll_us": poll_us,
+		"read_io_us": read_io_us,
+		"read_parse_us": read_parse_us,
+		"read_lines": read_lines,
+		"read_bytes": read_bytes,
+		"route_us": route_us,
+		"publish_us": publish_us,
+		"tick_us": tick_us,
+		"over_budget": tick_us > COORDINATOR_TICK_BUDGET_US,
+		"budget_us": budget_eff,
+		"deferred": deferred,
+		"pending_mesh": _coord_pending_mesh.size(),
+		"pending_route": _coord_pending_route.size(),
+		"pending_publish": _pending_publish_event_count(),
+		"pending_routed": _coord_pending_route.size(),
+		"pending_emit": _pending_publish_event_count(),
+	}
+
+## Coordinator tick counters for a harness or the /mesh report.
+func get_coordinator_stats() -> Dictionary:
+	return {
+		"tick_count": _coord_tick_count,
+		"routed_total": _coord_routed_total,
+		"dropped_total": _coord_dropped_total,
+		"by_player_total": _coord_by_player_total,
+		"by_shard_total": _coord_by_shard_total,
+		"roster_messages": _coord_roster_messages,
+		"tick_last_us": _coord_tick_last_us,
+		"tick_max_us": _coord_tick_max_us,
+		"over_budget": _coord_tick_over_budget,
+		"batch_max": _coord_route_batch_max,
+		"phase_ingest_max_us": _coord_phase_ingest_max_us,
+		"phase_poll_max_us": _coord_phase_poll_max_us,
+		"phase_route_max_us": _coord_phase_route_max_us,
+		"phase_publish_max_us": _coord_phase_publish_max_us,
+		"budget_ms": COORDINATOR_TICK_BUDGET_MS,
+		"budget_us": COORDINATOR_TICK_BUDGET_US,
+		"tick_budget_us": COORDINATOR_TICK_BUDGET_US,
+		"tick_budget_deferred_ticks": _coord_deferred_ticks,
+		"tick_pending_mesh_max": _coord_pending_mesh_max,
+		"tick_pending_mesh_end": _coord_pending_mesh.size(),
+		"tick_pending_route_max": _coord_pending_route_max,
+		"tick_pending_route_end": _coord_pending_route.size(),
+		"tick_pending_publish_max": _coord_pending_publish_max,
+		"tick_pending_publish_end": _pending_publish_event_count(),
+		"registered_shards": _shards.size(),
+		"roster_players": _player_shard_map.size(),
+		"shard_ids": _shards.keys(),
 	}

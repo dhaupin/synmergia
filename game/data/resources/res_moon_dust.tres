@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="Item" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/item.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "res_moon_dust"
+display_name = "Moonsilver Dust"
+description = "Fine silver-grey grit gathered from the moon's regolith bands. It clings to cloth, catches lamplight, and braids well into a strand at the jeweler's bench."
+icon_path = "res://icons/resources/ore_silver.png"
+item_category = 4
+rarity = 2
+equip_slot = 0
+stack_size = 100
+sell_price = 24
+buy_price = 60
+required_level = 0

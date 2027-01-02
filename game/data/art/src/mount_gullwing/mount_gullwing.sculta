@@ -1,0 +1,56 @@
+# mount_gullwing.sculta -- "Gullwing": the cliff gull.
+#
+# Built for the Synmergia model registry (labs/prd-models.md):
+#   res://data/models/mounts/mount_gullwing.glb   runtime asset (Y-up)
+#   res://data/models/mounts/mount_gullwing.tres  ModelData record
+#
+# A pale sea gull of the Haven cliffs: two taloned legs, a light hide body, a
+# tall leather saddle tree over a moss pad, wide swept wings with teal tip
+# vanes and one purple crystal at the breast.
+#
+# THE SEAT FRAME (catalog law): the saddle pad top is z = 1.35 m, the rider's
+# hip line once the body rides SADDLE_LIFT above the walk surface. Sculta is
+# Z-up; the GLB export maps (x, y, z) -> Godot (x, z, -y), so the HEAD at
+# sculta +Y faces Godot -Z = the body's forward with no yaw at mount time.
+# Pivot: base centre (z = 0, talons flat).
+#
+# Eval:
+#   sculta eval --scene --critique --json -o mount_gullwing.glb \
+#     --render mount_gullwing.png --size 512 mount_gullwing.sculta
+
+# --- two talon legs ------------------------------------------------------
+talon_r = box(0.18, 0.22, 0.09) | bevel(top_rim, 0.02) | mat("gull_stone", color=(0.40, 0.42, 0.42), roughness=0.9) | align(z, min, 0.0) | move(0.14, 0.0, 0.0)
+shin_r = cyl(0.060, 0.41, segs=10) | mat("gull_hide", color=(0.72, 0.74, 0.74), roughness=0.85) | align(z, min, 0.09) | move(0.14, 0.0, 0.0)
+band_r = cyl(0.072, 0.05, segs=10) | mat("gull_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.50) | move(0.14, 0.0, 0.0)
+thigh_r = cone(0.100, 0.080, 0.20, segs=10) | mat("gull_hide", color=(0.72, 0.74, 0.74), roughness=0.85) | align(z, min, 0.55) | move(0.14, 0.0, 0.0)
+talon_l = box(0.18, 0.22, 0.09) | bevel(top_rim, 0.02) | mat("gull_stone", color=(0.40, 0.42, 0.42), roughness=0.9) | align(z, min, 0.0) | move(-0.14, 0.0, 0.0)
+shin_l = cyl(0.060, 0.41, segs=10) | mat("gull_hide", color=(0.72, 0.74, 0.74), roughness=0.85) | align(z, min, 0.09) | move(-0.14, 0.0, 0.0)
+band_l = cyl(0.072, 0.05, segs=10) | mat("gull_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.50) | move(-0.14, 0.0, 0.0)
+thigh_l = cone(0.100, 0.080, 0.20, segs=10) | mat("gull_hide", color=(0.72, 0.74, 0.74), roughness=0.85) | align(z, min, 0.55) | move(-0.14, 0.0, 0.0)
+
+# --- body (0.75 -> 1.05), breast, moss pad, saddle tree, pad ------------
+body = box(0.42, 0.80, 0.30) | bevel(vertical, 0.07) | mat("gull_hide", color=(0.78, 0.80, 0.80), roughness=0.85) | align(z, min, 0.75)
+breast = box(0.34, 0.16, 0.24) | bevel(vertical, 0.04) | mat("gull_hide", color=(0.72, 0.74, 0.74), roughness=0.85) | align(z, min, 0.79) | move(0.0, 0.48, 0.0)
+back = box(0.32, 0.50, 0.06) | bevel(top_rim, 0.02) | mat("gull_moss", color=(0.22, 0.34, 0.16), roughness=0.95) | align(z, min, 1.05)
+tree = box(0.40, 0.46, 0.11) | bevel(vertical, 0.03) | mat("gull_leather", color=(0.26, 0.19, 0.13), roughness=0.9) | align(z, min, 1.11)
+saddle = box(0.44, 0.50, 0.10) | bevel(top_rim, 0.03) | mat("gull_leather", color=(0.24, 0.17, 0.12), roughness=0.9) | align(z, min, 1.22)
+seat = box(0.38, 0.44, 0.03) | mat("gull_leather", color=(0.20, 0.14, 0.10), roughness=0.88) | align(z, min, 1.32)
+
+# --- neck, head, beak, eyes, breast crystal ----------------------------
+neck = box(0.20, 0.20, 0.26) | bevel(vertical, 0.04) | mat("gull_hide", color=(0.72, 0.74, 0.74), roughness=0.85) | align(z, min, 0.95) | move(0.0, 0.66, 0.0)
+head = box(0.20, 0.26, 0.18) | bevel(vertical, 0.04) | mat("gull_hide", color=(0.78, 0.80, 0.80), roughness=0.85) | align(z, min, 1.03) | move(0.0, 0.89, 0.0)
+beak = cone(0.05, 0.008, 0.18, segs=6) | rot(-90.0, 0.0, 0.0) | mat("gull_bone", color=(0.86, 0.70, 0.34), roughness=0.6) | align(y, min, 1.02) | align(z, center, 1.10)
+eye_r = box(0.02, 0.05, 0.04) | mat("gull_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 1.09) | move(0.11, 0.90, 0.0)
+eye_l = box(0.02, 0.05, 0.04) | mat("gull_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 1.09) | move(-0.11, 0.90, 0.0)
+gem = cyl(0.04, 0.12, segs=6) | mat("gull_crystal", color=(0.40, 0.20, 0.70), emissive=(0.55, 0.30, 0.90), roughness=0.2) | align(z, min, 1.03) | move(0.0, 0.48, 0.0)
+
+# --- wide wings: inner membrane + teal tip vane ------------------------
+wing_r = extrude2d([(0.21, 0.36), (0.72, 0.10), (0.72, -0.30), (0.21, -0.40)], 0.92, 0.96, plane="xy") | mat("gull_wing", color=(0.80, 0.82, 0.82), roughness=0.9)
+tip_r = extrude2d([(0.72, 0.10), (0.98, 0.02), (1.04, -0.26), (0.72, -0.30)], 0.92, 0.96, plane="xy") | mat("gull_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35)
+wing_l = extrude2d([(-0.21, 0.36), (-0.72, 0.10), (-0.72, -0.30), (-0.21, -0.40)], 0.92, 0.96, plane="xy") | mat("gull_wing", color=(0.80, 0.82, 0.82), roughness=0.9)
+tip_l = extrude2d([(-0.72, 0.10), (-0.98, 0.02), (-1.04, -0.26), (-0.72, -0.30)], 0.92, 0.96, plane="xy") | mat("gull_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35)
+
+# --- tail fan (butts the body rear face at y = -0.40) ------------------
+tail = extrude2d([(-0.18, -0.40), (0.18, -0.40), (0.12, -0.78), (-0.12, -0.78)], 0.88, 0.92, plane="xy") | mat("gull_wing", color=(0.80, 0.82, 0.82), roughness=0.9)
+
+pivot("base")

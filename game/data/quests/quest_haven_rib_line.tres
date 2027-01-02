@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_haven_rib_line"
+display_name = "A Word at the Forge"
+description = "Tamsin keeps the rib line of Haven and wants a straight answer from the smithy before she trusts a new hand with the hull. Ask the Village Smithy what the rib seam needs."
+quest_type = 1
+difficulty = 0
+giver_npc_id = "npc_haven_hull_keeper"
+turn_in_npc_id = "npc_haven_hull_keeper"
+next_quest_id = "quest_haven_rib_timber"
+previous_quest_id = ""
+min_level = 1
+max_level = 10
+objectives = [{"id": "ask_smithy", "type": 5, "target": "npc_blacksmith_village", "record_id": "npc_blacksmith_village", "count": 1, "description": "Ask the Village Smithy about the rib seam"}]
+rewards = [{"type": "gold", "id": "", "quantity": 25}, {"type": "experience", "id": "", "quantity": 40}]
+gold_reward = 25
+xp_reward = 40
+completion_reaction = "The smithy's answer is plain enough. Now the rib seam needs timber."
+icon_path = "res://icons/quests/intro_core_npcs.png"
+map_marker = "talk"

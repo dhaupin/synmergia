@@ -55,10 +55,29 @@ That runs Jekyll, then freestruct with `--strict`. The docs deploy lane also run
 
 | Workflow | What it verifies |
 |---|---|
-| `godot-ci.yml` | The default Godot regression set on PRs to `staging`/`main` and staging pushes |
-| `web-ci.yml` | Web validation, the PCK export, and the client build path |
+| `godot-ci.yml` | The Godot gate on PRs and pushes to `cairn`/`staging`/`main`: smoke plus the sets your diff touches, measured against the branch you are targeting, in groups of at most 100 tests |
+| `web-ci.yml` | Web shell gates, the PCK export, and (when the diff can move it) the full wasm export |
 | `docs-ci.yml` | Relative Markdown links across the repository |
 | `docs.yml` | Jekyll, freestruct, pagefind, and the GitHub Pages artifact |
+| `task-ids.yml` | Every branch and PR carries a task key |
+| `ci-nightly.yml` | The heavy tier on a schedule and on demand: the whole suite including `[world-slow]` and `[perf]`, every mesh-soak rung, and the full wasm export |
+| `pr-gate-rescue.yml` | Runs the Godot gate for a PR whose events GitHub suppressed (issue #198) |
+
+**The one check to require is `Godot Tests`.** `godot-ci.yml` ends in a `gate`
+job with exactly that name: it depends on the plan, every test group and the
+mesh soak, and it passes only when all of them passed (a skipped group counts
+as pass; a failure never does). The per-group names (`godot (g1)` ... `godot
+(gN)`) are sized by the diff and must NOT be required -- a 341-test PR posts
+`g1..g4` and an 831-test one posts `g1..g8`, so a required `g5` would hold that
+merge at "Expected" forever. For the same reason the `pull_request` trigger is
+not path-filtered: a skipped workflow posts no check at all. A PR that touches
+only docs still runs smoke, which is ~2 minutes and proves the tree boots.
+
+A PR's gate is the fast half by design: it finishes in single-digit minutes and
+the slow work (the mesh soak, the wasm export, the slow and perf sets) runs
+nightly instead. See
+[`labs/reports/T162-SYN-8FVFD_CI_SPEED.md`](https://github.com/dhaupin/synmergia/blob/cairn/labs/reports/T162-SYN-8FVFD_CI_SPEED.md)
+for the measurements and for what a PR can no longer catch.
 
 The default Godot set is green on current staging. The full `--all` set still
 includes environment-only legs (agent driver, full boot, and the web/UI probes)

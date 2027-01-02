@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="MailPostData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/mail_post_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "mail_post_haven"
+display_name = "Haven Letter Post"
+zone_id = "zone_village_center"
+world_offset = Vector3(8, 0, 6)
+delivery_id = "post_haven_starter"
+sender_name = "Haven Quartermaster"
+subject = "A Welcome Parcel"
+letter = "Take these for the road. The forge, the herbalist and the quartermaster are all a short walk from the post."
+parcel = [{
+"item_id": "potion_health_small",
+"quantity": 2
+}, {
+"item_id": "res_timber",
+"quantity": 2
+}]
+cash = 25
+requires_quest = ""

@@ -1,0 +1,88 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "taiga_stela_trapper_talk"
+npc_id = "npc_taiga_stela_trapper"
+display_name = "Torv, the Stela Trapper"
+nodes = [
+    {
+        "speaker": "Stela Trapper",
+        "text": "Cold cuts clean and the pines hide more than they show. Speak your business before the light goes.",
+        "choices": [
+            {"text": "What is the Frostpine Stela?", "next_node": 1},
+            {"text": "Farewell.", "next_node": -1},
+            {"text": "Have you work on the trap line?", "next_node": 2}
+        ]
+    },
+    {
+        "speaker": "Stela Trapper",
+        "text": "The Frostpine Stela is a tall carved stone standing alone on the cold blue-green taiga shoulder of the Home Ring, where the pines grow thin against the snow. It was raised when the snowline was lower, and it still marks the old boundary between the taiga and the tundra. Trappers and woodcutters work the lower stands, and whoever passes in the first snow keeps its footing ringed with pebbles clear.",
+        "place_id": "zone_biome_taiga_stela",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Stela Trapper",
+        "text": "Shrike owls are taking my coneys and my trap bait. Three fewer in the lower stands and the trap line will hold through the first snow.",
+        "choices": [
+            {"text": "I will cull the shrike owls.", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_stela_owl_count"}},
+            {"text": "The owls are down.", "next_node": 4, "action_type": 2, "action_data": {"quest_id": "quest_stela_owl_count"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Stela Trapper",
+        "text": "Torv's Winter Book by the stela records the owls. They roost in the thin pines where the boughs still show needles. Look up before you step.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Stela Trapper",
+        "text": "The trap line is quiet again. The lower stands will keep their catch. The cold has split my trap stakes until the old frames give. Two lengths of fresh timber would re-set the line before the snow.",
+        "choices": [
+            {"text": "I will gather the timber.", "next_node": 5, "action_type": 1, "action_data": {"quest_id": "quest_stela_trap_timber"}},
+            {"text": "I have the timber.", "next_node": 6, "action_type": 2, "action_data": {"quest_id": "quest_stela_trap_timber"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Stela Trapper",
+        "text": "The timber is stacked beside the stela, where the wind keeps it dry and the pines grow thin enough to work.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Stela Trapper",
+        "text": "The new line runs smooth. The traps will take a catch before the light goes. The lower stands must hear that the line holds before the snow closes the pass. Carry my word down the taiga road to Edda, the Woodcutter, and tell her the pebble ring still stands.",
+        "choices": [
+            {"text": "I will carry your word to Edda.", "next_node": 7, "action_type": 1, "action_data": {"quest_id": "quest_stela_snowline_word"}},
+            {"text": "Edda has the word.", "next_node": 8, "action_type": 2, "action_data": {"quest_id": "quest_stela_snowline_word"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Stela Trapper",
+        "text": "Edda keeps the woodcutter camp at Gloamwood Meadow, past the pines where the road drops toward the forest.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Stela Trapper",
+        "text": "Edda has the word now, and the Alliance will hear the snowline stands. Torv will say a stranger kept the Frostpine Stela whole.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

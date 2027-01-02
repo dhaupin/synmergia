@@ -1,7 +1,8 @@
 ## probe_biome_landmark -- round 15 gate for the procedural biome landmarks
-## (entities/biome_landmark.gd + the globe's biome_landmark content family).
+## (entities/biome_landmark.gd + the globe's biome_landmark content family),
+## extended in round 19 to the seven placed named world landmarks.
 ##
-##   B1  each of the five kinds builds under a parent: Node3D with its
+##   B1  each of the declared kinds builds under a parent: Node3D with its
 ##       BiomeLandmark_ root name, >= 8 dress pieces (fold WEIGHT), the dress
 ##       folded per material (only MergedDressN outputs carry names; the
 ##       leaves below the fold threshold stay auto-named), every mesh node
@@ -13,9 +14,9 @@
 ##   B5  the primitives stay inside the structure (no zero-size part);
 ##   W1  unknown kinds return null and add no child; kind_for_landmark
 ##       refuses foreign ids and unknown slugs;
-##   W2  the separable placement door builds ONLY known main-world
-##       landmark_biome_ rows (dictionary rows and LandmarkData rows),
-##       skipping other worlds, foreign ids and unknown slugs;
+##   W2  the separable placement door builds ONLY known main-world rows
+##       (biome and named landmarks, dictionary and LandmarkData rows),
+##       skipping other worlds, dropped bands and unknown slugs;
 ##   W3  the globe declares biome_landmark in its content manifest.
 ## Run: godot --headless --path . --script res://tests/probe_biome_landmark.gd
 extends SceneTree
@@ -33,6 +34,14 @@ const DIRS := {
 	"taiga_stela": Vector3(-0.6, 0.35, 0.72),
 	"savanna_totem": Vector3(-0.55, 0.15, 0.82),
 	"tundra_cairn": Vector3(0, 1, 0),
+	"swamp_causeway": Vector3(0.927186, 0.363125, -0.092008),
+	"haven_shore": Vector3(1, 0, 0),
+	"gloamwood_meadow": Vector3(0.9471, 0.1312, 0.2931),
+	"gull_island": Vector3(0.866, 0, 0.5),
+	"high_tarn": Vector3(0.2811, 0.2610, 0.9235),
+	"sundered_strait": Vector3(-0.2545, 0.7634, 0.5937),
+	"novo_concord": Vector3(0.9988, 0.0488, 0),
+	"nexus_central": Vector3(0.9988, 0.04898, 0),
 }
 
 var _pass: int = 0
@@ -64,6 +73,8 @@ func _run() -> void:
 	await process_frame
 
 	for kind in BL.KINDS:
+		await _leg_kind(BL, host, str(kind))
+	for kind in BL.NAMED_KINDS:
 		await _leg_kind(BL, host, str(kind))
 	await _leg_refusals(BL, host)
 	await _leg_placement(BL, host)
@@ -116,11 +127,39 @@ func _leg_kind(BL: GDScript, host: Node3D, kind: String) -> void:
 	_check("B1 %s only fold outputs carry names; loose leaves stay auto-named (%d odd)" % [kind, odd_named], odd_named == 0)
 	_check("B1 %s every mesh part reads a kind palette material (%d off)" % [kind, off_palette], off_palette == 0)
 	_check("B1 %s palette has >= 2 distinct albedo colours (got %d)" % [kind, colours.size()], colours.size() >= 2)
+	if kind == "badlands_arch":
+		# ROUND 32: arch stone reads as stone: one procedural sandstone shader
+		# covers the columns/spans, and chipped base + capital pieces exist.
+		var stone_n: int = 0
+		var chip_n: int = 0
+		for m in meshes:
+			var smi: MeshInstance3D = m
+			if smi.material_override == BL._BAD_STONE:
+				stone_n += 1
+			if int(smi.get_meta("merged_from", 0)) > 0:
+				chip_n += 1
+		var sh: Shader = load("res://data/shaders/badlands_stone.gdshader") as Shader
+		var ssrc: String = FileAccess.get_file_as_string("res://data/shaders/badlands_stone.gdshader")
+		var bsrc: String = FileAccess.get_file_as_string("res://entities/biome_landmark.gd")
+		_check("B1 badlands stone uses one procedural sand shader (stone nodes %d, shader %s, continuous strata/grain/base, bump relief, no colour-band materials)" % [stone_n, str(sh != null)],
+			stone_n >= 1 and sh != null and ssrc.contains("v_pos") and ssrc.contains("_s_fbm") and ssrc.contains("base_w")
+			and ssrc.contains("u_relief") and ssrc.contains("bump_n")
+			and BL.palette(kind).has(BL._BAD_STONE) and chip_n >= 1)
+		_check("B1 badlands rock lofts carry rugged strata, cap ledges and vertical fractures",
+			bsrc.contains("layer_scale") and bsrc.contains("cap") and bsrc.contains("crack_a0") and bsrc.contains("fracture"))
+		var chips: int = 0
+		for c in node.get_children():
+			if c is MeshInstance3D and str(c.name).begins_with("MergedDress"):
+				chips += 1
+		_check("B1 badlands arch has chipped base/capital geometry folded into the stone draw (%d stone folds)" % chips, chips >= 1)
 
 	var box: AABB = _mesh_aabb(node)
 	_check("B2 %s radial height in 6..14 m (got %.2f m)" % [kind, box.size.y], box.size.y >= 6.0 and box.size.y <= 14.0)
-	_check("B2 %s base stands within 0.5 m of the seat (local base y %.2f)" % [kind, box.position.y],
-		absf(box.position.y) <= 0.5)
+	# ROUND 31: bases now root INTO the ground (skirt / pilings below the
+	# seat plane), so the local base may sit up to 2 m below the seat while
+	# the structure top still rises from it.
+	_check("B2 %s base stands at or rooted below the seat (local base y %.2f)" % [kind, box.position.y],
+		box.position.y <= 0.5 and box.position.y >= -2.0)
 	_check("B3 %s node sits at dir * (R + lift + ground_h) (err %.3f m)" % [kind, node.global_position.distance_to(seat)],
 		node.global_position.distance_to(seat) < 0.05)
 	var tilt: float = rad_to_deg(node.global_transform.basis.y.normalized().angle_to(dir))
@@ -171,7 +210,10 @@ func _leg_refusals(BL: GDScript, host: Node3D) -> void:
 	_check("W1 zero dir returns null", zero == null)
 	_check("W1 kind_for_landmark maps a known id", BL.kind_for_landmark("landmark_biome_badlands_arch") == "badlands_arch")
 	_check("W1 kind_for_landmark refuses an unknown slug", BL.kind_for_landmark("landmark_biome_lava_falls") == "")
-	_check("W1 kind_for_landmark refuses a foreign id", BL.kind_for_landmark("landmark_haven_shore") == "")
+	_check("W1 kind_for_landmark maps a named landmark", BL.kind_for_landmark("landmark_haven_shore") == "haven_shore")
+	_check("W1 kind_for_landmark refuses the dropped Home Ring band", BL.kind_for_landmark("landmark_home_ring") == "")
+	_check("W1 kind_for_landmark refuses the dropped world-level Deep Root", BL.kind_for_landmark("landmark_deep_root") == "")
+	_check("W1 kind_for_landmark refuses a foreign id", BL.kind_for_landmark("landmark_does_not_exist") == "")
 
 
 func _leg_placement(BL: GDScript, host: Node3D) -> void:
@@ -190,6 +232,9 @@ func _leg_placement(BL: GDScript, host: Node3D) -> void:
 		{"id": "landmark_biome_lava_falls", "world_id": "main", "dir": Vector3(0.2, 0.2, 0.95)},
 		{"id": "landmark_biome_jungle_shrine", "world_id": "underworld", "dir": Vector3(0.2, 0.3, 0.9)},
 		{"id": "landmark_haven_shore", "world_id": "main", "dir": Vector3(1, 0, 0)},
+		{"id": "landmark_gull_island", "world_id": "main", "dir": Vector3(0.866, 0, 0.5)},
+		{"id": "landmark_home_ring", "world_id": "main", "dir": Vector3.ZERO},
+		{"id": "landmark_deep_root", "world_id": "underworld", "dir": Vector3.ZERO},
 	]
 	var flat: float = 2.0
 	var ground_h_at: Callable = func(_d: Vector3) -> float: return flat
@@ -198,9 +243,9 @@ func _leg_placement(BL: GDScript, host: Node3D) -> void:
 	await process_frame
 	var keys: Array = built.keys()
 	keys.sort()
-	var expected: Array = ["landmark_biome_badlands_arch", "landmark_biome_taiga_stela", "landmark_biome_tundra_cairn"]
-	_check("W2 only the three known main-world rows build (got %s)" % str(keys), keys == expected)
-	_check("W2 the shelf holds exactly three structures (got %d)" % shelf.get_child_count(), shelf.get_child_count() == 3)
+	var expected: Array = ["landmark_biome_badlands_arch", "landmark_biome_taiga_stela", "landmark_biome_tundra_cairn", "landmark_gull_island", "landmark_haven_shore"]
+	_check("W2 only the known main-world rows build (got %s)" % str(keys), keys == expected)
+	_check("W2 the shelf holds exactly five structures (got %d)" % shelf.get_child_count(), shelf.get_child_count() == 5)
 	var seat_ok := true
 	for id in expected:
 		var n: Node3D = built.get(id)
@@ -216,7 +261,7 @@ func _leg_placement(BL: GDScript, host: Node3D) -> void:
 			seat_ok = false
 	_check("W2 each built node is named by its landmark id and seated at R + lift + ground_h", seat_ok)
 	var none: Dictionary = BL.place_landmarks(shelf, [], PLANET_R, LIFT, ground_h_at)
-	_check("W2 an empty atlas builds nothing", none.is_empty() and shelf.get_child_count() == 3)
+	_check("W2 an empty atlas builds nothing", none.is_empty() and shelf.get_child_count() == 5)
 	shelf.queue_free()
 	await process_frame
 

@@ -53,6 +53,8 @@ var _skills: Dictionary = {}
 ## skillbar. The directory is the family; this is that family, read once.
 var _general_skills: Dictionary = {}
 var _items: Dictionary = {}
+## Wings' derived ownership rows, keyed by the record id (see get_glider_item).
+var _glider_items: Dictionary = {}
 
 # Item subcategories
 var _weapons: Dictionary = {}
@@ -87,6 +89,10 @@ var _layer_profiles: Dictionary = {}
 ## id -> CalibrationTier (data/calibration/, the alignment substrate).
 var _calibration: Dictionary = {}
 var _signs: Dictionary = {}
+var _lore_sources: Dictionary = {}
+var _notice_boards: Dictionary = {}
+var _mail_posts: Dictionary = {}
+var _reputation_sources: Dictionary = {}
 var _acts: Dictionary = {}
 var _roads: Dictionary = {}
 var _mysteries: Dictionary = {}
@@ -182,6 +188,10 @@ func _load_category(cat: String) -> void:
 		"skills":
 			load_skills()
 			_cat_loaded["recipes"] = true
+		"containers":
+			load_containers()
+		"quality":
+			load_quality()
 		_:
 			call("load_" + cat)
 
@@ -891,6 +901,9 @@ func load_currencies() -> void:
 ## door; no second registry to drift).
 func load_mounts() -> void:
 	_mounts = _scan_category("mounts")
+	# A record can change between loads (a data edit, a test reseed); the
+	# derived rows are a cache of it, never a source.
+	_glider_items.clear()
 	GameLog.info("DataService: Loaded %d mounts (incl. gliders)" % _mounts.size())
 
 ## Load ward gates from data/gates/ (the hard gate registry).
@@ -1101,6 +1114,11 @@ func get_item(id: String) -> Item:
 	_ensure(["items"])
 	if _items.has(id):
 		return _items.get(id)
+	# A wing has ONE record (its GliderData); the ownership row the equipment
+	# lane holds is DERIVED from it here, so a glider is never authored twice.
+	var wing := get_glider_item(id)
+	if wing != null:
+		return wing
 	# Handle dynamically-generated SkillBook IDs (book_<skill_id>_<tier>)
 	if id.begins_with("book_"):
 		return _create_skill_book_from_id(id)
@@ -1156,6 +1174,39 @@ func get_currency(id: String) -> CurrencyData:
 func get_all_currencies() -> Array:
 	_ensure(["currencies"])
 	return _currencies.values()
+
+## The OWNERSHIP row for a wing: the item a player buys, carries and wears in
+## the GLIDER slot, built from the wing's own record. Cached, because it is a
+## catalog resource like any other -- callers duplicate it, as they do every
+## item. A non-glider id answers null (this is not a second item catalog).
+func get_glider_item(id: String) -> Item:
+	if _glider_items.has(id):
+		return _glider_items.get(id)
+	_ensure(["mounts"])
+	# Read the catalog directly: get_mount WARNs on a miss, and every ordinary
+	# item lookup that is not a wing would become a warning.
+	if not _mounts.has(id):
+		return null
+	var record = _mounts.get(id)
+	if record == null or not record.has_method("is_glider") or not record.is_glider():
+		return null
+	var wing: Item = Item.new()
+	wing.id = str(record.id)
+	wing.display_name = str(record.display_name)
+	wing.description = str(record.description)
+	wing.icon_path = str(record.icon_path)
+	wing.item_category = Item.ItemCategory.MISC
+	wing.equip_slot = Item.EquipSlot.GLIDER
+	wing.glider_id = str(record.id)
+	wing.required_level = int(record.required_level)
+	wing.soulbound = bool(record.soulbound)
+	wing.stack_size = 1
+	wing.unique = true
+	wing.buy_price = int(record.cost)
+	wing.sell_price = int(record.cost * 0.5)
+	_glider_items[id] = wing
+	return wing
+
 
 func get_mount(id: String) -> MountData:
 	_ensure(["mounts"])
@@ -1232,6 +1283,70 @@ func get_sign(id: String) -> SignProfile:
 func get_signs() -> Dictionary:
 	_ensure(["signs"])
 	return _signs
+
+
+## Load notice boards from data/notice_boards/ (round 24 world lane).
+func load_notice_boards() -> void:
+	_notice_boards = _scan_category("notice_boards")
+	GameLog.info("DataService: Loaded %d notice boards" % _notice_boards.size())
+
+func get_notice_board(id: String) -> Resource:
+	_ensure(["notice_boards"])
+	if _notice_boards.has(id):
+		return _notice_boards.get(id)
+	GameLog.warn("DataService: Notice board not found: " + id)
+	return null
+
+func get_all_notice_boards() -> Array:
+	_ensure(["notice_boards"])
+	return _notice_boards.values()
+
+## Load hub letter posts from data/mail_posts/ (round 27 world lane).
+func load_mail_posts() -> void:
+	_mail_posts = _scan_category("mail_posts")
+	GameLog.info("DataService: Loaded %d mail posts" % _mail_posts.size())
+
+func get_mail_post(id: String) -> Resource:
+	_ensure(["mail_posts"])
+	if _mail_posts.has(id):
+		return _mail_posts.get(id)
+	return null
+
+func get_all_mail_posts() -> Array:
+	_ensure(["mail_posts"])
+	return _mail_posts.values()
+
+## Load readable lore sources from data/lore_sources/ (round 24 world lane).
+func load_lore_sources() -> void:
+	_lore_sources = _scan_category("lore_sources")
+	GameLog.info("DataService: Loaded %d lore sources" % _lore_sources.size())
+
+func get_lore_source(id: String) -> Resource:
+	_ensure(["lore_sources"])
+	if _lore_sources.has(id):
+		return _lore_sources.get(id)
+	GameLog.warn("DataService: Lore source not found: " + id)
+	return null
+
+func get_all_lore_sources() -> Array:
+	_ensure(["lore_sources"])
+	return _lore_sources.values()
+
+## Load reputation sources from data/reputation_sources/ (round 25 world lane).
+func load_reputation_sources() -> void:
+	_reputation_sources = _scan_category("reputation_sources")
+	GameLog.info("DataService: Loaded %d reputation sources" % _reputation_sources.size())
+
+func get_reputation_source(id: String) -> Resource:
+	_ensure(["reputation_sources"])
+	if _reputation_sources.has(id):
+		return _reputation_sources.get(id)
+	GameLog.warn("DataService: Reputation source not found: " + id)
+	return null
+
+func get_all_reputation_sources() -> Array:
+	_ensure(["reputation_sources"])
+	return _reputation_sources.values()
 
 func get_act(id: String) -> ActProfile:
 	_ensure(["acts"])
@@ -1529,6 +1644,23 @@ func get_lore_detail(place_id: String) -> String:
 	if text == "":
 		return ""
 	return text.substr(0, 1).to_lower() + text.substr(1)
+
+## A short spoken clause naming one true detail of a place for a callback line
+## (T151): the place's own lore overview, trimmed so a speaker can name it
+## beside the place title without quoting the whole row. Empty when the place
+## has no lore row.
+func get_place_detail(place_id: String) -> String:
+	var detail := get_lore_detail(place_id)
+	if detail == "":
+		return ""
+	var best := -1
+	for sep in [", where ", " where ", ", cut ", ", its ", ", fed ", ", widened ", ", kept ", ", held ", ", loud ", " that ", " and ", ", "]:
+		var cut := detail.find(sep)
+		if cut >= 18 and (best < 0 or cut < best):
+			best = cut
+	if best > 0:
+		detail = detail.substr(0, best)
+	return detail.strip_edges().trim_suffix(",").trim_suffix(".").strip_edges()
 
 ## Every authored lore row in authored record order, as normalized copies.
 func get_all_lore() -> Array:

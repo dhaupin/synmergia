@@ -332,6 +332,78 @@ that won't set COOP/COEP cannot serve the threaded client.
 
 ---
 
+## 4b. The staging build (a playable client per promote)
+
+**Link: https://staging.synmergia.pages.dev/** -- the Cloudflare Pages branch alias of the
+`staging` branch. `main` is the production deployment of the same project and
+`staging` is a PREVIEW deployment of it, so this needs no second site.
+
+**Trigger.** `web-ci.yml` publishes on every push to `staging` (a promote PR
+merging into it, or a direct push). The step `Publish pack to R2 (push to main
+or staging)` exports the pack and uploads it, with the streamed families, under
+a prefix in the `synmergia-client` bucket:
+
+```
+synmergia-client/game.pck            <- production (bare keys)
+synmergia-client/staging/game.pck        <- staging
+synmergia-client/staging/terrain/*  synmergia-client/staging/audio/*  synmergia-client/staging/models/*
+```
+
+`functions/game/r2-key.js` decides which object a request may read. Production
+reads the bare key. A preview host reads `staging/<key>` first, and only the
+engine binary, terrain, audio and models fall back to the shared object. **The
+pack never reads the bare key on a preview**: a mis-published `game.pck` cannot
+leak into a preview by accident. When a preview has no binding at all (the free
+tier), it proxies the same path to production -- see below.
+
+**How it updates.** Reload the page. A staging host always revalidates the pack
+(`public, max-age=0, must-revalidate`) because staging publishes no hash: a
+hash commit-back on `staging` would leave it one commit ahead of `main` and break
+`staging-ff-sync.yml`. `main` keeps its content-addressed `?v=<sha256>` URL and
+its one-year immutable entry, unchanged.
+
+**No dashboard step: a preview proxies to production.** Cloudflare Pages' free
+tier binds R2 to the PRODUCTION environment only -- preview-environment bindings
+and secrets are not available -- so `staging.synmergia.pages.dev` runs these
+Functions with `env.R2_GAME_WASM` undefined and cannot read the bucket at all.
+A second Pages project would need a hand-made project (the lanes have no
+Cloudflare credentials), so the preview takes the smaller door: it fetches the
+SAME path from the production deployment and streams it back
+(`proxyToProduction` in `functions/game/r2-key.js`).
+
+- The browser still talks to its own origin, so there is no CORS and no shell
+  change; the hop is server-to-server.
+- All five streamed families take that door (pack, engine binary, terrain,
+  audio, models), so a preview is a complete client, not a shell with holes.
+- `X-Synmergia-Pack-Source: production-proxy` says the body came from
+  production. When a plan binds R2 on Preview, `staging/<key>` wins and the
+  proxy is never reached -- no code change needed then.
+- The pack still never reads the shared bucket's bare key on a preview: a
+  mis-published `game.pck` cannot leak into a preview by accident.
+
+What a visitor gets, measured against this host:
+
+| request | before | after |
+|---|---|---|
+| `GET /game/game.pck` | `404` | `200`, ~36 MB, `x-synmergia-pack-source: production-proxy` |
+| `GET /game/game.wasm` | `503` R2_GAME_WASM binding missing | `200`, ~39 MB, the production engine |
+| `GET /game/terrain?tile=grass` | `404` | `200`, the production tile |
+
+The content a preview shows is therefore the newest PROMOTED build (production's),
+not the branch's own pack: a promote is what publishes `staging/game.pck`, and
+until the branch is promoted there is nothing else to show. Verify:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' https://staging.synmergia.pages.dev/game/game.pck
+curl -s -I https://staging.synmergia.pages.dev/game/game.pck | grep -i x-synmergia-pack-source
+# expect 200 and: x-synmergia-pack-source: production-proxy
+```
+
+`scripts/web_probe/test_staging_pack.mjs` pins both directions offline: staging
+reads the staging key, production reads its own, and the pack does not fall back.
+
+---
+
 ## 5. Rate limiting / QoS against gate brute-force
 
 **Cost decision (2026-10-19): the Cloudflare WAF rate-limiting

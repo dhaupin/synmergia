@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_stela_boundary_walk"
+display_name = "Word up the White Road"
+description = "Sella sends word up the old boundary path to the Pale Cairn. She asks you to climb past the stela to the tundra plateau and see the waymarker stands."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_stela_provisioner"
+turn_in_npc_id = "npc_stela_provisioner"
+next_quest_id = "quest_stela_tea_check"
+previous_quest_id = "quest_stela_tar_sample"
+min_level = 1
+max_level = 100
+required_quests = ["quest_stela_tar_sample"]
+objectives = [{"id": "climb_to_pale_cairn", "type": 4, "target": "zone_biome_tundra_cairn", "record_id": "zone_biome_tundra_cairn", "count": 1, "description": "Climb the boundary road to the Pale Cairn"}]
+rewards = [{"type": "gold", "id": "", "quantity": 70}, {"type": "experience", "id": "", "quantity": 160}]
+gold_reward = 70
+xp_reward = 160
+completion_reaction = "The Pale Cairn stands clear above the treeline. The boundary road is kept."
+icon_path = "res://icons/quests/herb.png"
+map_marker = "explore"

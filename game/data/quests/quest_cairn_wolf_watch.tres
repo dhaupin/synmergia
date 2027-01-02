@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_cairn_wolf_watch"
+display_name = "Wolves at the Cairn"
+description = "Wolves have come up from the treeline to worry the Pale Cairn stones and the offerings left beneath them. Sela, the Cairn Keeper, asks for two of them to be driven back from the plateau."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_tundra_cairn_keeper"
+turn_in_npc_id = "npc_tundra_cairn_keeper"
+next_quest_id = "quest_cairn_timber_brace"
+previous_quest_id = ""
+min_level = 1
+max_level = 10
+objectives = [{"id": "clear_wolves", "type": 0, "target": "wolf", "record_id": "wolf", "count": 2, "description": "Drive off 2 wolves from the Pale Cairn plateau"}]
+rewards = [{"type": "gold", "id": "", "quantity": 60}, {"type": "experience", "id": "", "quantity": 150}]
+gold_reward = 60
+xp_reward = 150
+completion_reaction = "The wolves are gone and the plateau is quiet."
+icon_path = "res://icons/quests/wolf_hunt.png"
+map_marker = "kill"

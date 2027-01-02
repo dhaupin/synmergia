@@ -16,6 +16,8 @@ nodes = [
             {"text": "You have work?", "next_node": 2},
             {"text": "What happened to the beds?", "next_node": 5},
             {"text": "What is the Bloom?", "next_node": 9},
+            {"text": "What do you know of the Root Camp?", "next_node": 13},
+            {"text": "What grows beneath the Gloamwood?", "next_node": 14},
             {"text": "Farewell.", "next_node": -1}
         ]
     },
@@ -108,6 +110,24 @@ nodes = [
     {
         "speaker": "Herbalist",
         "text": "The Concord Herald will tell you the Bloom is written down. The Deep Warden will tell you it is older than the roots we stand on. I only know it listens when the rain comes warm.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Herbalist",
+        "text": "The Root Camp? A strata-lit shelf deep in the underworld, where the Warden keeps a hearth for travellers the sun never finds. The old keepers cut the camp on the first shelf they could warm, and the hearth has stayed lit through every passing since. I have never taken that road myself -- the roots I know end at the Gloamwood fence -- but I know the Warden's name, and I would trust a fire he keeps.",
+        "place_id": "zone_deep_root_camp",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Herbalist",
+        "text": "The Gloamwood Depths are the dark heart of the forest, where the old roots hollowed out the caverns long ago. Pale fungus shows the path down a root-lined throat of stone, and the vault door the looters pry at was sealed by people who meant it to stay shut. Follow the roots deeper to the sealed chamber, where the vault's keepers are still at their post.",
+        "place_id": "zone_dungeon_forest_depths",
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

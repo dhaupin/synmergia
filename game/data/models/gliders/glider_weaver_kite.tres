@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "glider_weaver_kite"
+display_name = "Weaver's Kite"
+description = "A workbench kite: reed spars, ochre web and three woven weft strips per side. Base at the grip bar, kite face 0.64 m above it, with a streamer trailing behind. A hexagonal plan, not a delta."
+kind = 1
+asset_path = "res://data/models/gliders/glider_weaver_kite.glb"
+scale = 1.0
+source_path = "game/data/art/src/glider_weaver_kite/glider_weaver_kite.sculta"
+attachment_points = {"grip": Vector3(0, 0.02, -0.16)}
+generator = "sculta 0.6.0 (sculta eval --scene --critique)"
+license = "MIT"

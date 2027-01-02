@@ -1,0 +1,113 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "haven_hull_keeper_talk"
+npc_id = "npc_haven_hull_keeper"
+display_name = "Tamsin, the Hull Keeper"
+nodes = [
+    {
+        "speaker": "Haven Hull Keeper",
+        "text": "Mind the step at the rib line. Half this village lives inside a fallen machine limb, and I keep the shutters and amber windows tight against the weather. Ask what you came to ask.",
+        "choices": [
+            {"text": "What is Haven?", "next_node": 1},
+            {"text": "What is the Haven Sandpit?", "next_node": 3},
+            {"text": "Where should I walk next?", "next_node": 2},
+            {"text": "Have you work for a traveller?", "next_node": 4},
+            {"text": "Farewell.", "next_node": -1},
+            {"text": "What sworn work has the Alliance for me?", "next_node": 11}
+        ]
+    },
+    {
+        "speaker": "Haven Hull Keeper",
+        "text": "Haven is a village built inside the colossal fallen limb of an old machine, its metal ribs overgrown with moss and fitted with wooden shutters and amber windows. The limb fell in the age before the Silence, and the first settlers cut their doors into it rather than clear it away, so every house here is part home and part shelter. I tend the rib line and the windows, and from the square you can see two Aether-Conduits glowing teal and laundry strung between the ribs.",
+        "place_id": "zone_village_center",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Haven Hull Keeper",
+        "text": "Where should you walk? I know the rib line and the windows and the lane out to the old road, and that is about the reach of me. The record keeps the rest.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Haven Hull Keeper",
+        "text": "The Haven Sandpit is the training pit beside the Coliseum, widened into a bout ground with rock cover set for two parties to fight around. The pit began as a practice yard for the Coliseum and was widened when the marshals saw how many fighters wanted a fair field without a full duel's stake. The marshals run the pit and keep its shield, and fighters from every species come to test a new party there before they step onto the Coliseum sand.",
+        "place_id": "zone_arena_sandpit",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Haven Hull Keeper",
+        "text": "The rib line is sound, but the seam under the weather windows is not. Ask the Village Smithy what the seam needs; he knows iron better than I do.",
+        "choices": [
+            {"text": "I will ask the Village Smithy.", "next_node": 5, "action_type": 1, "action_data": {"quest_id": "quest_haven_rib_line"}},
+            {"text": "I have spoken with the Smithy.", "next_node": 6, "action_type": 2, "action_data": {"quest_id": "quest_haven_rib_line"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Haven Hull Keeper",
+        "text": "He will be at the forge up the lane. Take a straight answer over a polite one.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Haven Hull Keeper",
+        "text": "Good. The seam still needs four sound lengths of timber before the next rain. Meadowhaven litter sheds it when the hoppers and sows pass through.",
+        "choices": [
+            {"text": "I will gather the timber.", "next_node": 7, "action_type": 1, "action_data": {"quest_id": "quest_haven_rib_timber"}},
+            {"text": "I have the timber.", "next_node": 8, "action_type": 2, "action_data": {"quest_id": "quest_haven_rib_timber"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Haven Hull Keeper",
+        "text": "Four whole lengths. Leave the splintered scraps for the fire.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Haven Hull Keeper",
+        "text": "That timber will hold the rain out. One more thing: wolves have been working the lower rib where the metal meets the grass. Cull three and the seam can be closed.",
+        "choices": [
+            {"text": "I will cull the wolves.", "next_node": 9, "action_type": 1, "action_data": {"quest_id": "quest_haven_rib_watch"}},
+            {"text": "The wolves are dealt with.", "next_node": 10, "action_type": 2, "action_data": {"quest_id": "quest_haven_rib_watch"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Haven Hull Keeper",
+        "text": "They come up from the meadow at dusk. Mind the pack and come back to the rib line when it is done.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Haven Hull Keeper",
+        "text": "Then the lower rib is safe and Haven owes you a warm window. Take this and the Alliance's thanks.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+,
+    {"speaker": "Haven Hull Keeper", "text": "The Human Alliance exists to mend what the old machine left broken: to wake the old network and set it turning for the living again. Sworn work waits for those who stand Trusted with us: iron for the stores, a word with the village banker, and the oath before Maren, the quartermaster. Every point of Alliance standing from this work lowers the Akkan Horde by half, rounded down, never below 0: a 10-point step lowers them 5, the final 20-point step lowers them 10.", "choices": [{"text": "I will take the first sworn task. (Accept: Iron for the Alliance Oath)", "next_node": 13, "action_type": 1, "action_data": {"quest_id": "quest_haven_alliance_ore"}, "faction_id": "faction_human", "min_rank": 1}, {"text": "I will take the next sworn task. (Accept: Seal of the Alliance Stores)", "next_node": 13, "action_type": 1, "action_data": {"quest_id": "quest_haven_alliance_banker"}, "faction_id": "faction_human", "min_rank": 1}, {"text": "I will take the oath. (Accept: The Alliance Oath)", "next_node": 13, "action_type": 1, "action_data": {"quest_id": "quest_haven_alliance_oath"}, "faction_id": "faction_human", "min_rank": 1}, {"text": "The first sworn task is done. (Complete)", "next_node": 14, "action_type": 2, "action_data": {"quest_id": "quest_haven_alliance_ore"}, "faction_id": "faction_human", "min_rank": 1}, {"text": "The next sworn task is done. (Complete)", "next_node": 14, "action_type": 2, "action_data": {"quest_id": "quest_haven_alliance_banker"}, "faction_id": "faction_human", "min_rank": 1}, {"text": "The oath is spoken. (Complete)", "next_node": 14, "action_type": 2, "action_data": {"quest_id": "quest_haven_alliance_oath"}, "faction_id": "faction_human", "min_rank": 1}, {"text": "I am not yet sworn to you.", "next_node": 12, "faction_id": "faction_human", "max_rank": 0}, {"text": "Back.", "next_node": 0}, {"text": "Farewell.", "next_node": -1}]},
+    {"speaker": "Haven Hull Keeper", "text": "Not yet. The Alliance does not hand its sworn work to a stranger. Stand Trusted with the Human Alliance first, and then ask me again.", "choices": [{"text": "Back.", "next_node": 0}, {"text": "Farewell.", "next_node": -1}]},
+    {"speaker": "Haven Hull Keeper", "text": "Then it is sworn. Do what the task asks and bring the proof back to me.", "choices": [{"text": "Back.", "next_node": 0}, {"text": "Farewell.", "next_node": -1}]},
+    {"speaker": "Haven Hull Keeper", "text": "It is recorded in the faction ledger. The quartermaster will see your standing.", "choices": [{"text": "Back.", "next_node": 0}, {"text": "Farewell.", "next_node": -1}]}
+]

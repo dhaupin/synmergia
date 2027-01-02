@@ -20,6 +20,14 @@ var _transfer_stats: Dictionary = {}
 ## DictStore key prefix
 const _kv_prefix := "transfer:"
 
+## The named store this service's rows live in (T0G0F9-SYN-GKV0M).
+## The transfer ledger is what enforces the per-account move limits; a
+## restart that forgets it re-opens every limit.
+## The unnamed "default" store is plain memory on a memory backend, so a row
+## written there died with the client process -- the bag/vault defect one round
+## over.
+const STORE_NAME: String = "transfers"
+
 signal transfer_requested(from_char: String, to_char: String)
 signal transfer_completed(from_char: String, to_char: String, gold: int, items: Array)
 signal transfer_cancelled(from_char: String, to_char: String, reason: String)
@@ -306,8 +314,13 @@ func reset_daily_limits(account_id: String) -> void:
 
 ## == Persistence ============================================================
 
+## The ONE door to this service's rows. Every reader and writer goes through
+## it, so a row can never be written into a different book than it is read from.
+func _store() -> DictStore:
+	return DictStore.new(STORE_NAME)
+
 func _load_state() -> void:
-	var store := DictStore.new()
+	var store := _store()
 	_transfer_stats = {}
 	var loaded: Dictionary = store.load_prefix(_kv_prefix)
 	for key in loaded:
@@ -315,7 +328,7 @@ func _load_state() -> void:
 		_transfer_stats[account_id] = loaded[key]
 
 func _persist_transfer_stats(account_id: String) -> void:
-	var store := DictStore.new()
+	var store := _store()
 	if _transfer_stats.has(account_id):
 		store.set_kv(_kv_prefix + account_id, _transfer_stats[account_id])
 	else:

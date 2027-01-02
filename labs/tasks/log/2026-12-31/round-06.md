@@ -1,0 +1,8 @@
+# Round: the panel surface (2026-12-01)
+
+- **The reported symptom was real: panels had no padding at all.** `create_panel_style()` never set content margins, so every panel's content touched its own border. It now pads by the `lg` token (16) and takes radius/pad as RUNGS (`"lg"/"md"/"sm"/"xs"`), replacing raw ints 8/12/6/4. Tight surfaces (inventory slot, workbench row, action menu, stat cards) say `"sm"`/`"xs"`.
+- **Twelve byte-identical header rows, each with a bare `Button.new()` X.** Replaced by `UIPanel.create_header_row(title)`: `TitleLabel` variation (no per-panel font/colour), spacer, and `create_close_button()` (tooltip + focus style). `inventory_ui` keeps its gold/ledger labels by re-ordering the shared row's X.
+- **`_setup_header()` had NO CALLER in eleven of twelve panels.** Every authored title in them (`Community Voting`, `The Workbench`, `Submit Report`) never rendered -- the panel showed `_display_title()`'s node-name fallback. `_ready` calls it now, before the standard pass.
+- **`TitleLabel` was registered and unused; it is the panel heading now** and carries `accent_gold`, which is what the standard header always painted. One colour, authored once.
+- **Turning high contrast OFF repainted the generic stylebox over the panel**, discarding hand-picked borders (report dialog's warning red). It now removes only its own override (`hc_style` meta).
+- **Gate:** `test_ui_theme` section 3f -- padded box, rung args, accent heading, header-row shape, and a self-tested scan for hand-built `Header` HBoxes in UIPanel subclasses. It caught `report_dialog` (title in the body, X-only header) and `skill_academy`'s stats row named "Header"; both fixed (the report title moved into the row; the stats row renamed `PointsRow`).

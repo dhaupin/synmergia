@@ -24,9 +24,12 @@
 ##      die -- the caller NEVER supplies player identity or amounts.
 ##   5. SERVER-SIDE ACCOUNTING -- the granted sigil figure is read from
 ##      the provider's own catalog, never from the payload.
-##   6. IDEMPOTENCE -- an order completes ONCE; a second webhook for a
-##      consumed order reports "already processed" honestly (no double
-##      grant, no double completion).
+##   6. IDEMPOTENCE -- an order completes ONCE; a REPEAT of the outcome it
+##      already settled into (a processor retry: same purchase_id, same
+##      event) answers that outcome with already_processed=true, so a
+##      retrying processor sees success rather than looping on a refusal.
+##      A DIFFERENT terminal event is a conflict and is refused by name --
+##      a cancel arriving after payment must never be swallowed.
 ## The service-layer grant then re-validates kind/sigils itself, so a
 ## compromised processor truth still cannot inflate the purse.
 ##
@@ -130,7 +133,7 @@ func poll_purchase(purchase_id: String, _player_id: String = "") -> Dictionary:
 		return {"status": "refused", "purchase_id": purchase_id, "reason": "Unknown purchase."}
 	var state := str(order.get("state", "pending"))
 	if state == "completed":
-		return {"status": "complete", "purchase_id": purchase_id}
+		return {"status": "complete", "purchase_id": purchase_id, "sigils": int(order.get("sigils", 0))}
 	if state == "cancelled":
 		return {"status": "cancelled", "purchase_id": purchase_id}
 	return {"status": "pending", "purchase_id": purchase_id}
@@ -187,24 +190,37 @@ func handle_webhook(payload_bytes: PackedByteArray, headers: Dictionary) -> Dict
 	if not is_finite(sent_ts) or sent_ts <= 0.0 or abs(Time.get_unix_time_from_system() - sent_ts) > FRESHNESS_SEC:
 		return {"status": "refused", "reason": "The envelope is stale (or its clock is lying); refusing."}
 
-	# 4. Parse + ORDER BINDING: the payload must name a pending order
-	# this provider opened. The body carries ids only -- never amounts.
+	# 4. Parse + ORDER BINDING: the payload must name an order this
+	# provider itself opened. The body carries ids only -- never amounts.
 	var parsed = JSON.parse_string(payload_bytes.get_string_from_utf8())
 	if parsed is not Dictionary:
 		return {"status": "refused", "reason": "The payload is not a JSON object; refusing."}
 	var payload: Dictionary = parsed
 	var purchase_id := str(payload.get("purchase_id", ""))
 	var order: Dictionary = _orders.get(purchase_id, {})
-	if order.is_empty() or str(order.get("state")) != "pending":
+	if order.is_empty():
 		return {"status": "refused", "reason": "That delivery names no open order on this processor."}
 
-	# 5. Honest disposition of the event type.
+	# 5. Honest disposition of the event type. A settled order is not an open
+	# one, but a REPEAT of the outcome it already settled into is a processor
+	# retry, not an attack: it answers idempotently, so a retrying processor
+	# sees success instead of looping on a refusal. A DIFFERENT terminal event
+	# is a conflict (a cancel after payment must never be swallowed -- the
+	# money would be buried), so only the same outcome is idempotent.
 	var event := str(payload.get("event", "")).to_lower()
+	var state := str(order.get("state", "pending"))
+	if state != "pending":
+		if state == "completed" and event == "checkout.completed":
+			return {"status": "complete", "purchase_id": purchase_id, "already_processed": true, "sigils": int(order.get("sigils", 0))}
+		if state == "cancelled" and (event == "checkout.expired" or event == "checkout.cancelled"):
+			return {"status": "cancelled", "purchase_id": purchase_id, "already_processed": true}
+		return {"status": "refused", "reason": "That delivery conflicts with the order's settled state ('%s'); refusing." % state}
+
 	match event:
 		"checkout.completed":
 			order["state"] = "completed"
 			_persist_order(purchase_id)
-			return {"status": "complete", "purchase_id": purchase_id}
+			return {"status": "complete", "purchase_id": purchase_id, "sigils": int(order.get("sigils", 0))}
 		"checkout.expired", "checkout.cancelled":
 			order["state"] = "cancelled"
 			_persist_order(purchase_id)
@@ -220,7 +236,7 @@ func fulfill_purchase(purchase_id: String) -> Dictionary:
 		return {"status": "refused", "purchase_id": purchase_id, "reason": "Unknown purchase."}
 	order["state"] = "completed"
 	_persist_order(purchase_id)
-	return {"status": "complete", "purchase_id": purchase_id}
+	return {"status": "complete", "purchase_id": purchase_id, "sigils": int(order.get("sigils", 0))}
 
 ## ---------------------------------------------------------------------------
 
@@ -245,13 +261,19 @@ func _hmac_hex(secret: String, bytes: PackedByteArray) -> String:
 	hmac.update(bytes)
 	return hmac.finish().hex_encode()
 
-## Not a cryptographic constant-time compare, but string timing games
-## die at the HMAC anyway -- this keeps the byte-count tell narrow.
+## A branch-free compare over the whole width: every index of the longer
+## buffer is read (a missing byte reads as 0) and the differences are
+## ACCUMULATED, so neither a length mismatch nor an early difference can
+## shorten the loop. (The previous form used `or`, which short-circuits --
+## the loop still ran, but the comparison after the first mismatch did not --
+## and it indexed `[i % max(1, size)]`, which reads past an empty buffer.)
 func _constant_time_equal(a: String, b: String) -> bool:
 	var ab := a.to_utf8_buffer()
 	var bb := b.to_utf8_buffer()
-	var mismatch := ab.size() != bb.size()
+	var diff: int = ab.size() ^ bb.size()
 	var limit: int = max(ab.size(), bb.size())
 	for i in limit:
-		mismatch = mismatch or (ab[i % max(1, ab.size())] != bb[i % max(1, bb.size())])
-	return not mismatch
+		var x: int = ab[i] if i < ab.size() else 0
+		var y: int = bb[i] if i < bb.size() else 0
+		diff |= x ^ y
+	return diff == 0

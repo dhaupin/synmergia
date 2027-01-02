@@ -58,6 +58,12 @@ func water_tint(_dir: Vector3, depth: float) -> Color:
 	return wcol
 
 
+## How murky/organic a standing water body is (0 clear .. 1 bog). The default
+## provider is clear; a climate world overrides it.
+func water_murk(_dir: Vector3) -> float:
+	return 0.0
+
+
 ## The world's authored road (a `TerrainGen.RoadSpec`-shaped value: `path`,
 ## `beds`, `bridges`) the renderer draws as a raised deck ribbon, or null if the
 ## world has no road. Default = none.

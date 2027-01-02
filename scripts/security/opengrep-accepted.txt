@@ -1,0 +1,34 @@
+# Accepted opengrep ERROR findings -- pinned by rule id AND path, with a reason.
+#
+# The gate fails on any ERROR finding not listed here, so this file is the
+# triage record, not a mute button. A line is only honest if the reason says
+# why the finding is not a defect; "too many to fix" is not a reason, and a
+# path that no longer fires should be deleted so the file stays a receipt.
+#
+# Format: <check-id> <path>   (# comment) -- the check id verbatim as opengrep
+# emits it (rule path plus its short name, which is how a rule is pinned).
+#
+# Insecure websocket, 2 hits. Both are the page's own scheme law: an https page
+# gets wss:// (mixed content is refused by the browser), and the GDScript
+# fallback below it is only reachable when the page carries no serverUrl -- on
+# an https page that fallback cannot be used at all. A code change here would
+# make the honest scheme switch worse, so the finding is accepted, not fixed.
+javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket web/config.js
+javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket game/core/autoload/network_manager.gd
+#
+# SQLAlchemy raw query, 1 hit. The statement is built with bound parameters
+# ($1..$n) and only the table/column NAMES are interpolated. The names are the
+# real surface, and they are closed by the relation-name validator in
+# srv/mycelium-bridge/mycelium_backend.py (its own test refuses a traversal).
+python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query srv/mycelium-bridge/mycelium_backend.py
+#
+# Unverified TLS context, 1 hit. A test that talks to a throwaway nginx with a
+# self-signed cert, which is the thing under test; the alternative is shipping a
+# test CA for no gain.
+python.lang.security.unverified-ssl-context.unverified-ssl-context srv/test_nginx_conf.py
+#
+# Dockerfile runs as root, 2 hits. A real hardening item and a behaviour change:
+# the entrypoint writes under /app and the volume permissions were authored for
+# root. Owner decision, tracked in the row; not silently accepted forever.
+dockerfile.security.missing-user.missing-user Dockerfile
+dockerfile.security.missing-user-entrypoint.missing-user-entrypoint Dockerfile

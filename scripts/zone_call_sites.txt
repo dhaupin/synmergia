@@ -58,3 +58,5 @@ ui/components/horde_bar.gd	_zone_name	_zone_id	display-only	the horde banner's l
 ui/components/minimap.gd	_zone_record	zone_id	display-only	the plaque resolves a TRACKED zone id for its words; an unknown or room id answers a label, never a seat
 ui/components/splash_banner.gd	_try_show_initial_zone	zid	display-only	the zone record the intro card paints; a room id answers its own duplicate record's display name, and a null zone only skips the card
 core/services/agent_driver.gd	_verb_go_to	zone_id	zone-only	go_to resolves the mark's BASE zone; a room id is split into room_id before this lookup, and a missing zone refuses by name
+scenes/worlds/globe_world.gd	_spawn_readable_prop	zone_id	zone-only	the authored zone of a notice-board or lore record; a missing or non-main zone simply skips placing that readable prop
+ui/components/lore_ui.gd	_zone_label	zone_id	display-only	the shelf row's zone label; a room or unknown id falls back to its own id text and seats nothing

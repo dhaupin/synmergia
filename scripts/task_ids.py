@@ -8,10 +8,11 @@ before a branch starts:
 
     python3 scripts/task_ids.py next --lane SYN
 
-The scan covers ``labs/TASKS.md``, ``artifacts/``, ``labs/reports/``, and open
-pull request titles, bodies, and changed files. A GitHub scan is required by
-default so draft PRs cannot hide a claimed ID. Pass ``--offline`` only when
-GitHub auth is unavailable.
+The scan covers ``labs/TASKS.md``, ``labs/tasks/`` (the task store that replaced
+the board), ``artifacts/``, ``labs/reports/``, and open pull request titles,
+bodies, and changed files. A GitHub scan is required by default so draft PRs
+cannot hide a claimed ID. Pass ``--offline`` only when GitHub auth is
+unavailable.
 
 ``check`` validates the local tree and exits 1 on duplicate canonical keys,
 missing lane or nonce suffixes, duplicate base keys, or artifacts without a
@@ -19,9 +20,13 @@ TASKS mention. ``check --legacy`` also reports duplicate legacy session IDs
 and round numbers; those IDs stay frozen (the archive points at them), so the
 report is a warning, not an error.
 
-Synmergia convention: a new session section in ``labs/TASKS.md`` carries a
+Synmergia convention: a session section carried a
 ``Task key: T###-SYN-<nonce>`` line. The lane token is ``SYN`` unless a
-promotion proposal says otherwise.
+promotion proposal says otherwise. The board is retired (2026-12-31): new keys
+are minted by ``npx @creadev.org/tasks add --lane SYN``, and this script keeps
+the legacy checks -- an artifact still has to be mentioned somewhere, and the
+frozen session ids still must not collide. A mention is read from the board OR
+from the store, because the prose moved there.
 """
 
 from __future__ import annotations
@@ -42,20 +47,30 @@ TASK_ID = re.compile(r"\bT(\d{3})\b")
 NONCE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 NONCE_LENGTH = 5
 NONCE_PATTERN = r"[0-9A-HJKMNP-TV-Z]{5}"
-TASK_KEY = re.compile(
-    rf"\bT(\d{{3}})-([A-Za-z][A-Za-z0-9]*)(?:-({NONCE_PATTERN}))?\b",
-    re.IGNORECASE,
-)
+# A lane is a PATH, not one token: `SYN` is the lane and `SCALE` is the work
+# inside it, so `T052-SYN-SCALE-EJ2DK` carries both. The segment is a WORD
+# (`[A-Za-z][A-Za-z0-9]*`), never a hex chunk -- a trailing five-character
+# base32 segment is the nonce and `split_key_tail` takes it off.
+LANE_SEGMENT = r"[A-Za-z][A-Za-z0-9]*"
+LANE_PATH_PATTERN = rf"{LANE_SEGMENT}(?:-{LANE_SEGMENT})*"
+NONCE_ONLY = re.compile(rf"^{NONCE_PATTERN}$", re.IGNORECASE)
+TASK_KEY = re.compile(rf"\bT(\d{{3}})-({LANE_PATH_PATTERN})\b", re.IGNORECASE)
 TASK_ROW = re.compile(
-    rf"^\|\s*T(\d{{3}})(?:\s*[-\u2013]\s*([A-Za-z][A-Za-z0-9]*))?"
-    rf"(?:-({NONCE_PATTERN}))?\s*\|",
+    rf"^\|\s*T(\d{{3}})(?:\s*[-\u2013]\s*({LANE_PATH_PATTERN}))?\s*\|",
     re.IGNORECASE,
 )
 TASK_KEY_LINE = re.compile(
-    rf"^\s*(?:[-*]\s*)?Task key:\s*T(\d{{3}})-([A-Za-z][A-Za-z0-9]*)"
-    rf"(?:-({NONCE_PATTERN}))?\b",
+    rf"^\s*(?:[-*]\s*)?Task key:\s*T(\d{{3}})-({LANE_PATH_PATTERN})\b",
     re.IGNORECASE,
 )
+
+
+def split_key_tail(tail: str) -> tuple[str, str | None]:
+    """`SYN-SCALE-EJ2DK` -> ("SYN-SCALE", "EJ2DK"); no trailing nonce, none."""
+    lane, _, last = tail.rpartition("-")
+    if lane and NONCE_ONLY.match(last):
+        return lane, last
+    return tail, None
 NONCE_SUFFIX = re.compile(rf"-{NONCE_PATTERN}$", re.IGNORECASE)
 REPORT_ID = re.compile(r"^T(\d{3})")
 DATA_ID = re.compile(r"(?:^|[_-])t(\d{3})(?:[_.-]|$)", re.IGNORECASE)
@@ -124,6 +139,7 @@ class LocalState:
     artifacts: dict[int, list[str]] = field(default_factory=dict)
     tasks_text: str = ""
     keys: set[str] = field(default_factory=set)
+    mention_text: str = ""
 
 
 @dataclass
@@ -151,11 +167,11 @@ def parse_task_rows(text: str) -> list[TaskRow]:
         if match is None:
             match = TASK_KEY_LINE.match(line)
         if match:
-            nonce = match.group(3)
+            lane, nonce = split_key_tail(match.group(2) or "")
             rows.append(
                 TaskRow(
                     number=int(match.group(1)),
-                    lane=canonical_lane(match.group(2)),
+                    lane=canonical_lane(lane) if lane else None,
                     line=line_number,
                     nonce=nonce.upper() if nonce else None,
                 )
@@ -194,6 +210,23 @@ def _collect_artifact(state: LocalState, path: Path, number: int) -> None:
     state.artifacts.setdefault(number, []).append(path.as_posix())
 
 
+def _mention_text(root: Path, tasks_text: str) -> str:
+    """Everything a T### mention may live in: the board, then the store.
+
+    The board became a pointer on 2026-12-31 and its prose moved into
+    ``labs/tasks/log/``, so a mention has to be read from both. The store's
+    receipts are not read here: a receipt cites a key, it is not the narrative.
+    """
+    parts = [tasks_text]
+    store = root / "labs/tasks"
+    if store.is_dir():
+        for pattern in ("*.md", "log/*.md", "log/*/*.md"):
+            for path in sorted(store.glob(pattern)):
+                if path.is_file():
+                    parts.append(path.read_text(encoding="utf-8"))
+    return "\n".join(parts)
+
+
 def collect_local(
     root: Path = ROOT,
     artifact_dirs: tuple[str, ...] = DEFAULT_ARTIFACT_DIRS,
@@ -201,7 +234,11 @@ def collect_local(
 ) -> LocalState:
     tasks_path = tasks_path or (root / "labs/TASKS.md")
     text = tasks_path.read_text(encoding="utf-8") if tasks_path.exists() else ""
-    state = LocalState(tasks_text=text, rows=parse_task_rows(text))
+    state = LocalState(
+        tasks_text=text,
+        rows=parse_task_rows(text),
+        mention_text=_mention_text(root, text),
+    )
     state.ids.update(int(value) for value in TASK_ID.findall(text))
     state.keys.update(row.key for row in state.rows if row.key)
 
@@ -257,8 +294,9 @@ def collect_github(
         body = pr.get("body") or ""
         text = f"{title}\n{body}"
         scan.ids.update(int(value) for value in TASK_ID.findall(text))
-        for task_number, lane, nonce in TASK_KEY.findall(text):
-            base = f"T{int(task_number):03d}-{canonical_lane(lane)}"
+        for match in TASK_KEY.finditer(text):
+            lane, nonce = split_key_tail(match.group(2))
+            base = f"T{int(match.group(1)):03d}-{canonical_lane(lane)}"
             key = f"{base}-{nonce.upper()}" if nonce else base
             scan.keys[key] = number
         for path in pr.get("files") or []:
@@ -336,7 +374,7 @@ def check_local(
                 f"duplicate task base {base} at lines {lines}; renumber one task"
             )
 
-    mentioned = {int(value) for value in TASK_ID.findall(state.tasks_text)}
+    mentioned = {int(value) for value in TASK_ID.findall(state.mention_text or state.tasks_text)}
     for number, paths in sorted(state.artifacts.items()):
         if number not in mentioned:
             errors.append(
@@ -362,8 +400,9 @@ def check_github(
         body = pr.get("body") or ""
         text = f"{title}\n{body}"
         declared: dict[str, str] = {}
-        for task_number, lane, nonce in TASK_KEY.findall(text):
-            nonce = nonce or None
+        for match in TASK_KEY.finditer(text):
+            lane, nonce = split_key_tail(match.group(2))
+            task_number = match.group(1)
             base = f"T{int(task_number):03d}-{canonical_lane(lane)}"
             if int(task_number) >= nonce_required_from and nonce is None:
                 errors.append(

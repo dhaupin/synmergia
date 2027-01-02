@@ -18,6 +18,17 @@
 > [SECURITY.md](./SECURITY.md) · [CREDITS.md](./CREDITS.md) ·
 > [TRADEMARK.md](./TRADEMARK.md) · [LICENSE](./LICENSE).
 
+> **Repo skills:** the eight how-to packets (art-tooling, models, images,
+> icons, skins, terrain, biome, props) live in
+> [`.agents/skills/`](./.agents/skills/), which is where an agent runtime
+> loads them from -- OpenHands reads `.agents/skills/<name>/SKILL.md` (older
+> builds read `.openhands/skills/`). [`skills/README.md`](./skills/README.md)
+> is only the index. A folder anywhere else is invisible to the loader, and a
+> SYMLINK does not work either: the loader skips a skill path that resolves
+> through one, so a move is `git mv` into `.agents/skills/`, never a link. A
+> running conversation keeps the copy it booted with, so a new or edited skill
+> reaches an agent only when a NEW conversation starts.
+
 ## Recent rounds -- moved to `labs/AGENTS_LOG.md`
 
 This file is a stable reference. The dated round logs that used to sit at the
@@ -42,6 +53,24 @@ Facts from that log that still shape every round:
   rarity, titles and achievements. `UNCOMMON` is retired.
 - **Admin keys are gated:** `WardGateService` + `data/gates/` hold role 0 and
   the Skywarden token, fail-closed on every leg -- keep that gate closed.
+- **A privileged power has THREE keys, and the BODY is the first one.**
+  `core/admin/admin_rank.gd` is the one ladder: **Guide** (a logged-in GM-class
+  body, role 0) < **GM** (+ the keyring's Skywarden in the mount ledger) <
+  **Admin** (+ an OWNER-level account, `GameConfig.Security.OWNER_LEVEL`, which
+  had no constant while `PermissionManager.Level.OWNER` claimed to match it).
+  `AdminRank.of_player` reads the session book through `WardGateService`
+  (`keys_held`), so the rung is a property of the BODY, never of a client
+  claim; `AdminCommands.admit(cmd, level, rank)` is the one door law every
+  command goes through, and the top rung owns the server-level acts
+  (`shutdown`, `invalidate_sessions` are OWNER-level now). The keyring's
+  `opens` list is WIRING, not a comment: `WardGateService.can_enter(pid,
+  "admin_shell")` resolves the gate that names the door, and
+  `admin_toolbar._open_dashboard` asks it before it builds the panel (the gate
+  had NO caller in the game until T0G2JW, and the toolbar's `_get_admin_id`
+  invented `"admin_test"` when nobody was logged in -- now it fails closed).
+  A harness that drives a privileged door must seat a real keyed body
+  (`GameManager.notify_player_entered_world` + the Skywarden), or the door
+  refuses for having no privileged body at all. `test_admin_rank` is the gate.
 - **Crowd control is flags, not labels.** A skill-authored stun/root/slow only
   works because the builders set `can_move`/`can_cast`/`can_attack`; consumers
   gate by duck-type, so a missing flag is an inert buff-bar icon. A slow is a
@@ -97,6 +126,121 @@ Facts from that log that still shape every round:
   construction. Re-deriving `ensure_ascii` escaping and float repr in Rust is a
   second copy of a contract that can only drift. The same shape applies here:
   a native lane may own assembly, never a second serializer.
+- **A player row needs a NAMED store, and a named store needs ONE reader.**
+  `DictStore.new()` with no name is the `"default"` store, which
+  `BackendFactory` registers with PLAIN memory even when every named store is
+  durable -- so a mailbox or a deed written through it dies with the client
+  process, and a "restart" receipt that builds a second service instance in the
+  SAME process proves nothing (same RAM). Mail and housing now name their stores
+  (`STORE_NAME` = `"mail"` / `"housing"`, both in `DURABLE_STORES`), commit their
+  whole row set in ONE `_commit()` (`save_batch`) and read it in ONE
+  `_load_all()` (`get_many`), so a crash cannot split a deed from its receipt.
+  `test_durable_stores` is the gate: a durable name must have a CONSUMER, and no
+  file may write a named service's key prefix through the unnamed store --
+  `DialogService`'s deed reader did exactly that, and the Concord Herald went
+  blind to a held deed the moment housing named its store (on a memory backend
+  the two names only alias by accident). A durability receipt is
+  `game/tests/durable_restart.gd`: the engine runs AGAIN (`--quiet`, its answer
+  written to a file, `SYN_DURABLE=1`, a per-run `SYN_SNAPSHOT_ROOT`) and the
+  second process reads the row back; the same two processes on `"default"` must
+  LOSE it, which is what makes the receipt non-vacuous.
+
+- **The ratchet is a LIST, not a number: 34 files still build an unnamed store,
+  and each one is filed with a reason.** Round T0G06V-SYN-2MJ1T counted every
+  file that builds an unnamed `DictStore` (46 files / 129 sites) and pinned the
+  count. T0G0F9-SYN-GKV0M named the twelve that own a PLAYER's row (quests,
+  achievements, waypoints, skills, reputation, karma, death stats, the vendor
+  once-claimed ledger, chat settings, the transfer ledger, the Chronicle, the
+  sky signs), and
+  `labs/tasks/reports/T0G0F9-SYN-GKV0M_UNNAMED_STORES.md` classifies the 34 that
+  remain into session/scratch rows, world/frame state, and the admin/money rows
+  deferred to their own round. A pin that falls without that list is a number
+  nobody can act on; a row taken for a session cache is worse (see
+  `player_lock_service` -- a durable lock wedges a player after a crash).
+- **A store name is only durable if the BOOT does not wipe it.** Naming
+  `sky_signs` exposed a second defect one layer up: `SignService._maybe_roll_day`
+  treated a first boot (`_current_day == -1`) as a day flip, so it cleared and
+  saved the rumor ledgers one frame after `_load_state()` had loaded them --
+  a durable row that no boot could ever read. The row now carries its sky day
+  (`signs:day`) and only a DIFFERENT day clears. `test_owned_rows_restart` pins
+  both halves: a same-day reboot keeps an insight across two real processes, and
+  a row stamped yesterday is rolled. When you name a store, read the loader's
+  first-boot branch before believing the write.
+- **A session row is a ROW, and a row needs an expiry rule.** `sessions` was the
+  last declared durable name with no consumer: the session lived in the CACHE as
+  `{account, epoch}`, so a reconnect knew WHO but not WHERE or WHEN, and the
+  declared name was a promise nobody kept. `LoginService` now owns it
+  (`STORE_NAME = "sessions"`, one `_store()`), one row per live session keyed
+  `session:<token>` carrying `{token, account, character, shard, zone,
+  minted_at, last_seen, epoch}`. `shard` is read from `ShardManager.shard_id`;
+  `character`/`zone` are stamped by `mark_presence()`, whose one caller is
+  `ZoneManager.player_entered_zone` (the world tells the session, never the
+  reverse). **The expiry rule is one rule with two bounds:** a row is live while
+  `now - last_seen <= SESSION_TTL_SEC` (24 h), `validate_session` is the
+  HEARTBEAT that refreshes it, and `sweep_expired()` deletes what the rule
+  refuses -- at boot, and on every mint, where it also enforces
+  `MAX_SESSION_ROWS` (512) by dropping the OLDEST rows first. A registry with no
+  expiry is a leak; a cap with no sweep is a table that fills with dead rows.
+  Because the store can be scanned, `invalidate_all_tokens` now ERASES every row
+  instead of leaving a retired one to linger until its TTL. `test_session_registry`
+  is the gate (idle row refused AND deleted, cap drops the oldest, heartbeat
+  moves `last_seen`); `test_durable_stores`'s `UNCONSUMED_DURABLE_PIN` is now
+  EMPTY, and `sessions` joined `NAMED_SERVICES` + `STORE_PREFIX`.
+- **A handoff moves OWNERSHIP; the SOCKET is what a routed event must reach.**
+  The handoff law (#544) moved roster ownership and left delivery resolving to
+  the new owner, so a handed-off player's events landed on a shard with no
+  socket for that client: the order probe's handoff case measured **20 of 160
+  events** leaving the client's shard at the seams, while the coordinator's own
+  `dropped=0` stayed true and useless (it delivered to the wrong shard). The
+  fix is a field split, not a new mechanism: the session row's `shard` is the
+  SOCKET shard and does NOT move (the first cut moved it and re-measured the
+  same 140/160), the row gains `owner`/`handed_from` via
+  `LoginService.note_handoff`, and `CoordinatorService.delivery_shard_for` is
+  ONE ladder for one question -- session row -> socket shard learned from the
+  shard's own `roster_add` -> roster owner -- which routing uses. After it:
+  160/160 and 159/159, 0 dups, 0 gaps, 0 reorder across 8 live handoffs.
+  `test_session_follows_handoff` + the probe's `--require-handoff` (a case that
+  cannot pass when no handoff landed) are the gates. Two seams left open and
+  named: the CONNECTION still does not migrate, and with churn on a shard's
+  `player_count` is a socket count while a handoff adjusts the roster count, so
+  the handoff case runs `CHURN=0` until a connection handover reconciles them.
+
+- **A durable store is `user://`, so ask WHO MAY WRITE the row, not how
+  valuable it is.** `DURABLE_STORES` means "snapshot to a file the player owns"
+  (IndexedDB on web, a JSON file on desktop). That is right for a row the
+  player already authored -- a bag, a quest counter, an OPEN CHECKOUT, a
+  completed trade, a guild's land claim -- and wrong for a row that decides
+  what the player MAY do (a role, a ban, a trust score, an embargo) or that
+  arbitrates money against a third party (the provider's order book): naming
+  one puts the decision in the player's own file, where erasing a ban is
+  editing JSON. The authority rows therefore stay UNNAMED, and that is honest
+  -- an unenforceable ban reads as unenforceable, while a durable one is a
+  false receipt a cheater deletes. They need `STORAGE_BACKEND=postgres`, not a
+  snapshot. `test_durable_stores` leg G pins the ten authority files WITH their
+  reason (`AUTHORITY_UNNAMED`), so naming one without a decision reds the gate;
+  `labs/tasks/reports/T167-SYN-12TKW_ADMIN_MONEY_STORES.md` carries the table
+  and the audit path for each (GameLog / the admin notification).
+- **A `complete` states its AMOUNT, and the PROCESSOR owns it.** A payment
+  provider's `"complete"` answer must carry `sigils` -- the figure it
+  authorises -- and `PremiumShopService.poll_purchase` credits the order's
+  quoted figure only when the two AGREE (`payment_provider.gd` is the contract
+  file). Over, under and silent are all refused with the order LEFT OPEN, so a
+  corrected report can settle it and nothing is buried or overpaid; the order
+  row records what the buyer was quoted, and it is not an authority for what
+  gets paid. `test_premium_amount_authority` is the gate (fails-first proven:
+  disabling the check pays the quote on a 50-sigil report).
+  **Round 5 (T0G06V-SYN-2MJ1T) finished the player-owned half of that list.**
+  `InventoryService` and `VaultService` were the two services whose rows a
+  player notices first, and both still built `DictStore.new()` -- so
+  `DURABLE_STORES` carried `"inventories"`, `"vaults"` and `"equipment"` with
+  no consumer at all (three of the round-4 pins). Each now declares a
+  `STORE_NAME` and one `_store()`, and `"equipment"` is RETIRED rather than
+  wired: equipment is a field of the inventory row, so a store of its own
+  could only hold a second copy. `test_owned_rows_restart` is the two-process
+  receipt (bag 4321, vault 777, read back by a second engine run; the same rows
+  on `"default"` lost), and `test_durable_stores` grew the ratchet that makes
+  the rest visible: 46 files still build an unnamed `DictStore`, and that
+  number may fall but not grow.
 
 ## How an agent plays, in every mode (READ BEFORE SAYING "NOTHING WAS SEEN")
 
@@ -308,6 +452,44 @@ Two more laws learned with it:
   (touch-HUD path), then the camera's `orbit()`, then a raw pivot turn. The
   old synthetic mouse-motion path was a silent no-op: an agent could move
   but never turn.
+- **A camera seat is a property of the STATE, and it is rewritten every
+  frame.** `GlobeWorldPlayer._place_camera_pivot` asks
+  `camera_seat_for_state()` -- mounted > gliding > walking -- instead of a
+  branch moving the seat once. Two defects were both one-way state: the
+  glide branch of the tick RETURNS before the tick's own camera pass (so
+  the pivot kept whatever frame it had when the wing opened -- the look
+  orbit froze mid-air and no seat law could reach a gliding body), and the
+  mount branch never put the walk seat back (a dismounted rider kept the
+  beast's framing for good). A seat law that only ever applies is half a
+  law; write the state selector and let the tick re-seat. Only a camera the
+  rig BUILT is re-seated (`rig_seat`, stamped on the first frame it sits on
+  the walk seat) -- a world scene that places its own camera keeps it.
+- **A worn visual's size is a CAMERA input, not just a model fact.** A sewn
+  glider spans 6.2-7.0 m and rides at the crown (2.32 m), so the walk seat
+  (0, 2.2, 4.5) put the eye INSIDE the wing plane: the span round's own
+  receipt showed sailcloth edge to edge with the horizon behind it. The
+  glide seat is `(0, 3.9, 9.5)`; `test_hero_framing` asserts it clears the
+  worn wing's MEASURED top (1.30 m on a stand-in body), not a constant.
+- **A source-scanning gate must anchor on its own marker.** `probe_riding`
+  located the tick's saddle gate with `gp_src.find("if is_mounted():")` --
+  the FIRST match in the file. A new `camera_seat_for_state()` asking the
+  same question 900 lines earlier moved the window off the tick, and a
+  correct change went red. It anchors on the gate's own
+  `# THE MOUNTED FRAME INTEGRATES` comment now, with the tab-exact
+  assertions unchanged and the negative control re-proven. A generic
+  literal is not an anchor; the marker you wrote for the gate is.
+
+**A day-granular salt is pinned by any receipt that grades it.** `PropStream`
+salts its decorative families (grass, tufts, trees, stones) with the UTC day
+number (`_decor_salt`), so an unpinned count flips red at midnight on a date
+nobody touched: on 2027-01-01 `test_meadow_rocks_t146` (the spawn-lake kelp
+rolled 0) and `probe_scatter_ground_law` went red with no code change at all.
+A receipt that grades a salted family calls `layer.pin_decor_salt()` after
+`configure()` -- the ONE owner of the pin (`PropStream.pin_decor_salt`); the
+anchored detail kinds derive from the world seed and need no pin. Swept the
+other 49 layer-building and world-look files under `SYN_DECOR_SALT=0` and `=1`
+(a temporary seam in `PropStream.configure`, since removed): every verdict was
+identical, so those two were the only offenders.
 
 ## The game OS: services + schemas, canonicalized (READ THIS BEFORE A SYSTEM)
 
@@ -684,6 +866,20 @@ next to a styled one. The audit and the migration ladder live in
   bodies: the town roster is authored in metres on the 20 km sphere, so on a
   100 m globe it lands ~600 m out and measures 82-140 deg off a radial it does
   not stand on. Stage a body where the world really seats it.
+  Round 125 RETIRED THE BENCH: `data/worlds/world_bench.tres` (a DEV_ONLY 100 m
+  record) was a probe stage, not a world, and it is deleted. A 100 m stage is a
+  FIXTURE a test authors for itself (`test_village_frames` installs its own
+  paving; `test_keyboard_loop` boots the unnamed natural shell), and content
+  probes boot the SHIPPED record (`probe_starter_village` -> `world_main` at
+  20 km, 82 checks, the capitol quarters really build). Two laws came with it:
+  **a global position is not a radius at planet scale** -- the floating origin
+  translates `world_root`, so measure from `planet_center`
+  (`house.global_position - pc`), which the bench probe only got away with
+  because the 100 m shift was zero; and **a leaf's declaration moves with its
+  record** -- the bench left `gen-relations.mjs`, `relations.json`,
+  `leaf_manifest.json` and the `godot_data.json` mirror, and the codex counts
+  (records 1731, edges 7165, orphans/leaves 107) with their shas were re-pinned
+  in the same change.
   Round 120 also settled WHERE a planet frame comes from: presence, never value.
   The old laws treated `planet_center == Vector3.ZERO` as "no planet frame", so
   on a globe whose centre IS the origin (the 1200 m moon, the 100 m bench) every
@@ -754,6 +950,21 @@ next to a styled one. The audit and the migration ladder live in
   `SPAWN_CENTER`, capitol rows ride `capitol_plaza_dir()`), because reading only
   one centre called eight correct bodies wrong.
 
+- **A worn visual is SEATED by measurement, and a body carries meshes that
+  are not its body.** `GliderVisual.GRIP_ABOVE_FEET_M` (1.70) assumes the
+  body's node origin IS its feet -- true of the stand-in a staged probe builds,
+  false of the hero, whose origin is its WAIST (feet -1.00, crown +0.675), so
+  the worn wing floated **1.65 m over its head** in the world while every staged
+  receipt stayed green. `seat_on_body` now measures the crown off the body's own
+  `ModelRoot`; the first cut unioned EVERY mesh under the body and measured
+  `SkySigns` **2.2 km** up the node tree, which put the wing out of frame
+  entirely. Measure the model, never the node; and read a child's transform by
+  walking `transform` up the chain, because a node added this frame has no
+  propagated `global_transform` yet. `test_glider_visual` pins the measured
+  crown, the sky-mesh control and the no-mesh fallback; `probe_glider_glide`
+  is the in-world receipt (the hero lifted along its own radial, `GliderState`
+  deploying through the body's own gate, shot through the player's camera).
+
 - **Do not satisfy a law by deleting the thing it guards.** The bandit's
   `wep_iron_wristguard` asked level 6 on a level-5 body, and the fix swapped the
   item for arm guards: the wear law went quiet, but the bandit stopped carrying
@@ -763,6 +974,20 @@ next to a styled one. The audit and the migration ladder live in
   of the two is wrong -- and if the law is right, change the number, not the
   content it exists to protect.
 
+- **An A/B pixel receipt must FREEZE the clock, and a probe that measures must
+  state a verdict.** `probe_kelp_bed_frames` rendered two frames and printed
+  nothing, so the vacuous guard refused it (#513) -- and once it did measure, the
+  metric was still wrong: the water shader animates off `TIME`, so the ON and OFF
+  frames differed by **4.8%** of samples with every effect uniform PINNED to a
+  constant (it was measuring the ripple). `Engine.time_scale = 0.0` freezes the
+  shader clock, a same-state pair then reads **0.0% / 0.00**, and the real effect
+  measures **1.5% / 3.42**; a pinned switch reads zero and the leg reds. A
+  headless `DisplayServer` never emits `frame_post_draw`, so the pixel half is
+  skipped by `_has_renderer()` and the structural half (constants live, every
+  bound uniform DECLARED -- an undeclared one makes `set_shader_parameter` a
+  no-op -- and the texture loads) is the whole verdict there. The probe states
+  which half it ran instead of claiming a pass for pixels it never drew.
+
 - **A plate is stamped by the BODY, and restamped on the signal.**
   `FloatingName.player_text` existed with NO caller, so the world never drew a
   player nameplate at all -- a title and its colour could only live in a pane.
@@ -770,6 +995,76 @@ next to a styled one. The audit and the migration ladder live in
   function, so the two can never disagree) and connects the title signals to the
   same handler, guarded by `is_connected` and idempotent through `ensure`. A
   world feature needs a caller on the body, not only a law in a helper.
+
+- **A pose bakes ONE stance; the saddle is DATA, so the stance is a
+  MODIFIER.** `ride_sit` holds a single astride pose, and its thigh angles
+  fit the 0.44 m back it was authored against -- on a 0.66 m plains runner
+  both legs sat INSIDE the barrel (a frame showed only a sliver of blue and
+  no foot). `ModelData.seat_width_m` (measured off each mount mesh: the x
+  span of the widest band inside the seat line, monotone hips-to-knee) is
+  the mount's own number, and `SeatSplay` (`core/rig/seat_splay.gd`) is the
+  modifier that reads it: each thigh joint moves by HALF the width
+  difference, about the leg's own fore-aft axis, so the knees land on the
+  flank the record was measured at (0.664 m measured for a 0.660 m authored
+  width). A `SkeletonModifier3D` writes the pose SKINNING uses, which is
+  `get_bone_global_pose_no_override()` -- `get_bone_global_pose()` answers
+  the pose BEFORE the modifier, so a measurement that reads it reports every
+  splay as no change. The width is a stance, never a seat: the pelvis stays
+  on the pad (asserted with the splay on). `test_ride_seat` S5/S6 pin the
+  span and the pad; `probe_mount_frames` shoots side/behind frames per mount
+  as a baked-vs-authored pair.
+
+- **A WING is owned by the BAG, and its record is the flight law.**
+  A glider used to be a constant (`GlobePlayer.glider_id` was a literal), so
+  six authored wings were unreachable: no slot to wear one in, no door to
+  buy one, and no number that made one fly differently from another. Three
+  pieces, each in its one home:
+  - `Item.EquipSlot.GLIDER` (appended, value 31 -- appending keeps every old
+    value; `test_equipment_vocabulary` pins the ladder) and
+    `Item.glider_id`, the id of the wing's record. `EquipmentLaw` refuses a
+    non-wing in the lane as a SUSPICIOUS `glider_identity`, the same shape
+    BREATHER and TABLET already had.
+  - `GliderData` (`extends MountData`) owns `span_m`, `lift_m` (MEASURED off
+    the GLB -- `test_glider_equip` re-measures every mesh and fails a record
+    that disagrees, negative control included) and `sink_mps` /
+    `level_speed_mps` / `dive_speed_mps`. `GliderState.stamp_wing` puts those
+    on the machine the body flies; 0.0 means "the shipped constant", so an
+    unequipped body glides exactly as the mechanic always has.
+  - The OWNERSHIP row is DERIVED (`DataService.get_glider_item`), never
+    authored a second time, and the stable's existing `purchase_mount` hands
+    a glider record to the BAG instead of the ride ledger (arming an empty
+    slot, refunding a duplicate) -- one door, no new UI. `StarterKitService.
+    ensure_wing` gives a wingless bag the starter wing and leaves an
+    UNEQUIPPED wing alone (a choice, not a gap).
+  A glider is a MOUNT record and a WING item at once, and that is deliberate:
+  `is_glider()` on the record decides which door it leaves by, and no record
+  is written twice. The glide camera seat is derived from the same span
+  (`GlobePlayer.glide_camera_seat`), anchored so the widest wing reproduces
+  the receipted `(0, 3.9, 9.5)` exactly.
+  Two consequences worth keeping: the stable's shop asks ONE question
+  (`RideService.owns_record`, ledger OR bag) -- asking only the ledger left a
+  bought wing's "Buy" row lit forever -- and a CRAFTED wing resolves as an
+  item first (`DataService.get_item` falls back to the glider catalog), so it
+  lands in the bag while a crafted beast still rides the ledger. The body
+  reads the equipped wing FRESH on every wear (`_worn_glider_id`), so an
+  unequip cannot leave the last wing in charge of the machine.
+- **A wing's identity is its PLAN, and six wings need six plans.** The six
+  gliders shipped ONE delta scaled to each record's span (aspect 2.75 on all
+  six), so a Drift Kite and a Storm Spine wore the same wing; the icons hid it
+  behind an emblem. `scripts/gen_glider_bodies.py` holds each wing's plan as
+  DATA and emits one Sculta-Pipe source per body -- wide slow kite (2.54),
+  narrow spined blade (4.67), bare ribs with torn salvage (2.85), a gull elbow
+  with a raised tip (the tallest body, 0.960 m), a forked swallow (3.40), a
+  hexagonal kite face (2.29) -- and `test_glider_equip` leg A refuses a family
+  that is one plan scaled: the signature is (aspect, triangle count, projected
+  cover), because a scaled copy keeps all three while a ratio alone does not
+  separate two real plans (the gull and the reclaimer read 3.120 vs 3.113).
+  The record's `span_m`/`lift_m` stay MEASURED facts and move with the body.
+  The sculta laws that cost: a member that merely touches `x = 0` makes
+  `mirror(x)` a shifted-tool boolean (start it 8 cm ACROSS), a grazing or
+  coplanar union is a non-manifold refusal, crossing bare members cannot be one
+  union, and a GLB part is a NODE with its own translation -- read the vertex
+  buffers raw and every wing reports "lift 0.510 m" (the harness's height).
 
 ## READ FIRST
 
@@ -797,21 +1092,206 @@ repo. If you only read one section of this file, read these:
 
 ---
 
-## Task keys (new work)
+## Three gate laws the ban-source round settled
 
-New work uses a portable key: `T<number>-SYN-<nonce>`, where the nonce is five
-Crockford Base32 characters (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`). The main
-thread allocates it before a branch starts:
+Learned while taking #482, #499 and #500 from red to green (2027-01-01). Each
+one cost a round to see; each is cheap to obey.
 
-```bash
-python3 scripts/task_ids.py next --lane SYN
+### A budget ceiling is trimmed first, and never raised to swallow a screen
+
+`test_autoload_audit` pins the autoload preload closure to a line count. When a
+round grows it, the order is: **trim** (move a UI screen, a server-only store or
+a rare-path script to first-use `load()` -- the T097 move), and only then move
+the ceiling to the MEASURED cost, with the number and the round written above
+the constant. A ceiling raised "to leave room" is the defect the ceiling exists
+to catch, because the next round then fits inside the slack instead of being
+noticed. Two rounds in a row moved it this way: 129,000 -> 129,100 for the
+cross-shard handoff law (#548, a base red that blocked every open PR), then
+129,700 inside the ban-source branch for the ban authority. The margin stays
+small on purpose; a screen tree slipping into boot costs thousands of lines,
+not tens.
+
+Corollary, and the reason #548 was needed at all: **a merged round that leaves
+a gate red leaves it red for every PR behind it.** `cairn` was failing
+`test_autoload_audit` and `[stale-index]` at the same time, and each looked like
+the next lane's regression. Measure the gate on a clean `cairn` checkout BEFORE
+believing a PR broke it.
+
+### One authority row may be NAMED, and the name costs a receipt
+
+`test_durable_stores` law G keeps authority rows (roles, bans, trust scores,
+embargoes, an order book) in the UNNAMED store on purpose: a durable store is a
+`user://` snapshot, and a file the player owns must not hold the row that
+decides what the player may do. Naming one is a security decision, and the gate
+says exactly how to take it: **delete the `AUTHORITY_UNNAMED` pin AND write the
+receipt (who may write the row) first.**
+
+The ban ledger (`core/utils/app_firewall.gd`, store `"bans"`) is the one row
+that has taken it, on this asymmetry: a ban only REFUSES a privilege, never
+grants one; the authoritative server reads the row before a join and at the
+identity door, so the server's store is what decides; and a client carries the
+same autoload, so a corrupted client copy can lock a player OUT of their own
+client but never IN to a server. An RBAC bucket, a trust score or a provider's
+order book has no such server-side re-derivation, which is why they stay
+pinned. The receipt lives in the law's own doc block and in
+`labs/reports/T162-SYN-8KHHK_SECURITY_BAN_SOURCE.md`.
+
+Two rules follow. A gate that refuses authored data is asking WHICH of the two
+is wrong -- never rename the store or move the number just to silence it. And a
+pin is only deleted together with its receipt; a bare deletion is the thing the
+pin was guarding against.
+
+### A profile's stub must answer the door the real service refuses on
+
+`NetworkManager.start_server` refuses to start a server whose firewall cannot
+prove its ban ledger is readable (`AppFirewall.ledger_refusal()`), because a
+server that cannot read a ban admits banned players. The scale harness keeps an
+inert `srv/scale_shard/stub_app_firewall.gd` on the transport path, and that
+stub did not implement the door, so **every mesh shard refused to start**:
+
+```
+Refusing to start the server: the ban ledger has no readiness door (AppFirewall.ledger_refusal)
+SHARD REFUSED: NetworkManager.start_server(42692) returned false
 ```
 
-The worker receives the key in its launch prompt and stops if it is missing;
-it never picks its own. Put the full key in the branch slug, the PR title, the
-commit subject, the report or receipt filename, and the `Task key:` line of
-the new `labs/TASKS.md` session section. `python3 scripts/task_ids.py check`
-is the gate (`.github/workflows/task-ids.yml` runs it on every push and PR).
+The fix is not to weaken the refusal. A stub answers the door and says what its
+profile IS ("this profile runs the transport path only, no ledger, loopback
+peers"), and the profile that must be real is pinned by
+`scripts/check_mesh_prod_profile.py` (`REAL_AUTOLOADS` keeps `AdapterRegistry`,
+`BackendFactory` and `AppFirewall` real: `autoloads=115 real=7 hooks=6`). The
+same law applies to every stub: when a real service grows a gate, the stub that
+replaces it needs the gate's answer, or the profile using the stub dies at the
+door rather than at the feature.
+
+## The task store has ONE honest door: `scripts/tasks_gate.sh`
+
+`npx @creadev.org/tasks@0.5.0 <verb>` executes NOTHING and exits 0. The package
+decides whether to run by matching `process.argv[1]` against `/cli\.(js|ts)$/`,
+and npm installs the bin as a symlink named `creadev-tasks`, so every `npx`
+spelling -- `check`, `index`, `fmt` -- is a silent no-op that reports success.
+`scripts/tasks_gate.sh` resolves the real `dist/cli.js`, refuses to report a
+pass unless `--version` answers `0.5.0`, then runs `check labs/tasks --strict`.
+
+The same trap ate two things in one round: a "strict gate PASS" that was the
+no-op, and an `index` that never rewrote `labs/tasks/README.md` (CI's `check`
+job then reds on `[stale-index]`). `fmt` is the same no-op through `npx` and
+works through the resolved CLI -- but neither is the door the gate uses now.
+
+**The gate regenerates the index itself.** `labs/tasks/README.md` is DERIVED
+from the rows, so `scripts/tasks_gate.sh` runs `node "$CLI" index labs/tasks`
+before `check --strict`: a lane that adds a row and forgets the index can no
+longer turn `cairn` red for the next lane (three consecutive merges did exactly
+that). When the regeneration changed something the gate says so -- commit the
+file with your row -- and when the ROWS are the problem (a bad status, a
+duplicate key) it prints the CLI's own error and exits 2 rather than blaming
+the index. To write it yourself:
+
+```bash
+CLI=$(npm exec --yes --package=@creadev.org/tasks@0.5.0 -- \
+  sh -c 'readlink -f "$(command -v creadev-tasks)"' | tail -n 1)
+node "$CLI" index labs/tasks && sh scripts/tasks_gate.sh
+```
+
+## Task keys (new work)
+
+Work lives in the task store at `labs/tasks/` -- one lane file
+(`labs/tasks/SYN.md`), one row per task, session notes in
+`labs/tasks/log/<date>/<round>.md`. A row is claimed with
+`creadev-tasks next labs/tasks --claim <tag>` (see "Claiming work" below). The board that used to be `labs/TASKS.md` is
+retired (2026-12-31) and is a pointer now; its prose moved into the log
+verbatim.
+
+**A round is a FILE, not an append.** The log used to be one append-per-date
+file, so every lane that finished a round appended at the same end-of-file line
+and git could never merge two of them -- one round conflicted four times in a
+day (`labs/prd-task-logs.md`). Now:
+
+```
+labs/tasks/log/
+  2027-01-01.md              <- GENERATED index of the day (do not edit)
+  2027-01-01/
+    T0G2MM-SYN-TVBTF.md      <- one round, written once, by one branch
+    2027-01-01b.md
+```
+
+`scripts/tasks_log.py append --key T0G2XX-SYN-SCALE-ABCDE --title "..."` writes
+the round file from stdin and regenerates the day index; `index --all`
+regenerates every day index (the gate runs it, and a stale one is repaired
+rather than merged by hand); `split --date D` is the one-shot conversion the
+dated files went through. A round file is never appended to, so two branches
+cannot touch the same bytes -- the conflict is gone by construction, not by
+discipline. `creadev-tasks log` still writes the OLD path and must not be used
+until appstruct ships `log --lane` (dhaupin/appstruct#138).
+
+**A key can carry the WORK lane as a tag.** `T0G2XX-SYN-SCALE-ABCDE` is lane
+`SYN`, tag `SCALE`, nonce `ABCDE`: the same shape the CLI already parses
+(`LANE_PATH_RE`), with the tag a WORD and never a hex chunk. The tag is the
+same word the title leads with (`SCALE:`, `ART:`, `SECURITY:`, `EXP:`,
+`ENG:`, `UX:`), so a reader and a filter agree. The store's own check still
+refuses a tagged key in its lane file as `wrong-lane` on the pinned CLI
+(0.5.0/0.5.1); `dhaupin/appstruct` carries the rule that a key's lane may be its
+file's lane plus a declared tag, and rows switch to the tagged form when that
+release lands.
+
+Mint the key with the CLI, never by hand and never with a number. The `npx`
+spelling below is the SILENT NO-OP described above -- resolve the CLI first and
+call it directly, or the mint reports success and writes nothing:
+
+```bash
+CLI=$(npm exec --yes --package=@creadev.org/tasks@0.5.0 -- \
+  sh -c 'readlink -f "$(command -v creadev-tasks)"' | tail -n 1)
+node "$CLI" add --lane SYN --title "one clear goal" --link '#1234'
+```
+
+Keys are the **slot** family (`T0G06Q-SYN-VX2AK`): the token after `T` is a
+minute slot, so two clones cannot mint the same key. `labs/tasks/tasks.config.json`
+sets that family and still reads the serial history (`T###-SYN-<nonce>`).
+
+### Claiming work: `next --claim` is the door, and the row IS the brief
+
+A lane PICKS ITS OWN WORK from the store. Nothing is handed to it in a launch
+prompt, and no brief is written by hand -- the row already carries the goal (its
+title), the context (its links) and the key (its id).
+
+```bash
+creadev-tasks next labs/tasks --claim SYN-SCALE   # what can start now, claimed in one call
+creadev-tasks next labs/tasks                     # just look, claim nothing
+creadev-tasks close <KEY> --link '#565'           # close it with the PR that shipped it
+```
+
+`next` lists the rows that can start NOW (open, prerequisites met) with their
+full titles; `--claim <tag>` writes the owner and moves the row to
+`in_progress` in the same call, so two lanes cannot take one row. `--lane SYN`
+filters to this store's lane, `--limit n` bounds the list, `--json` is for a
+script.
+
+**Four rules, and they are the whole process:**
+
+1. **One row at a time.** Claim one row, finish it, close it, then claim the
+   next. A lane holding three rows is three half-rounds nobody can merge.
+2. **Claim before work.** `next --claim` first, so the board says who is on
+   what before the first edit. A row with no owner is unclaimed work, not work
+   in progress.
+3. **Close with the PR link.** `close <KEY> --link '#565'` when the PR is
+   open. The link is a REF, not a URL (`#565`, `dhaupin/appstruct#141`,
+   `T052-PAY-EJ2DK`): the CLI refuses a full URL by name. A row that ships
+   without its ref is a row nobody can trace back to the change;
+   `set <KEY> --link` adds a second one.
+4. **Run the focused gate sets for the touched files before merging.**
+   `scripts/test_select.sh` maps a diff to the sets that can see it; run those
+   (JOBS=2, one set at a time), plus any gate the change could move. The full
+   sweep is CI's job, not a lane's.
+
+**If a row cannot be started as written, fix the ROW** -- `creadev-tasks set
+<KEY> --title "..."` -- and claim it. A brief written somewhere else is a second
+copy of the board that drifts the moment the row changes.
+
+Put the full key in the branch slug, the PR title, the commit subject, and the
+report or receipt filename under `labs/tasks/reports/` (the graded directory --
+`labs/reports/` holds T001..T162, whose keys are history). `sh scripts/tasks_gate.sh`
+(`npx @creadev.org/tasks@0.5.0 check labs/tasks --strict`) is the gate;
+`.github/workflows/task-ids.yml` runs it, plus `python3 scripts/task_ids.py
+check --legacy`, which keeps the artifact-mention and frozen-session rules.
 Legacy session IDs and round numbers stay valid and frozen; `check --legacy`
 reports the duplicates that predate the keys. The lane token is `SYN` unless a
 promotion proposal says otherwise.
@@ -1792,9 +2272,36 @@ sh ./scripts/godot_test_runner.sh test_foo               # one named test
 
 **Pick the set from the diff, not from habit.** `scripts/test_select.sh`
 maps changed paths to the sets that can see them (`smoke` always included),
-and `godot-ci.yml` uses it: a PR runs smoke + its area, a push to `staging`
-runs `all`. An unclassified path under `game/` selects `all` on purpose --
-guessing narrow on code nobody filed is how a regression ships untested.
+and `godot-ci.yml` uses it: a PR runs smoke + the sets its diff touches. The
+diff is taken against the branch the change is FOR (`pull_request.base.sha`,
+or a push's `before`), never against `staging` -- a `cairn`-based PR measured
+against staging carries every commit cairn has, which selected `all` (831
+tests, ~10 min) for a two-file change on every PR until T162-SYN-8FVFD. The
+matrix is sized from `--count` at <=100 tests per group (max 8), so an area
+set that grows fans out instead of becoming the critical path. An unclassified
+path under `game/` selects `all` on purpose -- guessing narrow on code nobody
+filed is how a regression ships untested. The heavy tier (the mesh soak, the
+full wasm export, `[all-heavy]`) lives in `ci-nightly.yml` on a schedule and
+`workflow_dispatch`; a PR runs the soak or the export only when its diff
+touches what they cover.
+
+**A client cap is measured over ONE FULL PASS, and a sliced tick is not a
+sample.** `mesh_shard.gd` derives the soak's client cap from a measured
+per-client cost. #488 took that cost as the MAX of the full-load tick samples,
+and the 6x100 rung at `db20d6bc` measured `tick_us_per_client_max`
+75/604/129/448/582/276 us/peer: `cap_derived` 512/82/387/111/85/181 against
+`expected=100`, so four healthy shards were called too small while every tick
+p99 stayed at 4100 us with 0/7480 over the 50 ms budget. Patching it to the
+p99 of those samples still failed (600 us/peer) -- because the broadcast
+SLICES under a wall budget, and one slice's fixed overhead divided by the few
+peers it visited projects as a per-peer cost the whole set never pays. The
+sample is now one COMPLETE pass (bundle + broadcast summed over the ticks that
+carried it, over the clients it served), and the cap is the p99 of those
+applied to the budget; `full_passes` says how many were measured. This is the
+question the tick-p99 law cannot answer under slicing: deferring keeps any
+tick short, so a shard whose pass costs 55 ms for 100 clients derives 90 and
+fails there and nowhere else. `test_shard_client_capacity` legs F/G pin the
+wiring and both directions. T0G08Q-SYN-6515B.
 
 **A test nobody registers is a test nobody runs.** `--lint-sets` is the
 coverage gate (plan-only, no Godot, seconds): every runnable test on disk --
@@ -1925,10 +2432,22 @@ test container or use the memory backend as the oracle.
 
 ### The playthrough slices
 
-The `playthrough_{core,shop,progress,social}` slices and their harness were
+The four `playthrough_{core,shop,progress,social}` slices and their harness were
 removed before the world reseed. They booted the real globe and drove live
 input, which cost 20-35 s each and depended on the old spawn content. Cover
 the same laws with focused tests that do not walk the world.
+
+**The vertical slice is a different family, and it is ALIVE** (corrected
+2026-12-30, T0G06V-SYN-VPQ1A): `play_vertical_slice` (917 lines: quests, shop,
+craft, a level-gated door, an instance boss, death and respawn, a class skill),
+`play_world_loop` (the body half: physics, input, a mounted skeleton) and
+`play_dungeon_run` (two live rooms, two wardens, one payment) all run
+**headless** in 25-59 s and live in `[world-slow]` (nightly / on demand), not
+the PR gate. They were pinned as `[untriaged]` with no reason and never ran, so
+two drifts hid there: the vertical slice's door leg compared the hero's ROOM id
+to the destination ZONE id (an instanced dungeon can never match), and the prop
+facade had lost four wrappers and one constant. A playthrough receipt is only a
+receipt if a set runs it -- and a room id is not a zone id.
 
 ### Adapter layer overview
 
@@ -2045,6 +2564,39 @@ var char_class_name := "warrior"  # OK
   stone, use `vant horcrux inspect horcrux/<file>.svg` or read the
   README, never text search.
 
+## Lane working rules -- four, every round, on every box
+
+A lane lost a whole round when its sandbox died mid-way with the work only in
+that sandbox. These are the rules that make that cost a re-clone instead of a
+round. They are not advice; a lane that skips them is the lane that repeats it.
+
+1. **Push before you gate.** Commit and push the branch as soon as the first
+   small piece builds -- BEFORE running a gate, not after it goes green. Run
+   `git ls-remote --heads origin <branch>` first: if the branch is already
+   there you are adding to it, and if it is not, that first push is the thing
+   that survives a dead sandbox. `git push` needs no extra setup (the sandbox
+   provides the credential helper); a hook that fails is a cause to fix, never
+   something to bypass with `--no-verify`.
+2. **One gate set at a time, with limited jobs, and no full sweep.** A lane box
+   runs `JOBS=2 sh scripts/godot_test_runner.sh --set <area>`, one set at a
+   time. Two boots are ~1-1.5 GiB each; the runner's own cap is
+   `min(2 x cores, RAM/1536)`, which is 8 on a 4-core/16 GiB box, and letting
+   it choose is how the box OOMs. The full `--all` sweep is NOT a lane's job:
+   `godot-ci.yml` fans it out and `ci-nightly.yml` owns the heavy tier. A lane
+   runs the sets its diff can move, plus any gate the change could break.
+3. **Never run the same set twice to get a pass.** A red that goes green on a
+   re-run is a bug in the TEST, and re-running it teaches the lane that the
+   gate is noise -- which is how "merged with weaker evidence" starts. Reproduce
+   it deterministically first (a widened window, a shortened timer, a stubbed
+   predicate), fix the test, and record what proved the fix. The two worked
+   examples are in
+   [`labs/reports/T162-SYN-8FVFD_CI_SPEED.md`](./labs/reports/T162-SYN-8FVFD_CI_SPEED.md).
+4. **Stop a command that hangs past a few minutes, and report it.** A blocked
+   foreground command reads to the client as a lost sandbox. Kill it, say what
+   it was doing, and move on. A long run belongs in the background with its
+   output in a file -- `sh scripts/godot_test_runner.sh --set ui > /tmp/ui.log
+   2>&1 &` -- polled, not held open.
+
 ## Session hygiene (the 2026-10-13 disk-full incident — read this)
 
 ### Push to GitHub early and often
@@ -2092,6 +2644,38 @@ the file existed ONLY in the sandbox when the disk filled, and
     workflows from the default branch only. It does not appear in
     `gh workflow list` until it is promoted, which is why it must ride a
     promote PR rather than sit on staging.
+
+### A CI cache may only hold UNTRACKED sidecars (learned 2026-12-30)
+
+- **`godot-ci.yml` caches `game/**/*.import` beside `game/.godot`, and a
+  near-miss restore SHADOWED tracked files.** 25 of those `.import` files are
+  tracked and carry policy (`compress/mode=2`, mipmaps, `normal_map=1`: the 15
+  terrain skins from R4, the 10 grain tiles from T108). The exact cache key is
+  `hashFiles('game/**')`, which any game change busts, so the common path is
+  `restore-keys` -- a PREFIX match that hands back a cache made BEFORE a policy
+  landed. The checkout's files were silently replaced by lossless ones and
+  `--import` then saw them as valid and left them alone, so
+  `test_grain_texture_import` was **green locally, green in a fresh worktree,
+  and red only in CI** (#490).
+- **The fix is a step after the cache restore, in every job that caches:**
+  `git checkout -- '*.import' '*.uid'`. The CHECKOUT is authoritative; the
+  cache may only fill in the untracked sidecars. A re-import follows by itself
+  -- flipping the policy rewrites `dest_files` from `*.s3tc.ctex`/`*.etc2.ctex`
+  to a plain `.ctex`, so the restored `.import` names a dest the stale cache
+  does not have.
+- **Reproduce a CI-only red by clobbering the file, not by re-running.** Copying
+  the pre-policy settings over the 10 grain `.import` produced the same three
+  FAILED lines and the same `bad` lists as CI in one command; `git checkout --`
+  restored them and the same test went 13/0. A gate is honest only if the tree
+  it reads is the tree in git.
+- **A push that touches only docs or workflows does NOT re-trigger
+  `Godot Tests`** (push runs are path-filtered to `game/**`, `scripts/**` and
+  the workflow file itself; `pull_request` is not filtered, but an agent-token
+  synchronize may create no run at all -- see the 2026-12-01 note). After a fix
+  that lives in `.github/workflows/`, dispatch it:
+  `POST /actions/workflows/godot-ci.yml/dispatches {"ref": "<branch>", "inputs": {"sets": "all"}}`
+  -- that run's green check is what makes the PR's required check green on the
+  real head.
 
 ### An agent-opened PR may show NO CI at all (learned 2026-12-01)
 
@@ -2176,11 +2760,103 @@ never be allowed to pile up:
   a runaway logger dies with SIGXFSZ (the test fails visibly, the
   disk survives) instead of eating the workspace.
 - The runner sweeps `syn_*` logs older than a day at startup.
+- **The aggregate is bounded too (`LOG_BUDGET_MB`, default 512).** A
+  per-file cap is not a budget: a sweep writes one file per test, so 858
+  names could hold 858 x 256 MB. At startup the runner now drops the
+  oldest `syn_*` logs until the whole set is under the budget.
 - Probes log per-CHECK, never per-tick/per-frame. A frame-loop
   print inside a headless probe is a disk bomb.
 - Before any multi-hundred-KB file REPLACEMENT, check `df -h`. A
   failed str_replace mid-write once truncated the source file the
   check-out later had to restore.
+### A cross-shard move is ONE law, and the memory bus skips the publisher (2027-01-01)
+
+- **`CoordinatorService.handoff_player(player, from, to, reason)` owns every
+  cross-shard move.** The caller NAMES the source it expects, so a stale
+  caller cannot move a player another shard now owns; the target must be
+  online, because a handoff into a dead shard strands the player. Refusals are
+  named and counted (`empty_ids`, `no_player`, `source_mismatch`, `same_shard`,
+  `target_offline`) and read back through `get_handoff_stats()`. The move is
+  ONE roster row, one count each way, and `player_shard_changed` +
+  `player_handoff` + the HLC-stamped `player_migration` event.
+  `assign_player_to_shard` routes its MOVE case through the same law -- two
+  doors that each do their own counting is how a player ends up owned twice.
+- **A handoff moves ROSTER ownership, not a socket.** The routed stream follows
+  the new owner; the client's connection still belongs to the shard they
+  joined. So a shard can legitimately RECEIVE traffic for a player it no longer
+  owns, and the mesh harness's "no same-source delivery" law only holds on a
+  rung that never hands off. Seat migration is a transport problem, not a
+  roster one.
+- **`MemoryShardBus.publish` skips the PUBLISHER**, so a single-identity test
+  that publishes and polls the same topic reads nothing (`routed=0 dropped=1`
+  -- it looks like a routing bug and is not). Give the test two peer identities
+  (`set_self_id("shard_a")` / `("shard_b")`, both `subscribe(shard_topic(id))`
+  over the shared process store): that is the memory bus's documented shape,
+  and it makes "the route landed on shard_b" a real delivery.
+- **The autoload compile closure ceiling moves with the MEASURED size, and the
+  margin is the point.** The handoff law pushed the closure to 129,044 against
+  a 129,000 ceiling and `test_autoload_audit` reded on cairn itself. Two things
+  happened, in this order: the law was rewritten tight (129,044 -> 128,998 --
+  one-line returns, compact ledger dicts, the "why" in this file and the report
+  rather than the source), and then the ceiling was set to 129,100 with the
+  reason written beside it (#548). The gate exists to catch a UI tree slipping
+  back into boot, not to absorb one, so it may follow a real feature -- but
+  never by enough to swallow a screen: T097's lever for a rare-path script is
+  `load()` at first use, not a bigger number.
+- **A gate that reads an end-of-run sum can pass vacuously.** The roster
+  "counted exactly once" leg summed shard `player_count`s after the shards had
+  unregistered -- 0 == 0. It samples per TICK now (`roster_mismatch_ticks`,
+  `roster_sum_peak` in `mesh_coordinator.gd`), and the load rung proves it on
+  100 clients: `sum_peak=100 == roster_peak=100`, 0 mismatched ticks, 300 live
+  handoffs, 0 refused, 119,990 routed, 0 dropped, memory flat over ten minutes.
+
+### Lane budgets: the numbers a heavy round runs under (measured 2027-01-01)
+
+A round that crashed its sandbox three times has one question to answer
+before it runs anything heavy: what does the box actually have, and what
+does the work actually cost? Measured on the default cloud sandbox
+(4 cores, 15.99 GiB, **no swap**):
+
+| thing | measured |
+|---|---|
+| light full-game boot (`test_ui_theme`) | **267 MiB** peak RSS, ~6 s |
+| heavy playthrough (`play_vertical_slice`) | **1901 MiB** peak RSS, ~61 s |
+| mesh scale rung 6 shards x 100 real clients, 30 s | **927 MiB** total (coordinator 114 + 6 shards 691 + guests 122), tick p99 4.2 ms, 0 dropped |
+| one full `--all` sweep at the runner's old default width | 8 concurrent boots x 1901 MiB = **14.9 GiB** |
+
+So the scale harness is NOT what kills a box; **concurrent full-game boots
+are.** Two defects let that happen and both are fixed in
+`scripts/godot_test_runner.sh`:
+
+- **`JOBS=N` in the environment was IGNORED** (only `-j N` was read), so the
+  lane rule "`JOBS=2 sh scripts/godot_test_runner.sh --set <area>`" silently
+  ran the 4-wide default. `JOBS` is now the knob it always claimed to be.
+- **The per-worker memory figure was 1536 MiB, under the measured 1901 MiB
+  peak**, and the width cap was `2 x cores` = 8. The budget is now
+  `MEM_PER_JOB_MB` (2048) with `MEM_RESERVE_MB` (3072) left for the agent
+  server and page cache, so this box derives **5**, not 8, and says so:
+  `[runner] JOBS 8 > RAM budget (5 x 2048 MiB + 3072 MiB reserve of 13615 MiB), capped`.
+
+For anything that is NOT the runner -- a scale harness, a wasm export, a
+Blender pass, a soak -- run it through `scripts/lane_guard.sh`, which sets the
+limits this repo learned the hard way and kills a run that breaks them:
+
+```bash
+sh scripts/lane_guard.sh check                       # cores, RAM, disk, leaks, log volume
+sh scripts/lane_guard.sh run --label soak --rss-mb 8192 -- sh scripts/mesh_scale_harness.sh
+sh scripts/lane_guard.sh prune --max-mb 256          # regenerable logs, captures, lane logs
+sh scripts/lane_guard.sh reap                        # kill leaked harness trees
+```
+
+What the guard enforces, and why each bound exists: `ulimit -f 262144` (a
+256 MB log dies visibly instead of filling the disk), `ulimit -c 0` (core
+dumps would be GBs -- note a SIGSEGV writes NO core here anyway, `/` is not
+writable by the agent, so the disk-fill theory for a lost sandbox is dead),
+a hard RSS wall (`--rss-mb`, default 8192) and a disk floor (2 GiB) that kill
+the tree by name, `setsid` + `pkill -g` so a kill takes the children, and a
+refusal to start when the box is already over budget. It prints the numbers it
+used so a receipt can quote them.
+
 - **The CONVERSATION is the biggest log, and nothing here bounds it.**
   Every load writes a `full_state` snapshot of the whole agent config
   (~11.6 MB once this repo's skills are in it), so one 33-day thread
@@ -2230,14 +2906,18 @@ engine-side filesystem/import scan (394 `.import` assets, 1298 `.tres`,
   generously oversampled, BUT downscaling to 256 drops the tested 512 contract:
   it is a DESIGN change (update the test + accept a softer close-up), not a
   free win. Do not "just downscale" -- the test fails 14 legs, and that is right.
-- **The real bill/VRAM lever is VRAM compression, and it is BLOCKED by
-  `.gitignore`.** `*.import` is untracked ("keep the public repo clean; Godot
-  rebuilds on first import"), so any `compress/mode` lives only on the machine
-  that set it. The web preset is `vram_texture_compression/for_desktop=true,
-  for_mobile=false`, so a committed `.import` with `compress/mode=2` would cut
-  the terrain pck ~30% AND VRAM ~65% on desktop web (still 512; lossy BC).
-  Making it durable means TRACKING `.import` -- a deliberate policy call, not a
-  drive-by edit.
+- **The bill/VRAM lever IS VRAM compression, and R4 spent the policy call**
+  (corrected 2026-12-30, T0G06V-SYN-VPQ1A -- this bullet used to say the lever
+  was "BLOCKED by `.gitignore`"; it is not blocked any more). The 15 terrain
+  `.import` files ARE tracked, each at `compress/mode=2` +
+  `mipmaps/generate=true`, so the policy travels with the tree instead of being
+  regenerated lossless on CI; `.gitignore` re-includes them explicitly. The web
+  preset additionally forces `vram_texture_compression/for_desktop=true,
+  for_mobile=false`. `test_terrain_texture_import` is the gate: it reads the
+  tracked `.import` files, asserts the S3TC/RGTC variants and the normal-map
+  flags, and binds the real clipmap skin material to prove the arrays are
+  compressed and under 5 MB. It is headless and clock-free, so it runs in
+  `[world]` on every PR -- it was pinned and never ran until T0G06V-SYN-VPQ1A.
 - Net: boot AND textures are already deliberate/optimal. The real frame-rate
   lever is the render path (draw calls, grass band, shader cost), which needs a
   real-GPU / web measurement, not headless.

@@ -78,6 +78,9 @@ func _run() -> void:
 	_layer = ProbeLayer.new()
 	_layer.configure(Provider.new(), RADIUS_M, parent)
 	_layer.chunk_depth = DEPTH
+	# The scatter rolls are salted families: pin the day salt or they flip
+	# green/red at the UTC day boundary.
+	_layer.pin_decor_salt()
 	_prov = _layer.provider
 
 	var road_keys: Array = _road_chunk_keys()

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "glider_reclaimer_ribs"
+display_name = "Reclaimer Ribs"
+description = "Salvaged alloy ribs over patched parchment, the rust showing through every seam. Base at the grip bar, the salvage 0.63 m above it. Four bare ribs carry torn panels with gaps between them, so the plan reads ragged."
+kind = 1
+asset_path = "res://data/models/gliders/glider_reclaimer_ribs.glb"
+scale = 1.0
+source_path = "game/data/art/src/glider_reclaimer_ribs/glider_reclaimer_ribs.sculta"
+attachment_points = {"grip": Vector3(0, 0.02, -0.16)}
+generator = "sculta 0.6.0 (sculta eval --scene --critique)"
+license = "MIT"

@@ -50,8 +50,15 @@ const DurableStore = preload("res://adapters/persistence/durable_store.gd")
 ## The store names that must survive a browser reload. Everything
 ## else in the manifest registers the chosen backend unchanged.
 const DURABLE_STORES := [
-	"accounts", "characters", "inventories", "equipment", "vaults",
+	"accounts", "characters", "inventories", "vaults",
 	"player_settings", "sessions", "durable_mounts",
+	# T0G06V-SYN-2MJ1T: a player's bag and vault are the two rows a client close
+	# erases first, and both services still built an UNNAMED DictStore -- so
+	# "inventories" and "vaults" were declared here with no consumer at all (the
+	# round-4 pin list). Both services now name their store. The old
+	# "equipment" name is retired: equipment is a FIELD of the inventory row
+	# (InventoryComponent.to_dict writes "equipment"), so a separate store could
+	# only ever hold a second copy of it.
 	# Round 115: a picked title colour is a player setting by any other name.
 	# It was saved through the "default" store, which is plain memory on a
 	# memory backend -- so the colour was gone on the next launch (measured: the
@@ -61,6 +68,50 @@ const DURABLE_STORES := [
 	# applications, audit) live in the named "guilds" store so a browser or
 	# player-session restart snapshots them; "default" was plain memory there.
 	"guilds",
+	# T159-SYN-N168D: player mail and housing deeds are player-owned rows. Both
+	# wrote through the unnamed "default" store -- plain memory on the memory
+	# backend -- so a mailbox and a deed died with the client process while
+	# their in-process "restart" receipts passed. Measured across two
+	# processes: "default" reads back null, a named durable store reads back.
+	"mail",
+	"housing",
+	# T0G0F9-SYN-GKV0M: the player's PROGRESS ledger. Quest progress,
+	# achievements, discovered waypoints, learned skills and reputation were all
+	# read and written through the unnamed "default" store -- plain memory on the
+	# memory backend -- while the manifest already named a store for each one
+	# (four of them were declared-but-unconsumed names). Every one of these rows
+	# is something a player would notice losing, so each service now declares its
+	# own STORE_NAME and reaches it through ONE _store().
+	"player_quests",
+	"player_achievements",
+	"player_waypoints",
+	"player_skills",
+	"factions",
+	# T0G0F9-SYN-GKV0M, second half: the same defect in the death, vendor, chat
+	# and transfer ledgers. A karma count, a once-claimed vendor row, an ignore
+	# list and the per-account transfer limits are all rows a player (or an
+	# exploit) notices on the other side of a restart; every one of these names
+	# was already in the manifest with no consumer.
+	"respawn_points",
+	"death_log",
+	"trade_history",
+	"transfers",
+	# The sky and the Chronicle: the two rows this lane is named for.
+	"chronicle",
+	"sky_signs",
+	# T167-SYN-12TKW: the ECONOMIC rows a player owns. An open checkout, a
+	# completed trade and a guild's land claim are records of what the player
+	# (or their guild) already did -- the client is their owner, so a snapshot
+	# is the right home. "trade_history" was ALREADY named here (the manifest
+	# listed TradeService as a consumer) while every write went through
+	# "default"; the other two are new names for rows that had none.
+	"premium_orders",
+	"territories",
+	# T162-SYN-8KHHK: a ban is the one row that MUST outlive the process.
+	# Bans rode the unnamed "default" store (plain memory on a memory
+	# backend) while AnticheatService kept a second, KV-shaped book; a
+	# restart forgot both. One ledger, named, durable.
+	"bans",
 ]
 
 # Store name -> which service consumes it. Just a comment map for now;
@@ -71,7 +122,6 @@ const STORE_MANIFEST := {
 	"sessions": "LoginService",
 	"characters": "PlayerManager, character_select, lobby",
 	"inventories": "InventoryService, SlotService",
-	"equipment": "InventoryService, SlotService",
 	"vaults": "VaultService, SlotService",
 	"guilds": "GuildService",
 	"guild_roster": "GuildService",
@@ -83,11 +133,16 @@ const STORE_MANIFEST := {
 	"chat_log": "ChatService",
 	"votes": "CommunityGovernance",
 	"proposals": "CommunityGovernance",
+	"player_quests": "QuestService",
+	"chronicle": "ActsService",
+	"sky_signs": "SignService",
 	"factions": "FactionManager",
 	"player_waypoints": "WaypointService",
 	"zones": "ZoneManager",
 	"spawn_definitions": "SpawnService",
 	"trade_history": "TradeService, VendorService",
+	"premium_orders": "PremiumShopService",
+	"territories": "TerritoryService",
 	"crafting_recipes": "BlacksmithService",
 	"skills": "SkillAcademyService",
 	"player_skills": "SkillAcademyService",
@@ -95,6 +150,8 @@ const STORE_MANIFEST := {
 	"player_achievements": "AchievementService",
 	"titles": "TitleService",
 	"player_titles": "TitleService",
+	"mail": "MailService",
+	"housing": "HousingService",
 	"bans": "SecurityService",
 	"mutes": "SecurityService",
 	"security_log": "SecurityService",
@@ -176,6 +233,7 @@ func boot_defaults() -> void:
 	if storage_backend == "":
 		storage_backend = "memory"
 
+	var snapshot_root := OS.get_environment("SYN_SNAPSHOT_ROOT")
 	var cache_backend := OS.get_environment("CACHE_BACKEND")
 	if cache_backend == "":
 		cache_backend = "memory"
@@ -208,7 +266,13 @@ func boot_defaults() -> void:
 		# Postgres deployment has a real DB and does not need it).
 		if storage_backend == "memory" and DURABLE_STORES.has(store_name):
 			var durable: PersistenceStore = DurableStore.new()
-			if durable.open({"store_name": store_name}) == 0:
+			var durable_cfg: Dictionary = {"store_name": store_name}
+			# T159-SYN-N168D: a test receipt that restarts the process needs its
+			# own snapshot directory, or one run's ledger leaks into the next
+			# (the same reason snapshots are off for a --script run).
+			if snapshot_root != "":
+				durable_cfg["snapshot_root"] = snapshot_root
+			if durable.open(durable_cfg) == 0:
 				reg.register_persistence(store_name, durable)
 				continue
 		reg.register_persistence(store_name, persistence_store)

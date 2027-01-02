@@ -19,7 +19,7 @@ nodes = [
     },
     {
         "speaker": "Haven Jeweler",
-        "text": "Rings and wards, all honest work. The tidecaller band was braided four rows deep around a smith's iron -- kelp fiber holds a setting better than people expect. The deeper pieces I only stock when the trench sends raw pearl my way, and the deep pieces are what you WISH you could afford.",
+        "text": "Rings and wards, all honest work. The tidecaller band was braided four rows deep around a smith's iron -- kelp fiber holds a setting better than people expect. Lately I cut a sunstone ember ring from far-country stock, string a moonsilver dust strand from the moon's own regolith, and set an under-amber bracer that came up out of the deep mycelium. The deeper pieces I only stock when the trench sends raw pearl my way, and the deep pieces are what you WISH you could afford.",
         "choices": [
             {"text": "And you'd buy my pearls.", "next_node": 3},
             {"text": "Show me the bench.", "next_node": 3, "action_type": 6, "action_data": {"shop_id": "vendor_haven_jewelry"}}

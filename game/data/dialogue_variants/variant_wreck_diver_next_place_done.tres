@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_wreck_diver_next_place_done"
+next_unwalked = "none"
+dialogue_id = "sundered_wreck_diver_talk"
+node_index = 2
+speaker = "Wreck Diver"
+priority = -1
+text = "You have walked every place the record keeps, and the channel has fewer secrets than your boots have miles. The record says: {next_unwalked}. Sit on the moor post and watch the tide turn."

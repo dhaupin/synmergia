@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_veldt_cord_and_sinew"
+display_name = "Cord for the Totem Pennants"
+description = "The pennants on the Golden Veldt Totem have frayed to threads. Sefa needs two coils of kelp fiber, traded up from the Sundered Sea, to hang fresh ones for the dry season."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_savanna_veldt_herder"
+turn_in_npc_id = "npc_savanna_veldt_herder"
+next_quest_id = "quest_veldt_totem_watch"
+previous_quest_id = "quest_veldt_herd_guards"
+min_level = 1
+max_level = 10
+required_quests = ["quest_veldt_herd_guards"]
+objectives = [{"id": "gather_cord", "type": 1, "target": "res_kelp_fiber", "record_id": "res_kelp_fiber", "count": 2, "description": "Gather 2 kelp fiber for the totem pennants"}]
+rewards = [{"type": "gold", "id": "", "quantity": 75}, {"type": "experience", "id": "", "quantity": 175}]
+gold_reward = 75
+xp_reward = 175
+completion_reaction = "The new pennants catch the wind. The totem looks watched over again."
+icon_path = "res://icons/quests/herb.png"
+map_marker = "collect"

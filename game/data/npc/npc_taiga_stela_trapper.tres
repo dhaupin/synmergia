@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="NPCData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "npc_taiga_stela_trapper"
+model_id = "npc_tidewright_fenwick"
+icon_path = "res://icons/npcs/tidewright_fenwick.png"
+display_name = "Torv, the Stela Trapper"
+description = "He works the lower stands of the Frostpine taiga and keeps the pebbles clear at the foot of the stela in the first snow."
+level = 1
+faction = "friendly"
+scene_path = "res://scenes/npcs/merchant_general.tscn"
+greeting = "Cold cuts clean and the pines hide more than they show. Speak your business before the light goes."
+farewell = "Keep the pebbles at the stela's foot, and mind the snowline."
+location_type = 1
+buy_multiplier = 0.5
+sell_multiplier = 1.0
+spawn_offset = Vector3(-5, 0, 3)
+zone_id = "zone_biome_taiga_stela"
+includes = [
+  {"type": "dialogue", "dialogue_id": "taiga_stela_trapper_talk"},
+  {"type": "quest", "quest_ids": ["quest_stela_owl_count", "quest_stela_trap_timber", "quest_stela_snowline_word"]}
+]

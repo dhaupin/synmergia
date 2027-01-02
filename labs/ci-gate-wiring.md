@@ -1,5 +1,32 @@
 # CI gate wiring: the web mirror, the watchdog, and a `|| true` audit
 
+> **UPDATE 2026-12-30 (T162-SYN-8FVFD).** This note is history: it describes the
+> 2026-12-04 wiring, and commit `5fc2c986` ("Remove timing machinery, walk
+> probes and bloated CI before the world reseed", 2026-12-19) removed both
+> `pr-gate-watchdog.yml` and `tres-ci.yml` -- so the mirror gate and the #198
+> poller described below are NOT running today.
+>
+> What is current now lives in
+> [`labs/reports/T162-SYN-8FVFD_CI_SPEED.md`](./reports/T162-SYN-8FVFD_CI_SPEED.md):
+>
+> - `pr-gate-rescue.yml` + `scripts/pr_gate_rescue.py` replace the poller, and
+>   they RUN the gate instead of only flagging it (schedule-only trigger, so no
+>   token can suppress it; same-repo heads only).
+> - The heavy tier (mesh soak, full wasm export, `[all-heavy]`) moved to
+>   `ci-nightly.yml` (schedule + `workflow_dispatch`).
+> - `godot-ci.yml` now measures the diff against the PR's own base branch, which
+>   is what made every `cairn` PR run the whole 831-test suite.
+> - `godot-ci.yml` ends in a `gate` job named **`Godot Tests`** -- the ONE name a
+>   branch rule may require. The per-group names are sized by the diff, and the
+>   `pull_request` trigger is no longer path-filtered, so the gate always posts.
+> - The mesh work is nightly: `ci-nightly.yml` runs the soak rungs AND the two
+>   checks #477 added (`scripts/mesh_bug_broker_test.py`,
+>   `scripts/check_mesh_prod_profile.py`). The PR gate keeps only a step-gated
+>   soak for diffs that touch the mesh surface.
+>
+> The `|| true` audit table below is still worth reading; two of its rows name
+> line numbers that have since moved.
+
 Written 2026-12-04 alongside the `feat/wild-1204` round. Three things lived here:
 a real gate nobody called, a poller that watched one workflow when there were
 two, and one step that could not fail.

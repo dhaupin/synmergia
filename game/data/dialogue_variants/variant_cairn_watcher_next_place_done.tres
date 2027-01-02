@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_cairn_watcher_next_place_done"
+next_unwalked = "none"
+dialogue_id = "gull_cairn_watcher_talk"
+node_index = 2
+speaker = "Cairn Watcher"
+priority = -1
+text = "Every place the record keeps has known your steps. The record says: {next_unwalked}. Stay on the plateau a while and watch the strait with me."

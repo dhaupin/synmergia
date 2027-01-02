@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="NPCData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "npc_highlands_gateward"
+model_id = "npc_concord_herald"
+icon_path = "res://icons/npcs/concord_herald.png"
+display_name = "Bran, the Gateward"
+description = "He watches the old Convergence gate on the cairn road. The Akkan clans let him keep the count of who passes and who turns back."
+level = 1
+faction = "friendly"
+scene_path = "res://scenes/npcs/merchant_general.tscn"
+greeting = "You walk the cairn road like someone who means to reach the gate. Say what you want first."
+farewell = "The gate keeps its own hours. Watch the cairns on your way back down."
+location_type = 1
+buy_multiplier = 0.5
+sell_multiplier = 1.0
+spawn_offset = Vector3(-5, 0, 3)
+zone_id = "zone_dark_highlands"
+includes = [
+  {"type": "dialogue", "dialogue_id": "highlands_gateward_talk"},
+  {"type": "quest", "quest_ids": ["quest_highlands_cairn_count", "quest_highlands_ember_iron", "quest_highlands_gate_oath", "quest_akkan_ash_oath_count", "quest_akkan_ash_oath_forge", "quest_akkan_ash_oath_quartermaster"]}
+]

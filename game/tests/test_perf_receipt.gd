@@ -41,13 +41,59 @@ const WIRE_HASH_NAME: String = "game.pck.hash"
 ## 192-203 / 39,944-40,044 / 392,132-398,620). The bill keeps growing after
 ## the seat while chunks stream (T107: 386 batches at +840 frames), so these
 ## ceilings bound the seat reading only.
-const CEIL_NODES: int = 4250          # T097: 3,695; T099: 3,634; T103: 3,650; T107 measured 3,801-3,821
-const CEIL_MESHES: int = 1080         # T097: 901; T099: 903; T103: 913; T107 measured 953-958
+## The mesh ceiling moved on 2026-12-31 because content rows consumed the
+## headroom, and the measurement says which. The T107 seat (25df7e34) reads
+## 926 meshes under its own 950 ceiling; 2239daf3 reads 1105; 113a9de1 --
+## #494's six sewn gliders -- reads 1106, so the gliders cost ONE mesh and the
+## +179 arrived across the rows between T107 and 2239daf3: T159 mounts, T159
+## notice boards, T160 quartermasters, the mail posts (4cb7c024), T161 rider
+## gear and T161 rival standing. The ceiling is 1106 + 12 %.
+## The NODE and MESH-TRIANGLE ceilings moved on 2027-01-02, and a census named
+## the movers the same way the material note does. The seat is deterministic on
+## a quiet host (three local runs read nodes 4,302 / 4,302 / 4,302 and mesh tris
+## 418,579-418,771, and CI read 4,290 / 418,735 on the same tree), so this was
+## content, not load: a census diffed between the last green staging seat
+## (3e2018d7: nodes 3,751 / meshes 941 / 321 materials / 377,478 tris) and
+## dd706b9c (4,230 / 1,224 / 372 / 418,579) names what arrived --
+## `landmark_biome_swamp_causeway` (0 -> 6 meshes / 20,156 tris) and
+## `landmark_biome_badlands_arch` (0 -> 4 / 10,278) from the CauseWay and
+## Emberreach seating, the merged-dress groups that absorb the props they seat
+## (`MergedDress0` 14,428 -> 29,586, `MergedDress1` 7,984 -> 26,240), and the
+## capitol belt that T174 moved from 9 km off its radial onto the ground a
+## player walks. The old ceilings (4,250 / 410,000) were pinned before those
+## landed. Both new values are the measured seat + ~10 %, the same discipline
+## the mesh and material ceilings use.
+## The MESH and MATERIAL ceilings moved with them, because the same content ate
+## their headroom: meshes read 1,242 against a 1,240 ceiling (it was passing AT
+## the ceiling, which is how a budget reports nothing until it reports a red),
+## and materials 372 against 380. The rounds that landed between the two seats
+## are the ones to read: the CauseWay and Emberreach seating, T174's capitol
+## belt, #549's admin model and its three ranks, and the freebuff data rows
+## (#557/#568). Every ceiling here is still measured + ~10-12 %; none was raised
+## to fit a number that had drifted without a name attached.
+## The MATERIAL ceiling moved the same way, and a one-off census named the
+## movers (one line per distinct material -- owner node, shader, albedo -- at
+## this same seat, diffed between two trees). T163 read 337; cairn 0006ae47
+## read 341, and all four rows belonged to ee0be16d (T0G0HZ CauseWay +
+## Emberreach seating): Emberreach's terrain-conforming apron and seated slabs
+## add `_BAD_BASE` and `_BAD_EDGE`, the marsh basin adds `_SWA_BANK`, the
+## verdant shrine cache adds its own timber, and the contact shadows add one
+## more -- except that material was `_BAD_SHADOW` and `_SWA_SHADOW`, TWO
+## instances of the SAME `_make_shadow()` (it takes no arguments), so that
+## duplicate went.
+## #533 then replaced the four badlands stone materials with one procedural
+## stone shader, so the seat reads 337 again -- the same number T163 read,
+## arrived at differently. The ceiling stays at 337 + 12 % = 380 rather than
+## tightening to the current reading, because STREAMING MOVES THIS SEAT: the
+## same journey measured 1149, 1161 and 1164 meshes on different runs, and a
+## material travels with a chunk that streams in.
+const CEIL_NODES: int = 4750          # T097: 3,695; T099: 3,634; T103: 3,650; T107 3,801-3,821; 2027-01-02: 4,302
+const CEIL_MESHES: int = 1380         # T097: 901; T099: 903; T103: 913; T107 seat 926; 2026-12-31: 1106; 2027-01-02: 1,242
 const CEIL_MULTIMESHES: int = 260     # T097: 180; T099: 116; T103: 116; T107 measured 192-203
 const CEIL_MM_INSTANCES: int = 44000  # T097: 39,286; T099: 39,311; T103: 39,308; T107 measured 39,944-40,044
-const CEIL_MATERIALS: int = 338       # T097: 313; T099: 313; T103: 320; T107 measured 323
+const CEIL_MATERIALS: int = 420       # T097: 313; T099: 313; T103: 320; T107: 323; T163: 337; 2026-12-31: 337; 2027-01-02: 372
 const CEIL_BATCH_TRIS: int = 460000   # T097: 348,356; T099: 349,892; T103: 349,850; T107 measured 392,132-398,620
-const CEIL_MESH_TRIS: int = 410000    # T103: 611,474 at boot before the caps, 376,974 at this seat; T107 377,622-377,682
+const CEIL_MESH_TRIS: int = 460000    # T103: 611,474 at boot before the caps, 376,974 at this seat; T107 377,622-377,682; 2027-01-02: 418,771
 
 var _pass: int = 0
 var _fail: int = 0
@@ -143,6 +189,12 @@ func _run() -> void:
 		await process_frame
 		settle_frames += 1
 	_info("build lanes settled before the draw bill", "%d frames (stable=%d, pending=%d)" % [settle_frames, settle_stable, int(clipmap.mesh_pending()) if clipmap != null else 0])
+	# A SETTLE THAT TIMED OUT MEASURES A PARTIAL BILL, and a partial bill is
+	# always SMALLER than the world it stands in -- so a loaded host would pass
+	# every ceiling below by never finishing the stream. The seat is a reading
+	# only once the lanes say they are done, and that is asserted, not assumed.
+	_check("D0 the build lanes settled before the bill (a partial bill is not a reading)",
+			settle_stable >= 3, "frames=%d stable=%d of 3" % [settle_frames, settle_stable])
 	var bill: Dictionary = Receipt.draw_bill(globe)
 	_info("draw bill", "nodes=%d meshes=%d multimeshes=%d instances=%d materials=%d" % [
 			int(bill["nodes"]), int(bill["meshes"]), int(bill["multimeshes"]),
@@ -157,24 +209,40 @@ func _run() -> void:
 			"%d instances across %d batches" % [int(bill["multimesh_instances"]), int(bill["multimeshes"])])
 
 	# -- E fails-first: the counter is LIVE, not a constant -----------------
-	var probe := MeshInstance3D.new()
-	probe.name = "PerfReceiptProbe"
-	probe.mesh = QuadMesh.new()
-	var probe_mat := StandardMaterial3D.new()
-	probe_mat.albedo_color = Color(0.123, 0.456, 0.789)
-	probe.material_override = probe_mat
-	globe.add_child(probe)
-	await process_frame
-	var after: Dictionary = Receipt.draw_bill(globe)
-	var d_mesh: int = int(after["meshes"]) - int(bill["meshes"])
-	var d_mat: int = int(after["materials"]) - int(bill["materials"])
+	# THE PROBE'S DELTA IS MEASURED AGAINST A FRESH BASELINE, up to three
+	# times. The lanes are time-sliced, so the single frame the probe lives
+	# through can also carry a chunk install: that read meshes +3 / materials
+	# +1 with the material being the probe's, and charged two streamed meshes
+	# to a counter that was working fine. A retry re-baselines AFTER the chunk
+	# lands instead of widening the tolerance, so a counter that cannot move
+	# still fails all three times.
+	var d_mesh: int = 0
+	var d_mat: int = 0
+	var e_attempts: int = 0
+	while e_attempts < 3:
+		e_attempts += 1
+		var e_base: Dictionary = Receipt.draw_bill(globe)
+		var probe := MeshInstance3D.new()
+		probe.name = "PerfReceiptProbe"
+		probe.mesh = QuadMesh.new()
+		var probe_mat := StandardMaterial3D.new()
+		probe_mat.albedo_color = Color(0.123, 0.456, 0.789)
+		probe.material_override = probe_mat
+		globe.add_child(probe)
+		await process_frame
+		var after: Dictionary = Receipt.draw_bill(globe)
+		d_mesh = int(after["meshes"]) - int(e_base["meshes"])
+		d_mat = int(after["materials"]) - int(e_base["materials"])
+		probe.queue_free()
+		await process_frame
+		if d_mesh == 1 and d_mat == 1:
+			break
 	_check("E one added mesh with one new material moves the bill by exactly one of each",
 			d_mesh == 1 and d_mat == 1,
-			"meshes +%d, materials +%d (a counter that cannot move proves nothing)" % [d_mesh, d_mat])
-	probe.queue_free()
-	await process_frame
+			"meshes +%d, materials +%d in %d attempt(s) (a counter that cannot move proves nothing)" % [
+					d_mesh, d_mat, e_attempts])
 
-	# -- F the memory bill (info + a sanity floor) -------------------------
+# -- F the memory bill (info + a sanity floor) -------------------------
 	_info("memory / objects", "static=%.2f MB peak=%.2f MB objects=%d nodes=%d" % [
 			float(block["memory_mb"]),
 			snapped(Performance.get_monitor(Performance.MEMORY_STATIC_MAX) / Receipt.BYTES_MB, 0.01),

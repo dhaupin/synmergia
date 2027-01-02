@@ -552,6 +552,17 @@ var _glide_up: Vector3 = Vector3.UP  # up vector captured per frame
 ## lands a full session in one frame.
 var _glide_session_active: bool = false
 var _glide_session_distance: float = 0.0
+## The glider this body wears while it glides, and the node that draws it.
+## The wing comes from EQUIPMENT: the GLIDER slot's item names the GliderData
+## record that owns the mesh and the flight numbers (see equipped_glider_id).
+## The fallback below is what an UNEQUIPPED body flies -- the state machine
+## lets every body glide, so a bag with no wing must not ground anyone, and
+## `glider_id` is also what a probe sets to photograph a specific wing.
+const FALLBACK_GLIDER_ID: String = "glider_drift_kite"
+var glider_id: String = FALLBACK_GLIDER_ID
+## The worn wing's measured skin height above its grip bar, cached at wear.
+var _worn_wing_lift_m: float = 0.0
+var glider_visual = null  # GliderVisual: the worn wing (null until a glide)
 
 # R45 saddle: the riding layer (labs/prd-mounts.md sec 9). The body
 # listens to RideService's summon/dismiss signals and adopts the
@@ -563,15 +574,39 @@ var _glide_session_distance: float = 0.0
 var ride_service = null                 # RideService (runtime; null in tests)
 var mounted_mount_id: String = ""       # the mount's data id ("" = unmounted)
 var _mount_profile = null               # the resolved MovementProfile
+var mount_visual = null                 # MountVisual: the mount's authored model (null until a summon)
+var _seat_splay = null                  # SeatSplay: the saddle-width law on the rider's skeleton
 var _humanoid_gravity: float = -1.0     # pre-mount gravity, restored on dismount
 var _humanoid_sprint_cost: float = -1.0 # pre-mount drain rate, restored on dismount
-const SADDLE_LIFT: float = 0.4          # m above the surface law (hooves, not boots)
+## The fallback seat (metres above the surface law) for a mount that authors no
+## model. The LIVE lift is saddle_lift(): a modelled mount rides at the seat its
+## ModelData record authors, so the saddle pad lands under the rider's soles.
+const SADDLE_LIFT: float = 0.4
 # R46 camera-follow setup: the mount camera pulls back so the beast
 # fits the frame. The seat is applied only when the pivot still
 # carries the walk rig's code-built camera position (a world scene
 # that places its own camera keeps it).
 const CAMERA_SEAT: Vector3 = Vector3(0, 2.2, 4.5)
 const MOUNT_CAMERA_SEAT: Vector3 = Vector3(0, 3.4, 7.0)
+## The glide seat. A worn wing spans 6.2-7.0 m and rides at the crown (2.32 m
+## over the feet), so at the walk seat the camera sits INSIDE the wing plane:
+## measured frames showed the wing across the whole frame with the horizon
+## behind it. Higher than the wing (so the camera looks down over it) and
+## further back (so the span fits with margin) is the whole change.
+##
+## The seat is DERIVED from the wing's own measured span, the way saddle_lift()
+## reads a mount's authored seat height: WIDEST_GLIDER_SPAN_M is the wing the
+## receipted framing was shot on (the Storm Spine), and it reproduces that
+## framing exactly. A narrower wing pulls the camera in and down by the same
+## proportion -- a 6.2 m gull does not need a 7 m kite's seat.
+const GLIDE_CAMERA_SEAT: Vector3 = Vector3(0, 3.9, 9.5)
+const WIDEST_GLIDER_SPAN_M: float = 7.0
+## The clearance kept between the camera and the wing's skin, on top of the
+## seat's own height (a frame with the wing at the eye is not a frame).
+const GLIDE_SEAT_SKIN_CLEARANCE_M: float = 0.35
+## The body's crown: where the grip bar rides, measured on the hero rig. The
+## wing skin stands `lift_m` above it.
+const GLIDE_SEAT_CROWN_M: float = 2.32
 ## Fixed framing pitch (degrees; negative looks down). The pivot orbits at
 ## eye level, so without a downward tilt a 1.7 m body sits below the
 ## camera forward and the action bar covers it.
@@ -626,6 +661,7 @@ func _on_mount_summoned(player_id: String, mount_id: String) -> void:
 	# walk/sprint speed. Mechanical profiles author 0 (no stamina).
 	if "sprint_stamina_cost" in profile:
 		_sprint_stamina_per_s = float(profile.sprint_stamina_cost)
+	_wear_mount(mount)
 	var gl := _glog()
 	if gl:
 		gl.info("GlobeWorldPlayer: %s takes the saddle of the %s" % [entity_id, str(mount.display_name)])
@@ -639,6 +675,7 @@ func _on_mount_dismounted(player_id: String, mount_id: String) -> void:
 		return
 	_mount_profile = null
 	mounted_mount_id = ""
+	_clear_mount()
 	if _humanoid_gravity >= 0.0:
 		gravity_force = _humanoid_gravity
 		_humanoid_gravity = -1.0
@@ -653,6 +690,188 @@ func _on_mount_dismounted(player_id: String, mount_id: String) -> void:
 ## the speed scale, and the dismount tap).
 func is_mounted() -> bool:
 	return not mounted_mount_id.is_empty() and _mount_profile != null
+
+
+## True while the wing is open under this body (drives the worn visual and
+## the glide seat). Reads the machine, not a private flag: one owner.
+func is_gliding() -> bool:
+	return glider != null and glider.state == glider.State.GLIDING
+
+
+## The camera seat for the state the body is in. One place decides it, so a
+## state that ends can never leave its framing behind.
+func camera_seat_for_state() -> Vector3:
+	if is_mounted():
+		return MOUNT_CAMERA_SEAT
+	if is_gliding():
+		return glide_camera_seat()
+	return CAMERA_SEAT
+
+
+## The glide seat for the wing under this body: scaled by its own measured
+## span, and never lower than the wing's own skin. The widest wing (7.0 m)
+## reproduces the receipted GLIDE_CAMERA_SEAT exactly; an unauthored span is
+## treated as the widest, because a seat too far back shows the world and a
+## seat too close shows only sailcloth.
+func glide_camera_seat() -> Vector3:
+	var span: float = float(glider.span_m) if glider != null and float(glider.span_m) > 0.0 else WIDEST_GLIDER_SPAN_M
+	var ratio: float = clampf(span / WIDEST_GLIDER_SPAN_M, 0.5, 1.0)
+	var seat := Vector3(0.0,
+		GLIDE_CAMERA_SEAT.y - (1.0 - ratio) * 0.9,
+		GLIDE_CAMERA_SEAT.z * ratio)
+	var skin_top: float = GLIDE_SEAT_CROWN_M + _worn_wing_lift()
+	seat.y = maxf(seat.y, skin_top + GLIDE_SEAT_SKIN_CLEARANCE_M)
+	return seat
+
+
+## The worn wing's measured skin height above the grip bar, cached when the
+## wing was put on (0.0 when the body wears no record).
+func _worn_wing_lift() -> float:
+	return _worn_wing_lift_m
+
+
+## The rider's lift above the surface law while mounted: the seat the mount's
+## ModelData record authors, or the catalog fallback when it authors none.
+## MountVisual rides at the body's ground point, so this ONE number puts the
+## mount's saddle pad under the rider's soles.
+func saddle_lift() -> float:
+	if not is_mounted():
+		return 0.0
+	if mount_visual == null:
+		return SADDLE_LIFT
+	return mount_visual.seat_height()
+
+
+## Put the summoned mount's authored model under this body: the model's base on
+## the ground point, its seat pad under the soles. A mount that authors no model
+## keeps the fallback lift and draws nothing.
+func _wear_mount(mount) -> void:
+	if mount_visual == null:
+		mount_visual = MountVisual.new()
+		mount_visual.name = "MountVisual"
+		add_child(mount_visual)
+	mount_visual.wear(mount)
+	mount_visual.position = Vector3(0.0, -(SKIN + saddle_lift()), 0.0)
+	# R47 seat: the rider SITS. The pose is the clip the rig catalog marks with
+	# a mount_seat, held for as long as the saddle is under the body, and the
+	# body re-seats onto the pose's own anchor (see _seat_root_y).
+	_ensure_seat_pose()
+	if body_model != null:
+		_seat_species_model(body_model)
+	_apply_seat_width()
+
+
+## Back to the whistle: the beast goes with the laws -- and the rider stands,
+## through the SAME animator that held the pose, blended so the seat does not
+## pop back into a stand.
+func _clear_mount() -> void:
+	if mount_visual != null:
+		mount_visual.clear()
+	_apply_seat_width()
+	if rig_animator != null and rig_animator.is_holding():
+		rig_animator.release_hold(0.0)
+	if body_model != null:
+		_seat_species_model(body_model)
+
+
+## Put this body's glider over its shoulders while the wing is open. The wing
+## is a WEARABLE, not a saddle: the grip bar rides at the shoulder line and the
+## skin sits above the head, which is why the visual lifts the model instead of
+## dropping the body onto it. A glider that authors no model draws nothing and
+## the body glides exactly as it did before gliders had models.
+func _wear_glider() -> void:
+	if glider_visual == null:
+		glider_visual = GliderVisual.new()
+		glider_visual.name = "GliderVisual"
+		add_child(glider_visual)
+	var tree := Engine.get_main_loop() as SceneTree
+	var ds = tree.root.get_node_or_null("DataService") if tree != null and tree.root != null else null
+	# The equipment lane is the answer, read FRESH on every wear: a wing left
+	# behind by an unequip must not outrank an empty slot (the same stale-copy
+	# bug a constant default had).
+	var worn := _worn_glider_id()
+	var record = ds.get_mount(worn) if ds != null and ds.has_method("get_mount") else null
+	# The wing's own flight numbers, stamped on the machine that flies it. A
+	# record that authors none (or no record at all) leaves the shipped
+	# constants in charge -- the same no-data-gets-nothing-worse law as a
+	# missing scope band.
+	if record != null and record.has_method("sink"):
+		_worn_wing_lift_m = float(record.lift_m)
+		if glider != null:
+			glider.stamp_wing(record.sink(), record.level_speed(), record.dive_speed(),
+				float(record.span_m))
+	glider_visual.wear(record, ds)
+	# The seat is MEASURED off this body, not assumed: a body's node origin is
+	# wherever its model was authored around (the hero's is its waist), so the
+	# grip bar lands on this body's own crown.
+	glider_visual.seat_on_body(self)
+
+
+## The wing the EQUIPMENT lane says this body wears ("" when nothing is
+## equipped). The bag is the body's own component, so this is a dictionary
+## read, not a service round trip.
+func equipped_glider_id() -> String:
+	if inventory_component == null or not is_instance_valid(inventory_component):
+		return ""
+	if not inventory_component.has_method("get_equipped_glider"):
+		return ""
+	var wing = inventory_component.get_equipped_glider()
+	return "" if wing == null else str(wing.glider_id)
+
+
+## The wing this body actually wears: equipment first, then whatever the body
+## already had (the fallback, or a probe's explicit set). A wing is never
+## forced on a body that has none equipped.
+func _worn_glider_id() -> String:
+	var equipped := equipped_glider_id()
+	return equipped if equipped != "" else glider_id
+
+
+## Stow the wing: the drawn mesh goes away, the glide numbers do not (the state
+## machine owns those). Called on every frame the wing is closed, so a body that
+## never glides never pays for a visual.
+func _stow_glider() -> void:
+	if glider_visual != null and glider_visual.is_worn():
+		glider_visual.clear()
+
+
+## The seat pose this body holds while mounted: the clip the rig catalog marks
+## with a `mount_seat`. "" when nothing is in the saddle -- the seat is data,
+## so no clip name is written here.
+func seat_pose_clip() -> String:
+	if not is_mounted():
+		return ""
+	return RigStruct.get_instance().seat_clip()
+
+
+## Hold the seat pose if the body is mounted and the animator is not already
+## posed (a summon can land before the species body, and the body mount path
+## re-runs this).
+func _ensure_seat_pose() -> void:
+	var clip := seat_pose_clip()
+	if clip.is_empty() or rig_animator == null or rig_animator.is_holding():
+		return
+	rig_animator.hold(clip)
+
+
+## Put the mount's saddle WIDTH on the rider's skeleton: the seat pose bakes one
+## stance, so the mount's own measured barrel width drives the splay through
+## `SeatSplay` (a modifier, so it composes with the held clip instead of
+## replacing it). An unmounted body -- or one whose mount authors no model --
+## stands the stance back down (width 0 = the baked pose, exactly).
+func _apply_seat_width() -> void:
+	if not is_mounted() or mount_visual == null or body_model == null:
+		if _seat_splay != null and is_instance_valid(_seat_splay):
+			_seat_splay.set_width(0.0)
+		return
+	if _seat_splay == null or not is_instance_valid(_seat_splay):
+		var skel: Skeleton3D = PlayerBodyModel.find_skeleton(body_model)
+		if skel == null:
+			return
+		_seat_splay = SeatSplay.new()
+		_seat_splay.name = "SeatSplay"
+		skel.add_child(_seat_splay)
+	_seat_splay.set_width(mount_visual.seat_width(), RigStruct.get_instance().seat_base_width())
 
 
 ## True while the player is typing into a text control (chat input,
@@ -1332,6 +1551,11 @@ func _physics_process(delta: float) -> void:
 	if is_sprinting:
 		_spend_movement_stamina(_sprint_stamina_per_s * delta)
 
+	# THE BIOME HAZARD STEP (round 29): the BADLANDS biome is dry heat --
+	# the body pays fractional heat damage through take_damage (warded by a
+	# heat tablet), and stepping into any other biome clears the debt.
+	tick_biome_hazard(delta, up)
+
 	# THE SEA STEP (S14.7.2): deep water outranks the walk --
 	# the water owns the body, the ford law never sees it.
 	if _sea_swim_step(delta, up, wish):
@@ -1492,6 +1716,7 @@ func _physics_process(delta: float) -> void:
 				glider.on_deploy_pressed()
 				gstate = glider.state
 		if gstate == glider.State.GLIDING:
+			_wear_glider()
 			_glide_up = up
 			_glide_session_active = true
 			_glide_session_distance += velocity.length() * delta
@@ -1535,12 +1760,17 @@ func _physics_process(delta: float) -> void:
 			velocity = horizontal + vertical
 			move_and_slide()
 			_validate_movement()
+			# The glide branch returns before the tick's own seat pass, so the
+			# pivot kept the frame it had when the wing opened: the look orbit
+			# froze mid-air and the glide seat never applied.
+			_place_camera_pivot(up, north, east)
 			return
 		# The wing closed (landed, stowed, or vacuum): flush the glide
 		# session to ThermalService's achievements so a completed run
 		# is recognized once, not per frame.
 		if _glide_session_active:
 			_flush_glide_session()
+		_stow_glider()
 		if is_on_floor():
 			glider.on_grounded()
 			_set_ac_gliding(false)
@@ -1647,7 +1877,7 @@ func _physics_process(delta: float) -> void:
 		if snap_height_provider.is_valid():
 			lift = snap_height_provider.call(global_position)
 		if is_mounted():
-			lift += SADDLE_LIFT
+			lift += saddle_lift()
 		var target_r: float = planet_radius + ground_offset + SKIN + lift
 		_ride_lift = lift
 		var err: float = planet_distance() - target_r
@@ -1674,16 +1904,12 @@ func _physics_process(delta: float) -> void:
 		if _perch_height() >= PERCH_MIN_LIFT:
 			snap_enabled = false
 	elif vertical.dot(up) <= 0.0 and planet_distance() <= planet_radius + ground_offset + SKIN + lift_expected() + 0.05 \
-			and not (is_mounted() and planet_distance() <= planet_radius + ground_offset + SKIN + lift_expected() + SADDLE_LIFT + 0.05):
+			and not (is_mounted() and planet_distance() <= planet_radius + ground_offset + SKIN + lift_expected() + saddle_lift() + 0.05):
 		snap_enabled = true
 
-	# Keep the camera pivot aligned with local up, then apply the
-	# look orbit (yaw around local up, pitch around local east). With no
-	# look input yet this reproduces the original fixed frame exactly.
-	# The mounted camera pulls back so the beast fits the frame (R46
-	# camera-follow setup; models stay future seams). Exact seat, only
-	# when the pivot still carries the walk rig's code-built camera --
-	# a world scene that placed its own camera keeps it. No lerp: the
+	# Keep the camera pivot aligned with local up, then apply the look orbit
+	# (yaw around local up, pitch around local east). The SEAT follows the state
+	# (walk / mounted / gliding) inside the one function; no lerp, because the
 	# pivot is teleported to the body every frame anyway.
 	_place_camera_pivot(up, north, east)
 
@@ -1698,13 +1924,18 @@ func _place_camera_pivot(up: Vector3, north: Vector3, east: Vector3) -> void:
 	var pivot: Node3D = get_node_or_null("CameraPivot")
 	if pivot == null:
 		return
-	# The mounted camera pulls back so the beast fits the frame (R46). Exact
-	# seat, only when the pivot still carries the walk rig's code-built camera --
-	# a world scene that placed its own camera keeps it.
-	if is_mounted():
-		var seat: Camera3D = pivot.get_node_or_null("Camera3D")
-		if seat != null and seat.position == CAMERA_SEAT:
-			seat.position = MOUNT_CAMERA_SEAT
+	# The seat follows the STATE: a beast or a wing under the body is wider
+	# than a walker, so the rig pulls back. Rewritten every frame from the state
+	# -- the mount branch used to move the seat one way and never put it back, so
+	# a rider who dismounted kept the beast's framing for good. Only a camera the
+	# rig itself built is re-seated (stamped on the first frame it sits on the
+	# walk seat); a world scene that placed its own camera keeps it.
+	var seat: Camera3D = pivot.get_node_or_null("Camera3D")
+	if seat != null:
+		if not seat.has_meta("rig_seat") and seat.position == CAMERA_SEAT:
+			seat.set_meta("rig_seat", true)
+		if seat.has_meta("rig_seat"):
+			seat.position = camera_seat_for_state()
 	var seat_basis: Basis = Basis(east, up, -north)
 	var heading_basis: Basis = seat_basis.rotated(up, look_yaw)
 	var xform: Transform3D = pivot.global_transform
@@ -2818,7 +3049,7 @@ func _handle_ankh_action(kind: String, target_id: String) -> void:
 ## none). Same order as _try_interact's prop legs; each entity owns its own
 ## words ("[E] Read the waystone", "[E] Watch the sky", ...).
 func nearest_interact_prompt() -> String:
-	for group in ["ancient_doors", "concord_stones", "waystones", "defend_sites", "escort_posts", "house_doors"]:
+	for group in ["ancient_doors", "concord_stones", "waystones", "readables", "defend_sites", "escort_posts", "house_doors"]:
 		var n: Node3D = _nearest_in_group(group)
 		if n != null and n.has_method("get_interaction_prompt"):
 			var text: String = str(n.call("get_interaction_prompt")).strip_edges()
@@ -2854,6 +3085,8 @@ func _try_interact() -> void:
 	if _activate_nearby_concord_stone():
 		return
 	if _activate_nearby_waystone():
+		return
+	if _activate_nearby_readable():
 		return
 	# THE ERRAND DOORS (round 108): a defend stone wakes, an escort post starts
 	# the walk (both on E), and a pending DELIVER parcel is handed to the NPC
@@ -2912,14 +3145,18 @@ func _try_harvest_nearby() -> bool:
 	if bool(res.get("ok", false)):
 		var item_id: String = str(res.get("item_id", ""))
 		var qty: int = int(res.get("quantity", 1))
+		var kind: String = str(res.get("kind", "node"))
+		var msg := ("Opened %s: %s x%d." % [str(res.get("display_name", node_id)), _item_name(item_id), qty]) \
+			if kind == "cache" else ("Gathered %s x%d." % [_item_name(item_id), qty])
 		if notify != null and notify.has_method("notify"):
-			notify.notify(NotifKind.ITEM_ADDED, "Gathered %s x%d." % [_item_name(item_id), qty],
+			notify.notify(NotifKind.ITEM_ADDED, msg,
 				"Harvest", "harvest:%s:%d" % [node_id, Time.get_ticks_msec()],
-				{"node_id": node_id, "item_id": item_id}, pid)
+				{"node_id": node_id, "item_id": item_id, "kind": kind}, pid)
 		return true
 	var reason: String = str(res.get("reason", ""))
 	if notify != null and notify.has_method("notify") \
-			and reason in ["too_shallow", "too_deep", "not_in_water", "depleted"]:
+			and reason in ["too_shallow", "too_deep", "not_in_water", "depleted",
+				"hazard_ward_required", "faction_rank_required"]:
 		notify.notify(NotifKind.PLAYER_WARNED, _harvest_refusal_text(reason), "Harvest",
 			"harvest_refuse:%s:%s" % [node_id, reason], {"reason": reason}, pid)
 	return true
@@ -2951,6 +3188,10 @@ func _harvest_refusal_text(reason: String) -> String:
 			return "Too deep for this bed -- rise to gather it."
 		"depleted":
 			return "That plant is already taken; it will grow back."
+		"hazard_ward_required":
+			return "That cache is sealed against this region's hazard -- carry a focused tablet attuned to it (Ember for heat, Rime for cold)."
+		"faction_rank_required":
+			return "That cache answers only to a trusted friend of its faction."
 	return "Nothing can be gathered here."
 
 
@@ -3150,6 +3391,23 @@ func _activate_nearby_waystone() -> bool:
 	return true
 
 
+## ROUND 24: nearest "readables" member in reach (notice board or lore
+## source). The prop owns its panel door through MenuManager; a refusal is
+## toasted with its named reason.
+func _activate_nearby_readable() -> bool:
+	var best: Node3D = _nearest_in_group("readables")
+	if best == null or not best.has_method("try_interact"):
+		return false
+	var result: Dictionary = best.try_interact(self)
+	if not bool(result.get("ok", false)):
+		var notify := _notify_svc()
+		if notify != null and str(result.get("message", "")) != "":
+			notify.notify(NotifKind.PLAYER_WARNED, str(result.get("message", "")), "Readable",
+				"readable:%s:%d" % [str(best.name), Time.get_ticks_msec()],
+				{"readable": str(best.name), "reason": str(result.get("reason", ""))}, entity_id)
+	return true
+
+
 ## Nearest "house_doors" member within reach; E enters the house on the front
 ## door or leaves through the interior exit door. The result toasts either way,
 ## so a locked door (not_on_list) or a missing house names its reason.
@@ -3291,22 +3549,33 @@ func _seat_species_model(root: Node3D) -> void:
 	if root == null:
 		return
 	root.position = Vector3.ZERO
-	var lowest: float = INF
-	var to_self: Transform3D = global_transform.affine_inverse()
-	var stack: Array = [root]
-	while not stack.is_empty():
-		var n: Node = stack.pop_back()
-		for c in n.get_children():
-			stack.append(c)
-		if n is MeshInstance3D and (n as MeshInstance3D).is_visible_in_tree():
-			var mi := n as MeshInstance3D
-			var ab: AABB = mi.get_aabb()
-			var xform: Transform3D = to_self * mi.global_transform
-			for xi in [ab.position.x, ab.end.x]:
-				for yi in [ab.position.y, ab.end.y]:
-					for zi in [ab.position.z, ab.end.z]:
-						var p: Vector3 = xform * Vector3(xi, yi, zi)
-						lowest = minf(lowest, p.y)
+	# A rider in the saddle seats on the POSE (the pad meets the hips); every
+	# other body seats on its own soles, which is the law this function has
+	# always applied.
+	var seat_y: float = _seat_root_y(root)
+	if not is_nan(seat_y):
+		root.position = Vector3(0.0, seat_y, 0.0)
+		return
+	var lowest: float = PlayerBodyModel.lowest_y(root)
 	if lowest != INF:
 		root.position = Vector3(0.0, -SKIN - lowest, 0.0)
+
+
+## The model root's local Y while the body holds the seat pose, or NAN when it
+## holds none (a standing body keeps the soles-on-the-pad law above).
+##
+## THE SEAT LAW: the pad's top is at body-local -SKIN BY CONSTRUCTION --
+## MountVisual rides at -(SKIN + saddle_lift()) and its pad is saddle_lift()
+## above its own base -- so the seat pose's anchor bone (the hips) goes there,
+## raised by the pose's authored clearance (the pelvis flesh between the bone
+## and the pad). The anchor's height comes from the BODY's own skeleton, so a
+## taller species seats correctly with no number per body.
+func _seat_root_y(root: Node3D) -> float:
+	var clip := seat_pose_clip()
+	if clip.is_empty():
+		return NAN
+	var seat: Dictionary = RigStruct.get_instance().mount_seat(clip)
+	if seat.is_empty():
+		return NAN
+	return PlayerBodyModel.seat_root_y(root, seat, -SKIN)
 

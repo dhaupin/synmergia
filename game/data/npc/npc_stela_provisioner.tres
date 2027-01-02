@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="NPCData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "npc_stela_provisioner"
+model_id = "npc_merchant_general"
+icon_path = "res://icons/npcs/merchant_general.png"
+display_name = "Sella, the Stela Provisioner"
+description = "She sells resin, salve and tea from the thin pines below the Frostpine Stela and keeps a spare lantern lit for travellers on the boundary road."
+level = 1
+faction = "friendly"
+scene_path = "res://scenes/npcs/merchant_general.tscn"
+greeting = "The pines grow thin past this stall and the snow does the rest. Take a look at what the resin pays for."
+farewell = "Keep the pebbles at the stela's foot and mind the snowline."
+location_type = 1
+buy_multiplier = 0.5
+sell_multiplier = 1.0
+spawn_offset = Vector3(4, 0, -3)
+zone_id = "zone_biome_taiga_stela"
+includes = [
+  {"type": "dialogue", "dialogue_id": "stela_provisioner_talk"},
+  {"type": "offering", "ref_id": "vendor_frostpine_stela"},
+  {"type": "quest", "quest_ids": ["quest_stela_tar_sample", "quest_stela_boundary_walk", "quest_stela_tea_check"]}
+]

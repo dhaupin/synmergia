@@ -39,8 +39,182 @@
 extends RefCounted
 
 const QuestData = preload("res://core/schemas/quest_data.gd")
+const UIStyles = preload("res://ui/components/ui_styles.gd")
 
 const PIN_PREFIX: String = "QUEST_"
+
+## The four authored map_marker kinds, their ink and how a blank marker
+## degrades. A quest may omit map_marker; the objective type then picks the
+## marker, so a legacy record still lands on the map with a sensible glyph.
+const MARKER_KEYS: Array = ["kill", "collect", "explore", "talk"]
+const MARKER_COLORS: Dictionary = {
+	"kill": "warning",
+	"collect": "info",
+	"explore": "success",
+	"talk": "accent_gold",
+}
+
+
+## Authored map_marker when valid, else derived from the first objective.
+static func marker_for(quest: QuestData, objective: Variant = null) -> String:
+	var obj: Dictionary = objective if objective is Dictionary else _first_objective(quest)
+	if quest != null:
+		var authored := str(quest.map_marker).strip_edges().to_lower()
+		if MARKER_KEYS.has(authored):
+			return authored
+	if obj.is_empty():
+		return "talk"
+	var kind := int(obj.get("type", QuestData.ObjectiveType.TALK))
+	match kind:
+		QuestData.ObjectiveType.KILL:
+			return "kill"
+		QuestData.ObjectiveType.COLLECT:
+			return "collect"
+		QuestData.ObjectiveType.EXPLORE:
+			return "explore"
+		QuestData.ObjectiveType.TALK, QuestData.ObjectiveType.DELIVER:
+			return "talk"
+		_:
+			return "kill"
+
+
+## The one colour a marker kind draws in on the minimap and full map.
+static func marker_color(marker: String) -> Color:
+	var key: String = str(MARKER_COLORS.get(marker, "accent_gold"))
+	return UIStyles.COLORS.get(key, UIStyles.COLORS.accent_gold)
+
+
+## The place in plain language: the zone display name where the active step
+## is done (enemy spawn zone, collect source zone, NPC/zone target), falling
+## back to the giver's zone. Empty only when the data has no placed zone; the
+## journal then simply omits the Where line.
+static func quest_place_text(quest: QuestData, data: Node) -> String:
+	if quest == null or data == null:
+		return ""
+	var zone_id := _quest_zone_id(quest, data)
+	if zone_id == "" or not data.has_method("get_zone"):
+		return ""
+	var zone: Variant = data.call("get_zone", zone_id)
+	if zone == null:
+		return ""
+	var name := str(zone.get("display_name"))
+	return name if name != "" else zone_id
+
+
+static func _first_objective(quest: QuestData) -> Dictionary:
+	if quest == null or quest.objectives == null:
+		return {}
+	for obj in quest.objectives:
+		if obj is Dictionary:
+			return obj
+	return {}
+
+
+static func _quest_zone_id(quest: QuestData, data: Node) -> String:
+	var objective := _first_objective(quest)
+	var kind := int(objective.get("type", QuestData.ObjectiveType.KILL))
+	var target := str(objective.get("target", ""))
+	var record_id := str(objective.get("record_id", ""))
+	var giver_zone := _npc_zone_id(_door_npc_id(quest), data)
+	match kind:
+		QuestData.ObjectiveType.TALK, QuestData.ObjectiveType.DELIVER:
+			var npc_id := target if target != "" else _door_npc_id(quest)
+			var npc_zone := _npc_zone_id(npc_id, data)
+			if npc_zone != "":
+				return npc_zone
+		QuestData.ObjectiveType.EXPLORE:
+			if target != "":
+				return target
+			if record_id != "":
+				return record_id
+		QuestData.ObjectiveType.KILL:
+			var kill_zone := _enemy_spawn_zone([record_id, target], data, giver_zone)
+			if kill_zone != "":
+				return kill_zone
+		QuestData.ObjectiveType.COLLECT:
+			var item_id := record_id if record_id != "" else target
+			var collect_zone := _collect_spawn_zone(item_id, data, giver_zone)
+			if collect_zone != "":
+				return collect_zone
+	return giver_zone
+
+
+static func _npc_zone_id(npc_id: String, data: Node) -> String:
+	if npc_id == "" or data == null or not data.has_method("get_npc"):
+		return ""
+	var npc: Variant = data.call("get_npc", npc_id)
+	return str(npc.get("zone_id")) if npc != null else ""
+
+
+static func _enemy_spawn_zone(ids: Array, data: Node, preferred_zone: String = "") -> String:
+	var zones := _enemy_spawn_zones(ids, data)
+	if preferred_zone != "" and zones.has(preferred_zone):
+		return preferred_zone
+	return str(zones[0]) if not zones.is_empty() else ""
+
+
+## Every zone a named enemy template spawns in, de-duplicated in table order.
+static func _enemy_spawn_zones(ids: Array, data: Node) -> Array:
+	var wanted := {}
+	for raw in ids:
+		var id := str(raw)
+		if id != "":
+			wanted[id] = true
+	if wanted.is_empty() or data == null:
+		return []
+	if data.has_method("get_all_enemies"):
+		for enemy in data.call("get_all_enemies"):
+			if enemy == null:
+				continue
+			var eid := str(enemy.get("id"))
+			var ename := str(enemy.get("display_name"))
+			for id in wanted.keys():
+				if id == eid or id == ename:
+					wanted[eid] = true
+					break
+	if not data.has_method("get_all_spawn_tables"):
+		return []
+	var zones: Array = []
+	for table in data.call("get_all_spawn_tables"):
+		if table == null:
+			continue
+		for entry in table.get("entries"):
+			if entry is Dictionary and wanted.has(str((entry as Dictionary).get("template_id", ""))):
+				var zone_id := str(table.get("zone_id"))
+				if zone_id != "" and not zones.has(zone_id):
+					zones.append(zone_id)
+				break
+	return zones
+
+
+static func _collect_spawn_zone(item_id: String, data: Node, preferred_zone: String = "") -> String:
+	if item_id == "" or data == null:
+		return ""
+	if not data.has_method("get_item") or data.call("get_item", item_id) == null:
+		return ""
+	if not data.has_method("get_all_enemies"):
+		return ""
+	var enemy_ids: Array = []
+	for enemy in data.call("get_all_enemies"):
+		if enemy == null:
+			continue
+		for key in ["loot_table_id", "secondary_loot_table_id"]:
+			var table_id := str(enemy.get(key))
+			if table_id == "":
+				continue
+			var path := "res://data/loot_tables/%s.tres" % table_id
+			if not ResourceLoader.exists(path):
+				continue
+			var table: Resource = load(path)
+			if table == null:
+				continue
+			for entry in table.get("entries"):
+				if entry is Dictionary and str((entry as Dictionary).get("item_id", "")) == item_id:
+					enemy_ids.append(str(enemy.get("id")))
+					break
+	if enemy_ids.is_empty():
+		return ""
+	return _enemy_spawn_zone(enemy_ids, data, preferred_zone)
 
 ## The giver-side pins carry this inside the quest prefix, so one sync and
 ## one sweep cover both halves of the layer (an offer and an objective can
@@ -153,12 +327,15 @@ static func offer_pins(player_id: String, data: Node = null, available: Variant 
 		var label := "Quest: %s" % giver_name
 		if quest_ids.size() > 1:
 			label = "%d quests: %s" % [quest_ids.size(), giver_name]
+		var first_quest := _quest_for(str(quest_ids[0]), {}, ds)
 		pins.append({
 			"id": "%s%s%s" % [PIN_PREFIX, OFFER_MARKER, giver],
 			"npc_id": giver,
 			"label": label,
 			"position": pos,
 			"kind": "offer",
+			"marker": "talk",
+			"place": quest_place_text(first_quest, ds),
 			"quest_ids": quest_ids,
 			"count": quest_ids.size(),
 		})
@@ -172,7 +349,7 @@ static func resolve_objective(quest: QuestData, objective: Dictionary, data: Nod
 		return {}
 	var kind := int(objective.get("type", QuestData.ObjectiveType.KILL))
 	var target := str(objective.get("target", ""))
-	var pos: Variant = _position_for(kind, target, quest, data)
+	var pos: Variant = _position_for(kind, target, quest, data, objective)
 	if pos == null:
 		return {}
 	var objective_id := str(objective.get("id", ""))
@@ -186,6 +363,8 @@ static func resolve_objective(quest: QuestData, objective: Dictionary, data: Nod
 		"label": _objective_label(kind, target, objective),
 		"position": pos,
 		"kind": "objective",
+		"marker": marker_for(quest, objective),
+		"place": quest_place_text(quest, data),
 	}
 
 
@@ -206,6 +385,8 @@ static func turn_in_pin(quest: QuestData, data: Node) -> Dictionary:
 		"label": "Turn in: %s" % str(quest.display_name),
 		"position": pos,
 		"kind": "turn_in",
+		"marker": "talk",
+		"place": quest_place_text(quest, data),
 	}
 
 
@@ -220,14 +401,14 @@ static func _objective_label(kind: int, target: String, objective: Dictionary) -
 	return target if target != "" else "Objective"
 
 
-static func _position_for(kind: int, target: String, quest: QuestData, data: Node) -> Variant:
+static func _position_for(kind: int, target: String, quest: QuestData, data: Node, objective: Dictionary = {}) -> Variant:
 	match kind:
 		QuestData.ObjectiveType.TALK, QuestData.ObjectiveType.DELIVER:
 			return _npc_position(target, data)
 		QuestData.ObjectiveType.EXPLORE:
 			return _zone_position(target, data)
 		QuestData.ObjectiveType.KILL:
-			return _enemy_position(target)
+			return _enemy_position(target, str(objective.get("record_id", "")))
 	# COLLECT / CRAFT / USE_ITEM / ESCORT / DEFEND / REACH_LEVEL / ... have
 	# no authored place. The quest's door is the honest pin.
 	return _npc_position(_door_npc_id(quest), data)
@@ -315,10 +496,10 @@ static func _npc_name(npc_id: String, data: Node) -> String:
 	return npc_id
 
 
-## Nearest live body with that name (display_name is what a KILL objective
-## carries -- see the quest data contract in AGENTS.md).
-static func _enemy_position(display_name: String) -> Variant:
-	if display_name == "":
+## Nearest live body matching the objective: the catalog enemy id (preferred
+## when record_id is authored) or the legacy display_name KILL targets carry.
+static func _enemy_position(display_name: String, record_id: String = "") -> Variant:
+	if display_name == "" and record_id == "":
 		return null
 	var es := _service("EntityService")
 	if es == null or not es.has_method("get_all_enemies"):
@@ -329,7 +510,14 @@ static func _enemy_position(display_name: String) -> Variant:
 	for enemy in es.call("get_all_enemies"):
 		if enemy == null or not is_instance_valid(enemy) or not (enemy is Node3D):
 			continue
-		if str(enemy.get("display_name")) != display_name:
+		var matched := false
+		if display_name != "" and str(enemy.get("display_name")) == display_name:
+			matched = true
+		if record_id != "":
+			var edata: Variant = enemy.get("enemy_data")
+			if edata != null and str(edata.get("id")) == record_id:
+				matched = true
+		if not matched:
 			continue
 		var d: float = (enemy as Node3D).global_position.distance_to(origin)
 		if d < best_d:
@@ -356,16 +544,31 @@ static func _quest_for(quest_id: String, entry: Dictionary, data: Node) -> Quest
 	return quest if quest is QuestData else null
 
 
-## Nearest-first cap. Sorting is stable enough for a readout; two pins at
-## the same range are equally useful.
+## Nearest-first cap, accepted work first: objective and turn-in pins (the
+## quests you hold) take slots before available-offer pins, and each group is
+## nearest-first. A player with one active quest and a board of offers always
+## keeps their own objective on the map.
 static func _cap(pins: Array, origin: Vector3) -> Array:
 	if pins.size() <= MAX_PINS:
 		return pins
-	pins.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+	var held: Array = []
+	var offers: Array = []
+	for pin in pins:
+		var kind := str((pin as Dictionary).get("kind", ""))
+		if kind == "offer":
+			offers.append(pin)
+		else:
+			held.append(pin)
+	var by_range := func(a: Dictionary, b: Dictionary) -> bool:
 		var pa: Vector3 = a.get("position", Vector3.ZERO)
 		var pb: Vector3 = b.get("position", Vector3.ZERO)
-		return pa.distance_squared_to(origin) < pb.distance_squared_to(origin))
-	return pins.slice(0, MAX_PINS)
+		return pa.distance_squared_to(origin) < pb.distance_squared_to(origin)
+	held.sort_custom(by_range)
+	offers.sort_custom(by_range)
+	var out: Array = held.slice(0, MAX_PINS)
+	if out.size() < MAX_PINS:
+		out.append_array(offers.slice(0, MAX_PINS - out.size()))
+	return out
 
 
 static func _service(node_name: String) -> Node:

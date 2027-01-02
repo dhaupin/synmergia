@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "glider_drift_kite"
+display_name = "Drift Kite"
+description = "A ridged linen wing on a willow frame: linen sail panels over a willow keel, a teal seam along each leading edge, and a grip bar the hands hold. Base at the grip bar, wing skin 0.64 m above it. A 2.54 plan: the widest chord in the family, so it flies slow and forgiving."
+kind = 1
+asset_path = "res://data/models/gliders/glider_drift_kite.glb"
+scale = 1.0
+source_path = "game/data/art/src/glider_drift_kite/glider_drift_kite.sculta"
+attachment_points = {"grip": Vector3(0, 0.02, -0.16)}
+generator = "sculta 0.6.0 (sculta eval --scene --critique)"
+license = "MIT"

@@ -47,6 +47,7 @@ const WORLD_DEFAULT := "main"
 const RegionPins = preload("res://core/world/region_pins.gd")
 const ZoneSpawnerRef = preload("res://core/world/zone_spawner.gd")
 const LootTableResolver = preload("res://core/schemas/loot_table_resolver.gd")
+const WorldHazard = preload("res://core/schemas/world_hazard.gd")
 
 ## node_id -> {
 ##   zone_id, world_id, item_id, quantity, pos, respawn_sec,
@@ -68,13 +69,19 @@ func _ready() -> void:
 ## depth-gated) declare the node's WATER band (meters below the
 ## volume's waterline) -- data side of the deep-harvest law; the
 ## gate itself runs in harvest() against the ACTOR's sampled depth.
-func register_node(node_id: String, zone_id: String, item_id: String, pos: Vector3, quantity: int = 1, respawn_sec: float = 60.0, min_depth_m: float = 0.0, max_depth_m: float = 0.0) -> String:
+func register_node(node_id: String, zone_id: String, item_id: String, pos: Vector3, quantity: int = 1, respawn_sec: float = 60.0, min_depth_m: float = 0.0, max_depth_m: float = 0.0, options: Dictionary = {}) -> String:
 	var nid := str(node_id).strip_edges()
 	if nid.is_empty() or str(item_id).strip_edges().is_empty():
 		return ""
 	if DataService == null or DataService.get_item(item_id) == null:
 		GameLog.warn("HarvestService: node '%s' refused, unknown item '%s'" % [nid, item_id])
 		return ""
+	var kind := str(options.get("kind", "node")).strip_edges()
+	if not ["node", "cache"].has(kind):
+		kind = "node"
+	var display_name := str(options.get("display_name", "")).strip_edges()
+	if display_name == "":
+		display_name = str(item_id)
 	_nodes[nid] = {
 		"zone_id": str(zone_id),
 		"world_id": _world_for_zone(zone_id),
@@ -87,6 +94,12 @@ func register_node(node_id: String, zone_id: String, item_id: String, pos: Vecto
 		"min_depth_m": maxf(0.0, min_depth_m),
 		"max_depth_m": maxf(0.0, max_depth_m),
 		"respawn_gen": 0,
+		"kind": kind,
+		"display_name": display_name,
+		"requires_hazard": str(options.get("requires_hazard", "")).strip_edges(),
+		"min_hazard_ward": clampf(float(options.get("min_hazard_ward", 0.0)), 0.0, 0.9),
+		"requires_faction": str(options.get("requires_faction", "")).strip_edges(),
+		"min_faction_rank": maxi(0, int(options.get("min_faction_rank", 0))),
 	}
 	_restore_from_world(nid, _nodes[nid])
 	node_installed.emit(nid)
@@ -138,12 +151,47 @@ func install_catalog(rows: Array) -> Dictionary:
 		if not (offset_v is Vector3):
 			refused.append("%s: no-offset" % nid)
 			continue
+		var kind := str(row.get("kind", "node")).strip_edges()
+		if not ["node", "cache"].has(kind):
+			refused.append("%s: unknown-kind '%s'" % [nid, kind])
+			continue
+		var hazard := str(row.get("requires_hazard", "")).strip_edges()
+		if hazard != "" and not WorldHazard.is_hazard(hazard):
+			refused.append("%s: unknown-hazard '%s'" % [nid, hazard])
+			continue
+		var faction_id := str(row.get("requires_faction", "")).strip_edges()
+		if faction_id != "":
+			if ds == null or not ds.has_method("get_faction") or ds.get_faction(faction_id) == null:
+				refused.append("%s: unknown-faction '%s'" % [nid, faction_id])
+				continue
+		var min_rank := int(row.get("min_faction_rank", 0))
+		if min_rank < 0 or (min_rank > 0 and faction_id == ""):
+			refused.append("%s: bad-faction-rank %d" % [nid, min_rank])
+			continue
+		var ward_v: Variant = row.get("min_hazard_ward", 0.0)
+		if not (ward_v is int or ward_v is float):
+			refused.append("%s: bad-min-hazard-ward '%s'" % [nid, str(ward_v)])
+			continue
+		var min_ward := float(ward_v)
+		if min_ward < 0.0 or min_ward > 0.9:
+			refused.append("%s: bad-min-hazard-ward %s" % [nid, str(min_ward)])
+			continue
+		if min_ward > 0.0 and hazard == "":
+			refused.append("%s: min-hazard-ward-without-hazard" % nid)
+			continue
 		var offset: Vector3 = offset_v
 		var anchor: Vector3 = (anchor_v as Vector3).normalized()
 		var pos: Vector3 = ZoneSpawnerRef.planar_to_surface(offset, anchor, ZoneSpawnerRef.world_radius())
 		var registered := register_node(nid, zone_id, item_id, pos,
 			int(row.get("quantity", 1)), float(row.get("respawn_sec", 0.0)),
-			float(row.get("min_depth_m", 0.0)), float(row.get("max_depth_m", 0.0)))
+			float(row.get("min_depth_m", 0.0)), float(row.get("max_depth_m", 0.0)), {
+				"kind": kind,
+				"display_name": str(row.get("display_name", item_id)),
+				"requires_hazard": hazard,
+				"min_hazard_ward": min_ward,
+				"requires_faction": faction_id,
+				"min_faction_rank": min_rank,
+			})
 		if registered.is_empty():
 			refused.append("%s: refused-registration" % nid)
 			continue
@@ -192,6 +240,30 @@ func harvest(player_id: String, node_id: String) -> Dictionary:
 			return {"ok": false, "reason": "too_shallow", "depth_m": snappedf(depth, 0.1)}
 		if band_max > 0.0 and depth > band_max:
 			return {"ok": false, "reason": "too_deep", "depth_m": snappedf(depth, 0.1)}
+	# A cache's authored seal: a focused biome hazard ward, or standing with a
+	# faction. The threshold is what makes the seal mean something: a general
+	# tablet (0.04-0.07 against a hazard it does not focus) is below it, while
+	# the focused tablet (0.14+) clears it. The old > 0.0 check let the starter
+	# Wayfarer tablet open every hazard cache for free.
+	var hazard := str(node.get("requires_hazard", ""))
+	if hazard != "":
+		var body = _actor_body(pid)
+		var ward: float = WorldHazard.ward_for(body, hazard) if body != null else 0.0
+		var min_ward := float(node.get("min_hazard_ward", 0.0))
+		if body == null or ward <= 0.0 or ward < min_ward:
+			return {"ok": false, "reason": "hazard_ward_required", "hazard": hazard,
+				"ward": snappedf(ward, 0.01), "min_ward": min_ward}
+	var faction_id := str(node.get("requires_faction", ""))
+	var min_rank := int(node.get("min_faction_rank", 0))
+	if faction_id != "" and min_rank > 0:
+		var fm = get_node_or_null("/root/FactionManager")
+		if fm == null or not fm.has_method("rank_index") or not fm.has_method("get_reputation"):
+			return {"ok": false, "reason": "faction_rank_required", "faction_id": faction_id, "min_rank": min_rank}
+		var rep := int(fm.get_reputation(pid, faction_id))
+		var cur_rank := int(fm.rank_index(faction_id, rep))
+		if cur_rank < min_rank:
+			return {"ok": false, "reason": "faction_rank_required", "faction_id": faction_id,
+				"min_rank": min_rank, "rank": cur_rank}
 	var now := _unix_now()
 	var until: float = float(node.get("depleted_until", 0.0))
 	if until > 0.0 and now < until:
@@ -233,6 +305,8 @@ func harvest(player_id: String, node_id: String) -> Dictionary:
 		pid, nid, str(node["item_id"]), qty, str(bonus.get("loot_table", "")),
 		(bonus.get("items", []) as Array).size()])
 	return {"ok": true, "item_id": str(node["item_id"]), "quantity": qty,
+		"kind": str(node.get("kind", "node")),
+		"display_name": str(node.get("display_name", node["item_id"])),
 		"loot_table": str(bonus.get("loot_table", "")),
 		"bonus": bonus.get("items", []),
 		"gold": int(bonus.get("gold", 0))}
@@ -409,6 +483,21 @@ func _purse(player_id: String):
 ## local body / no sampler / mismatched id / unresolvable position).
 ## The body read is DUCK-TYPED (the same "global_position if Node3D
 ## else position" shape probe bodies present) so no schema tie.
+## The live body for a player id (the local body first, then EntityService).
+func _actor_body(actor_id: String):
+	var pm = get_node_or_null("/root/PlayerManager")
+	if pm != null and pm.has_method("get_local_player"):
+		var body = pm.get_local_player()
+		if body != null and str(body.get("entity_id")) == actor_id:
+			return body
+	var es = get_node_or_null("/root/EntityService")
+	if es != null and es.has_method("get_entity"):
+		var ent = es.get_entity(actor_id)
+		if ent != null and is_instance_valid(ent):
+			return ent
+	return null
+
+
 func _actor_depth(actor_id: String) -> float:
 	var osc = get_node_or_null("/root/OceanService")
 	if osc == null or not osc.has_method("sample_depth"):

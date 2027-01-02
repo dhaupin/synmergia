@@ -12,7 +12,7 @@ name: Lane CI (gamestruct)
 
 on:
   push:
-    branches: [staging, main]
+    branches: [staging, main, cairn]
     paths:
       - 'scripts/verify_lane.mjs'
       - 'scripts/audit_rows.mjs'
@@ -28,7 +28,7 @@ on:
       - 'bun.lock'
       - '.github/workflows/lane-ci.yml'
   pull_request:
-    branches: [staging, main]
+    branches: [staging, main, cairn]
     paths:
       - 'scripts/verify_lane.mjs'
       - 'scripts/audit_rows.mjs'

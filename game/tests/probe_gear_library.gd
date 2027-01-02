@@ -14,7 +14,7 @@
 ##   C. items: all 108 weapons, 79 armors and 41 accessories that a model
 ##      covers name a recorded model, a canon bone, an implemented fit mode, a
 ##      girth region the profiles author, and a pair only on a sided bone; the
-##      10 rings stay model-less (no finger bone in the canon skeleton)
+##      11 rings stay model-less (no finger bone in the canon skeleton)
 ##   D. coverage: the per-model item counts are pinned, so a record that loses
 ##      or changes its model is caught
 ##   E. mounts: one item per new model mounts on the real human body through
@@ -314,7 +314,7 @@ func _run() -> void:
 	_check(int(wired["weapons"]) == 108, "every weapon record names a gear model (got %d of 108)" % int(wired["weapons"]))
 	_check(int(wired["armors"]) == 79, "every armor record names a gear model (got %d of 79)" % int(wired["armors"]))
 	_check(int(wired["accessories"]) == 41, "41 accessory records name a gear model (got %d)" % int(wired["accessories"]))
-	_check(rings_without_model == 10, "10 ring records stay model-less, no finger bone exists (got %d)" % rings_without_model)
+	_check(rings_without_model == 11, "11 ring records stay model-less, no finger bone exists (got %d)" % rings_without_model)
 	_check(bad_model.is_empty(), "every wired item names a recorded model with a GLB on disk (%s)" % str(bad_model))
 	_check(bad_bone.is_empty(), "every wired item attaches to a canon bone (%s)" % str(bad_bone))
 	_check(bad_fit.is_empty(), "every wired item names an implemented fit mode (%s)" % str(bad_fit))

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "glider_sewn_swallow"
+display_name = "Sewn Swallow"
+description = "A swallow-cut wing of indigo flax with four rows of cream stitching and a forked tail. Base at the grip bar, wing skin 0.64 m above it. Swept points and a deep forked tail on a 3.40 plan."
+kind = 1
+asset_path = "res://data/models/gliders/glider_sewn_swallow.glb"
+scale = 1.0
+source_path = "game/data/art/src/glider_sewn_swallow/glider_sewn_swallow.sculta"
+attachment_points = {"grip": Vector3(0, 0.02, -0.16)}
+generator = "sculta 0.6.0 (sculta eval --scene --critique)"
+license = "MIT"

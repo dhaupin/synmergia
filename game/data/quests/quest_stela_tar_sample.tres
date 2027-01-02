@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_stela_tar_sample"
+display_name = "A Salve for the Cold"
+description = "Sella, the Stela Provisioner, has a fresh batch of Stela Pine Salve and wants a traveller to open one pot where the pines thin below the stela."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_stela_provisioner"
+turn_in_npc_id = "npc_stela_provisioner"
+next_quest_id = "quest_stela_boundary_walk"
+previous_quest_id = ""
+min_level = 1
+max_level = 100
+objectives = [{"id": "test_stela_salve", "type": 7, "target": "Stela Pine Salve", "record_id": "salve_stela_pine", "count": 1, "description": "Use one Stela Pine Salve below the Frostpine Stela"}]
+rewards = [{"type": "gold", "id": "", "quantity": 60}, {"type": "experience", "id": "", "quantity": 140}]
+gold_reward = 60
+xp_reward = 140
+completion_reaction = "The salve warms the skin and takes the ache out of cold fingers."
+icon_path = "res://icons/quests/herb.png"
+map_marker = ""

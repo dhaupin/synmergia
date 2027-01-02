@@ -15,6 +15,14 @@ const UIStyles = preload("res://ui/components/ui_styles.gd")
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
 const _kv_prefix := "quest:player:"
 
+## The named store this service's rows live in (T0G0F9-SYN-GKV0M).
+## A quest log is the row a player opens first: accepted quests,
+## objective counters and turn-ins.
+## The unnamed "default" store is plain memory on a memory backend, so a row
+## written there died with the client process -- the bag/vault defect one round
+## over.
+const STORE_NAME: String = "player_quests"
+
 static func _esc(text: String) -> String:
 	# Neutralize only '[': a bare ']' cannot open a BBCode tag. Replacing
 	# ']' too corrupted the '[lb]' tokens the first replace had just
@@ -632,11 +640,22 @@ func _on_kill_rewarded_for_quest(entity, killer, rewards: Dictionary) -> void:
 		target = str(entity.entity_id)
 	if target == "":
 		return
+	# Alternate key: the enemy record id, so objectives authored by record id
+	# credit on the same real kill as legacy display-name objectives.
+	var alt_target := ""
+	var ed = entity.get("enemy_data") if entity.has_method("get") else null
+	if ed != null and "id" in ed:
+		alt_target = str(ed.id)
+	if alt_target == "" and DataService != null and DataService.has_method("get_all_enemies"):
+		for enemy in DataService.get_all_enemies():
+			if enemy != null and str(enemy.display_name) == target and "id" in enemy:
+				alt_target = str(enemy.id)
+				break
 
 	# Primary credit: whoever the reward resolved to (killer == credit).
 	var credit_id := str(rewards.get("player_id", ""))
 	if credit_id != "":
-		update_quest_progress(credit_id, QuestData.ObjectiveType.KILL, target, 1)
+		update_quest_progress(credit_id, QuestData.ObjectiveType.KILL, target, 1, alt_target)
 
 	# Party members present for the kill also tick shared objectives.
 	if rewards.get("party_shared", false):
@@ -644,7 +663,7 @@ func _on_kill_rewarded_for_quest(entity, killer, rewards: Dictionary) -> void:
 		for member_id in distribution:
 			if str(member_id) == credit_id:
 				continue
-			update_quest_progress(str(member_id), QuestData.ObjectiveType.KILL, target, 1)
+			update_quest_progress(str(member_id), QuestData.ObjectiveType.KILL, target, 1, alt_target)
 
 ## ============================================================================
 ## EVENT BRIDGES (lore -> objectives)
@@ -712,7 +731,7 @@ func _active_dialogue_players(npc_name: String) -> Array:
 				continue
 			for obj in quest_state.get("objectives", []):
 				if obj.get("type") == QuestData.ObjectiveType.TALK \
-						and str(obj.get("target", "")) == npc_name \
+						and _objective_matches(obj, QuestData.ObjectiveType.TALK, npc_name) \
 						and not obj.get("completed", false):
 					out.append(str(player_id))
 					break
@@ -736,11 +755,27 @@ func _on_item_picked_up_for_quest(entity, item) -> void:
 		target = str(t_val)
 	if player_id == "" or target == "":
 		return
-	update_quest_progress(player_id, QuestData.ObjectiveType.COLLECT, target, 1)
+	# Alternate key: the item record id, so objectives authored by record id
+	# credit on the same real pickup as legacy display-name objectives.
+	var alt_target := ""
+	var i_val = item.get("id")
+	if i_val != null:
+		alt_target = str(i_val)
+	if alt_target == "" and DataService != null and DataService.has_method("get_all_items"):
+		for catalog_item in DataService.get_all_items():
+			if catalog_item != null and str(catalog_item.display_name) == target and "id" in catalog_item:
+				alt_target = str(catalog_item.id)
+				break
+	update_quest_progress(player_id, QuestData.ObjectiveType.COLLECT, target, 1, alt_target)
 
 ## ============================================================================
 ## QUEST LOADING / PERSISTENCE
 ## ============================================================================
+
+## The ONE door to this service's rows. Every reader and writer goes through
+## it, so a row can never be written into a different book than it is read from.
+func _store() -> DictStore:
+	return DictStore.new(STORE_NAME)
 
 func load_player_quests(player_id: String) -> void:
 	# The boot loader (_load_player_quests) reads the shared KV through
@@ -748,7 +783,7 @@ func load_player_quests(player_id: String) -> void:
 	# load returned {} and DISCARDED synced quest state. Read the same
 	# living path per-player (a db-backed specialization stays a
 	# later contract -- the adapter layer remains the only storage).
-	var store := DictStore.new()
+	var store := _store()
 	var raw: Variant = store.get_value(_kv_prefix + player_id)
 	if raw is Dictionary and not (raw as Dictionary).is_empty():
 		_player_quests[player_id] = _rehydrate_quests(raw)
@@ -795,6 +830,10 @@ func _get_available_quest_ids(player_id: String) -> Array:
 				continue
 			# Chain gate (same rule as check_quest_availability).
 			if not _first_unmet_prereq(player_data, quest).is_empty():
+				continue
+			# Faction rank gate (round 25): a gated offer is not in the
+			# acceptable roster; the notice board still lists it greyed.
+			if faction_gate_refusal(player_id, quest) != "":
 				continue
 			available.append(qid)
 	return available
@@ -847,6 +886,10 @@ func get_available_quests(player_id: String) -> Array:
 			# gate then refuses.
 			if not _first_unmet_prereq(player_data, quest).is_empty():
 				continue
+			# Faction rank gate (round 25): the roster lists acceptable work
+			# only; the notice board reads the gated entry separately.
+			if faction_gate_refusal(player_id, quest) != "":
+				continue
 			var qname: String = str(quest.display_name)
 			if qname.is_empty():
 				qname = qid
@@ -893,6 +936,15 @@ func check_quest_availability(player_id: String, quest_id: String) -> Dictionary
 		result.reason = "Level too low (need %d)" % quest.min_level
 		return result
 
+	# Faction rank gate (round 25). The reason names the rank and the current
+	# standing so the notice board can grey the row with the same words the
+	# accept door refuses with.
+	var faction_why: String = faction_gate_refusal(player_id, quest)
+	if faction_why != "":
+		result.reason = faction_why
+		result["faction_gated"] = true
+		return result
+
 	# Check the authored quest chain. previous_quest_id and required_quests
 	# are declared on QuestData and authored in data/quests/*.tres, but
 	# nothing enforced them -- a player could accept a sequel before its
@@ -904,6 +956,34 @@ func check_quest_availability(player_id: String, quest_id: String) -> Dictionary
 
 	result.available = true
 	return result
+
+## Why this player's faction standing does not open this quest, or "" when
+## it does. `required_faction_rank` is the 0-based rank rung index in that
+## faction's authored rank list (1 = the second rung). Missing faction or a
+## missing FactionManager refuses closed: a gate never passes by accident.
+func faction_gate_refusal(player_id: String, quest: QuestData) -> String:
+	if quest == null:
+		return ""
+	var fid: String = str(quest.required_faction)
+	var need: int = int(quest.required_faction_rank)
+	if fid == "" or need <= 0:
+		return ""
+	var ds = _resolve_autoload("DataService")
+	var fres = ds.get_faction(fid) if ds != null and ds.has_method("get_faction") else null
+	if fres == null:
+		return "Requires an unknown faction rank"
+	var rs: Array = fres.sorted_ranks() if fres.has_method("sorted_ranks") else []
+	if need >= rs.size():
+		return "Requires %s rank %d (rank list has %d rungs)" % [str(fres.display_name), need, rs.size()]
+	var fsvc = _faction_service()
+	if fsvc == null:
+		return "Faction standing is unavailable right now"
+	var rep: int = int(fsvc.get_reputation(player_id, fid))
+	var cur_name: String = str(fres.rank_for(rep)) if fres.has_method("rank_for") else "Neutral"
+	var cur_idx: int = int(fres.rank_index_for(rep)) if fres.has_method("rank_index_for") else 0
+	if cur_idx >= need:
+		return ""
+	return "Requires %s rank %s (you are %s)" % [str(fres.display_name), str(rs[need].get("name", "")), cur_name]
 
 ## First authored prerequisite the player has not turned in, or "" when
 ## every prerequisite is met. Both the accept gate and the roster read it
@@ -1130,6 +1210,8 @@ func accept_quest(player_id: String, quest_id: String, from_npc_id: String = "")
 			"id": obj.get("id", str(objectives.size())),
 			"type": int(obj.get("type", QuestData.ObjectiveType.KILL)),
 			"target": str(obj.get("target", obj.get("target_id", ""))),
+			# Canonical catalog id for the step (Codex graph + receipt tests).
+			"record_id": str(obj.get("record_id", "")),
 			# DELIVER objectives name the parcel on "item_id"; the hand-over
 			# door reads it back from the active objective (pending_delivery).
 			"item_id": str(obj.get("item_id", "")),
@@ -1185,7 +1267,20 @@ func abandon_quest(player_id: String, quest_id: String) -> bool:
 ## QUEST PROGRESS
 ## ============================================================================
 
-func update_quest_progress(player_id: String, objective_type: int, target: String, amount: int = 1) -> void:
+## One objective matches an event by its credit string OR its canonical record
+## id (new quests author real ids; older quests author display names).
+func _objective_matches(obj: Dictionary, objective_type: int, target: String, alt_target: String = "") -> bool:
+	if int(obj.get("type", -1)) != objective_type:
+		return false
+	for key in ["target", "record_id"]:
+		var value := str(obj.get(key, ""))
+		if value == "":
+			continue
+		if value == target or (alt_target != "" and value == alt_target):
+			return true
+	return false
+
+func update_quest_progress(player_id: String, objective_type: int, target: String, amount: int = 1, alt_target: String = "") -> void:
 	var player_data: Dictionary = _player_quests.get(player_id, {})
 	var updated := []
 
@@ -1200,9 +1295,7 @@ func update_quest_progress(player_id: String, objective_type: int, target: Strin
 		for obj in objectives:
 			if obj.get("completed", false):
 				continue
-			if obj.get("type") != objective_type:
-				continue
-			if obj.get("target") != target:
+			if not _objective_matches(obj, objective_type, target, alt_target):
 				continue
 
 			# Update progress
@@ -1228,14 +1321,19 @@ func update_quest_progress(player_id: String, objective_type: int, target: Strin
 			# default argument and a completion would SCRIPT ERROR.
 			var qdata = quest_state.get("data")
 			var qname: String = "Unknown"
+			var reaction: String = ""
 			if qdata != null and "display_name" in qdata:
 				qname = str(qdata.display_name)
+			if qdata != null and "completion_reaction" in qdata:
+				reaction = str(qdata.completion_reaction).strip_edges()
 			# auto_complete is authored in the .tres ("complete without
 			# turn-in NPC") but was never read, so quests that set it still
 			# demanded a visit to the giver. Pay them the moment they complete.
 			var auto: bool = qdata != null and "auto_complete" in qdata and bool(qdata.auto_complete)
 			if is_instance_valid(NotificationService):
 				var msg: String = "Quest Complete: %s" % qname
+				if reaction != "":
+					msg += " - %s" % reaction
 				if not auto:
 					msg += " - Return to quest giver!"
 				NotificationService.notify(
@@ -1243,7 +1341,7 @@ func update_quest_progress(player_id: String, objective_type: int, target: Strin
 					msg,
 					"QuestService",
 					"quest_complete:%s:%s" % [player_id, quest_id],
-					{"quest_id": quest_id, "player_id": player_id},
+					{"quest_id": quest_id, "player_id": player_id, "reaction": reaction},
 					player_id
 				)
 			if auto:
@@ -1466,6 +1564,10 @@ func _resolve_item(item_id: String):
 func _inventory_service() -> Node:
 	return _resolve_autoload("InventoryService")
 
+## Tree-safe FactionManager lookup (round 25 faction-gated quests).
+func _faction_service() -> Node:
+	return _resolve_autoload("FactionManager")
+
 func _pmgr() -> Node:
 	return _resolve_autoload("PlayerManager")
 
@@ -1621,6 +1723,24 @@ func _target_display(obj_type: int, target: String) -> String:
 				var achievement = DataService.get_achievement(target)
 				if achievement != null and "display_name" in achievement and String(achievement.display_name) != "":
 					return String(achievement.display_name)
+		QuestData.ObjectiveType.KILL:
+			if DataService != null:
+				var enemy = DataService.get_enemy(target)
+				if enemy != null and String(enemy.display_name) != "":
+					return String(enemy.display_name)
+				if DataService.has_method("get_all_enemies"):
+					for e in DataService.get_all_enemies():
+						if e != null and String(e.display_name) == target:
+							return target
+		QuestData.ObjectiveType.COLLECT:
+			if DataService != null:
+				var item = DataService.get_item(target)
+				if item != null and String(item.display_name) != "":
+					return String(item.display_name)
+				if DataService.has_method("get_all_items"):
+					for it in DataService.get_all_items():
+						if it != null and String(it.display_name) == target:
+							return target
 	return target.replace("_", " ").capitalize()
 
 ## ============================================================================
@@ -1656,7 +1776,7 @@ func _is_valid_quest_id(quest_id: String) -> bool:
 	return regex.search(quest_id) != null
 
 func _load_player_quests() -> void:
-	var store := DictStore.new()
+	var store := _store()
 	_player_quests.clear()
 	# load_prefix filters OUR prefix: the store is shared KV -- other services'
 	# entries used to hit the cast below and crash _ready.
@@ -1697,7 +1817,7 @@ func _rehydrate_quests(quests: Dictionary) -> Dictionary:
 	return quests
 
 func _persist_player_quests(player_id: String) -> void:
-	var store := DictStore.new()
+	var store := _store()
 	var quests: Dictionary = _player_quests.get(player_id, {})
 	if quests.is_empty():
 		store.erase(_kv_prefix + player_id)

@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="Item" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/item.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "acc_necklace_moonsilver_dust"
+display_name = "Moonsilver Dust Strand"
+description = "Moonsilver dust bound in sinew thread and closed with a silver clasp. It catches lamplight like the regolith catches the sun."
+icon_path = "res://icons/items/acc_necklace_sinew.png"
+item_category = 2
+rarity = 2
+equip_slot = 11
+accessory_type = 2
+stack_size = 1
+bind_on_equip = true
+sell_price = 130
+buy_price = 430
+item_level = 13
+required_level = 11
+stats = {
+"intelligence": 4,
+"wisdom": 3
+}

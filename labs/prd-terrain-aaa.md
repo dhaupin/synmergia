@@ -497,6 +497,9 @@ One branch, five parallel lanes, integrated on one tree (`feat/aaa-world-round15
   (Pale Cairn, TUNDRA, 555.4 m). Each has a matching `zone_biome_<slug>`
   record seated at the site dir (biome_ids left empty so the one-harvest-owner
   zone law stays intact); pairwise 3.3-13.0 km apart, 6.0-7.9 km from spawn.
+  Round 28 added the sixth site, `landmark_biome_swamp_causeway` (Drowned
+  Causeway, SWAMP, 8.0 m above sea, 2.9 km from the nearest site); the six
+  sites stand 2.9-13.0 km apart and 6.0-7.9 km from spawn.
   `src/data/godot_data.json` re-synced (landmarks 9 -> 14, zones 14 -> 19).
 - **biome landmark models** (`game/entities/biome_landmark.gd`, new
   `probe_biome_landmark.gd`, `globe_world.gd` slice): procedural Godot
@@ -533,6 +536,62 @@ One branch, five parallel lanes, integrated on one tree (`feat/aaa-world-round15
   (`scripts/gpu/synmergia_colab.ipynb`), a CPU selftest and a human-step
   README; `DEPLOY-GPU.md` and `labs/prd-art-pipeline.md` are updated. The
   GPU calls themselves are unproven (no GPU in the sandbox).
+
+## Round 30 - Pale Cairn hub, tundra cold and rendered hub frames
+
+- **hub**: finished the existing TUNDRA site `zone_biome_tundra_cairn` (The Pale Cairn) to Causeway/Emberreach parity without adding a zone, landmark or lore row. Added `notice_board_tundra_cairn.tres`, `mail_post_pale_cairn.tres`, `lore_tundra_cairn_note.tres` ("Note at the Pale Cairn", ties to the first quest and Sela), `npc_tundra_cairn_keeper.tres` ("Sela, the Cairn Keeper", placed in the zone), `tundra_cairn_keeper_talk.tres` (9 nodes, place beat at node 1) and a three-step chain: `quest_cairn_wolf_watch` (KILL `wolf` x2), `quest_cairn_timber_brace` (COLLECT `res_timber` x2), `quest_cairn_stela_word` (TALK `npc_taiga_stela_trapper`, potion + Human Alliance +25), which hooks into the existing Frostpine Stela chain. The Pale Cairn moved from one place voice to two.
+- **biome flourish**: `game/core/world/biome_hazard.gd` now also gates TUNDRA cold at 1.0 dps beside BADLANDS heat, warded by a cold tablet through `WorldHazard`; `test_biome_hazard.gd` covers the cold seat, accumulator, real-body tick and tundra landmark.
+- **visual receipt**: new `game/tests/probe_biome_hub_frames.gd` boots the real globe world, teleports to the Drowned Causeway and Emberreach Arch seats, lets the clipmap cold-build and saves six 1280x720 in-world frames under `labs/tasks/reports/T0G0F6-SYN-AK5V0_frames/` (26 passed, 0 failed). Frames and named defects are in `labs/tasks/reports/T0G0F6-SYN-AK5V0_WORLD_TUNDRA_CAIRN.md`: the Drowned Causeway sits on dry temperate meadow with no marsh water/mud/reeds and a hard grey plinth; the Emberreach Arch is flat-banded box geometry on a pasted ledge slab with a floating rear corner and no contact shadow/AO; hillside albedo shows contour banding and scatter specks; the HUD top bar is an empty dark strip and readable labels overlap/clip; clouds/horizon haze are unfinished.
+- **gates**: `test_biome_hazard`, `test_world_quests`, `test_world_boards_and_lore`, `test_world_place_stories`, `test_npc_anim_roots`, `test_world_quest_finding`, `test_world_copy_receipt`, `test_world_lore_receipt`, `test_world_lore_reader`, `test_biome_sites`, `test_harvest_nodes`, `test_data_naming_lint`, `test_content_ref_integrity`, `test_data_graph_receipt`, `test_world_lore_speakers`.
+- **not verified here**: live interactive walkthrough; the six rendered frames are static in-world receipt frames.
+
+## Round 29 - Emberreach Arch hub, badlands heat and Maren loop close
+
+- **hub**: finished the existing BADLANDS site `zone_biome_badlands_arch` (The Emberreach Arch) to Causeway parity without adding a zone, landmark or lore row. Added `notice_board_badlands_arch.tres`, `mail_post_emberreach_arch.tres`, `lore_badlands_arch_note.tres` ("Note at the Emberreach Arch", ties to the first quest and Corren), `npc_emberreach_archward.tres` ("Corren, the Archward", placed in the zone), `emberreach_archward_talk.tres` (9 nodes, place beat at node 1) and a three-step chain: `quest_arch_hound_clearing` (KILL `mirage_hound` x2), `quest_arch_red_seam` (COLLECT `res_iron_ore` x2), `quest_arch_salt_word` (TALK `npc_sun_pans_saltwright`, potion + Human Alliance +25), which hooks into the existing Sun Pans salt chain.
+- **biome flourishes**: new `game/core/world/biome_hazard.gd` gives the BADLANDS biome fractional heat damage (1 dps through `WorldHazard` heat, warded by a heat tablet); `PlayerBase.tick_biome_hazard(delta, up)` is called from `GlobePlayer._physics_process`, and `test_biome_hazard.gd` covers the law. A badlands-gated harvest node `node_emberreach_iron_seam` in `harvest_nodes.tres` yields `res_iron_ore` with `loot_pan_dust` on `zone_biome_badlands_arch`.
+- **loop close**: `meadowhaven_fieldward_talk.tres` gains the root choice "Any word from the Drowned Causeway?" and node 10, where Maren acknowledges Nell and the Drowned Causeway.
+- **receipts**: boards/sources/posts 12 -> 13, offering NPCs 36 -> 37, NPC registry 37 -> 38, quest chains 10 -> 11 (30 -> 33 quests), place beats 27 -> 28 (badlands arch moves to two-voice places), harvest rows 2 -> 3, Codex graph totals 1,656 records / 6,355 edges / 109 orphans / 109 leaves, new family hash, and new place beat link.
+- **gates**: `test_biome_hazard`, `test_harvest_nodes`, `test_world_quests`, `test_world_boards_and_lore`, `test_world_place_stories`, `test_npc_anim_roots`, `test_world_copy_receipt`, `test_world_lore_receipt`, `test_world_lore_reader`, `test_world_quest_finding`, `test_biome_sites`, `test_data_naming_lint`, `test_content_reachability`, `test_content_ref_integrity`, `test_data_graph_receipt`, `test_data_graph_walker`, `test_quest_accept_law`, `test_world_lore_speakers`, `test_biome_bands`, `test_zone_geometry`, `test_world_map`, `test_map_landmark_wiring`, `test_landmark_catalog`.
+- **graph**: declaration 62 families, 150 edges, 109 leaves; Codex graph 1,656 records / 6,355 edges / 109 orphans / 109 leaves; tresridge lint 62 families / 1,656 records / 6,226 edges, 0 violations.
+- **not verified here**: live client walkthrough and rendered frames; the hub and hazard are verified headless only.
+
+## Round 28 - swamp biome site (The Drowned Causeway)
+
+- **site**: added `landmark_biome_swamp_causeway` and `zone_biome_swamp_causeway`
+  on a real SWAMP sample at dir `(0.927186, 0.363125, -0.092008)`, 8.0 m above
+  sea and 2.9 km from the nearest existing site. SWAMP was the last reachable
+  climate band with no authored place. The zone claims no biome (owner stays
+  `zone_starter_plains`), carries its own ambient colour, and is seeded with a
+  notice board, mail post, readable lore note, NPC and 3-step quest chain.
+- **landmark model and dress**: added the `swamp_causeway` kind to
+  `BiomeLandmark` (stone abutment, timber piles, split deck, reed clumps,
+  waymarker post and amber lantern; 5 palette materials, 6.9 m tall) and a
+  marsh flora mix in `GlobeWorld._dress_biome_landmarks` (broadleaf, fern,
+  mushroom, mycelium, tallgrass, log, lichen, bush).
+- **lore and arrival**: `lore_zone_biome_swamp_causeway` added to
+  `world_content_main` (28 lore rows across all records); generated the
+  `drowned_causeway` splash texture and registered the zone in `SplashBanner`
+  and `scripts/gen_story_art.py`.
+- **hub chain**: `npc_swamp_causeway_warden` (Nell, the Fen Warden) and
+  `swamp_causeway_warden_talk` offer `quest_mire_polyp_clearing` (KILL gloam
+  polyp x2), `quest_mire_caps_shade` (COLLECT mooncap x2) and
+  `quest_mire_word_fieldward` (TALK Maren at Meadowhaven); the note names the
+  chain and the notice board lists the offers through the existing laws.
+- **gates**: `test_biome_sites`, `probe_biome_landmark`, `test_swamp_biome`,
+  `test_world_lore_receipt`, `test_world_lore_reader`,
+  `test_world_boards_and_lore`, `test_world_place_stories`,
+  `test_world_quests`, `test_world_copy_receipt`, `test_story_splash`,
+  `test_data_naming_lint`, `test_quest_accept_law`, `test_world_quest_finding`,
+  `test_zone_geometry`, `test_world_lore_speakers`, `test_biome_bands`,
+  `test_world_biome_records`, `test_prop_biome_dress`, `test_prop_batch`,
+  `test_dress_merge`, `test_world_map`, `test_map_landmark_wiring`,
+  `test_landmark_catalog`, `test_globe_concord_loop`, `test_first_hour`.
+- **graph**: declaration 62 families, 150 edges, 109 leaves (six merged glider
+  model rows declared leaves); Codex graph 1,648 records / 6,215 edges / 109
+  orphans / 109 leaves; tresridge lint 62 families / 1,648 records / 6,092 edges,
+  0 violations.
+- **not verified here**: live client walkthrough and pixel captures; models and
+  art were checked headless and as a static splash image.
 
 ## 4. Lane ownership (no lane edits another lane's files)
 

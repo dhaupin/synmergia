@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="GatewayData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/gateway_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "gate_akkan_pale_cairn"
+display_name = "Pale Cairn Gate"
+description = "A cairn-marked gap in the highland ridge that climbs to the Pale Cairn on the frozen tundra. Only a Gate-Warden of the Akkan Horde may walk it."
+gateway_type = 3
+source_zone_id = "zone_dark_highlands"
+source_position = Vector3(3, 0, 58)
+destination_zone_id = "zone_biome_tundra_cairn"
+destination_position = Vector3(0, 0, 8)
+model_path = ""
+particle_effect = "waypoint_glow_blue"
+icon_path = "res://icons/waypoint.png"
+activation_requirement = 3
+requirement_value = "faction_akkan"
+requirement_value_int = 2
+refusal_text = "The Horde gatewards bar the Pale Cairn: only {rank} rank in the {faction} may walk it (you are {current})."
+min_level = 1
+is_two_way = true

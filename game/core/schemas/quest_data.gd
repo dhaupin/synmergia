@@ -65,11 +65,13 @@ enum Difficulty {
 @export var max_level: int = 100
 @export var required_quests: Array = []     # Quest IDs that must be complete
 @export var required_faction: String = ""   # Faction required
-@export var required_faction_rank: int = 0  # Minimum faction rank
+@export var required_faction_rank: int = 0  # 0-based rank rung index in required_faction (0 = no gate, 1 = second rung)
 @export var zone_restriction: String = ""   # Must be in zone to accept
 
 # Objectives -- Array[Dictionary] (not typed inner class) so .tres serialization works
-# Each dict: {id, type, target, count, optional, description}
+# Each dict: {id, type, target, record_id, count, optional, description}
+# `record_id` is the canonical catalog id the step credits (enemy, item, zone,
+# NPC, recipe); the Codex graph and the receipt tests read it.
 @export var objectives: Array = []
 
 # Rewards -- Array[Dictionary] so .tres serialization works
@@ -85,6 +87,9 @@ enum Difficulty {
 # Quest flow
 @export var next_quest_id: String = ""      # Quest to unlock on complete
 @export var previous_quest_id: String = ""   # Required quest before this
+## One reaction line, in the giver's own voice, shown in the completion
+## notification and the journal when the quest's last step completes.
+@export var completion_reaction: String = ""
 
 # Timing
 @export var time_limit: float = 0.0        # 0 = no limit

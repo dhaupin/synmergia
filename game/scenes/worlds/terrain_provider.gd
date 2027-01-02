@@ -180,9 +180,32 @@ func water_tint(dir: Vector3, depth: float) -> Color:
 		wcol = wcol.lerp(Color(0.30, 0.44, 0.55), clampf((depth - 2.0) / 4.0, 0.0, 1.0))
 	if TerrainGen.climate_temperature(dir, _seed) < TerrainGen.SNOWLINE_T:
 		wcol = wcol.lerp(Color(0.86, 0.90, 0.94), 0.8)
+	elif TerrainGen.swamp_site_arc_m(dir) <= TerrainGen.SWAMP_SITE_RADIUS_M:
+		# ROUND 31: the Drowned Causeway pond is dark bog water, not pale
+		# snow-melt shallows (the pond bed resolves as LAKE, so the SWAMP
+		# murk branch below never fired there).
+		wcol = wcol.lerp(Color(0.12, 0.16, 0.09), 0.90)
 	elif TerrainGen.climate_biome_id(dir, _seed) == TerrainGen.BiomeId.SWAMP:
 		wcol = wcol.lerp(Color(0.42, 0.46, 0.30), 0.7)
 	return wcol
+
+
+## How murky/organic a standing water body is: 0 = clear or frozen alpine water,
+## 1 = dark bog. The shader uses this to scale shallow darkening and mud/weed
+## tint, so clear lakes stay blue-green while marsh water stays dark bog.
+func water_murk(dir: Vector3) -> float:
+	if TerrainGen.climate_temperature(dir, _seed) < TerrainGen.SNOWLINE_T + 0.06:
+		return 0.0
+	if TerrainGen.swamp_site_arc_m(dir) <= TerrainGen.SWAMP_SITE_RADIUS_M:
+		return 1.0
+	var bid: int = TerrainGen.climate_biome_id(dir, _seed)
+	if bid == TerrainGen.BiomeId.SWAMP:
+		return 0.85
+	if bid == TerrainGen.BiomeId.LAKE or bid == TerrainGen.BiomeId.RIVER:
+		var moist: float = TerrainGen.climate_moisture(dir, _seed)
+		var warm: float = smoothstep(0.35, 0.78, TerrainGen.climate_temperature(dir, _seed))
+		return clampf(0.16 + 0.28 * moist + 0.12 * warm, 0.08, 0.52)
+	return 0.22
 
 
 ## The main world's authored cartway (the retired streamer's road spec, now a provider
@@ -207,6 +230,30 @@ func surface_sample(dir: Vector3) -> Dictionary:
 	var skin: Dictionary = TerrainGen.splat_skin_from(gs, _seed, gs.height, 0.2)
 	return {"height": gs.height, "splat": skin["splat"], "aux": skin["aux"],
 		"splat2": skin.get("splat2", Vector2.ZERO), "tint": skin.get("tint", Color(1, 1, 1, 0))}
+
+
+## T143: the grass site read. One ground sample + the terrain's OWN splat
+## skin (the same weights the terrain shader paints), plus the wetness and
+## the gap to sea level / the standing-water surface. `steep` is the local
+## slope (rise over run) the lattice measured; it feeds the splat's own
+## slope-rock factor, so cliffs refuse grass exactly where the paint is rock.
+## The grass carpet reads species, colour and the splat gate from this one
+## dictionary -- never from a second map.
+func grass_ground(dir: Vector3, steep: float = 0.0) -> Dictionary:
+	var gs = TerrainGen.ground_sample(dir, _seed)
+	var skin: Dictionary = TerrainGen.splat_skin_from(gs, _seed, gs.height, clampf(steep, 0.0, 1.0))
+	var splat: Color = skin["splat"]
+	var splat2: Vector2 = skin.get("splat2", Vector2.ZERO)
+	var aux: Vector2 = skin["aux"]
+	var tint: Color = skin.get("tint", Color(1, 1, 1, 0))
+	var water_gap: float = 99.0
+	if gs.water_surface > -1.0e8:
+		water_gap = gs.height - gs.water_surface
+	return {"grass": splat.r, "dirt": splat.g, "rock": splat.b, "sand": splat.a,
+		"litter": splat2.x, "scree": splat2.y, "snow": aux.x,
+		"wet": tint.a, "tr": tint.r, "tg": tint.g, "tb": tint.b,
+		"sea_gap": gs.height - gs.sea, "water_gap": water_gap,
+		"moisture": gs.moisture, "height": gs.height, "steep": steep}
 
 
 func spawn_dir() -> Vector3:
@@ -451,6 +498,31 @@ func scatter_refusal(dir: Vector3, family: String) -> String:
 		return "structure"
 	if SNOW_BURIED.has(family) and snow_cover(dir) >= TerrainGen.SNOW_COVER_MAX:
 		return "snow"
+	var unit_d: Vector3 = dir.normalized()
+	# ROUND 31: no boulders or field rocks in the Drowned Causeway basin; the
+	# landmark's own footing stones and reed belt dress it (the stray blue
+	# boulder sat in the pond).
+	if TerrainGen.swamp_site_arc_m(unit_d) <= TerrainGen.SWAMP_SITE_RADIUS_M \
+			and (family == "boulder" or family == "rock" or family == "stone"):
+		return "marsh"
+	# ROUND 31: no scatter on the steep hillsides whose coarse far rings
+	# interpolate below the exact seat height -- those were the floating
+	# specks above the Emberreach hills. Bare eroded slope reads correctly.
+	if family == "detail" or family == "rock" or family == "grass" or family == "tree" \
+			or family == "boulder" or family == "stone":
+		var bid: int = TerrainGen.climate_biome_id(unit_d, _seed)
+		if bid == TerrainGen.BiomeId.BADLANDS or bid == TerrainGen.BiomeId.ALPINE:
+			var slope: float = TerrainGen.terrain_slope(unit_d, _seed)
+			var limit: float = 0.20 if family == "grass" else 0.07
+			if slope > limit:
+				return "steep"
+		# The pale ridge behind Emberreach Arch sits well above the seat and
+		# its scatter reads as floating on the coarse mesh: keep scatter on
+		# the gentler shelf around the Arch only.
+		if bid == TerrainGen.BiomeId.BADLANDS \
+				and unit_d.angle_to(TerrainGen.BADLANDS_ARCH_SITE_DIR) * 20000.0 < 260.0 \
+				and TerrainGen.terrain_height(unit_d, _seed) > 93.0:
+			return "high_ridge"
 	return ""
 
 

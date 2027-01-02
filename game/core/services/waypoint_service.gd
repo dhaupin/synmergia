@@ -123,6 +123,14 @@ class Waypoint:
 var _player_waypoints: Dictionary = {}
 const _kv_prefix := "waypoint:player:"
 
+## The named store this service's rows live in (T0G0F9-SYN-GKV0M).
+## A discovered waypoint is travel the player already paid for;
+## losing it re-locks the map.
+## The unnamed "default" store is plain memory on a memory backend, so a row
+## written there died with the client process -- the bag/vault defect one round
+## over.
+const STORE_NAME: String = "player_waypoints"
+
 # Active/target waypoint per player
 var _active_waypoint: Dictionary = {}
 
@@ -713,8 +721,13 @@ func _is_valid_color(color: int) -> bool:
 func _is_valid_icon(icon: int) -> bool:
 	return icon >= 0 and icon < WaypointIcon.size()
 
+## The ONE door to this service's rows. Every reader and writer goes through
+## it, so a row can never be written into a different book than it is read from.
+func _store() -> DictStore:
+	return DictStore.new(STORE_NAME)
+
 func _load_waypoints() -> void:
-	var store := DictStore.new()
+	var store := _store()
 	var keys: Array = store.all_keys()
 	var waypoint_keys: Array = []
 	for key in keys:
@@ -735,7 +748,7 @@ func _load_waypoints() -> void:
 					_player_waypoints[player_id] = waypoints
 
 func _persist_waypoints(player_id: String) -> void:
-	var store := DictStore.new()
+	var store := _store()
 	if _player_waypoints.has(player_id):
 		var data: Array = []
 		for wp in _player_waypoints[player_id]:
@@ -746,7 +759,7 @@ func _persist_waypoints(player_id: String) -> void:
 
 
 func persist_all_waypoints() -> void:
-	var store := DictStore.new()
+	var store := _store()
 	var entries: Dictionary = {}
 	for player_id in _player_waypoints.keys():
 		var data: Array = []

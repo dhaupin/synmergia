@@ -75,7 +75,6 @@ var _launch_grants: Dictionary = {}
 
 var _player_profiles: Dictionary = {}  # player_id -> Profile data
 var _suspicion_scores: Dictionary = {}  # player_id -> suspicion (0.0 to 1.0)
-var _banned_players: Dictionary = {}  # player_id -> ban info
 ## Movement-limit state per player: stamped limits, violation streaks,
 ## GM bypass. Stamped by the player body at spawn (GlobeWorldPlayer
 ## _call_deferred_stamp; the planar controller did the same before Step 5)
@@ -732,22 +731,37 @@ func _flag_player(player_id: String, flag_type: String) -> void:
 	player_flagged.emit(player_id, flag_type)
 	_r_gamelog().warn("AntiCheatService: Player %s flagged: %s" % [player_id, flag_type])
 
-## Check if player is banned
-func is_banned(player_id: String) -> bool:
-	return _banned_players.has(player_id)
+## The firewall that owns the ONE ban ledger (AppFirewall). Bans are read
+## and written there and nowhere else: this service used to keep a second
+## book (`_banned_players` plus its own KV rows), so a ban issued here and a
+## ban read at the door could disagree -- and the KV copy was written with
+## `set_batch`, which ERASES anything that is not a non-empty Dictionary.
+func _r_firewall() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("AppFirewall")) if tree and tree.root else null
 
-## Ban a player
+## Check if player is banned (the door's answer, never a local copy)
+func is_banned(player_id: String) -> bool:
+	var fw := _r_firewall()
+	return fw != null and fw.has_method("is_banned") and bool(fw.call("is_banned", player_id))
+
+## Ban a player: ONE write, through the ledger.
 func ban_player(player_id: String, reason: String) -> void:
-	_banned_players[player_id] = {
-		"reason": reason,
-		"timestamp": Time.get_ticks_msec()
-	}
+	var fw := _r_firewall()
+	if fw == null or not fw.has_method("issue_ban"):
+		_r_gamelog().error("AntiCheatService: no firewall to record the ban for %s" % player_id)
+		return
+	fw.call("issue_ban", player_id, reason, "anticheat", -1)
 	player_banned.emit(player_id, reason)
 	_r_gamelog().info("AntiCheatService: Player %s banned: %s" % [player_id, reason])
 
-## Unban a player
+## Unban a player: lifts the ACCOUNT row, so every character is free again.
 func unban_player(player_id: String) -> void:
-	_banned_players.erase(player_id)
+	var fw := _r_firewall()
+	if fw == null or not fw.has_method("lift_ban"):
+		_r_gamelog().error("AntiCheatService: no firewall to lift the ban for %s" % player_id)
+		return
+	fw.call("lift_ban", player_id)
 	_suspicion_scores[player_id] = 0.0
 	player_unbanned.emit(player_id)
 	_r_gamelog().info("AntiCheatService: Player %s unbanned" % player_id)
@@ -821,27 +835,17 @@ static func _trim_movement_paths(profile: PlayerProfile, cutoff: int) -> void:
 func _load_state() -> void:
 	var store := DictStore.new()
 	_suspicion_scores = {}
-	_banned_players = {}
 	var keys: Array = store.all_keys()
 	var suspicion_keys: Array = []
-	var ban_keys: Array = []
 	for key in keys:
 		if key.begins_with(_kv_prefix + "suspicion:"):
 			suspicion_keys.append(key)
-		elif key.begins_with(_kv_prefix + "ban:"):
-			ban_keys.append(key)
 
 	if not suspicion_keys.is_empty():
 		var suspicion_results: Dictionary = store.get_many(suspicion_keys)
 		for key in suspicion_keys:
 			var player_id = key.substr(_kv_prefix.length() + 10)
 			_suspicion_scores[player_id] = suspicion_results.get(key, {})
-
-	if not ban_keys.is_empty():
-		var ban_results: Dictionary = store.get_many(ban_keys)
-		for key in ban_keys:
-			var player_id = key.substr(_kv_prefix.length() + 4)
-			_banned_players[player_id] = ban_results.get(key, {})
 
 func _persist_suspicion(player_id: String) -> void:
 	var store := DictStore.new()
@@ -850,20 +854,10 @@ func _persist_suspicion(player_id: String) -> void:
 	else:
 		store.erase(_kv_prefix + "suspicion:" + player_id)
 
-func _persist_ban(player_id: String) -> void:
-	var store := DictStore.new()
-	if _banned_players.has(player_id):
-		store.set_kv(_kv_prefix + "ban:" + player_id, _banned_players[player_id])
-	else:
-		store.erase(_kv_prefix + "ban:" + player_id)
-
-
 func persist_all() -> void:
 	var store := DictStore.new()
 	var entries: Dictionary = {}
 	for player_id in _suspicion_scores.keys():
 		entries[_kv_prefix + "suspicion:" + player_id] = {"score": _suspicion_scores[player_id]}
-	for player_id in _banned_players.keys():
-		entries[_kv_prefix + "ban:" + player_id] = _banned_players[player_id]
 	if not entries.is_empty():
 		store.set_batch(entries)

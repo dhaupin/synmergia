@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_haven_alliance_oath"
+display_name = "The Alliance Oath"
+description = "Maren, the Haven Quartermaster, speaks the oath for those who would stand as Allied with the Human Alliance. Speak it before her and the stores open to their top rank."
+quest_type = 1
+difficulty = 0
+giver_npc_id = "npc_haven_hull_keeper"
+turn_in_npc_id = "npc_haven_hull_keeper"
+next_quest_id = ""
+previous_quest_id = "quest_haven_alliance_banker"
+min_level = 1
+max_level = 10
+required_faction = "faction_human"
+required_faction_rank = 1
+required_quests = ["quest_haven_alliance_banker"]
+objectives = [{"id": "speak_oath", "type": 5, "target": "npc_haven_quartermaster", "record_id": "npc_haven_quartermaster", "count": 1, "description": "Speak the Alliance oath before Maren, the Haven Quartermaster"}]
+rewards = [{"type": "gold", "id": "", "quantity": 60}, {"type": "experience", "id": "", "quantity": 130}, {"type": "item", "id": "potion_health_small", "quantity": 1, "chance": 1.0}]
+gold_reward = 60
+xp_reward = 130
+faction_reward = "faction_human"
+faction_amount = 20
+completion_reaction = "The oath is spoken and the Alliance will remember who took it. Maren keeps the stores open for you."
+icon_path = "res://icons/quests/intro_core_npcs.png"
+map_marker = "talk"
