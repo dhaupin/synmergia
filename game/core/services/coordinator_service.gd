@@ -96,6 +96,11 @@ var _handoff_count: int = 0
 var _handoff_seq: int = 0
 var _handoff_last: Dictionary = {}
 var _handoff_refusals: Dictionary = {}  # refusal code -> count
+var _handoff_notes: int = 0
+## Where each player's CLIENT is connected, learned from the shard's own
+## roster_add (its source shard IS the socket shard). A handoff never
+## touches this map: ownership moves, the socket does not.
+var _socket_shard: Dictionary = {}
 
 ## Rate limit tracker for get_online_players: player_id -> [timestamps]
 var _rate_limit_tracker: Dictionary = {}  # query_key -> [timestamps]
@@ -526,9 +531,42 @@ func _handoff_move(player_id: String, from_shard: String, to_shard: String, reas
 	emit_cross_shard_event("player_migration", from_shard,
 		{"player_id": player_id, "target_shard": to_shard, "reason": reason},
 		_get_hlc_timestamp())
+	_session_note_handoff(player_id, from_shard, to_shard)
 	_persist_state()
 	return {"ok": true, "refused": "", "player_id": player_id, "from": from_shard,
 		"to": to_shard, "handoff_id": _handoff_seq}
+
+## The session registry is a LATER autoload (and absent in a bare mesh process),
+## so both doors resolve it by name at use, never at _ready.
+func _session() -> Node:
+	var loop := Engine.get_main_loop()
+	if not (loop is SceneTree):
+		return null
+	return (loop as SceneTree).root.get_node_or_null("LoginService")
+
+
+## A handoff moves ROSTER ownership; the session row records the new OWNER and
+## keeps its `shard` (where the client's socket is), because delivery follows
+## the socket: moving that field stranded the client's stream at every seam.
+func _session_note_handoff(player_id: String, from_shard: String, to_shard: String) -> void:
+	var login = _session()
+	if login == null or not login.has_method("note_handoff"):
+		return
+	_handoff_notes += int(login.call("note_handoff", player_id, from_shard, to_shard))
+
+
+## Where a routed event for this player must LAND: the shard holding the
+## client's socket (the session row) when one names it, else the roster owner.
+func delivery_shard_for(player_id: String) -> String:
+	var login = _session()
+	if login != null and login.has_method("delivery_shard"):
+		var sock: String = str(login.call("delivery_shard", player_id))
+		if sock != "" and _shards.has(sock):
+			return sock
+	var sock_learned: String = str(_socket_shard.get(player_id, ""))
+	if sock_learned != "" and _shards.has(sock_learned):
+		return sock_learned
+	return str(_player_shard_map.get(player_id, ""))
 
 func _refuse_handoff(player_id: String, from_shard: String, to_shard: String, reason: String, code: String) -> Dictionary:
 	_handoff_refusals[code] = int(_handoff_refusals.get(code, 0)) + 1
@@ -539,7 +577,8 @@ func get_handoff_stats() -> Dictionary:
 	var refused_total: int = 0
 	for code in _handoff_refusals.values():
 		refused_total += int(code)
-	return {"count": _handoff_count, "last": _handoff_last.duplicate(), "refusals": _handoff_refusals.duplicate(), "refused_total": refused_total}
+	return {"count": _handoff_count, "last": _handoff_last.duplicate(), "refusals": _handoff_refusals.duplicate(),
+		"refused_total": refused_total, "handoff_notes": _handoff_notes}
 
 ## Remove a player from their shard assignment (called on logout)
 func remove_player_from_shard(player_id: String) -> void:
@@ -971,6 +1010,7 @@ func _route_pending_under(deadline_us: int, budgeted: bool, out: Dictionary) -> 
 				out["dropped"] = int(out.get("dropped", 0)) + 1
 				continue
 			_player_shard_map[pid_add] = source_shard
+			_socket_shard[pid_add] = source_shard
 			_player_presence[pid_add] = {
 				"shard_id": source_shard,
 				"last_seen": Time.get_unix_time_from_system()
@@ -986,6 +1026,7 @@ func _route_pending_under(deadline_us: int, budgeted: bool, out: Dictionary) -> 
 				continue
 			_player_shard_map.erase(pid_del)
 			_player_presence.erase(pid_del)
+			_socket_shard.erase(pid_del)
 			if _shards.has(source_shard):
 				if payload.has("count"):
 					_shards[source_shard].player_count = max(0, int(payload.get("count", 0)))
@@ -997,7 +1038,7 @@ func _route_pending_under(deadline_us: int, budgeted: bool, out: Dictionary) -> 
 		var target_shard: String = str(payload.get("target_shard", ""))
 		var resolved_by: String = ""
 		if not target_player.is_empty() and _player_shard_map.has(target_player):
-			target_shard = str(_player_shard_map[target_player])
+			target_shard = delivery_shard_for(target_player)
 			resolved_by = "player"
 		elif not target_shard.is_empty() and _shards.has(target_shard):
 			resolved_by = "shard"
