@@ -2,7 +2,8 @@
 
 This board is closed. Work is tracked in the task store at
 [`labs/tasks/`](./tasks/README.md), and the session notes that used to live
-here were carried into `labs/tasks/log/<date>.md`, one file per day.
+here were carried into `labs/tasks/log/<date>/<round>.md`, one file per round
+(each day's `log/<date>.md` is the generated index of its rounds).
 
 - The store's generated index: [`labs/tasks/README.md`](./tasks/README.md)
 - The lane: [`labs/tasks/SYN.md`](./tasks/SYN.md)
@@ -25,6 +26,23 @@ minute slot, so two agents in two clones cannot mint the same key. The config
 that says so is `labs/tasks/tasks.config.json`, and it still reads the serial
 history (`T###-SYN-<nonce>`).
 
+## Claiming work
+
+`creadev-tasks next` is the normal way a lane picks work. The row is the brief:
+its title states the goal, its links carry the context, its id is the key.
+
+```sh
+creadev-tasks next labs/tasks --claim SYN-SCALE   # claimable rows, claimed in one call
+creadev-tasks close <KEY> --link '#565'           # close with the PR that shipped it
+```
+
+Four rules, and they are the whole process: **one row at a time**, **claim
+before work**, **close with the PR link**, and **run the focused gate sets for
+the touched files before merging** (`scripts/test_select.sh` names them; JOBS=2,
+one set at a time; the full sweep is CI's). A row that cannot be started as
+written gets its TITLE fixed (`creadev-tasks set <KEY> --title "..."`), never a
+brief written somewhere else.
+
 ## The gate
 
 ```sh
@@ -37,4 +55,4 @@ stays as the legacy checker (an artifact still needs a mention somewhere, and
 the frozen session ids still must not collide); its allocator is superseded by
 the CLI.
 
-What shipped belongs in `labs/tasks/log/<date>.md`, not in a row.
+What shipped belongs in `labs/tasks/log/<date>/<round>.md`, not in a row.

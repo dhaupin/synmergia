@@ -500,7 +500,10 @@ func _dress_card(card: Control, width: float, compact: bool) -> void:
 	if desc != null:
 		desc.max_lines_visible = STRIP_COMPACT_DESC_LINES if compact else -1
 		# A capped description ends in an ellipsis, so the cut reads as a cut.
-		desc.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if compact else TextServer.OVERRUN_NO_TRIMMING
+		# A WORD boundary, not a letter one: the compact card cut "of time itself
+		# - slowin..." mid-word, which reads as a broken label rather than a
+		# shortened sentence.
+		desc.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS if compact else TextServer.OVERRUN_NO_TRIMMING
 		# Compact: hold the description at two lines so every card's stat block
 		# starts on the same baseline. The spare height goes to the Push spacer
 		# under the stats, which keeps every Select button on the card's foot.

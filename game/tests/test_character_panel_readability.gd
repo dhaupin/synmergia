@@ -252,8 +252,12 @@ func _test_long_name_wraps(cs, card: Control) -> void:
 		_check(desc.autowrap_mode != TextServer.AUTOWRAP_OFF, "the description wraps instead of running out of the card")
 		_check(desc.max_lines_visible == cs.STRIP_COMPACT_DESC_LINES,
 			"the compact description is capped at its lines (%d)" % desc.max_lines_visible)
-		_check(desc.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS,
-			"a capped description ends in an ellipsis, not a hard cut")
+		# The law is "an ellipsis, not a hard cut". Either ellipsis form satisfies
+		# it, and the WORD variant is the better one (the trim lands between
+		# words), so both are accepted while a bare character cut is still refused.
+		_check(desc.text_overrun_behavior in [TextServer.OVERRUN_TRIM_ELLIPSIS,
+				TextServer.OVERRUN_TRIM_WORD_ELLIPSIS],
+			"a capped description ends in an ellipsis, not a hard cut (%d)" % desc.text_overrun_behavior)
 	if name_label != null:
 		_check(name_label.autowrap_mode != TextServer.AUTOWRAP_OFF or name_label.clip_text,
 			"a long class name wraps or clips inside the card")

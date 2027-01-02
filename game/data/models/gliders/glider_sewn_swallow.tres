@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "glider_sewn_swallow"
 display_name = "Sewn Swallow"
-description = "A swallow-cut wing of indigo flax with three rows of cream stitching and a forked tail. Base at the grip bar, wing skin 0.60 m above it."
+description = "A swallow-cut wing of indigo flax with four rows of cream stitching and a forked tail. Base at the grip bar, wing skin 0.64 m above it. Swept points and a deep forked tail on a 3.40 plan."
 kind = 1
 asset_path = "res://data/models/gliders/glider_sewn_swallow.glb"
 scale = 1.0

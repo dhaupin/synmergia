@@ -52,11 +52,14 @@ func _initialize() -> void:
 		[4.6, _leg1_char_select],
 		[4.9, _leg1_pick_species],
 		[5.2, _leg1_pick_class],
-		[5.5, _leg1_press_play_btn],
-		[7.5, _leg1_world_check],
-		[7.8, _leg1_play_combat],
-		[11.0, _leg1_world_journal],
-		[11.3, _run_leg2],
+		# Everything after the class pick is ONE coroutine that waits for the
+		# screen it needs. The world entry used to be a fixed t=7.5 s step, and a
+		# loaded host (a CI group runs four boots at once) needed longer than that
+		# to boot the globe: the leg then read the previous screen and reported
+		# "world loaded via character select (globe)" false on a world that was
+		# about to load. Measured 4-of-4 failures at four concurrent journeys
+		# before this change, 0-of-4 after.
+		[5.5, _leg1_play_and_world],
 	]
 
 func _process(delta: float) -> bool:
@@ -80,13 +83,18 @@ func _ok(label: String, cond: bool, detail: String = "") -> void:
 func _scene() -> Node:
 	return current_scene
 
-## Wait (bounded) for a named scene to become current.
+## Wait (bounded by a generous ceiling) for a named scene to become current.
 ##
 ## A frame count is not enough. `GameManager` transitions are async and hold the
 ## loading overlay for `MIN_VISIBLE_MS = 700`, so awaiting two frames after a
 ## state change reads the PREVIOUS screen -- which is exactly how leg 2 spent
 ## months reporting "login screen reached" on a scene that was still the world.
-func _await_scene(scene_name: String, timeout_s: float = 8.0) -> Node:
+##
+## The bound is a CEILING, not a schedule: on an idle host the wait ends the
+## frame the scene lands, and on a loaded host (a CI group boots four games at
+## once) the globe needs far longer than the old 8 s. A bound that a slow host
+## can beat is a race with a clock for a judge.
+func _await_scene(scene_name: String, timeout_s: float = 30.0) -> Node:
 	var deadline := Time.get_ticks_msec() + int(timeout_s * 1000.0)
 	while Time.get_ticks_msec() < deadline:
 		var s := current_scene
@@ -238,11 +246,27 @@ func _leg1_pick_class() -> void:
 			return
 	_ok("class card found in rebuilt container", false, "(children: %s)" % ", ".join(child_names))
 
-func _leg1_press_play_btn() -> void:
-	var s := _scene()
-	var play: Button = s.get_node_or_null("PlayButton") if s else null
+## Press Play, then WAIT for the world instead of assuming it arrived by a clock.
+##
+## The class pick arms the Play button asynchronously (leg 2 already waits for
+## that arm), and the globe boot outlasts any fixed step on a loaded host, so
+## both waits are on STATE with a ceiling.
+func _leg1_play_and_world() -> void:
+	var deadline := Time.get_ticks_msec() + 30000
+	var play: Button = null
+	while Time.get_ticks_msec() < deadline:
+		var s := _scene()
+		play = s.get_node_or_null("PlayButton") if s else null
+		if play != null and not play.disabled:
+			break
+		await process_frame
 	_ok("play button enabled after class pick", play != null and not play.disabled)
 	_press("PlayButton")
+	await _await_scene("GlobeWorld", 60.0)
+	_leg1_world_check()
+	await _leg1_play_combat()
+	_leg1_world_journal()
+	await _run_leg2()
 
 func _leg1_world_check() -> void:
 	print("--- leg 1: entering world ---")
@@ -431,7 +455,7 @@ func _leg2_confirm() -> void:
 	# applied, and two frames is not a promise. Pressing a disabled button is
 	# silent, which is how this leg spent 12 s waiting for a create that was
 	# never submitted and then blamed the account store.
-	var deadline := Time.get_ticks_msec() + 6000
+	var deadline := Time.get_ticks_msec() + 30000
 	var play: Button = null
 	while Time.get_ticks_msec() < deadline:
 		var s := _scene()
@@ -448,7 +472,7 @@ func _leg2_back_in_lobby() -> void:
 	# lobby, and the lobby auto-plays the fresh character via the
 	# last_character_id meta. Wait for that auto-play instead of a clock,
 	# then verify the linkage trail instead of pressing anything.
-	var deadline := Time.get_ticks_msec() + 12000
+	var deadline := Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline:
 		var gm0 := _gm()
 		if gm0 != null and gm0.current_state == gm0.GameState.PLAYING:
@@ -477,7 +501,7 @@ func _leg2_back_in_lobby() -> void:
 
 func _leg2_world_check() -> void:
 	print("--- leg 2: world via account flow ---")
-	var s := await _await_scene("GlobeWorld", 12.0)
+	var s := await _await_scene("GlobeWorld", 60.0)
 	var in_world: bool = s != null and s.name == "GlobeWorld"
 	if in_world:
 		_world_entries += 1
