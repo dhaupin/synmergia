@@ -21,5 +21,5 @@ spawn_offset = Vector3(4, 0, 2)
 zone_id = "zone_biome_badlands_arch"
 includes = [
   {"type": "dialogue", "dialogue_id": "emberreach_archward_talk"},
-  {"type": "quest", "quest_ids": ["quest_arch_hound_clearing", "quest_arch_red_seam", "quest_arch_salt_word"]}
+  {"type": "quest", "quest_ids": ["quest_arch_hound_clearing", "quest_arch_red_seam", "quest_arch_salt_word", "quest_hook_emberreach_arch"]}
 ]

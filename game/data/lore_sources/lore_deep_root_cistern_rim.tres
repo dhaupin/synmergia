@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_deep_root_cistern_rim"
+display_name = "The Cistern Rim Marker of the Deep Root"
+kind = "plaque"
+zone_id = "zone_deep_root_camp"
+landmark_id = "landmark_deep_root"
+landmark_anchor_id = "root_camp"
+quest_id = "quest_deep_root_cistern_walk"
+npc_id = "npc_deep_warden"
+faction_id = ""
+body = "The Cistern Rim Marker stands at the lip of the Glow Cistern beside The Root Camp. Deep Warden keeps the rim swept so the glow tide can be read against the stone. The marker carries no owner's name, only the count of fills and the warning to leave the sheave bench clear. Travellers on the walk called The Cistern Rim are sent here to read the rim before they climb to the lake. Leave the dish and its water clear for those who follow."
+world_offset = Vector3(0.0, 0, -12.0)

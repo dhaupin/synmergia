@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2027-01-02T04:30:47.859Z",
+  "lastSyncedAt": "2027-01-02T05:40:21.044Z",
   "counts": {
     "accessories": 54,
     "achievements": 40,
@@ -28,7 +28,7 @@
     "items": 36,
     "landmarks": 15,
     "loot_tables": 30,
-    "lore_sources": 31,
+    "lore_sources": 33,
     "mail_posts": 14,
     "models": 120,
     "mounts": 11,
@@ -40,7 +40,7 @@
     "oceans": 5,
     "physics_layers": 1,
     "quality": 3,
-    "quests": 106,
+    "quests": 123,
     "recipes": 48,
     "reputation_sources": 8,
     "resources": 39,
@@ -2054,7 +2054,8 @@
           "biomes",
           "npc",
           "recipes",
-          "oceans"
+          "oceans",
+          "lore_sources"
         ],
         "kind": "nested",
         "required": false
@@ -15323,6 +15324,38 @@
               "next_node": 2
             },
             {
+              "text": "I will check the Nexus Central gate plaque. (Accept)",
+              "next_node": 0,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_hook_nexus_central"
+              }
+            },
+            {
+              "text": "I have done that. (Complete)",
+              "next_node": 0,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_hook_nexus_central"
+              }
+            },
+            {
+              "text": "I will check the Novo Concord waterfront plaque. (Accept)",
+              "next_node": 0,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_hook_novo_concord"
+              }
+            },
+            {
+              "text": "I have done that. (Complete)",
+              "next_node": 0,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_hook_novo_concord"
+              }
+            },
+            {
               "text": "Farewell.",
               "next_node": -1
             }
@@ -15613,6 +15646,70 @@
             {
               "text": "Where should I walk next?",
               "next_node": 11
+            },
+            {
+              "text": "I will read the note by the Root Camp hearth. (Accept)",
+              "next_node": 0,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_deep_root_hearth_walk"
+              }
+            },
+            {
+              "text": "I have done that. (Complete)",
+              "next_node": 0,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_deep_root_hearth_walk"
+              }
+            },
+            {
+              "text": "I will read the Root Arch plaque. (Accept)",
+              "next_node": 0,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_deep_root_arch_walk"
+              }
+            },
+            {
+              "text": "I have done that. (Complete)",
+              "next_node": 0,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_deep_root_arch_walk"
+              }
+            },
+            {
+              "text": "I will read the Glow Cistern rim marker. (Accept)",
+              "next_node": 0,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_deep_root_cistern_walk"
+              }
+            },
+            {
+              "text": "I have done that. (Complete)",
+              "next_node": 0,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_deep_root_cistern_walk"
+              }
+            },
+            {
+              "text": "I will read the Underglow Lake bank plaque. (Accept)",
+              "next_node": 0,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_deep_root_lake_walk"
+              }
+            },
+            {
+              "text": "I have done that. (Complete)",
+              "next_node": 0,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_deep_root_lake_walk"
+              }
             },
             {
               "text": "Farewell.",
@@ -15977,6 +16074,22 @@
             {
               "text": "Have you work on the red road?",
               "next_node": 2
+            },
+            {
+              "text": "I will check the Emberreach Arch boundary stone. (Accept)",
+              "next_node": 0,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_hook_emberreach_arch"
+              }
+            },
+            {
+              "text": "I have done that. (Complete)",
+              "next_node": 0,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_hook_emberreach_arch"
+              }
             },
             {
               "text": "Farewell.",
@@ -16552,6 +16665,22 @@
               "next_node": 2
             },
             {
+              "text": "I will check the Gull Island survey cairn plaque. (Accept)",
+              "next_node": 0,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_hook_gull_island"
+              }
+            },
+            {
+              "text": "I have done that. (Complete)",
+              "next_node": 0,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_hook_gull_island"
+              }
+            },
+            {
               "text": "Farewell.",
               "next_node": -1
             }
@@ -16617,6 +16746,22 @@
             {
               "text": "Have you work for a traveller?",
               "next_node": 4
+            },
+            {
+              "text": "I will read the First Stone of Haven. (Accept)",
+              "next_node": 0,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_hook_haven_shore"
+              }
+            },
+            {
+              "text": "I have done that. (Complete)",
+              "next_node": 0,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_hook_haven_shore"
+              }
             },
             {
               "text": "Farewell.",
@@ -16953,6 +17098,54 @@
               "next_node": 2
             },
             {
+              "text": "I will check the Saddle Stone at the Home Ring saddle. (Accept)",
+              "next_node": 0,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_home_ring_saddle_walk"
+              }
+            },
+            {
+              "text": "I have done that. (Complete)",
+              "next_node": 0,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_home_ring_saddle_walk"
+              }
+            },
+            {
+              "text": "I will check the Pass Cairn at the Home Ring pass. (Accept)",
+              "next_node": 0,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_home_ring_pass_walk"
+              }
+            },
+            {
+              "text": "I have done that. (Complete)",
+              "next_node": 0,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_home_ring_pass_walk"
+              }
+            },
+            {
+              "text": "I will check the High Shoulder Waymark on the Home Ring. (Accept)",
+              "next_node": 0,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_home_ring_high_shoulder_walk"
+              }
+            },
+            {
+              "text": "I have done that. (Complete)",
+              "next_node": 0,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_home_ring_high_shoulder_walk"
+              }
+            },
+            {
               "text": "Farewell.",
               "next_node": -1
             },
@@ -17280,6 +17473,22 @@
               "next_node": 2
             },
             {
+              "text": "I will check the High Tarn spill weir plaque. (Accept)",
+              "next_node": 0,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_hook_high_tarn"
+              }
+            },
+            {
+              "text": "I have done that. (Complete)",
+              "next_node": 0,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_hook_high_tarn"
+              }
+            },
+            {
               "text": "Farewell.",
               "next_node": -1
             }
@@ -17546,6 +17755,22 @@
             {
               "text": "What is the Verdant Shrine?",
               "next_node": 1
+            },
+            {
+              "text": "I will check the Verdant Shrine foundation plaque. (Accept)",
+              "next_node": 0,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_hook_verdant_shrine"
+              }
+            },
+            {
+              "text": "I have done that. (Complete)",
+              "next_node": 0,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_hook_verdant_shrine"
+              }
             },
             {
               "text": "Farewell.",
@@ -18397,6 +18622,22 @@
             {
               "text": "Where should I walk next?",
               "next_node": 2
+            },
+            {
+              "text": "I will check the Golden Veldt Totem painted plaque. (Accept)",
+              "next_node": 0,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_hook_veldt_totem"
+              }
+            },
+            {
+              "text": "I have done that. (Complete)",
+              "next_node": 0,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_hook_veldt_totem"
+              }
             },
             {
               "text": "Farewell.",
@@ -19731,6 +19972,22 @@
               "next_node": 3
             },
             {
+              "text": "I will check the Sundered Strait tide beacon chart. (Accept)",
+              "next_node": 0,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_hook_sundered_strait"
+              }
+            },
+            {
+              "text": "I have done that. (Complete)",
+              "next_node": 0,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_hook_sundered_strait"
+              }
+            },
+            {
               "text": "Farewell.",
               "next_node": -1
             }
@@ -19918,6 +20175,22 @@
             {
               "text": "What is the Drowned Causeway?",
               "next_node": 1
+            },
+            {
+              "text": "I will check the Drowned Causeway fen marker. (Accept)",
+              "next_node": 0,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_hook_drowned_causeway"
+              }
+            },
+            {
+              "text": "I have done that. (Complete)",
+              "next_node": 0,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_hook_drowned_causeway"
+              }
             },
             {
               "text": "Farewell.",
@@ -29898,6 +30171,50 @@
       "_sourceFile": "game/data/lore_sources/lore_dark_highlands_gate_plaque.tres",
       "_scriptClass": "LoreSourceData"
     },
+    "lore_deep_root_cistern_rim": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_deep_root_cistern_rim",
+      "display_name": "The Cistern Rim Marker of the Deep Root",
+      "kind": "plaque",
+      "zone_id": "zone_deep_root_camp",
+      "landmark_id": "landmark_deep_root",
+      "landmark_anchor_id": "root_camp",
+      "quest_id": "quest_deep_root_cistern_walk",
+      "npc_id": "npc_deep_warden",
+      "faction_id": "",
+      "body": "The Cistern Rim Marker stands at the lip of the Glow Cistern beside The Root Camp. Deep Warden keeps the rim swept so the glow tide can be read against the stone. The marker carries no owner's name, only the count of fills and the warning to leave the sheave bench clear. Travellers on the walk called The Cistern Rim are sent here to read the rim before they climb to the lake. Leave the dish and its water clear for those who follow.",
+      "world_offset": {
+        "x": 0,
+        "y": 0,
+        "z": -12
+      },
+      "_sourceFile": "game/data/lore_sources/lore_deep_root_cistern_rim.tres",
+      "_scriptClass": "LoreSourceData"
+    },
+    "lore_deep_root_lake_bank": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_deep_root_lake_bank",
+      "display_name": "The Lake Bank Plaque of the Deep Root",
+      "kind": "plaque",
+      "zone_id": "zone_deep_root_camp",
+      "landmark_id": "landmark_deep_root",
+      "landmark_anchor_id": "root_camp",
+      "quest_id": "quest_deep_root_lake_walk",
+      "npc_id": "npc_deep_warden",
+      "faction_id": "",
+      "body": "The Lake Bank Plaque stands on the shore of the Underglow Lake, south of The Root Camp. Deep Warden keeps the bank marker clear so the melt line can be read against the curb stones. The plaque records the high marks of the lake and the days the bank held firm. Travellers on the walk called The Underglow Lake Bank are sent here to read the bank before the tide turns. Do not step past the warm curb, and leave the bank path open for those who follow.",
+      "world_offset": {
+        "x": 20,
+        "y": 0,
+        "z": 26
+      },
+      "_sourceFile": "game/data/lore_sources/lore_deep_root_lake_bank.tres",
+      "_scriptClass": "LoreSourceData"
+    },
     "lore_deep_root_root_arch": {
       "script": {
         "_extResource": "1"
@@ -35364,7 +35681,9 @@
           "quest_ids": [
             "quest_nexus_relay_tally",
             "quest_nexus_relay_wire",
-            "quest_nexus_gantry_lease"
+            "quest_nexus_gantry_lease",
+            "quest_hook_nexus_central",
+            "quest_hook_novo_concord"
           ]
         },
         {
@@ -35407,7 +35726,11 @@
             "quest_cross_the_cistern",
             "quest_root_moss_light",
             "quest_root_crab_count",
-            "quest_root_thornhide_lip"
+            "quest_root_thornhide_lip",
+            "quest_deep_root_hearth_walk",
+            "quest_deep_root_arch_walk",
+            "quest_deep_root_cistern_walk",
+            "quest_deep_root_lake_walk"
           ]
         }
       ],
@@ -35483,7 +35806,8 @@
           "quest_ids": [
             "quest_arch_hound_clearing",
             "quest_arch_red_seam",
-            "quest_arch_salt_word"
+            "quest_arch_salt_word",
+            "quest_hook_emberreach_arch"
           ]
         }
       ],
@@ -35687,6 +36011,12 @@
         {
           "type": "dialogue",
           "dialogue_id": "gull_moor_keeper_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_hook_gull_island"
+          ]
         }
       ],
       "_sourceFile": "game/data/npc/npc_gull_moor_keeper.tres",
@@ -35728,7 +36058,8 @@
             "quest_haven_rib_watch",
             "quest_haven_alliance_ore",
             "quest_haven_alliance_banker",
-            "quest_haven_alliance_oath"
+            "quest_haven_alliance_oath",
+            "quest_hook_haven_shore"
           ]
         }
       ],
@@ -35895,7 +36226,10 @@
             "quest_highlands_gate_oath",
             "quest_akkan_ash_oath_count",
             "quest_akkan_ash_oath_forge",
-            "quest_akkan_ash_oath_quartermaster"
+            "quest_akkan_ash_oath_quartermaster",
+            "quest_home_ring_saddle_walk",
+            "quest_home_ring_pass_walk",
+            "quest_home_ring_high_shoulder_walk"
           ]
         }
       ],
@@ -35965,6 +36299,12 @@
         {
           "type": "dialogue",
           "dialogue_id": "highlands_stair_keeper_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_hook_high_tarn"
+          ]
         }
       ],
       "_sourceFile": "game/data/npc/npc_highlands_stair_keeper.tres",
@@ -36048,7 +36388,8 @@
           "quest_ids": [
             "quest_shrine_outer_briars",
             "quest_shrine_old_stone_moss",
-            "quest_shrine_pilgrim_word"
+            "quest_shrine_pilgrim_word",
+            "quest_hook_verdant_shrine"
           ]
         }
       ],
@@ -36356,7 +36697,8 @@
           "quest_ids": [
             "quest_veldt_herd_guards",
             "quest_veldt_cord_and_sinew",
-            "quest_veldt_totem_watch"
+            "quest_veldt_totem_watch",
+            "quest_hook_veldt_totem"
           ]
         }
       ],
@@ -36557,7 +36899,8 @@
           "quest_ids": [
             "quest_sea_wreck_word",
             "quest_sea_diver_count",
-            "quest_sea_pearl_tally"
+            "quest_sea_pearl_tally",
+            "quest_hook_sundered_strait"
           ]
         }
       ],
@@ -36597,7 +36940,8 @@
           "quest_ids": [
             "quest_mire_polyp_clearing",
             "quest_mire_caps_shade",
-            "quest_mire_word_fieldward"
+            "quest_mire_word_fieldward",
+            "quest_hook_drowned_causeway"
           ]
         }
       ],
@@ -38298,6 +38642,204 @@
       "_sourceFile": "game/data/quests/quest_cull_the_warden.tres",
       "_scriptClass": "QuestData"
     },
+    "quest_deep_root_arch_walk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_deep_root_arch_walk",
+      "display_name": "The Root Arch",
+      "description": "The Deep Warden wants the Root Arch read before the next tide count. Walk to the arch and read the plaque on the standing seat of the Deep Root.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_deep_warden",
+      "turn_in_npc_id": "npc_deep_warden",
+      "next_quest_id": "quest_deep_root_cistern_walk",
+      "previous_quest_id": "quest_deep_root_hearth_walk",
+      "min_level": 1,
+      "max_level": 100,
+      "required_quests": [
+        "quest_deep_root_hearth_walk"
+      ],
+      "objectives": [
+        {
+          "id": "read_root_arch",
+          "type": 4,
+          "target": "lore_deep_root_root_arch",
+          "record_id": "lore_deep_root_root_arch",
+          "count": 1,
+          "description": "Read the plaque at the Root Arch of the Deep Root"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 60
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 120
+        }
+      ],
+      "gold_reward": 60,
+      "xp_reward": 120,
+      "completion_reaction": "The Root Arch plaque is read, and the rootway is clear for the count.",
+      "icon_path": "res://icons/quests/waypoint.png",
+      "map_marker": "explore",
+      "_sourceFile": "game/data/quests/quest_deep_root_arch_walk.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_deep_root_cistern_walk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_deep_root_cistern_walk",
+      "display_name": "The Cistern Rim",
+      "description": "A sighting at the Glow Cistern needs confirming: the rim plaque has caught the glow tide. Walk to the cistern and read the rim marker.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_deep_warden",
+      "turn_in_npc_id": "npc_deep_warden",
+      "next_quest_id": "quest_deep_root_lake_walk",
+      "previous_quest_id": "quest_deep_root_arch_walk",
+      "min_level": 1,
+      "max_level": 100,
+      "required_quests": [
+        "quest_deep_root_arch_walk"
+      ],
+      "objectives": [
+        {
+          "id": "read_cistern_rim",
+          "type": 4,
+          "target": "lore_deep_root_cistern_rim",
+          "record_id": "lore_deep_root_cistern_rim",
+          "count": 1,
+          "description": "Read the rim marker at the Glow Cistern"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 75
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 175
+        }
+      ],
+      "gold_reward": 75,
+      "xp_reward": 175,
+      "completion_reaction": "The cistern rim marker is read, and the glow tide is logged.",
+      "icon_path": "res://icons/quests/waypoint.png",
+      "map_marker": "explore",
+      "_sourceFile": "game/data/quests/quest_deep_root_cistern_walk.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_deep_root_hearth_walk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_deep_root_hearth_walk",
+      "display_name": "A Note by the Camp Hearth",
+      "description": "The Deep Warden asks you to check the note a traveller left by the Root Camp hearth. Walk to the hearth and read the note to confirm what the camp needs.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_deep_warden",
+      "turn_in_npc_id": "npc_deep_warden",
+      "next_quest_id": "quest_deep_root_arch_walk",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 100,
+      "required_quests": [],
+      "objectives": [
+        {
+          "id": "read_hearth_note",
+          "type": 4,
+          "target": "lore_root_camp_hearth_note",
+          "record_id": "lore_root_camp_hearth_note",
+          "count": 1,
+          "description": "Read the traveller note by the Root Camp hearth"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 65
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 150
+        }
+      ],
+      "gold_reward": 65,
+      "xp_reward": 150,
+      "completion_reaction": "The hearth note is read, and the camp shelf knows what to mend.",
+      "icon_path": "res://icons/quests/waypoint.png",
+      "map_marker": "explore",
+      "_sourceFile": "game/data/quests/quest_deep_root_hearth_walk.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_deep_root_lake_walk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_deep_root_lake_walk",
+      "display_name": "The Underglow Lake Bank",
+      "description": "The Deep Warden has heard the melt is licking at the bank marker again. Walk to the Underglow Lake and read the bank plaque to confirm the lake has not crossed its curb.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_deep_warden",
+      "turn_in_npc_id": "npc_deep_warden",
+      "next_quest_id": "",
+      "previous_quest_id": "quest_deep_root_cistern_walk",
+      "min_level": 1,
+      "max_level": 100,
+      "required_quests": [
+        "quest_deep_root_cistern_walk"
+      ],
+      "objectives": [
+        {
+          "id": "read_lake_bank",
+          "type": 4,
+          "target": "lore_deep_root_lake_bank",
+          "record_id": "lore_deep_root_lake_bank",
+          "count": 1,
+          "description": "Read the bank plaque at the Underglow Lake"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 110
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 260
+        },
+        {
+          "type": "item",
+          "id": "potion_health_small",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 110,
+      "xp_reward": 260,
+      "faction_reward": "faction_human",
+      "faction_amount": 25,
+      "completion_reaction": "The lake bank plaque is read, and the Underglow Lake keeps its curb.",
+      "icon_path": "res://icons/quests/waypoint.png",
+      "map_marker": "explore",
+      "_sourceFile": "game/data/quests/quest_deep_root_lake_walk.tres",
+      "_scriptClass": "QuestData"
+    },
     "quest_deep_toll": {
       "script": {
         "_extResource": "1"
@@ -39363,6 +39905,624 @@
       "icon_path": "res://icons/quests/wolf_hunt.png",
       "map_marker": "talk",
       "_sourceFile": "game/data/quests/quest_highlands_gate_oath.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_home_ring_high_shoulder_walk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_home_ring_high_shoulder_walk",
+      "display_name": "The High Shoulder Waymark",
+      "description": "Bran asks you to carry word to the high waymark and fetch the count of the road. Climb the Home Ring to the high shoulder and read the High Shoulder Waymark.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_highlands_gateward",
+      "turn_in_npc_id": "npc_highlands_gateward",
+      "next_quest_id": "",
+      "previous_quest_id": "quest_home_ring_pass_walk",
+      "min_level": 1,
+      "max_level": 100,
+      "required_quests": [
+        "quest_home_ring_pass_walk"
+      ],
+      "objectives": [
+        {
+          "id": "read_high_shoulder_waymark",
+          "type": 4,
+          "target": "lore_home_ring_high_shoulder_waymark",
+          "record_id": "lore_home_ring_high_shoulder_waymark",
+          "count": 1,
+          "description": "Read the High Shoulder Waymark on the Home Ring"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 95
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 230
+        },
+        {
+          "type": "item",
+          "id": "potion_health_small",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 95,
+      "xp_reward": 230,
+      "faction_reward": "faction_human",
+      "faction_amount": 25,
+      "completion_reaction": "The high shoulder waymark is read, and Bran has the full count of the ring road.",
+      "icon_path": "res://icons/quests/waypoint.png",
+      "map_marker": "explore",
+      "_sourceFile": "game/data/quests/quest_home_ring_high_shoulder_walk.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_home_ring_pass_walk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_home_ring_pass_walk",
+      "display_name": "The Pass Cairn",
+      "description": "Bran has sighted the cairn at the pass standing clear through the wind. Walk the Home Ring road to the pass and read the Pass Cairn to confirm the waymark still holds.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_highlands_gateward",
+      "turn_in_npc_id": "npc_highlands_gateward",
+      "next_quest_id": "quest_home_ring_high_shoulder_walk",
+      "previous_quest_id": "quest_home_ring_saddle_walk",
+      "min_level": 1,
+      "max_level": 100,
+      "required_quests": [
+        "quest_home_ring_saddle_walk"
+      ],
+      "objectives": [
+        {
+          "id": "read_pass_cairn",
+          "type": 4,
+          "target": "lore_home_ring_pass_cairn",
+          "record_id": "lore_home_ring_pass_cairn",
+          "count": 1,
+          "description": "Read the Pass Cairn at the Home Ring pass"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 70
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 170
+        }
+      ],
+      "gold_reward": 70,
+      "xp_reward": 170,
+      "completion_reaction": "The pass cairn still marks the road, and the wind has not moved it.",
+      "icon_path": "res://icons/quests/waypoint.png",
+      "map_marker": "explore",
+      "_sourceFile": "game/data/quests/quest_home_ring_pass_walk.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_home_ring_saddle_walk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_home_ring_saddle_walk",
+      "display_name": "The Saddle Stone",
+      "description": "Bran has a rumour to check at the low neck of the Home Ring: wolves have been pulling at the Saddle Stone offerings again. Walk to the saddle and read the Saddle Stone of the Home Ring.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_highlands_gateward",
+      "turn_in_npc_id": "npc_highlands_gateward",
+      "next_quest_id": "quest_home_ring_pass_walk",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 100,
+      "required_quests": [],
+      "objectives": [
+        {
+          "id": "read_saddle_stone",
+          "type": 4,
+          "target": "lore_home_ring_saddle_stone",
+          "record_id": "lore_home_ring_saddle_stone",
+          "count": 1,
+          "description": "Read the Saddle Stone at the Home Ring saddle"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 60
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 140
+        }
+      ],
+      "gold_reward": 60,
+      "xp_reward": 140,
+      "completion_reaction": "The saddle offerings are counted, and the stone face is still legible.",
+      "icon_path": "res://icons/quests/waypoint.png",
+      "map_marker": "explore",
+      "_sourceFile": "game/data/quests/quest_home_ring_saddle_walk.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_hook_drowned_causeway": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_hook_drowned_causeway",
+      "display_name": "The Fen Marker",
+      "description": "Nell has heard a rumour that the fen marker at the Drowned Causeway is leaning into the reeds. Walk the broken causeway and read the fen marker to check it still stands.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_swamp_causeway_warden",
+      "turn_in_npc_id": "npc_swamp_causeway_warden",
+      "next_quest_id": "",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 100,
+      "required_quests": [],
+      "objectives": [
+        {
+          "id": "read_fen_marker",
+          "type": 4,
+          "target": "lore_drowned_causeway_crossing",
+          "record_id": "lore_drowned_causeway_crossing",
+          "count": 1,
+          "description": "Read the fen marker at the Drowned Causeway"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 60
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 150
+        }
+      ],
+      "gold_reward": 60,
+      "xp_reward": 150,
+      "completion_reaction": "The fen marker still stands, and the causeway planks are safe to count.",
+      "icon_path": "res://icons/quests/waypoint.png",
+      "map_marker": "explore",
+      "_sourceFile": "game/data/quests/quest_hook_drowned_causeway.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_hook_emberreach_arch": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_hook_emberreach_arch",
+      "display_name": "The Arch Boundary Stone",
+      "description": "Corren, the Archward, has heard the wind shifting the boundary stone at the Emberreach Arch. Walk to the arch and read the boundary stone to confirm it still marks the red road.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_emberreach_archward",
+      "turn_in_npc_id": "npc_emberreach_archward",
+      "next_quest_id": "",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 100,
+      "required_quests": [],
+      "objectives": [
+        {
+          "id": "read_arch_boundary",
+          "type": 4,
+          "target": "lore_emberreach_arch_boundary",
+          "record_id": "lore_emberreach_arch_boundary",
+          "count": 1,
+          "description": "Read the boundary stone at the Emberreach Arch"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 60
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 150
+        }
+      ],
+      "gold_reward": 60,
+      "xp_reward": 150,
+      "completion_reaction": "The boundary stone is sound and the red road still knows its edge.",
+      "icon_path": "res://icons/quests/waypoint.png",
+      "map_marker": "explore",
+      "_sourceFile": "game/data/quests/quest_hook_emberreach_arch.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_hook_gull_island": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_hook_gull_island",
+      "display_name": "The Survey Cairn",
+      "description": "Corin, the Moor Keeper, wants a sighting confirmed: the survey plaque on the Gull Island cairn has caught the cliff light. Climb the plateau and read the survey cairn plaque.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_gull_moor_keeper",
+      "turn_in_npc_id": "npc_gull_moor_keeper",
+      "next_quest_id": "",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 100,
+      "required_quests": [],
+      "objectives": [
+        {
+          "id": "read_survey_cairn",
+          "type": 4,
+          "target": "lore_gull_island_survey_cairn",
+          "record_id": "lore_gull_island_survey_cairn",
+          "count": 1,
+          "description": "Read the survey cairn plaque on Gull Island"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 45
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 120
+        }
+      ],
+      "gold_reward": 45,
+      "xp_reward": 120,
+      "completion_reaction": "The survey cairn reads clean, and the plateau watch can log the climb.",
+      "icon_path": "res://icons/quests/waypoint.png",
+      "map_marker": "explore",
+      "_sourceFile": "game/data/quests/quest_hook_gull_island.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_hook_haven_shore": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_hook_haven_shore",
+      "display_name": "The First Stone",
+      "description": "Tamsin asks you to fetch the old words of the First Stone for the harbour ledger. Walk the strand and read the First Stone of Haven.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_haven_hull_keeper",
+      "turn_in_npc_id": "npc_haven_hull_keeper",
+      "next_quest_id": "",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 100,
+      "required_quests": [],
+      "objectives": [
+        {
+          "id": "read_first_stone",
+          "type": 4,
+          "target": "lore_haven_shore_first_stone",
+          "record_id": "lore_haven_shore_first_stone",
+          "count": 1,
+          "description": "Read the First Stone of Haven on the shore"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 25
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 40
+        }
+      ],
+      "gold_reward": 25,
+      "xp_reward": 40,
+      "completion_reaction": "The First Stone gives up its words for the harbour ledger.",
+      "icon_path": "res://icons/quests/waypoint.png",
+      "map_marker": "explore",
+      "_sourceFile": "game/data/quests/quest_hook_haven_shore.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_hook_high_tarn": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_hook_high_tarn",
+      "display_name": "The Spill Weir Plaque",
+      "description": "Ysolde has had word that the stair cairn plaque at the High Tarn is buried under spill. Climb the stair and read the High Tarn plaque to confirm the weir still holds.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_highlands_stair_keeper",
+      "turn_in_npc_id": "npc_highlands_stair_keeper",
+      "next_quest_id": "",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 100,
+      "required_quests": [],
+      "objectives": [
+        {
+          "id": "read_spill_weir",
+          "type": 4,
+          "target": "lore_high_tarn_spill_weir",
+          "record_id": "lore_high_tarn_spill_weir",
+          "count": 1,
+          "description": "Read the spill weir plaque at the High Tarn"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 70
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 170
+        }
+      ],
+      "gold_reward": 70,
+      "xp_reward": 170,
+      "completion_reaction": "The weir plaque is clear, and the High Tarn stair keeps its count.",
+      "icon_path": "res://icons/quests/waypoint.png",
+      "map_marker": "explore",
+      "_sourceFile": "game/data/quests/quest_hook_high_tarn.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_hook_nexus_central": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_hook_nexus_central",
+      "display_name": "The Old-World Gate Plaque",
+      "description": "The Concord Herald has a rumour to check at the old gate of Nexus Central. Walk to the gate plaque and read it so the ledger can record what the old world wrote.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_concord_herald",
+      "turn_in_npc_id": "npc_concord_herald",
+      "next_quest_id": "",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 100,
+      "required_quests": [],
+      "objectives": [
+        {
+          "id": "read_gate_plaque",
+          "type": 4,
+          "target": "lore_nexus_central_gate_plaque",
+          "record_id": "lore_nexus_central_gate_plaque",
+          "count": 1,
+          "description": "Read the gate plaque at Nexus Central"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 45
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 100
+        },
+        {
+          "type": "item",
+          "id": "potion_mana_small",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 45,
+      "xp_reward": 100,
+      "faction_reward": "faction_synthetic",
+      "faction_amount": 10,
+      "completion_reaction": "The gate plaque is read and the Concord ledger has its line.",
+      "icon_path": "res://icons/quests/waypoint.png",
+      "map_marker": "explore",
+      "_sourceFile": "game/data/quests/quest_hook_nexus_central.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_hook_novo_concord": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_hook_novo_concord",
+      "display_name": "The Waterfront Ledger",
+      "description": "The Concord Herald asks you to confirm the waterfront plaque at Novo Concord still records the city strand. Walk the strand and read the Concord waterfront plaque.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_concord_herald",
+      "turn_in_npc_id": "npc_concord_herald",
+      "next_quest_id": "",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 100,
+      "required_quests": [],
+      "objectives": [
+        {
+          "id": "read_strand_ledger",
+          "type": 4,
+          "target": "lore_novo_concord_strand_ledger",
+          "record_id": "lore_novo_concord_strand_ledger",
+          "count": 1,
+          "description": "Read the Concord waterfront plaque at Novo Concord"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 40
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 80
+        }
+      ],
+      "gold_reward": 40,
+      "xp_reward": 80,
+      "completion_reaction": "The waterfront plaque is read, and the city strand is written down.",
+      "icon_path": "res://icons/quests/waypoint.png",
+      "map_marker": "explore",
+      "_sourceFile": "game/data/quests/quest_hook_novo_concord.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_hook_sundered_strait": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_hook_sundered_strait",
+      "display_name": "The Tide Beacon Chart",
+      "description": "Corwin has sighted a change in the tide beacon at the Sundered Strait and asks you to check the chart. Walk the strait moor and read the tide beacon chart.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_sundered_wreck_diver",
+      "turn_in_npc_id": "npc_sundered_wreck_diver",
+      "next_quest_id": "",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 100,
+      "required_quests": [],
+      "objectives": [
+        {
+          "id": "read_tide_beacon",
+          "type": 4,
+          "target": "lore_sundered_strait_tide_beacon",
+          "record_id": "lore_sundered_strait_tide_beacon",
+          "count": 1,
+          "description": "Read the tide beacon chart at the Sundered Strait"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 55
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 160
+        }
+      ],
+      "gold_reward": 55,
+      "xp_reward": 160,
+      "completion_reaction": "The tide beacon chart is read, and the channel watch has its answer.",
+      "icon_path": "res://icons/quests/waypoint.png",
+      "map_marker": "explore",
+      "_sourceFile": "game/data/quests/quest_hook_sundered_strait.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_hook_veldt_totem": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_hook_veldt_totem",
+      "display_name": "The Totem Painted Plaque",
+      "description": "Sefa has sighted fresh paint on the Golden Veldt Totem from the grass edge. Walk to the totem foot and read the painted plaque to confirm who repainted it.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_savanna_veldt_herder",
+      "turn_in_npc_id": "npc_savanna_veldt_herder",
+      "next_quest_id": "",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 100,
+      "required_quests": [],
+      "objectives": [
+        {
+          "id": "read_totem_paint",
+          "type": 4,
+          "target": "lore_savanna_totem_paint",
+          "record_id": "lore_savanna_totem_paint",
+          "count": 1,
+          "description": "Read the painted plaque at the Golden Veldt Totem"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 65
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 150
+        }
+      ],
+      "gold_reward": 65,
+      "xp_reward": 150,
+      "completion_reaction": "The fresh paint is tallied, and the herd can graze easy at the totem foot.",
+      "icon_path": "res://icons/quests/waypoint.png",
+      "map_marker": "explore",
+      "_sourceFile": "game/data/quests/quest_hook_veldt_totem.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_hook_verdant_shrine": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_hook_verdant_shrine",
+      "display_name": "The Shrine Foundation",
+      "description": "Oren asks you to check a rumour that vines have uncovered the old foundation plaque at the Verdant Shrine. Walk the shrine and read the foundation plaque.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_jungle_shrine_keeper",
+      "turn_in_npc_id": "npc_jungle_shrine_keeper",
+      "next_quest_id": "",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 100,
+      "required_quests": [],
+      "objectives": [
+        {
+          "id": "read_foundation_plaque",
+          "type": 4,
+          "target": "lore_jungle_shrine_foundation",
+          "record_id": "lore_jungle_shrine_foundation",
+          "count": 1,
+          "description": "Read the foundation plaque at the Verdant Shrine"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 60
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 150
+        }
+      ],
+      "gold_reward": 60,
+      "xp_reward": 150,
+      "completion_reaction": "The foundation plaque is legible again, and the old cut stones are counted.",
+      "icon_path": "res://icons/quests/waypoint.png",
+      "map_marker": "explore",
+      "_sourceFile": "game/data/quests/quest_hook_verdant_shrine.tres",
       "_scriptClass": "QuestData"
     },
     "quest_intro_core_npcs": {

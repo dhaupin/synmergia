@@ -13,7 +13,7 @@ nodes = [
         "text": "The stones remember every hand that set them. Step softly in the green.",
         "choices": [
             {"text": "What is the Verdant Shrine?", "next_node": 1},
-            {"text": "Farewell.", "next_node": -1},
+            {"text": "I will check the Verdant Shrine foundation plaque. (Accept)", "next_node": 0, "action_type": 1, "action_data": {"quest_id": "quest_hook_verdant_shrine"}}, {"text": "I have done that. (Complete)", "next_node": 0, "action_type": 2, "action_data": {"quest_id": "quest_hook_verdant_shrine"}}, {"text": "Farewell.", "next_node": -1},
             {"text": "Have you work in the outer court?", "next_node": 2}
         ]
     },

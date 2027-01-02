@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_hook_high_tarn"
+display_name = "The Spill Weir Plaque"
+description = "Ysolde has had word that the stair cairn plaque at the High Tarn is buried under spill. Climb the stair and read the High Tarn plaque to confirm the weir still holds."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_highlands_stair_keeper"
+turn_in_npc_id = "npc_highlands_stair_keeper"
+next_quest_id = ""
+previous_quest_id = ""
+min_level = 1
+max_level = 100
+required_quests = []
+objectives = [{"id": "read_spill_weir", "type": 4, "target": "lore_high_tarn_spill_weir", "record_id": "lore_high_tarn_spill_weir", "count": 1, "description": "Read the spill weir plaque at the High Tarn"}]
+rewards = [{"type": "gold", "id": "", "quantity": 70}, {"type": "experience", "id": "", "quantity": 170}]
+gold_reward = 70
+xp_reward = 170
+completion_reaction = "The weir plaque is clear, and the High Tarn stair keeps its count."
+icon_path = "res://icons/quests/waypoint.png"
+map_marker = "explore"

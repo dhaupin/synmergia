@@ -1708,6 +1708,10 @@ func _target_display(obj_type: int, target: String) -> String:
 					return str(errand.display_name)
 		QuestData.ObjectiveType.EXPLORE:
 			if DataService != null:
+				if target.begins_with("lore_") and DataService.has_method("get_lore_source"):
+					var readable = DataService.get_lore_source(target)
+					if readable != null and String(readable.display_name) != "":
+						return String(readable.display_name)
 				var zone = DataService.get_zone(target)
 				if zone != null and String(zone.display_name) != "":
 					return String(zone.display_name)

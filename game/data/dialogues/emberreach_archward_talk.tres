@@ -14,7 +14,7 @@ nodes = [
         "choices": [
             {"text": "What is the Emberreach Arch?", "next_node": 1},
             {"text": "Have you work on the red road?", "next_node": 2},
-            {"text": "Farewell.", "next_node": -1}
+            {"text": "I will check the Emberreach Arch boundary stone. (Accept)", "next_node": 0, "action_type": 1, "action_data": {"quest_id": "quest_hook_emberreach_arch"}}, {"text": "I have done that. (Complete)", "next_node": 0, "action_type": 2, "action_data": {"quest_id": "quest_hook_emberreach_arch"}}, {"text": "Farewell.", "next_node": -1}
         ]
     },
     {
