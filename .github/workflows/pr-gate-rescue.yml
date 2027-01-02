@@ -122,6 +122,9 @@ jobs:
             git checkout -q --detach "refs/rescue/${number}"
             sets="$(sh ./scripts/test_select.sh --base "${base_sha}")"
             [ -z "${sets}" ] && sets="smoke"
+            # A rescue stands in for the PR's own gate, so it pays the same
+            # tier: the fast sets. The deep areas wait for the promote.
+            sets="$(sh ./scripts/test_tier.sh filter fast ${sets})"
             echo "[rescue] PR #${number} sets: ${sets}"
             args=""
             for s in ${sets}; do args="${args} --set ${s}"; done

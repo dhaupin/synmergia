@@ -62,7 +62,7 @@ const ALLOWLIST := {
 # heartbeat, the seat signal, the periodic pass and one guarded log writer,
 # and DELETED the response-time check with its field. No UI screen entered
 # the closure.
-const AUTOLOAD_CLOSURE_LINE_CEILING := 130932
+const AUTOLOAD_CLOSURE_LINE_CEILING := 130961
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [

@@ -186,44 +186,21 @@ func buy_item(player_id: String, offering, npc_data, item_id: String, qty: int) 
 	if item == null:
 		return _fail("Item not found: %s" % item_id)
 
-	# The item's own law, asked at the till: a shop may advertise a ware a hero
-	# cannot use yet, but it must not sell it. One door for every vendor.
-	var why: String = purchase_refusal(player_id, item)
+	# Every gate between the ware and this hero, at the QUANTITY asked for:
+	# the shelf, the pane and this door ask one function, so a button can never
+	# offer a trade the till refuses (the price of N is not the price of one).
+	var why: String = trade_refusal(player_id, offering, npc_data, item, qty)
 	if why != "":
 		return _fail(why)
 
-	# Quartermaster rank gate and one-time lock (round 25). Same strings the
-	# shelf shows, so row.refusal == buy_item(...).message holds.
-	var rank_why: String = rank_refusal(player_id, offering, item_id)
-	if rank_why != "":
-		return _fail(rank_why)
-	var once_why: String = one_time_refusal(player_id, offering, item_id)
-	if once_why != "":
-		return _fail(once_why)
 	var entry := _catalog_entry(offering, item_id)
-	if bool(entry.get("one_time", false)) and qty != 1:
-		return _fail("This is a one-time offering: buy it one at a time")
-
 	var price: int = _calculate_buy_price(item, offering, npc_data, player_id) * qty
-	if price < 0:
-		return _fail("This vendor cannot price that item (no location ladder)")
 
-	# Stock check for limited vendors
-	if not offering.unlimited_stock:
-		var remaining: int = _get_stock_remaining(offering, item_id)
-		if remaining < qty:
-			return _fail("Not enough stock (only %d remaining)" % remaining)
-
-	# Currency + affordability: catalog entries carry their own purse
-	# ("" = gold). The ONE ledger (InventoryComponent) owns every
-	# balance either way; the gold path rides remove_gold, every other
-	# currency rides remove_currency. `_afford_refusal` is the same answer
-	# the shelf prints, so a row's reason is the till's reason byte for byte.
+	# Currency: catalog entries carry their own purse ("" = gold). The ONE
+	# ledger (InventoryComponent) owns every balance either way; the gold path
+	# rides remove_gold, every other currency rides remove_currency.
 	var cid: String = _entry_currency(item, offering)
 	var is_gold: bool = cid.is_empty() or cid == "currency_gold"
-	var afford: String = _afford_refusal(player_id, price, cid)
-	if afford != "":
-		return _fail(afford)
 
 	# Verify player has inventory space
 	var inv: InventoryComponent = _get_player_inventory(player_id)
@@ -287,17 +264,25 @@ func purchase_refusal(player_id: String, item: Item) -> String:
 	return ""
 
 
-## WHY the till would refuse this ware for this buyer RIGHT NOW, at qty 1 --
-## the shelf's one read, in the buy door's own order and words.
+## WHY the till would refuse a TRADE of `qty` units for this buyer RIGHT NOW --
+## the one read the shelf, the pane and the buy door all use, in the buy door's
+## own order and words.
 ##
 ## A shop row that renders `locked` alone is a dead row: the level gate, the
 ## missing price ladder, an empty shelf slot and an empty purse all read the
-## same. This asks the SAME law the till asks, in the SAME order, with the
-## SAME strings, so `row.refusal == buy_item(...).message` is an invariant and
-## not a coincidence.
-func shelf_refusal(player_id: String, offering, npc_data, item: Item) -> String:
+## same. This asks the SAME law the till asks, in the SAME order, with the SAME
+## strings, so `row.refusal == buy_item(...).message` is an invariant and not a
+## coincidence.
+##
+## `qty` is the rest of it: the till charges `unit * qty`, so a row judged at one
+## unit is a button that offers a purchase the purse cannot pay for. The shop and
+## the stable both did exactly that -- a hero with 1000 gold raised the stepper
+## to 2 on a 600-gold ware, read an ENABLED Buy, and learned the price of the
+## trade only after the click. `shelf_refusal` is this function at qty 1.
+func trade_refusal(player_id: String, offering, npc_data, item: Item, qty: int = 1) -> String:
 	if item == null:
 		return "That item is not in the book"
+	var units: int = maxi(1, qty)
 	var gate: String = purchase_refusal(player_id, item)
 	if gate != "":
 		return gate
@@ -307,14 +292,23 @@ func shelf_refusal(player_id: String, offering, npc_data, item: Item) -> String:
 	var once_why: String = one_time_refusal(player_id, offering, item.id)
 	if once_why != "":
 		return once_why
-	var price: int = _calculate_buy_price(item, offering, npc_data, player_id)
-	if price < 0:
+	var entry := _catalog_entry(offering, item.id)
+	if bool(entry.get("one_time", false)) and units != 1:
+		return "This is a one-time offering: buy it one at a time"
+	var unit_price: int = _calculate_buy_price(item, offering, npc_data, player_id)
+	if unit_price < 0:
 		return "This vendor cannot price that item (no location ladder)"
 	if not offering.unlimited_stock:
 		var remaining: int = _get_stock_remaining(offering, item.id)
-		if remaining < 1:
+		if remaining < units:
 			return "Not enough stock (only %d remaining)" % remaining
-	return _afford_refusal(player_id, price, _entry_currency(item, offering))
+	return afford_refusal(player_id, unit_price * units, _entry_currency(item, offering))
+
+
+## WHY the shelf would refuse this ware at qty 1 -- the row's own read, which is
+## `trade_refusal` at one unit and nothing else.
+func shelf_refusal(player_id: String, offering, npc_data, item: Item) -> String:
+	return trade_refusal(player_id, offering, npc_data, item, 1)
 
 
 ## == Quartermaster rank gates, one-time offers and top-rank discount =======
@@ -408,16 +402,31 @@ func _discount_reason(offering, buyer_id: String) -> String:
 ## "" when the purse covers `price`, else the till's own refusal sentence.
 ## The balance ladder is the ONE ledger's (`get_currency_amount`, "" = gold);
 ## a missing inventory is an empty purse, never a silent pass.
-func _afford_refusal(player_id: String, price: int, cid: String) -> String:
+func afford_refusal(player_id: String, price: int, cid: String) -> String:
 	var inv: InventoryComponent = _get_player_inventory(player_id)
 	var balance: int = inv.get_currency_amount(cid) if inv != null else 0
 	if balance >= price:
 		return ""
+	return shortfall_sentence(price, balance, cid, _currency_label(cid))
+
+
+## The shortfall sentence itself, so a caller holding a balance but no
+## InventoryComponent (a pane reading the ledger, a test) cannot invent a second
+## wording for the same fact.
+static func shortfall_sentence(need: int, have: int, cid: String, label: String = "") -> String:
 	if cid.is_empty() or cid == "currency_gold":
-		return "Not enough gold (need %d, have %d)" % [price, balance]
-	var cd = _data_svc().get_currency(cid) if _data_svc() and _data_svc().has_method("get_currency") else null
-	var label: String = str(cd.display_name) if cd != null and "display_name" in cd else cid
-	return "Not enough %s (need %d, have %d)" % [label, price, balance]
+		return "Not enough gold (need %d, have %d)" % [need, have]
+	return "Not enough %s (need %d, have %d)" % [label, need, have]
+
+
+## A currency's display name, or its id when no sheet answers: the word a
+## shortfall sentence uses.
+func _currency_label(cid: String) -> String:
+	if cid.is_empty() or cid == "currency_gold":
+		return "gold"
+	var ds = _data_svc()
+	var cd = ds.get_currency(cid) if ds != null and ds.has_method("get_currency") else null
+	return str(cd.display_name) if cd != null and "display_name" in cd else cid
 
 
 ## The live hero behind a player id, when one is in the tree.

@@ -17,10 +17,12 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T170-SYN-12TKW | EXPERIENCES: give sessions a consumer -- the reconnect registry | done | SYN-openhands | 2026-12-31 | #529 |
 | T171-SYN-GR90X | WORLD: The Bench world is retired -- a 100 m stage is a fixture, not a world record | done | SYN-openhands | 2027-01-01 | #550 |
 | T172-SYN-G1C90 | SECURITY: the moderation brain is off -- AutoResponse is disabled by default, so a cheat detection counts nothing, alerts no moderator and bans nobody | done | openhands-synmergia-experiences | 2027-01-01 | #482 #573 |
-| T173-SYN-K7M2X | UX: the first ten minutes read -- the class strip, the journal's empty state and the interior-pane header band, with an audit instrument and frames | in progress | ux-openhands | 2027-01-01 | - |
+| T173-SYN-K7M2X | UX: the first ten minutes read -- the class strip, the journal's empty state and the interior-pane header band, with an audit instrument and frames | done | ux-openhands | 2027-01-01 | #558 |
 | T174-SYN-XHV37 | WORLD: the ground-riding sweep -- one seat law (`GroundSeat`), the capitol belt that stood 9 km off it, and a probe that fails a hand-set Y | done | SYN-openhands | 2027-01-02 | #562 |
+| T175-SYN-6P55H | UX: price before the press -- a shop or stable row states the till's refusal before the click, at the trade's own quantity | in progress | ux-openhands | 2027-01-02 | - |
 | T176-SYN-3CZ2M | ART: a visual PR carries frames -- `shot_scene.sh` takes them at fixed spots outside the repo, and `gl_stage.sh` is the one staging owner (Mesa + Xvfb, no root) | done | SYN-openhands | 2027-01-02 | #574 |
 | T177-SYN-F7N1Y | EXPERIENCES: player-to-player parcel trading with escrow -- both sides put an item and gold into one trade, both confirm, and the goods move in one step with a receipt, on the mail (#432) bag/gold/receipt pattern | done | openhands-synmergia-experiences | 2027-01-01 | #432 #577 |
+| T178-SYN-PK885 | CI: two tiers -- a push pays the fast sets and a promote pays the matrix; `scripts/testtiers.conf` is the one map and `test_tier.sh` its only reader | in progress | SYN-openhands | 2027-01-02 |  |
 | T179-SYN-J4AN7 | SECURITY: AntiCheat's dormant inputs -- mark agent seats, wire GM exemption and the periodic pass, and DELETE the checks no shard can ever feed, so a clean gate means clean | done | openhands-synmergia-experiences | 2027-01-03 | #405 #582 |
 | T0G06T-SYN-2MQPM | WORLD: housing, mail, quests and title IDs -- every system already has a row, a service and a test | done | world-freebuff | 2026-12-31 | #492 |
 | T0G06T-SYN-7JY32 | DATA: dead content and honest reachability -- every quest, item, recipe and gate reaches a door that reads its own fields | done | data-buffy | 2026-12-31 | #496 |
@@ -69,3 +71,4 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G2RV-SYN-01Q6P | BOARD: staging publishes a playable web build, and a lane claims its own row (next --claim) instead of a hand-written brief | done | SYN-openhands | 2027-01-01 | #563 #565 |
 | T0G2SJ-SYN-WSM9N | BOARD: a preview proxies the pack, the engine and the tiles from production, so a promote is playable with no dashboard step | done | SYN-openhands | 2027-01-01 | #565 |
 | T0G2TQ-SYN-MY165 | BOARD: a claim is checked against open PRs and only counts once it is pushed -- scripts/task_claim.sh | done | SYN-openhands | 2027-01-01 | #571 |
+| T0G2W3-SYN-SES4E | NET: per-peer AOI/diff scoping for the tick -- scope each peer's updates to what it can see, diff against what it was last sent, and re-run the ladder so the budget is measured again (today one row per client reaches every client: 952 KB/tick, 19 MB/s at 100 peers) | in progress | SYN-openhands | 2027-01-01 | - |

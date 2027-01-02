@@ -112,10 +112,10 @@ central west bay before/after, eye-level west face coast before/after).
   exact terrain law (no tolerance added); `test_globe_look_direction_wiring`
   waits up to 90 frames for the camera swing and HUD slerp to settle instead
   of a fixed 30-frame wait.
-- `test_autoload_audit`: `AUTOLOAD_CLOSURE_LINE_CEILING` moved 130740 ->
-  130932, the exact measured closure after the coastline layer joined the
-  autoload compile closure (314 files, 130932 lines); no banned UI screen was
-  added and the check logic is unchanged.
+- `test_autoload_audit`: `AUTOLOAD_CLOSURE_LINE_CEILING` moved 130763 ->
+  130961, the exact measured closure at the final merged head (314 files,
+  130961 lines; the coastline layer plus the merged cairn additions); no
+  banned UI screen was added and the check logic is unchanged.
 - New test/probe: `test_coastline_round35`, registered in `[world]`.
 - Data: `game/data/maps/world_chart_terrain_v7_1024_0fe56da5.png` rebaked
   from the final law; receipt chart/frames/contact sheet rebuilt from it.

@@ -41,6 +41,14 @@
 ##      `stack_size`. The shelf alone was the round-111 frame's defect: an
 ##      unlimited vendor stocks 9999, a number no hand reaches and no stack
 ##      holds.
+##   M. THE TILL'S ANSWER IS THE TRADE'S ANSWER. The row's `refusal` is the
+##      service's answer for ONE unit; the till charges `unit * qty`. A hero
+##      holding 20 gold on a 12-gold ware could raise the stepper to 2, read an
+##      ENABLED Buy, and learn at the click that 24 was needed. The button and
+##      the refusal line now judge the trade the stepper proposes.
+##   N. AN UNKNOWN PURSE CLAIMS NOTHING. A pane opened with no player has no
+##      purse to read, so it states no shortfall -- a staged frame must not read
+##      as a shop that refuses everything.
 ##
 ## Run: sh ./scripts/godot_test_runner.sh test_shop_pane
 ## Exit 0 = every leg passed.
@@ -51,7 +59,7 @@ const UIStyles = preload("res://ui/components/ui_styles.gd")
 const QuantityStepper = preload("res://ui/components/quantity_stepper.gd")
 
 ## A short run must not pass as a green one.
-const MIN_LEGS: int = 29
+const MIN_LEGS: int = 34
 
 var _pass: int = 0
 var _fail: int = 0
@@ -346,6 +354,69 @@ func _run() -> void:
 		locked_slot.get_node_or_null("Qty") != null
 			and (locked_slot.get_node("Qty") as Label).vertical_alignment == VERTICAL_ALIGNMENT_BOTTOM
 			and (locked_slot.get_node("Qty") as Label).horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT)
+
+	# --- M. the till's answer is the TRADE's answer, not one unit's ----------
+	# A hero holding 20 gold, a 12-gold ware: qty 1 is affordable, qty 2 (24) is
+	# not. The row used to judge ONE unit, so the stepper could be raised past the
+	# purse and the Buy button stayed lit until the click refused.
+	var inv_svc := root.get_node_or_null(NodePath("InventoryService"))
+	var InvComp = load("res://core/components/inventory_component.gd")
+	var purse = InvComp.new() if inv_svc != null else null
+	var trade_pid := "shop_pane_trade_purse"
+	if purse != null:
+		root.add_child(purse)
+		purse.set_owner_id(trade_pid)
+		purse.add_gold(20)
+		inv_svc.register_inventory(trade_pid, purse)
+		_ui.set("_player_id", trade_pid)
+	var trade_ware = load("res://data/items/item_gear_boots_canon.tres").duplicate()
+	trade_ware.stack_size = 20
+	var trade_shelf: Array[Dictionary] = [{"item": trade_ware, "price": 12, "quantity": 40, "refusal": ""}]
+	_ui.set("_catalog", trade_shelf)
+	_ui.set("_current_tab", ShopScript.Tab.BUY)
+	_ui.set("_selected_type", ShopScript.Tab.BUY)
+	_ui.set("_selected_index", -1)
+	_ui.call("_refresh_grid")
+	_ui.call("_select_slot", 0, ShopScript.Tab.BUY)
+	stepper.value = 1
+	await process_frame
+	var buy_btn: Button = _ui.get("_buy_btn") as Button
+	var note: Label = _ui.get("_note_label") as Label
+	_check("M one unit inside the purse is buyable, and says nothing",
+		purse != null and buy_btn != null and not buy_btn.disabled
+			and (note == null or not note.visible),
+		"disabled=%s note='%s'" % [str(buy_btn.disabled if buy_btn != null else true),
+			note.text if note != null else ""])
+	stepper.value = 2
+	await process_frame
+	_check("M two units past the purse grey the Buy button",
+		buy_btn != null and buy_btn.disabled,
+		"value=%d disabled=%s" % [stepper.value, str(buy_btn.disabled if buy_btn != null else true)])
+	_check("M the refusal line states the TRADE's shortfall in the till's words",
+		note != null and note.visible and note.text == "Not enough gold (need 24, have 20)",
+		"note='%s'" % (note.text if note != null else ""))
+	_check("M the refusal never lands inside the price line (the total still reads)",
+		info.text.contains("total: 24") and not info.text.contains("Not enough"),
+		"info='%s'" % info.text)
+	stepper.value = 1
+	await process_frame
+	_check("M dropping back inside the purse relights the button and clears the line",
+		buy_btn != null and not buy_btn.disabled and (note == null or not note.visible),
+		"disabled=%s note='%s'" % [str(buy_btn.disabled if buy_btn != null else true),
+			note.text if note != null else ""])
+
+	# --- N. an unknown purse claims nothing ---------------------------------
+	# A pane opened with no player (a staged frame, a probe) has no purse to read.
+	# It must not invent a shortfall: the row's own reason is all it can say.
+	_ui.set("_player_id", "")
+	stepper.value = 2
+	await process_frame
+	_check("N a pane with no purse makes no shortfall claim",
+		buy_btn != null and not buy_btn.disabled and (note == null or not note.visible),
+		"disabled=%s note='%s'" % [str(buy_btn.disabled if buy_btn != null else true),
+			note.text if note != null else ""])
+	if purse != null:
+		purse.queue_free()
 
 	await process_frame
 	_ui.queue_free()

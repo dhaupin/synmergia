@@ -343,36 +343,65 @@ func _vendor_currency(currency_id: String) -> bool:
 ## {success, message} shape plus "mount_id"; announces acquisition
 ## through the typed pipeline (MOUNT_ACQUIRED -- the grantor announces
 ## acquisition, per sec 7).
-func purchase_mount(player_id: String, mount_id: String) -> Dictionary:
+## WHY the stable would refuse this purchase RIGHT NOW: "" means the till may
+## proceed. The ONE gate ladder -- the stable's rows read it BEFORE the press so
+## a lit Buy is never a purchase the purse cannot pay for, and `purchase_mount`
+## asks the same function, so the row's words are the till's words.
+func purchase_refusal(player_id: String, mount_id: String) -> String:
 	var mount = DataService.get_mount(mount_id) if DataService != null else null
 	if mount == null:
-		GameLog.warn("RideService: purchase refused, unknown mount: " + mount_id)
-		return {"success": false, "message": "Unknown mount"}
+		return "Unknown mount"
 	var cur := str(mount.currency_id)
 	var cost := int(mount.cost)
 	var favor := cur != "" and cur != "currency_gold" and _vendor_currency(cur)
 	if cost <= 0 or (cur != "" and cur != "currency_gold" and not favor):
-		return {"success": false, "message": "Not for sale"}
+		return "Not for sale"
 	if owns_mount(player_id, mount_id):
-		return {"success": false, "message": "You already ride this one"}
+		return "You already ride this one"
 	var rider_level := _rider_level(player_id)
 	if rider_level >= 0 and rider_level < int(mount.required_level):
-		GameLog.warn("RideService: purchase refused, level %d < %d for %s" % [rider_level, int(mount.required_level), mount_id])
-		return {"success": false, "message": "Requires level %d" % int(mount.required_level)}
+		return "Requires level %d" % int(mount.required_level)
 	if not _rider_faction_ok(player_id, mount):
-		GameLog.warn("RideService: purchase refused, faction gate for %s on %s" % [mount_id, player_id])
-		return {"success": false, "message": "Your people cannot ride this one"}
+		return "Your people cannot ride this one"
+	var inv = InventoryService.get_inventory(player_id) if InventoryService != null else null
+	if inv == null:
+		return "No purse to pay with"
+	if favor:
+		var held: int = inv.get_currency_amount(cur)
+		if held < cost:
+			return "Not enough %s (need %d, have %d)" % [_currency_name(cur), cost, held]
+		return ""
+	var gold: int = inv.get_gold()
+	if gold < cost:
+		return "Not enough gold (need %d, have %d)" % [cost, gold]
+	return ""
+
+
+## A currency's display name, or its id when no sheet answers.
+func _currency_name(cid: String) -> String:
+	if cid.is_empty() or cid == "currency_gold":
+		return "gold"
+	var cd = DataService.get_currency(cid) if DataService != null and DataService.has_method("get_currency") else null
+	return str(cd.display_name) if cd != null and "display_name" in cd else cid
+
+
+func purchase_mount(player_id: String, mount_id: String) -> Dictionary:
+	var why := purchase_refusal(player_id, mount_id)
+	if why != "":
+		GameLog.warn("RideService: purchase refused (%s): %s on %s" % [why, mount_id, player_id])
+		return {"success": false, "message": why}
+	var mount = DataService.get_mount(mount_id)
+	var cur := str(mount.currency_id)
+	var cost := int(mount.cost)
+	var favor := cur != "" and cur != "currency_gold" and _vendor_currency(cur)
 	var inv = InventoryService.get_inventory(player_id) if InventoryService != null else null
 	if inv == null:
 		return {"success": false, "message": "No purse to pay with"}
+	# The ladder above proved the purse covers the price; this is the payment.
 	if favor:
-		if inv.get_currency_amount(cur) < cost:
-			return {"success": false, "message": "Not enough %s (need %d, have %d)" % [str(mount.currency_id), cost, inv.get_currency_amount(cur)]}
 		if not inv.remove_currency(cur, cost):
-			return {"success": false, "message": "Not enough %s" % str(mount.currency_id)}
+			return {"success": false, "message": "Not enough %s" % _currency_name(cur)}
 	else:
-		if inv.get_gold() < cost:
-			return {"success": false, "message": "Not enough gold (need %d, have %d)" % [cost, inv.get_gold()]}
 		if not inv.remove_gold(cost):
 			return {"success": false, "message": "Not enough gold"}
 	# A WING IS OWNED BY THE BAG, not by the ride ledger: the stable sells the
