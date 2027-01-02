@@ -43,6 +43,10 @@
 - Negative control: stubbing `_desc_clamped` to `return full` fails three legs
   ("a long description is cut", "the cut wears an ellipsis", "the cut lands on a
   word boundary") and the strip's fit leg. Restored -> 27/27.
+- The `ui` set: **261 passed, 1 failed** -- the one failure was
+  `test_character_panel_readability`, which pinned the retired dress
+  (`max_lines_visible == 3` + an overrun flag). Its legs now grade the text cut;
+  the test passes 45/0, and through the runner.
 - `test_lobby_select_panel` 103 passed (its three summary legs pinned T183's old
   one-line text; updated to the two-line law -- the regression #595 shipped into a
   test that no set runs, which is why CI never saw it).
