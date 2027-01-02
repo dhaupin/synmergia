@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_nexus_central_ledger_stone"
+display_name = "The Ledger Stone of Nexus Central"
+kind = "plaque"
+zone_id = "zone_nexus_central"
+landmark_id = "landmark_nexus_central"
+quest_id = ""
+npc_id = "npc_nexus_gate_warden"
+faction_id = ""
+body = "The ledger stone at Nexus Central stands on the plaza edge where the old gate lamps fall, and Vey, the Gate Warden, keeps its face wiped of ash. It records that the plaza was laid out to write bargains down, not to rule from, and that the first entries were cut before any law was set at the gate. The Convergence kept accounts here; the seat and the chain of command came later, and the stone does not name a ruler. The old conduits still hum under the paving, and the ledger line runs on beneath the stalls. Read the stone beside the gate plaque, and add no line to it that you did not witness."
+world_offset = Vector3(22.0, 0, 14.0)

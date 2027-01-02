@@ -19,7 +19,7 @@ nodes = [
     },
     {
         "speaker": "Fen Warden",
-        "text": "The Drowned Causeway is a broken timber causeway running out into the low marsh, with reed beds closed in on both sides and still water beyond the fallen planks. The causeway was laid when the old road still ran this way, and when the middle span gave way, the fen people kept the ends and the waymarker standing. I keep the planks clear for reed cutters and travellers who cross in the dry weeks.",
+        "text": "The Drowned Causeway is a broken timber causeway running out into the low marsh, with reed beds closed in on both sides and still water beyond the fallen planks. The causeway was laid when the old road still ran this way, and when the fen cutters chose to leave the middle span broken, they kept the ends and the waymarker standing. I keep the planks clear for reed cutters and travellers who cross in the dry weeks.",
         "place_id": "zone_biome_swamp_causeway",
         "choices": [
             {"text": "Back.", "next_node": 0},

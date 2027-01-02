@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_veldt_no_border_stone"
+display_name = "The No-Border Stone at the Golden Veldt"
+kind = "plaque"
+zone_id = "zone_biome_savanna_totem"
+landmark_id = "landmark_biome_savanna_totem"
+quest_id = ""
+npc_id = "npc_savanna_veldt_herder"
+faction_id = ""
+body = "The no-border stone at the Golden Veldt stands where the grass meets the jungle path, and Sefa, the Veldt Herder, keeps it clear of thorn and ash. The old cut says the Convergence drew no border across this grass and set no flag over the totem. The herders of the veldt have kept that promise longer than any faction, bringing their animals to the high grass in the dry months and leaving the middle ground open to all. The totem's rings count the years the grass has not failed, and no clan has ever been asked to own them. Read the stone before you pass around the totem, and leave the path open as the herders have."
+world_offset = Vector3(-4.8, 0, 3.8)

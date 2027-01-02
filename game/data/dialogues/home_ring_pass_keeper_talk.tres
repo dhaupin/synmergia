@@ -39,7 +39,7 @@ nodes = [
     {
         "speaker": "Pass Keeper",
         "text": "Read the Pass Cairn at the Home Ring pass, then come back and tell me the road still has its mark.",
-        "quest_states": {"quest_id": "quest_home_ring_pass_walk", "before": "Read the Pass Cairn at the Home Ring pass, then come back and tell me the road still has its mark.", "read": "You have read the Pass Cairn. It does not measure the road, does it -- tell me what the stones were set to count.", "done": "The water was counted before anyone asked who it belonged to. The cairns at the pass were set to mark that debt, not the road."},
+        "quest_states": {"quest_id": "quest_home_ring_pass_walk", "before": "Read the Pass Cairn at the Home Ring pass, then come back and tell me the road still has its mark.", "read": "You have read the Pass Cairn. The road is not all it was set to mark -- tell me what the stones were set to count.", "done": "The water was counted before anyone asked who it belonged to. The cairns at the pass were set to mark that debt, not the road."},
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

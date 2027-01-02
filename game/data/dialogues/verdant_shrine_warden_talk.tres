@@ -39,7 +39,7 @@ nodes = [
     {
         "speaker": "Shrine Warden",
         "text": "Read the foundation plaque at the Verdant Shrine, then come back and tell me the old cut stones are counted.",
-        "quest_states": {"quest_id": "quest_hook_verdant_shrine", "before": "Read the foundation plaque at the Verdant Shrine, then come back and tell me the old cut stones are counted.", "read": "You have read the foundation plaque. The first setting was never finished -- tell me who kept adding stones after the Silence.", "done": "The Convergence never finished a temple here. Someone kept building after the Silence, and the old stones are newer work than the stories say."},
+        "quest_states": {"quest_id": "quest_hook_verdant_shrine", "before": "Read the foundation plaque at the Verdant Shrine, then come back and tell me the old cut stones are counted.", "read": "You have read the foundation plaque. No single hand finished this shrine -- tell me who kept adding stones after the old world went quiet.", "done": "The Convergence never finished a temple here. Someone kept building after the Silence, and the old stones are newer work than the stories say."},
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

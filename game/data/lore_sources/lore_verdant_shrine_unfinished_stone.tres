@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_verdant_shrine_unfinished_stone"
+display_name = "The Unfinished Stone at the Verdant Shrine"
+kind = "plaque"
+zone_id = "zone_biome_jungle_shrine"
+landmark_id = "landmark_biome_jungle_shrine"
+quest_id = ""
+npc_id = "npc_verdant_shrine_warden"
+faction_id = ""
+body = "The unfinished stone at the Verdant Shrine lies half-set in the outer court, and Ilyra, the Shrine Warden, keeps the leaves off its face. Its cut says the Convergence never finished a temple here, and that the first setting stopped before the roof could close. When the old world went quiet, someone kept building: each generation of keepers added its own cut stones to the court and let the older ones weather. The shrine is newer work than the stories say, and no single hand is credited with finishing it. Read the stone beside the foundation plaque, and leave the growth where it is."
+world_offset = Vector3(4.2, 0, 2.8)

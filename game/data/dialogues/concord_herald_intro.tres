@@ -57,7 +57,7 @@ nodes = [
     },
     {
         "speaker": "Concord Herald",
-        "text": "Nexus Central is the dormant machine capital, where the old machine's ribs arch over the roofscape and conduit lines still hum beneath ancient plazas. This was the Convergence's own city before the Silence, and the people who woke here during the Long Sleep chose to stay and build a workshop that outlived its owner. Synthetic salvagers trade beside human crafters now, and the Skill Academy, armory, vault, fixer stall and this Herald's pillar all crowd the plaza.",
+        "text": "Nexus Central is the dormant Convergence city, where the old machine's ribs arch over the roofscape and conduit lines still hum beneath ancient plazas. This was the Convergence's own city before the Silence, and the people who woke here during the Long Sleep chose to stay and build a workshop that outlived its owner. Synthetic salvagers trade beside human crafters now, and the Skill Academy, armory, vault, fixer stall and this Herald's pillar all crowd the plaza.",
         "place_id": "zone_nexus_central",
         "choices": [
             {"text": "Farewell.", "next_node": -1}

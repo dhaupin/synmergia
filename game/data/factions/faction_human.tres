@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "faction_human"
 display_name = "Human Alliance"
-description = "Survivors of the eastern plains, builders and menders who raise their halls against fallen machine limbs. The Alliance means to wake the old network and set it turning again."
+description = "Survivors of the eastern plains, builders and menders who raise their halls against sleeping machine limbs. The Alliance means to wake the old network and set it turning again."
 purpose = "The Human Alliance exists to mend what the old machine left broken: to wake the old network and set it turning for the living again."
 ranks = [{"name": "Neutral", "threshold": 0}, {"name": "Trusted", "threshold": 100}, {"name": "Honoured", "threshold": 250}, {"name": "Allied", "threshold": 500}]
 faction_type = 0

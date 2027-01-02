@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "zone_village_center"
 display_name = "Haven"
-description = "A village built inside the colossal fallen machine limb, its metal overgrown with moss and windowed with new wooden shutters. The one warm place on the starter continent: amber window-light, the fire pit, laundry lines, smoke. Two Aether-Conduits stand lit in the square, teal tracery still climbing the great limb overhead. Home to the village blacksmith and merchant, and safe from PvP."
+description = "A village built inside the colossal hull of an old machine, set down on the shore as a landing, its metal overgrown with moss and windowed with new wooden shutters. The one warm place on the starter continent: amber window-light, the fire pit, laundry lines, smoke. Two Aether-Conduits stand lit in the square, teal tracery still climbing the great limb overhead. Home to the village blacksmith and merchant, and safe from PvP."
 pvp_mode = 0
 level_requirement = 1
 max_level = 999

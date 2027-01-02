@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_tundra_cairn_open_waymark_stone"
+display_name = "The Open Waymark Stone at the Pale Cairn"
+kind = "plaque"
+zone_id = "zone_biome_tundra_cairn"
+landmark_id = "landmark_biome_tundra_cairn"
+quest_id = ""
+npc_id = "npc_tundra_cairn_keeper"
+faction_id = ""
+body = "The open waymark stone at the Pale Cairn stands beside the traveller's plaque, and Sela, the Cairn Keeper, brushes the chalk dust from its face. Its cut says the road is kept by everyone who walks it and owned by no one, least of all a clan or a hall. The Horde holds the stones in trust, not by right, and every traveller who adds one keeps the way open for the next. The wind carries chalk dust across the plateau, and the dark ribbon at the top still points down toward the holds. Read the stone before you add your own, and leave the cairn as you found it."
+world_offset = Vector3(4.2, 0, 3.6)
