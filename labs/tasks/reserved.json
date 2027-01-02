@@ -87,7 +87,7 @@
       "owner": "",
       "at": "2027-01-02",
       "seq": 11,
-      "state": "held"
+      "state": "released"
     },
     {
       "id": "T0G3X0-SYN-PQK9R",
@@ -95,7 +95,7 @@
       "owner": "",
       "at": "2027-01-02",
       "seq": 12,
-      "state": "held"
+      "state": "released"
     }
   ]
 }
