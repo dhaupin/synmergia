@@ -73,4 +73,4 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G2SJ-SYN-WSM9N | BOARD: a preview proxies the pack, the engine and the tiles from production, so a promote is playable with no dashboard step | done | SYN-openhands | 2027-01-01 | #565 |
 | T0G2TQ-SYN-MY165 | BOARD: a claim is checked against open PRs and only counts once it is pushed -- scripts/task_claim.sh | done | SYN-openhands | 2027-01-01 | #571 |
 | T0G2W3-SYN-SES4E | NET: per-peer AOI/diff scoping for the tick -- scope each peer's updates to what it can see, diff against what it was last sent, and re-run the ladder so the budget is measured again (today one row per client reaches every client: 952 KB/tick, 19 MB/s at 100 peers) | done | SYN-openhands | 2027-01-01 | #581 |
-| T0G2YX-SYN-7KPCZ | NET: intern row paths on the wire -- the table once per peer, rows by index, and the client leg that resolves it | in progress | SYN-openhands | 2027-01-01 | #581 |
+| T0G2YX-SYN-7KPCZ | NET: a tick's bytes ride as base64, and the client decodes them so apply_diff works (path interning retired on its own 2% measurement) | done | SYN-openhands | 2027-01-01 | #587 |
