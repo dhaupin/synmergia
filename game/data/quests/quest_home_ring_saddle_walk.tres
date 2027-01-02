@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_home_ring_saddle_walk"
+display_name = "The Saddle Stone"
+description = "Bran has a rumour to check at the low neck of the Home Ring: wolves have been pulling at the Saddle Stone offerings again. Walk to the saddle and read the Saddle Stone of the Home Ring."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_highlands_gateward"
+turn_in_npc_id = "npc_highlands_gateward"
+next_quest_id = "quest_home_ring_pass_walk"
+previous_quest_id = ""
+min_level = 1
+max_level = 100
+required_quests = []
+objectives = [{"id": "read_saddle_stone", "type": 4, "target": "lore_home_ring_saddle_stone", "record_id": "lore_home_ring_saddle_stone", "count": 1, "description": "Read the Saddle Stone at the Home Ring saddle"}]
+rewards = [{"type": "gold", "id": "", "quantity": 60}, {"type": "experience", "id": "", "quantity": 140}]
+gold_reward = 60
+xp_reward = 140
+completion_reaction = "The saddle offerings are counted, and the stone face is still legible."
+icon_path = "res://icons/quests/waypoint.png"
+map_marker = "explore"

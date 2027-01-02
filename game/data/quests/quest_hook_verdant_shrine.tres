@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_hook_verdant_shrine"
+display_name = "The Shrine Foundation"
+description = "Oren asks you to check a rumour that vines have uncovered the old foundation plaque at the Verdant Shrine. Walk the shrine and read the foundation plaque."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_jungle_shrine_keeper"
+turn_in_npc_id = "npc_jungle_shrine_keeper"
+next_quest_id = ""
+previous_quest_id = ""
+min_level = 1
+max_level = 100
+required_quests = []
+objectives = [{"id": "read_foundation_plaque", "type": 4, "target": "lore_jungle_shrine_foundation", "record_id": "lore_jungle_shrine_foundation", "count": 1, "description": "Read the foundation plaque at the Verdant Shrine"}]
+rewards = [{"type": "gold", "id": "", "quantity": 60}, {"type": "experience", "id": "", "quantity": 150}]
+gold_reward = 60
+xp_reward = 150
+completion_reaction = "The foundation plaque is legible again, and the old cut stones are counted."
+icon_path = "res://icons/quests/waypoint.png"
+map_marker = "explore"

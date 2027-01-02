@@ -1177,7 +1177,8 @@
         "biomes",
         "npc",
         "recipes",
-        "oceans"
+        "oceans",
+        "lore_sources"
       ],
       "kind": "nested",
       "required": false

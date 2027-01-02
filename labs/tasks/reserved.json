@@ -18,11 +18,19 @@
       "state": "released"
     },
     {
+      "id": "T0G30N-DATA-1FR26",
+      "lane": "DATA",
+      "owner": "data-buffy",
+      "at": "2027-01-02",
+      "seq": 3,
+      "state": "released"
+    },
+    {
       "id": "T0G2YG-SYN-CPTEN",
       "lane": "SYN",
       "owner": "",
       "at": "2027-01-01",
-      "seq": 3,
+      "seq": 4,
       "state": "held"
     }
   ]

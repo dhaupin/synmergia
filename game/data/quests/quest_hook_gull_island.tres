@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_hook_gull_island"
+display_name = "The Survey Cairn"
+description = "Corin, the Moor Keeper, wants a sighting confirmed: the survey plaque on the Gull Island cairn has caught the cliff light. Climb the plateau and read the survey cairn plaque."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_gull_moor_keeper"
+turn_in_npc_id = "npc_gull_moor_keeper"
+next_quest_id = ""
+previous_quest_id = ""
+min_level = 1
+max_level = 100
+required_quests = []
+objectives = [{"id": "read_survey_cairn", "type": 4, "target": "lore_gull_island_survey_cairn", "record_id": "lore_gull_island_survey_cairn", "count": 1, "description": "Read the survey cairn plaque on Gull Island"}]
+rewards = [{"type": "gold", "id": "", "quantity": 45}, {"type": "experience", "id": "", "quantity": 120}]
+gold_reward = 45
+xp_reward = 120
+completion_reaction = "The survey cairn reads clean, and the plateau watch can log the climb."
+icon_path = "res://icons/quests/waypoint.png"
+map_marker = "explore"
