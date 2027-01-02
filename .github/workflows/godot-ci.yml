@@ -90,12 +90,18 @@ jobs:
           INPUT_GROUPS: ${{ inputs.groups }}
         run: |
           set -eu
-          # A CI group costs ~2.9 s/test on a 4-core runner plus ~1 min of
-          # setup, so 100 tests is a ~6 min group. The matrix is sized from the
-          # COUNT, not from whether "all" happened to be selected: an area set
-          # that grows (world is 211) fans out on its own instead of becoming
-          # the critical path.
-          PER_GROUP=100
+          # A CI group costs ~3.4 s/test on a 4-core runner plus ~35 s of
+          # setup (measured: the 98-test group of run 53260518419 ran 338 s of
+          # tests after 35 s of checkout, cache restore and warm import). The
+          # groups run in PARALLEL, so a run's wall IS its slowest group, and
+          # runner minutes are free on a public repo -- the narrow tier buys
+          # wall time with them. The matrix is sized from the COUNT, not from
+          # whether "all" happened to be selected: an area set that grows (world
+          # is 211) fans out on its own instead of becoming the critical path.
+          # The FULL tier keeps 100: it is already capped at MAX_GROUPS and it
+          # pays on a promote, where the whole tree runs anyway.
+          PER_GROUP_FAST=50
+          PER_GROUP_FULL=100
           MAX_GROUPS=8
           base=""
           groups_n=""
@@ -123,6 +129,15 @@ jobs:
               ;;
           esac
           echo "[ci] mode: ${mode}"
+          # The tier decides the split: the narrow tier pays more groups to
+          # shorten the wall; a promote pays the whole tree and keeps the
+          # wider group.
+          if [ "${mode}" = "full" ]; then
+            PER_GROUP="${PER_GROUP_FULL}"
+          else
+            PER_GROUP="${PER_GROUP_FAST}"
+          fi
+          echo "[ci] ${PER_GROUP} tests a group"
           if [ "${EVENT}" = "workflow_dispatch" ]; then
             sets="${INPUT_SETS:-smoke}"
             groups_n="${INPUT_GROUPS:-}"
