@@ -8,6 +8,14 @@
       "at": "2027-01-01",
       "seq": 1,
       "state": "released"
+    },
+    {
+      "id": "T0G2YG-SYN-CPTEN",
+      "lane": "SYN",
+      "owner": "",
+      "at": "2027-01-01",
+      "seq": 2,
+      "state": "held"
     }
   ]
 }

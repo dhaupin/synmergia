@@ -1637,9 +1637,26 @@ func _cmd_housing(sender_id: String, command: String, args: Array) -> bool:
 ## registered after ChatService: lazy resolution, like the mail door.
 func _cmd_ptrade(sender_id: String, args: Array) -> bool:
 	var svc = get_node_or_null(NodePath("/root/ParcelTradeService"))
-	if svc != null and svc.has_method("handle_trade_command"):
-		return svc.handle_trade_command(sender_id, "ptrade", args)
-	return false
+	if svc == null or not svc.has_method("handle_trade_command"):
+		return false
+	# A bare `/ptrade` opens the panel -- the door a player can SEE. The
+	# verbs (open/deposit/confirm/cancel/list) stay for scripts and the
+	# agent door; the panel calls the same service methods, so the two
+	# doors cannot disagree.
+	if args.is_empty() and _open_ptrade_panel():
+		return true
+	return svc.handle_trade_command(sender_id, "ptrade", args)
+
+## Open the parcel-trade panel through the one panel door (the z-stack,
+## the open-panel book and `open(player_id)` all live there). False when
+## no HUD is mounted (a headless or script run), so the caller falls back
+## to the service's own words.
+func _open_ptrade_panel() -> bool:
+	var mm = get_node_or_null(NodePath("/root/MenuManager"))
+	if mm == null or not mm.has_method("open_menu"):
+		return false
+	mm.open_menu("ptrade")
+	return true
 func _cmd_mail(sender_id: String, command: String, args: Array) -> bool:
 	var ds = get_node_or_null(NodePath("/root/MailService"))
 	if ds != null and ds.has_method("handle_mail_command"):

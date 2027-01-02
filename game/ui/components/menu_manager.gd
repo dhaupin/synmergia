@@ -266,6 +266,7 @@ const LAZY_PANELS: Dictionary = {
 	"market": ["res://ui/components/market_ui.gd", "MarketUI", 500],
 	"housing": ["res://ui/components/housing_ui.gd", "HousingUI", 500],
 	"mail": ["res://ui/components/mail_ui.gd", "MailUI", 500],
+	"ptrade": ["res://ui/social/parcel_trade_ui.gd", "ParcelTradeUI", 500],
 	"session": ["res://ui/components/net_lobby_ui.gd", "NetLobbyUI", 500],
 	"admin": ["res://ui/admin/admin_dashboard.gd", "AdminDashboard", 600],
 	"debug": ["", "DebugPanel", 600],

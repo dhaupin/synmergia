@@ -68,3 +68,4 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G2RV-SYN-01Q6P | BOARD: staging publishes a playable web build, and a lane claims its own row (next --claim) instead of a hand-written brief | done | SYN-openhands | 2027-01-01 | #563 #565 |
 | T0G2SJ-SYN-WSM9N | BOARD: a preview proxies the pack, the engine and the tiles from production, so a promote is playable with no dashboard step | done | SYN-openhands | 2027-01-01 | #565 |
 | T0G2TQ-SYN-MY165 | BOARD: a claim is checked against open PRs and only counts once it is pushed -- scripts/task_claim.sh | done | SYN-openhands | 2027-01-01 | #571 |
+| T0G2YG-SYN-CPTEN | EXPERIENCES: the parcel-trade panel -- pick a counterparty, drop a parcel and gold into your side, watch their side appear, confirm once and read the receipt, behind the panel gates (z-stack, service seam, a11y rows) | in progress | openhands-synmergia-experiences | 2027-01-01 | #432 |
