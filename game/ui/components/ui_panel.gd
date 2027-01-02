@@ -1092,9 +1092,13 @@ func seat_board(authored: Vector2, cap: float = 0.92) -> void:
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		box = Rect2(Vector2.ZERO, size)
 	if box.size.x <= 0.0 or box.size.y <= 0.0:
-		var tree := get_tree()
-		if tree != null and tree.root != null:
-			box = tree.root.get_visible_rect()
+		# THE BOX IS THE VIEWPORT THE PANE LIVES IN, the same reader the clamp
+		# above uses. It was the ROOT window's visible rect, which is the same
+		# box in production but a DIFFERENT one for a pane staged in a host: the
+		# screen audit staged a 500x450 journal in a 1280x720 host and read it at
+		# (390, 415) because a headless root's canvas is a square 1280x1280 -- a
+		# number no player can see, printed as if it were one.
+		box = get_viewport_rect()
 	if box.size.x <= 0.0 or box.size.y <= 0.0:
 		return
 	var board := Vector2(minf(authored.x, box.size.x * cap), minf(authored.y, box.size.y * cap))
