@@ -129,6 +129,22 @@ var _queue_promoted: int = 0
 var _queue_refused_timeout: int = 0
 var _queue_refused_full: int = 0
 var _queue_peak: int = 0
+## Tick-shape mode (T0G2YX-SYN-7KPCZ): `--row_shape=tick` sends the PRODUCTION
+## tick door's rows -- `[path, old_hash, new_hash, value_bytes]` through
+## `send_to_peer`, one payload per peer -- instead of the dict-row snapshot the
+## broadcast doors fan out. The SAME payloads are serialized twice (with and
+## without the wire codec) on a sampled tick, so a before/after byte figure is
+## taken on one row set, one peer count and one tick shape.
+const TICK_SAMPLE_EVERY: int = 5
+var _row_shape: String = "state"
+var _value_bytes: int = 200
+var _tick_bytes_encoded: int = 0
+var _tick_bytes_plain: int = 0
+var _tick_samples: int = 0
+var _tick_bytes_encoded_max: int = 0
+var _tick_bytes_plain_max: int = 0
+var _sent_hashes: Dictionary = {}
+var _tick_send_us: Array = []
 
 
 func _initialize() -> void:
@@ -147,6 +163,8 @@ func _run() -> void:
 		_aoi_radius_text = "0"
 	_aoi_radius = float(_aoi_radius_text)
 	_delta = str(args.get("delta", "1")) == "1"
+	_row_shape = str(args.get("row_shape", "state")).strip_edges()
+	_value_bytes = int(args.get("value_bytes", "200"))
 	await process_frame
 	await process_frame
 	_nm = root.get_node_or_null("NetworkManager")
@@ -256,13 +274,15 @@ func _run() -> void:
 	var ticks: int = _tick_us.size()
 	var per_tick_avg: int = int(float(_bytes_sent) / float(max(1, ticks)))
 	var mode: String = "full"
-	if _aoi_radius > 0.0:
+	if _row_shape == "tick":
+		mode = "tick"
+	elif _aoi_radius > 0.0:
 		mode = "aoi_delta" if _delta else "aoi"
 	var qmax_raw: Variant = _nm.get("max_join_queue")
 	var queue_max: int = int(qmax_raw) if qmax_raw != null else -1
 	var qt_raw: Variant = _nm.get("join_queue_timeout_ms")
 	var join_timeout_ms: int = int(qt_raw) if qt_raw != null else -1
-	print("HOST RESULT pid=%d port=%d cap=%d expected=%d peak_peers=%d joins=%d leaves=%d ticks=%d tick_us=%d tick_p50_us=%d tick_p99_us=%d tick_max_us=%d tick_over_budget=%d tick_gap_max_us=%d first_join_ms=%d last_join_ms=%d snap_bytes=%d snap_bytes_peak=%d bytes_per_tick_peak=%d bytes_per_tick_max=%d bytes_per_tick_avg=%d full_broadcast_bytes_per_tick=%d mode=%s aoi_radius=%s delta=%d bytes_sent=%d rss_kb=%d rss_peak_kb=%d cpu_ms=%d wall_ms=%d host_mem_samples=%d queue_queued=%d queue_promoted=%d queue_refused_timeout=%d queue_refused_full=%d queue_peak=%d queue_max=%d join_queue_timeout_ms=%d" % [
+	print("HOST RESULT pid=%d port=%d cap=%d expected=%d peak_peers=%d joins=%d leaves=%d ticks=%d tick_us=%d tick_p50_us=%d tick_p99_us=%d tick_max_us=%d tick_over_budget=%d tick_gap_max_us=%d first_join_ms=%d last_join_ms=%d snap_bytes=%d snap_bytes_peak=%d bytes_per_tick_peak=%d bytes_per_tick_max=%d bytes_per_tick_avg=%d full_broadcast_bytes_per_tick=%d mode=%s aoi_radius=%s delta=%d bytes_sent=%d rss_kb=%d rss_peak_kb=%d cpu_ms=%d wall_ms=%d host_mem_samples=%d queue_queued=%d queue_promoted=%d queue_refused_timeout=%d queue_refused_full=%d queue_peak=%d queue_max=%d join_queue_timeout_ms=%d row_shape=%s value_bytes=%d tick_send_p50_us=%d tick_send_p99_us=%d tick_bytes_encoded_avg=%d tick_bytes_plain_avg=%d tick_bytes_encoded_max=%d tick_bytes_plain_max=%d tick_samples=%d" % [
 		OS.get_process_id(), _port, _cap, _expected, _peak_peers, _joins, _leaves,
 		ticks, ticks, p50, p99, worst, over, _tick_gap_max_us,
 		_first_join_ms, _last_join_rel_ms, snap_peak,
@@ -270,7 +290,12 @@ func _run() -> void:
 		full_per_tick_peak, mode, _aoi_radius_text, int(_delta),
 		_bytes_sent, _rss_kb, _rss_peak_kb, _cpu_ms_end, wall_ms, _mem_samples,
 		_queue_queued, _queue_promoted, _queue_refused_timeout, _queue_refused_full,
-		_queue_peak, queue_max, join_timeout_ms])
+		_queue_peak, queue_max, join_timeout_ms,
+		_row_shape, _value_bytes,
+		_pct(_tick_send_us, 0.5), _pct(_tick_send_us, 0.99),
+		int(float(_tick_bytes_encoded) / float(max(1, _tick_samples))),
+		int(float(_tick_bytes_plain) / float(max(1, _tick_samples))),
+		_tick_bytes_encoded_max, _tick_bytes_plain_max, _tick_samples])
 	_nm.stop_server()
 	quit(0)
 
@@ -328,6 +353,9 @@ func _run_tick() -> void:
 	ids.sort()
 	var t0: int = Time.get_ticks_usec()
 	_tick += 1
+	if _row_shape == "tick":
+		_run_tick_rows(ids)
+		return
 	var payload: Dictionary = _build_payload(ids)
 	var per_tick: int = 0
 	if _aoi_radius > 0.0:
@@ -358,6 +386,122 @@ func _peer_pos(peer_id: int, tick: int) -> Vector3:
 	if (phase + slot) % 2 == 0:
 		pos.x += 0.25
 	return pos
+
+
+## The production tick door, measured: the state-tree diff is built ONCE (one
+## value blob and one hash per row, as the server's T3 tree does), then each
+## peer gets its own AOI/delta slice of it through `NetworkManager.send_to_peer`
+## -- the door the game uses. Byte cost is read off the SAME payloads two ways
+## (`encode_wire_payload` and the bare form) on a sampled tick, so the
+## comparison cannot drift on row count, peer count or tick shape. The tick
+## figure covers build + select + send; `tick_send_*` is the send alone.
+func _run_tick_rows(ids: Array) -> void:
+	var t0: int = Time.get_ticks_usec()
+	var table: Dictionary = _tick_row_table(ids)
+	var payloads: Array = []
+	for raw in ids:
+		var pid: int = int(raw)
+		var peer_payload: Dictionary = _build_tick_payload_for(pid, ids, table)
+		if peer_payload.is_empty():
+			continue
+		payloads.append([pid, peer_payload])
+	var t_built: int = Time.get_ticks_usec()
+	for entry in payloads:
+		_nm.send_to_peer(int(entry[0]), entry[1])
+	var t_sent: int = Time.get_ticks_usec()
+	_tick_us.append(t_sent - t0)
+	_tick_send_us.append(t_sent - t_built)
+	var encoded_total: int = 0
+	var plain_total: int = 0
+	if (_tick % TICK_SAMPLE_EVERY) == 0:
+		for entry in payloads:
+			var peer_payload: Dictionary = entry[1]
+			encoded_total += _nm._serialize_payload(_nm.encode_wire_payload(peer_payload)).size()
+			plain_total += _nm._serialize_payload(peer_payload).size()
+		_tick_bytes_encoded += encoded_total
+		_tick_bytes_plain += plain_total
+		_tick_samples += 1
+		_tick_bytes_encoded_max = maxi(_tick_bytes_encoded_max, encoded_total)
+		_tick_bytes_plain_max = maxi(_tick_bytes_plain_max, plain_total)
+	_bytes_sent += encoded_total
+	if encoded_total > _bytes_per_tick_max:
+		_bytes_per_tick_max = encoded_total
+
+
+## One value blob and one hash per row, computed ONCE per tick: the server's T3
+## tree hashes a row once and fans the same bytes to every peer, so a per-peer
+## hash would charge the harness for work the game never does.
+func _tick_row_table(ids: Array) -> Dictionary:
+	var table: Dictionary = {}
+	var host_value: PackedByteArray = _row_value(-1, Vector3.ZERO)
+	table["world/host"] = [host_value, _hash32(host_value)]
+	for raw in ids:
+		var other: int = int(raw)
+		var path: String = "agent/peer_%d" % other
+		var value: PackedByteArray = _row_value(other, _peer_pos(other, _tick))
+		table[path] = [value, _hash32(value)]
+	return table
+
+
+## One peer's tick payload in the production row shape
+## `[path, old_hash, new_hash, value_bytes]`: `_aoi_radius` decides what it can
+## see (0 = every row, the flat case), `_delta` sends only rows whose value hash
+## changed since that peer's last tick.
+func _build_tick_payload_for(pid: int, ids: Array, table: Dictionary) -> Dictionary:
+	var view: Vector3 = _peer_pos(pid, _tick)
+	var rows: Array = []
+	var sent: Dictionary = _sent_hashes.get(pid, {})
+	var next_sent: Dictionary = {}
+	var host_entry: Array = table["world/host"]
+	var host_old: PackedByteArray = sent.get("world/host", _zero_hash())
+	if not _delta or host_old != host_entry[1]:
+		rows.append(["world/host", host_old, host_entry[1], host_entry[0]])
+	next_sent["world/host"] = host_entry[1]
+	for raw in ids:
+		var other: int = int(raw)
+		if _aoi_radius > 0.0 and view.distance_to(_peer_pos(other, _tick)) > _aoi_radius:
+			continue
+		var path: String = "agent/peer_%d" % other
+		var entry: Array = table[path]
+		var new_hash: PackedByteArray = entry[1]
+		var old_hash: PackedByteArray = sent.get(path, _zero_hash())
+		if _delta and old_hash == new_hash:
+			continue
+		rows.append([path, old_hash, new_hash, entry[0]])
+		next_sent[path] = new_hash
+	_sent_hashes[pid] = next_sent
+	if rows.is_empty():
+		return {}
+	return {"tick": _tick, "root_hash": _root_hash, "diff": rows, "lod_level": 0}
+
+
+## A deterministic value blob of the production size: `var_to_bytes` of an
+## entity's state is a few hundred bytes, and that blob is what the wire codec
+## exists for. The blob depends on the row's POSITION, so a row that did not
+## move hashes the same and a delta leg can elide it.
+func _row_value(id: int, pos: Vector3) -> PackedByteArray:
+	var v := PackedByteArray()
+	v.resize(_value_bytes)
+	var seed: int = (id * 2654435761) ^ int(pos.x * 1000.0) ^ (int(pos.z * 1000.0) << 3)
+	for i in range(_value_bytes):
+		v[i] = (seed >> ((i % 4) * 8)) & 0xff
+	return v
+
+
+## SHA-256 of a value blob, the same 32 bytes a state-tree row carries in its
+## two hash slots (`PackedByteArray` has no `sha256_buffer`; that is a String
+## method, so the byte hash goes through HashingContext).
+func _hash32(value: PackedByteArray) -> PackedByteArray:
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_SHA256)
+	ctx.update(value)
+	return ctx.finish()
+
+
+func _zero_hash() -> PackedByteArray:
+	var h := PackedByteArray()
+	h.resize(32)
+	return h
 
 
 func _build_payload(ids: Array) -> Dictionary:
@@ -409,12 +553,17 @@ func _payload_bytes(live: int) -> int:
 	return n
 
 
+## A real percentile: the values are a TIME SERIES, so the element at
+## `size * fraction` is "the tick halfway through the run", not the median.
+## Sorting a copy is what makes p50/p99 answer the question the gate asks.
 func _pct(values: Array, fraction: float) -> int:
 	if values.is_empty():
 		return -1
-	var index: int = int(round(float(values.size() - 1) * fraction))
-	index = clampi(index, 0, values.size() - 1)
-	return int(values[index])
+	var sorted_values: Array = values.duplicate()
+	sorted_values.sort()
+	var index: int = int(round(float(sorted_values.size() - 1) * fraction))
+	index = clampi(index, 0, sorted_values.size() - 1)
+	return int(sorted_values[index])
 
 
 func _snapshot_proc() -> void:
