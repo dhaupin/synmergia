@@ -1,0 +1,11 @@
+# T179-SYN-J4AN7 -- the anti-cheat detector's inputs -- four doors wired, one check deleted
+
+`AntiCheatService` had detectors and, for four of them, no input: nothing marked an agent seat, nothing exempted a GM body, nothing recorded a break, and `_process` only trimmed buffers -- so a clean anti-cheat gate meant "nothing was ever looked at".
+
+Four wire-ups, one deletion. `GameManager.player_entered_world` now marks the seat from `character_data.controller_type` (the same input FairnessService reads) and an implicit seat is UPGRADED, because movement telemetry registers a body before the world says what it is; `register_player` asks `PermissionManager.is_admin` and exempts a GM seat where it is born; one telemetry heartbeat records a silence of at least 60 s as a BREAK when the body speaks again; and `_process` runs the analysis pass (telemetry since the last pass + a 30 s interval), so a quiet body is still judged. `_check_response_variance` is DELETED with its field, its parameter and its average helper: nothing in this game asks a player a question and times the answer, so no shard could ever feed it.
+
+Two corrections. The first cut read the exemption as inverted and "fixed" it to return true -- `test_anticheat_limits` leg 7 went red at once, because the contract is `true == VIOLATION`, so `false` is right for an exempt body; the line was correct all along and merely had no caller. And the new gate found the detection path calling `.warn()` on a null GameLog in script mode, which threw before `validate_movement` could return: all nine log sites now go through one guarded writer.
+
+Also repaired a defect inherited from #577: the `parcel_trades` manifest line in `backend_factory.gd` was space-indented in a tab-indented dictionary, which the indentation lint calls a parse error; #577 ran only `economy`, so the smoke gate never saw it.
+
+Receipts: `test_anticheat_inputs` (6 legs), fails-first 3 legs red with the wire-ups removed and leg 5 red with the `_process` call removed; `test_anticheat_limits`, `test_parse_check`, the indentation lint, `test_autoload_audit` (ceiling 130,720, measured 130,714) and `--set combat --set smoke` green. Report: `labs/tasks/reports/T179-SYN-J4AN7_ANTICHEAT_INPUTS.md`.
