@@ -14,12 +14,13 @@ nodes = [
         "choices": [
             {"text": "Why does Haven Shore matter?", "next_node": 1},
             {"text": "What should I look for on the First Stone?", "next_node": 2},
-            {"text": "I will read the First Stone of Haven. (Accept)", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_hook_haven_shore"}}, {"text": "I have read it. (Complete)", "next_node": 0, "action_type": 2, "action_data": {"quest_id": "quest_hook_haven_shore"}}, {"text": "Farewell.", "next_node": -1}
+            {"text": "What do you need of me?", "next_node": 3},
+            {"text": "I will read the First Stone of Haven. (Accept)", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_hook_haven_shore"}}, {"text": "I have read it. (Complete)", "next_node": 3, "action_type": 2, "action_data": {"quest_id": "quest_hook_haven_shore"}}, {"text": "Farewell.", "next_node": -1}
         ]
     },
     {
         "speaker": "Shore Warden",
-        "text": "Haven Shore is the level strand where every tablet-bearer lands, and the First Stone faces the water so the village sees who walks up from the bay. The Human Alliance counts this shore as its starting ground, and the tablet names no owner, only the duty to mend what the old machine left broken. I sweep the stone and relight the landing brazier with Tamsin.",
+        "text": "Haven Shore is the level strand where every tablet-bearer lands, and the First Stone faces the water so the village sees who walks up from the bay. The hull fell here, and the First Stone marks where it came down. I sweep the stone and relight the landing brazier with Tamsin.",
         "place_id": "zone_village_center",
         "choices": [
             {"text": "What should I look for on the First Stone?", "next_node": 2},
@@ -37,7 +38,8 @@ nodes = [
     },
     {
         "speaker": "Shore Warden",
-        "text": "Read the First Stone on Haven Shore, then come back and tell me its words still face the water.",
+        "text": "Read the First Stone on Haven Shore, then come back and tell me the hull fell here.",
+        "quest_states": {"quest_id": "quest_hook_haven_shore", "before": "Read the First Stone on Haven Shore, then come back and tell me the hull fell here.", "read": "You have read the First Stone. The tablet faces the water to watch who arrives, not to mark a wreck. Tell me what the stone says the shore was for.", "done": "The hull did not fall here; it was placed. The old network was expected to send someone, and Haven is a door left unlocked."},
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

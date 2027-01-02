@@ -20,6 +20,6 @@ objectives = [{"id": "read_arch_boundary", "type": 4, "target": "lore_emberreach
 rewards = [{"type": "gold", "id": "", "quantity": 60}, {"type": "experience", "id": "", "quantity": 150}]
 gold_reward = 60
 xp_reward = 150
-completion_reaction = "The boundary stone is sound and the red road still knows its edge."
+completion_reaction = "The boundary stone is sound. People drew a line on a world they did not build, and it still holds."
 icon_path = "res://icons/quests/waypoint.png"
 map_marker = "explore"

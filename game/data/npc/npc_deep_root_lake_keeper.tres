@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="NPCData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "npc_deep_root_lake_keeper"
+role_title = "Lake Keeper"
+faction_id = "faction_neutral"
+model_id = "npc_merchant_general"
+icon_path = "res://icons/npcs/merchant_general.png"
+display_name = "Sova, the Lake Keeper"
+description = "She keeps the bank plaque of the Underglow Lake clear so the melt line can be read against the curb stones."
+level = 1
+faction = "friendly"
+scene_path = "res://scenes/npcs/merchant_general.tscn"
+greeting = "The lake lies south of camp, and I keep the bank plaque clear. I am Sova."
+farewell = "Do not step past the warm curb, and keep the bank path open."
+location_type = 1
+buy_multiplier = 0.5
+sell_multiplier = 1.0
+spawn_offset = Vector3(17, 0, 24)
+zone_id = "zone_deep_root_camp"
+includes = [
+  {"type": "dialogue", "dialogue_id": "deep_root_lake_keeper_talk"},
+  {"type": "quest", "quest_ids": ["quest_deep_root_lake_walk"]}
+]

@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="NPCData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "npc_deep_root_hearth_keeper"
+role_title = "Hearth Keeper"
+faction_id = "faction_neutral"
+model_id = "npc_merchant_general"
+icon_path = "res://icons/npcs/merchant_general.png"
+display_name = "Imel, the Hearth Keeper"
+description = "She keeps the Root Camp hearth lit and reads the traveller note left beside it each time the glow tide turns."
+level = 1
+faction = "friendly"
+scene_path = "res://scenes/npcs/merchant_general.tscn"
+greeting = "The hearth is the one warm circle down here, and I keep it lit. I am Imel."
+farewell = "Sit by the hearth until the tide turns."
+location_type = 1
+buy_multiplier = 0.5
+sell_multiplier = 1.0
+spawn_offset = Vector3(-4, 0, -3)
+zone_id = "zone_deep_root_camp"
+includes = [
+  {"type": "dialogue", "dialogue_id": "deep_root_hearth_keeper_talk"},
+  {"type": "quest", "quest_ids": ["quest_deep_root_hearth_walk"]}
+]

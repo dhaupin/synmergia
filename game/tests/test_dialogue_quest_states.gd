@@ -16,6 +16,12 @@ const QuestData = preload("res://core/schemas/quest_data.gd")
 const PLAYER_ID := "r24_dialogue_quest_states_probe"
 const BRANCH_TEXT := "What do you need of me?"
 const SEATS := [
+	{"seat": "Haven Shore", "npc": "npc_haven_shore_warden", "dialogue": "haven_shore_warden_talk", "quest": "quest_hook_haven_shore", "readable": "lore_haven_shore_first_stone"},
+	{"seat": "Nexus Central", "npc": "npc_nexus_gate_warden", "dialogue": "nexus_gate_warden_talk", "quest": "quest_hook_nexus_central", "readable": "lore_nexus_central_gate_plaque"},
+	{"seat": "Emberreach Arch", "npc": "npc_emberreach_surveyor", "dialogue": "emberreach_surveyor_talk", "quest": "quest_hook_emberreach_arch", "readable": "lore_emberreach_arch_boundary"},
+	{"seat": "Golden Veldt", "npc": "npc_veldt_totem_keeper", "dialogue": "veldt_totem_keeper_talk", "quest": "quest_hook_veldt_totem", "readable": "lore_savanna_totem_paint"},
+	{"seat": "Verdant Shrine", "npc": "npc_verdant_shrine_warden", "dialogue": "verdant_shrine_warden_talk", "quest": "quest_hook_verdant_shrine", "readable": "lore_jungle_shrine_foundation"},
+	{"seat": "Drowned Causeway", "npc": "npc_drowned_causeway_surveyor", "dialogue": "drowned_causeway_surveyor_talk", "quest": "quest_hook_drowned_causeway", "readable": "lore_drowned_causeway_crossing"},
 	{"seat": "Gull Island", "npc": "npc_gull_cairn_surveyor", "dialogue": "gull_cairn_surveyor_talk", "quest": "quest_hook_gull_island", "readable": "lore_gull_island_survey_cairn"},
 	{"seat": "High Tarn", "npc": "npc_high_tarn_warden", "dialogue": "high_tarn_warden_talk", "quest": "quest_hook_high_tarn", "readable": "lore_high_tarn_spill_weir"},
 	{"seat": "Taiga Stela", "npc": "npc_taiga_stela_warden", "dialogue": "taiga_stela_warden_talk", "quest": "quest_hook_taiga_stela", "readable": "lore_taiga_stela_rune"},
@@ -23,6 +29,13 @@ const SEATS := [
 	{"seat": "Gloamwood Meadow", "npc": "npc_gloamwood_meadow_warden", "dialogue": "gloamwood_meadow_warden_talk", "quest": "quest_hook_gloamwood_meadow", "readable": "lore_gloamwood_meadow_stile"},
 	{"seat": "Novo Concord", "npc": "npc_novo_concord_strand_clerk", "dialogue": "novo_concord_strand_clerk_talk", "quest": "quest_hook_novo_concord", "readable": "lore_novo_concord_strand_ledger"},
 	{"seat": "Sundered Strait", "npc": "npc_sundered_tide_keeper", "dialogue": "sundered_tide_keeper_talk", "quest": "quest_hook_sundered_strait", "readable": "lore_sundered_strait_tide_beacon"},
+	{"seat": "Home Ring Saddle", "npc": "npc_home_ring_saddle_keeper", "dialogue": "home_ring_saddle_keeper_talk", "quest": "quest_home_ring_saddle_walk", "readable": "lore_home_ring_saddle_stone"},
+	{"seat": "Home Ring Pass", "npc": "npc_home_ring_pass_keeper", "dialogue": "home_ring_pass_keeper_talk", "quest": "quest_home_ring_pass_walk", "readable": "lore_home_ring_pass_cairn"},
+	{"seat": "Home Ring High Shoulder", "npc": "npc_home_ring_shoulder_keeper", "dialogue": "home_ring_shoulder_keeper_talk", "quest": "quest_home_ring_high_shoulder_walk", "readable": "lore_home_ring_high_shoulder_waymark"},
+	{"seat": "Deep Root Hearth", "npc": "npc_deep_root_hearth_keeper", "dialogue": "deep_root_hearth_keeper_talk", "quest": "quest_deep_root_hearth_walk", "readable": "lore_root_camp_hearth_note"},
+	{"seat": "Deep Root Arch", "npc": "npc_deep_root_arch_keeper", "dialogue": "deep_root_arch_keeper_talk", "quest": "quest_deep_root_arch_walk", "readable": "lore_deep_root_root_arch"},
+	{"seat": "Deep Root Cistern", "npc": "npc_deep_root_cistern_keeper", "dialogue": "deep_root_cistern_keeper_talk", "quest": "quest_deep_root_cistern_walk", "readable": "lore_deep_root_cistern_rim"},
+	{"seat": "Deep Root Lake", "npc": "npc_deep_root_lake_keeper", "dialogue": "deep_root_lake_keeper_talk", "quest": "quest_deep_root_lake_walk", "readable": "lore_deep_root_lake_bank"},
 ]
 
 var _pass: int = 0
@@ -117,6 +130,18 @@ func _run() -> void:
 			"%s: NPC, dialogue and quest records load" % seat)
 		if npc == null or tree == null or quest == null:
 			continue
+		# A seat quest that closes a chain keeps its previous_quest_id gate (the
+		# round 22 chain law). Seed the earlier links as turned in so this seat's
+		# own before/read/done hand-off is tested the way a player reaches it.
+		var chain_prev := str(quest.previous_quest_id)
+		var chain_guard := 0
+		while chain_prev != "" and chain_guard < 8:
+			var pdata: Dictionary = qs._player_quests.get(PLAYER_ID, {})
+			pdata[chain_prev] = {"state": QuestData.QuestState.REWARDED}
+			qs._player_quests[PLAYER_ID] = pdata
+			var prev_quest = ds.get_quest(chain_prev)
+			chain_prev = str(prev_quest.previous_quest_id) if prev_quest != null else ""
+			chain_guard += 1
 		var handoff: Dictionary = tree.get_node(3)
 		var states: Variant = handoff.get("quest_states", {})
 		var before := ""

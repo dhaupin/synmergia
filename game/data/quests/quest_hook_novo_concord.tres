@@ -20,6 +20,6 @@ objectives = [{"id": "read_strand_ledger", "type": 4, "target": "lore_novo_conco
 rewards = [{"type": "gold", "id": "", "quantity": 40}, {"type": "experience", "id": "", "quantity": 80}]
 gold_reward = 40
 xp_reward = 80
-completion_reaction = "A ledger of stone outlasts a promise spoken over ale. The city strand is written down."
+completion_reaction = "The waterfront plaque records accounts, not law. The ledger came before any law, and the city strand is written down."
 icon_path = "res://icons/quests/waypoint.png"
 map_marker = "explore"

@@ -20,6 +20,6 @@ objectives = [{"id": "read_totem_paint", "type": 4, "target": "lore_savanna_tote
 rewards = [{"type": "gold", "id": "", "quantity": 65}, {"type": "experience", "id": "", "quantity": 150}]
 gold_reward = 65
 xp_reward = 150
-completion_reaction = "The fresh paint is tallied, and the herd can graze easy at the totem foot."
+completion_reaction = "The fresh paint is tallied. The Convergence drew no border here, and the herders have kept that promise longer than any faction."
 icon_path = "res://icons/quests/waypoint.png"
 map_marker = "explore"

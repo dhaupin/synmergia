@@ -14,12 +14,13 @@ nodes = [
         "choices": [
             {"text": "Why does the Verdant Shrine matter?", "next_node": 1},
             {"text": "What should I look for on the plaque?", "next_node": 2},
-            {"text": "I will read the Verdant Shrine foundation plaque. (Accept)", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_hook_verdant_shrine"}}, {"text": "I have read it. (Complete)", "next_node": 0, "action_type": 2, "action_data": {"quest_id": "quest_hook_verdant_shrine"}}, {"text": "Farewell.", "next_node": -1}
+            {"text": "What do you need of me?", "next_node": 3},
+            {"text": "I will read the Verdant Shrine foundation plaque. (Accept)", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_hook_verdant_shrine"}}, {"text": "I have read it. (Complete)", "next_node": 3, "action_type": 2, "action_data": {"quest_id": "quest_hook_verdant_shrine"}}, {"text": "Farewell.", "next_node": -1}
         ]
     },
     {
         "speaker": "Shrine Warden",
-        "text": "The Verdant Shrine was raised when the rainforest belt was young, and each generation of keepers has added cut stones to its outer court. The foundation plaque under the old vine names that first setting, and it is the only record of how the shrine began. Oren and I keep the court open for pilgrims without pulling the oldest blocks down.",
+        "text": "The Verdant Shrine was raised when the rainforest belt was young, and the old stones at its heart are sacred -- older than any keeper's memory. The foundation plaque under the old vine names that first setting, and it is the only record of how the shrine began. Oren and I keep the court open for pilgrims without pulling the oldest blocks down.",
         "place_id": "zone_biome_jungle_shrine",
         "choices": [
             {"text": "What should I look for on the plaque?", "next_node": 2},
@@ -38,6 +39,7 @@ nodes = [
     {
         "speaker": "Shrine Warden",
         "text": "Read the foundation plaque at the Verdant Shrine, then come back and tell me the old cut stones are counted.",
+        "quest_states": {"quest_id": "quest_hook_verdant_shrine", "before": "Read the foundation plaque at the Verdant Shrine, then come back and tell me the old cut stones are counted.", "read": "You have read the foundation plaque. The first setting was never finished -- tell me who kept adding stones after the Silence.", "done": "The Convergence never finished a temple here. Someone kept building after the Silence, and the old stones are newer work than the stories say."},
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

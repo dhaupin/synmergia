@@ -20,7 +20,7 @@ nodes = [
     },
     {
         "speaker": "Tarn Warden",
-        "text": "The High Tarn is the high mountain bowl cupped in the Home Ring, where snowmelt gathers before it drains low toward the plains. The spill weir holds that melt at the lip, and the stair cairn plaque records the last time the weir was cleared. I climb the stair each thaw to keep the plaque clear and the weir stones set.",
+        "text": "The High Tarn is the high mountain bowl cupped in the Home Ring, where snowmelt gathers before it drains low toward the plains. The spill weir holds that melt at the lip, and the stair cairns mark the road up the climb. I climb the stair each thaw to keep the plaque clear and the weir stones set.",
         "place_id": "zone_dark_highlands",
         "choices": [
             {"text": "What should I look for at the spill weir plaque?", "next_node": 2},
@@ -39,7 +39,7 @@ nodes = [
     {
         "speaker": "Tarn Warden",
         "text": "Climb the stair to the High Tarn and read the spill weir plaque, then come back and tell me the weir still holds.",
-        "quest_states": {"quest_id": "quest_hook_high_tarn", "before": "Climb the stair to the High Tarn and read the spill weir plaque, then come back and tell me the weir still holds.", "read": "You have read the spill weir plaque at the High Tarn. Tell me what the water left on the stone, and I will mark the stair.", "done": "The weir plaque is read and the stair keeps its count. The melt can run low now, and you have done your climb."},
+        "quest_states": {"quest_id": "quest_hook_high_tarn", "before": "Climb the stair to the High Tarn and read the spill weir plaque, then come back and tell me the weir still holds.", "read": "You have read the spill weir plaque. The stair cairns are a tally, not a road mark -- tell me what the weir was counting.", "done": "The water was counted at the High Tarn before anyone asked who it belonged to. The weir measures snowmelt down to the plains, and the cairns mark a debt of water."},
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

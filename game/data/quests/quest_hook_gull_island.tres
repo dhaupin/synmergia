@@ -20,6 +20,6 @@ objectives = [{"id": "read_survey_cairn", "type": 4, "target": "lore_gull_island
 rewards = [{"type": "gold", "id": "", "quantity": 45}, {"type": "experience", "id": "", "quantity": 120}]
 gold_reward = 45
 xp_reward = 120
-completion_reaction = "The survey cairn reads clean, and the plateau watch can log the climb."
+completion_reaction = "The survey cairn reads clean. The survey was an act of care for boats that had not yet arrived."
 icon_path = "res://icons/quests/waypoint.png"
 map_marker = "explore"

@@ -20,6 +20,6 @@ objectives = [{"id": "read_first_stone", "type": 4, "target": "lore_haven_shore_
 rewards = [{"type": "gold", "id": "", "quantity": 25}, {"type": "experience", "id": "", "quantity": 40}]
 gold_reward = 25
 xp_reward = 40
-completion_reaction = "The First Stone gives up its words for the harbour ledger."
+completion_reaction = "The First Stone was set to watch the water, not to mark a wreck. The old network expected someone, and Haven is a door left unlocked."
 icon_path = "res://icons/quests/waypoint.png"
 map_marker = "explore"

@@ -274,57 +274,78 @@ func _run() -> void:
 			drift_bad.append("%s: no NPC speaks about it and hands off a seat quest" % lid)
 	_check("every readable landmark (%d) with a quest has an NPC speaker tied to it (%s)" % [readable_landmarks.size(), str(drift_bad)],
 		drift_bad.is_empty())
-	# G2. round 24 state-aware hand-off drift: each remaining mainland seat must
+	# G2. round 24 + round 25 state-aware hand-off drift: every named seat must
 	# carry a named speaker in its seat zone, a four-node tree with a why node
-	# and one ask branch, an EXPLORE quest aimed at one of the seat's readables,
-	# and a hand-off node whose quest_states lines differ before/read/done.
-	var state_seats := {
-		"landmark_gull_island": {"zone": "zone_gull_island", "quest": "quest_hook_gull_island"},
-		"landmark_high_tarn": {"zone": "zone_dark_highlands", "quest": "quest_hook_high_tarn"},
-		"landmark_biome_taiga_stela": {"zone": "zone_biome_taiga_stela", "quest": "quest_hook_taiga_stela"},
-		"landmark_biome_tundra_cairn": {"zone": "zone_biome_tundra_cairn", "quest": "quest_hook_pale_cairn"},
-		"landmark_gloamwood_meadow": {"zone": "zone_forest_meadow", "quest": "quest_hook_gloamwood_meadow"},
-		"landmark_novo_concord": {"zone": "zone_nexus_central", "quest": "quest_hook_novo_concord"},
-		"landmark_sundered_strait": {"zone": "zone_sundered_sea", "quest": "quest_hook_sundered_strait"},
-	}
+	# and one ask branch, an EXPLORE quest aimed at that seat's readable (a
+	# landmark readable, or the hub readable in the landmark's own zone), and a
+	# hand-off node whose quest_states lines differ before/read/done. The Home
+	# Ring anchors and the four Deep Root seats share a landmark, so each spec
+	# names its own readable and seat.
+	var state_seats := [
+		{"seat": "Haven Shore", "landmark": "landmark_haven_shore", "zone": "zone_village_center", "quest": "quest_hook_haven_shore", "readable": "lore_haven_shore_first_stone"},
+		{"seat": "Nexus Central", "landmark": "landmark_nexus_central", "zone": "zone_nexus_central", "quest": "quest_hook_nexus_central", "readable": "lore_nexus_central_gate_plaque"},
+		{"seat": "Emberreach Arch", "landmark": "landmark_biome_badlands_arch", "zone": "zone_biome_badlands_arch", "quest": "quest_hook_emberreach_arch", "readable": "lore_emberreach_arch_boundary"},
+		{"seat": "Golden Veldt", "landmark": "landmark_biome_savanna_totem", "zone": "zone_biome_savanna_totem", "quest": "quest_hook_veldt_totem", "readable": "lore_savanna_totem_paint"},
+		{"seat": "Verdant Shrine", "landmark": "landmark_biome_jungle_shrine", "zone": "zone_biome_jungle_shrine", "quest": "quest_hook_verdant_shrine", "readable": "lore_jungle_shrine_foundation"},
+		{"seat": "Drowned Causeway", "landmark": "landmark_biome_swamp_causeway", "zone": "zone_biome_swamp_causeway", "quest": "quest_hook_drowned_causeway", "readable": "lore_drowned_causeway_crossing"},
+		{"seat": "Sundered Strait", "landmark": "landmark_sundered_strait", "zone": "zone_sundered_sea", "quest": "quest_hook_sundered_strait", "readable": "lore_sundered_strait_tide_beacon"},
+		{"seat": "Gull Island", "landmark": "landmark_gull_island", "zone": "zone_gull_island", "quest": "quest_hook_gull_island", "readable": "lore_gull_island_survey_cairn"},
+		{"seat": "High Tarn", "landmark": "landmark_high_tarn", "zone": "zone_dark_highlands", "quest": "quest_hook_high_tarn", "readable": "lore_high_tarn_spill_weir"},
+		{"seat": "Frostpine Stela", "landmark": "landmark_biome_taiga_stela", "zone": "zone_biome_taiga_stela", "quest": "quest_hook_taiga_stela", "readable": "lore_taiga_stela_rune"},
+		{"seat": "Pale Cairn", "landmark": "landmark_biome_tundra_cairn", "zone": "zone_biome_tundra_cairn", "quest": "quest_hook_pale_cairn", "readable": "lore_tundra_cairn_traveller"},
+		{"seat": "Gloamwood Meadow", "landmark": "landmark_gloamwood_meadow", "zone": "zone_forest_meadow", "quest": "quest_hook_gloamwood_meadow", "readable": "lore_gloamwood_meadow_stile"},
+		{"seat": "Novo Concord", "landmark": "landmark_novo_concord", "zone": "zone_nexus_central", "quest": "quest_hook_novo_concord", "readable": "lore_novo_concord_strand_ledger"},
+		{"seat": "Home Ring Saddle", "landmark": "landmark_home_ring", "zone": "zone_dark_highlands", "quest": "quest_home_ring_saddle_walk", "readable": "lore_home_ring_saddle_stone"},
+		{"seat": "Home Ring Pass", "landmark": "landmark_home_ring", "zone": "zone_dark_highlands", "quest": "quest_home_ring_pass_walk", "readable": "lore_home_ring_pass_cairn"},
+		{"seat": "Home Ring High Shoulder", "landmark": "landmark_home_ring", "zone": "zone_dark_highlands", "quest": "quest_home_ring_high_shoulder_walk", "readable": "lore_home_ring_high_shoulder_waymark"},
+		{"seat": "Deep Root Hearth", "landmark": "landmark_deep_root", "zone": "zone_deep_root_camp", "quest": "quest_deep_root_hearth_walk", "readable": "lore_root_camp_hearth_note"},
+		{"seat": "Deep Root Arch", "landmark": "landmark_deep_root", "zone": "zone_deep_root_camp", "quest": "quest_deep_root_arch_walk", "readable": "lore_deep_root_root_arch"},
+		{"seat": "Deep Root Cistern", "landmark": "landmark_deep_root", "zone": "zone_deep_root_camp", "quest": "quest_deep_root_cistern_walk", "readable": "lore_deep_root_cistern_rim"},
+		{"seat": "Deep Root Lake", "landmark": "landmark_deep_root", "zone": "zone_deep_root_camp", "quest": "quest_deep_root_lake_walk", "readable": "lore_deep_root_lake_bank"},
+	]
 	var state_bad: Array = []
-	for lid24 in state_seats.keys():
-		var spec24: Dictionary = state_seats[lid24]
+	for spec24 in state_seats:
+		var seat24 := str(spec24["seat"])
+		var lid24 := str(spec24["landmark"])
 		var szid24 := str(spec24["zone"])
 		var sqid24 := str(spec24["quest"])
+		var srid24 := str(spec24["readable"])
 		var lm24 = ds.get_landmark(lid24)
 		var zone24 = ds.get_zone(szid24)
 		var quest24 = ds.get_quest(sqid24)
 		if lm24 == null or zone24 == null or quest24 == null:
-			state_bad.append("%s: missing landmark, zone or quest" % lid24)
+			state_bad.append("%s: missing landmark, zone or quest" % seat24)
 			continue
+		var src24 = ds.get_lore_source(srid24) if ds.has_method("get_lore_source") else null
+		if src24 == null:
+			state_bad.append("%s: readable %s is missing" % [seat24, srid24])
+		elif str(src24.landmark_id) != lid24:
+			if not (str(src24.landmark_id) == "" and str(src24.zone_id) == szid24):
+				state_bad.append("%s: %s is not a %s readable in %s" % [seat24, srid24, lid24, szid24])
 		var gid24 := str(quest24.giver_npc_id)
 		if gid24 == "" or str(quest24.turn_in_npc_id) != gid24:
-			state_bad.append("%s: %s giver/turn-in is not one speaker" % [lid24, sqid24])
+			state_bad.append("%s: %s giver/turn-in is not one speaker" % [seat24, sqid24])
 			continue
 		var npc24 = ds.get_npc(gid24)
 		if npc24 == null or str(npc24.zone_id) != szid24:
-			state_bad.append("%s: speaker %s is not in %s" % [lid24, gid24, szid24])
+			state_bad.append("%s: speaker %s is not in %s" % [seat24, gid24, szid24])
 			continue
 		if str(npc24.display_name).find(",") <= 0 or str(npc24.role_title) == "" or str(npc24.faction_id) == "":
-			state_bad.append("%s: %s lacks a named role/faction label" % [lid24, gid24])
+			state_bad.append("%s: %s lacks a named role/faction label" % [seat24, gid24])
 		if ds.get_faction(str(npc24.faction_id)) == null:
-			state_bad.append("%s: %s faction %s is missing" % [lid24, gid24, str(npc24.faction_id)])
+			state_bad.append("%s: %s faction %s is missing" % [seat24, gid24, str(npc24.faction_id)])
 		if not (zone24.npcs as Array).has(gid24):
-			state_bad.append("%s: %s is not in the %s roster" % [lid24, gid24, szid24])
-		var readable_ids24 := {}
-		for src24 in readable_landmarks.get(lid24, []):
-			readable_ids24[str(src24.id)] = true
+			state_bad.append("%s: %s is not in the %s roster" % [seat24, gid24, szid24])
 		var hits_readable := false
 		for obj24 in quest24.objectives:
 			if obj24 is Dictionary and int(obj24.get("type", -1)) == 4:
-				if readable_ids24.has(str(obj24.get("target", ""))) or readable_ids24.has(str(obj24.get("record_id", ""))):
+				if str(obj24.get("target", "")) == srid24 or str(obj24.get("record_id", "")) == srid24:
 					hits_readable = true
 		if not hits_readable:
-			state_bad.append("%s: %s targets no readable of the landmark" % [lid24, sqid24])
+			state_bad.append("%s: %s targets no readable of the seat" % [seat24, sqid24])
 		var offered24: Array = npc24.get_quest_offer_ids() if npc24.has_method("get_quest_offer_ids") else []
 		if not offered24.has(sqid24):
-			state_bad.append("%s: %s does not offer %s" % [lid24, gid24, sqid24])
+			state_bad.append("%s: %s does not offer %s" % [seat24, gid24, sqid24])
 		var tree24 = null
 		for inc24 in npc24.includes:
 			if inc24 is Dictionary and str(inc24.get("type", "")) == "dialogue":
@@ -334,27 +355,27 @@ func _run() -> void:
 					if tree24 != null:
 						break
 		if tree24 == null or tree24.nodes.size() != 4:
-			state_bad.append("%s: %s tree is missing or not the four-node seat shape" % [lid24, gid24])
+			state_bad.append("%s: %s tree is missing or not the four-node seat shape" % [seat24, gid24])
 			continue
 		var handoff24: Dictionary = tree24.nodes[3]
 		var states24: Variant = handoff24.get("quest_states", {})
 		if not (states24 is Dictionary):
-			state_bad.append("%s: hand-off node %d has no quest_states" % [lid24, 3])
+			state_bad.append("%s: hand-off node %d has no quest_states" % [seat24, 3])
 			continue
 		var sd24: Dictionary = states24
 		var before24 := str(sd24.get("before", ""))
 		var read24 := str(sd24.get("read", ""))
 		var done24 := str(sd24.get("done", ""))
 		if str(sd24.get("quest_id", "")) != sqid24:
-			state_bad.append("%s: quest_states names %s, not %s" % [lid24, str(sd24.get("quest_id", "")), sqid24])
+			state_bad.append("%s: quest_states names %s, not %s" % [seat24, str(sd24.get("quest_id", "")), sqid24])
 		if before24 == "" or read24 == "" or done24 == "" or before24 == read24 or before24 == done24 or read24 == done24:
-			state_bad.append("%s: before/read/done are empty or not distinct" % lid24)
+			state_bad.append("%s: before/read/done are empty or not distinct" % seat24)
 		if str(handoff24.get("text", "")) != before24:
-			state_bad.append("%s: hand-off base text is not the before line" % lid24)
+			state_bad.append("%s: hand-off base text is not the before line" % seat24)
 		if str((tree24.nodes[1] as Dictionary).get("place_id", "")) != szid24:
-			state_bad.append("%s: why node place_id is not %s" % [lid24, szid24])
+			state_bad.append("%s: why node place_id is not %s" % [seat24, szid24])
 		if str((tree24.nodes[0] as Dictionary).get("text", "")) == "" or str((tree24.nodes[2] as Dictionary).get("text", "")) == "":
-			state_bad.append("%s: greeting or ask branch is empty" % lid24)
+			state_bad.append("%s: greeting or ask branch is empty" % seat24)
 		var has_give24 := false
 		var has_done24 := false
 		for ch24 in (tree24.nodes[0] as Dictionary).get("choices", []):
@@ -366,14 +387,14 @@ func _run() -> void:
 				if at24 == 1:
 					has_give24 = true
 					if int(ch24.get("next_node", -1)) != 3:
-						state_bad.append("%s: accept choice does not land on the hand-off node" % lid24)
+						state_bad.append("%s: accept choice does not land on the hand-off node" % seat24)
 				elif at24 == 2:
 					has_done24 = true
 					if int(ch24.get("next_node", -1)) != 3:
-						state_bad.append("%s: complete choice does not land on the hand-off node" % lid24)
+						state_bad.append("%s: complete choice does not land on the hand-off node" % seat24)
 		if not has_give24 or not has_done24:
-			state_bad.append("%s: greeting lacks accept/complete choices for %s" % [lid24, sqid24])
-	_check("round 24 seats (%d) each carry a named state-aware speaker with distinct before/read/done hand-off lines (%s)" % [state_seats.size(), str(state_bad)],
+			state_bad.append("%s: greeting lacks accept/complete choices for %s" % [seat24, sqid24])
+	_check("round 24-25 seats (%d) each carry a named state-aware speaker with distinct before/read/done hand-off lines (%s)" % [state_seats.size(), str(state_bad)],
 		state_bad.is_empty())
 	var seat_chains := {
 		"Home Ring": {"landmark": "landmark_home_ring", "quests": ["quest_home_ring_saddle_walk", "quest_home_ring_pass_walk", "quest_home_ring_high_shoulder_walk"]},

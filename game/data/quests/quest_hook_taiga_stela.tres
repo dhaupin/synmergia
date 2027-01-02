@@ -20,6 +20,6 @@ objectives = [{"id": "read_stela_rune", "type": 4, "target": "lore_taiga_stela_r
 rewards = [{"type": "gold", "id": "", "quantity": 55}, {"type": "experience", "id": "", "quantity": 130}]
 gold_reward = 55
 xp_reward = 130
-completion_reaction = "The rune plaque is read, and the stela still marks the boundary road."
+completion_reaction = "The rune plaque is read. The water was counted before anyone asked who it belonged to, and the stela marks that debt."
 icon_path = "res://icons/quests/waypoint.png"
 map_marker = "explore"

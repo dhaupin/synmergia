@@ -20,6 +20,6 @@ objectives = [{"id": "read_spill_weir", "type": 4, "target": "lore_high_tarn_spi
 rewards = [{"type": "gold", "id": "", "quantity": 70}, {"type": "experience", "id": "", "quantity": 170}]
 gold_reward = 70
 xp_reward = 170
-completion_reaction = "The weir plaque is clear, and the High Tarn stair keeps its count."
+completion_reaction = "The weir plaque is clear. The water was counted before anyone asked who it belonged to."
 icon_path = "res://icons/quests/waypoint.png"
 map_marker = "explore"

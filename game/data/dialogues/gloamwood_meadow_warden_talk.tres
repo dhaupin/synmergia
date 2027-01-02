@@ -20,7 +20,7 @@ nodes = [
     },
     {
         "speaker": "Meadow Warden",
-        "text": "Gloamwood Meadow is the misty meadow at the edge of the Gloamwood, where thistle boars root in the grass and the grey wolves hunt along the shade. The boundary stone was raised where the hand-cleared grass meets the treeline, and its thistle cut marks how far the axes have held. I keep the stone clear of moss and set the lantern each morning so the path stays plain.",
+        "text": "Gloamwood Meadow is the misty meadow at the edge of the Gloamwood, where thistle boars root in the grass and the grey wolves hunt along the shade. The forest is sick -- the mist creeps further in every season. The boundary stone was raised where the hand-cleared grass meets the treeline, and its thistle cut marks how far the axes have held. I keep the stone clear of moss and set the lantern each morning so the path stays plain.",
         "place_id": "zone_forest_meadow",
         "choices": [
             {"text": "What should I look for at the boundary stone?", "next_node": 2},
@@ -39,7 +39,7 @@ nodes = [
     {
         "speaker": "Meadow Warden",
         "text": "Read the boundary stone at Gloamwood Meadow, then come back and tell me where the axe line still holds.",
-        "quest_states": {"quest_id": "quest_hook_gloamwood_meadow", "before": "Read the boundary stone at Gloamwood Meadow, then come back and tell me where the axe line still holds.", "read": "You have read the boundary stone at Gloamwood Meadow. Tell me what the thistle mark says, and I will set the lantern out again.", "done": "The boundary stone is read and the lantern is out. The meadow knows its edge, and the mist can take its time."},
+        "quest_states": {"quest_id": "quest_hook_gloamwood_meadow", "before": "Read the boundary stone at Gloamwood Meadow, then come back and tell me where the axe line still holds.", "read": "You have read the boundary stone. The forest is not sick, is it -- tell me what the Bloom is really doing at the treeline.", "done": "The forest is not sick; it is unmanaged. The Bloom is a garden-tender with no gardener, and it is still working."},
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

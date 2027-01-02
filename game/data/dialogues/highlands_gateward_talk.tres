@@ -14,7 +14,7 @@ nodes = [
         "choices": [
             {"text": "Tell me about the Dark Highlands.", "next_node": 1},
             {"text": "Where should I walk next?", "next_node": 2},
-            {"text": "I will check the Saddle Stone at the Home Ring saddle. (Accept)", "next_node": 0, "action_type": 1, "action_data": {"quest_id": "quest_home_ring_saddle_walk"}}, {"text": "I have done that. (Complete)", "next_node": 0, "action_type": 2, "action_data": {"quest_id": "quest_home_ring_saddle_walk"}}, {"text": "I will check the Pass Cairn at the Home Ring pass. (Accept)", "next_node": 0, "action_type": 1, "action_data": {"quest_id": "quest_home_ring_pass_walk"}}, {"text": "I have done that. (Complete)", "next_node": 0, "action_type": 2, "action_data": {"quest_id": "quest_home_ring_pass_walk"}}, {"text": "I will check the High Shoulder Waymark on the Home Ring. (Accept)", "next_node": 0, "action_type": 1, "action_data": {"quest_id": "quest_home_ring_high_shoulder_walk"}}, {"text": "I have done that. (Complete)", "next_node": 0, "action_type": 2, "action_data": {"quest_id": "quest_home_ring_high_shoulder_walk"}}, {"text": "Farewell.", "next_node": -1},
+            {"text": "Farewell.", "next_node": -1},
             {"text": "Have you work along the cairn road?", "next_node": 3},
             {"text": "What sworn work has the Horde for me?", "next_node": 10}
         ]
