@@ -155,7 +155,10 @@ func get_sellable_items(player_id: String, offering, npc_data) -> Array[Dictiona
 						"item": item,
 						"quantity": qty,
 						"price": price,
-						"slot": i
+						"slot": i,
+						# The till's own verdict at one unit, so the pane can name the reason
+						# BEFORE the press (a soulbound ware is listed, not hidden).
+						"refusal": sell_refusal(player_id, offering, npc_data, item, 1)
 					})
 	return result
 
@@ -310,6 +313,33 @@ func trade_refusal(player_id: String, offering, npc_data, item: Item, qty: int =
 func shelf_refusal(player_id: String, offering, npc_data, item: Item) -> String:
 	return trade_refusal(player_id, offering, npc_data, item, 1)
 
+
+## WHY this vendor will not take this item back: "" means the till may proceed.
+##
+## ONE law, asked by the shelf (`get_sellable_items`), the pane's Sell stop and
+## the till (`sell_item`), so a row can never offer a sale the door refuses -- the
+## same invariant the buy side keeps. A soulbound ware is LISTED with this
+## sentence rather than hidden, because the question a hero asks is "why can I
+## not sell this?", and an empty grid answers it with silence.
+func sell_refusal(player_id: String, offering, npc_data, item: Item, qty: int = 1) -> String:
+	if offering == null or item == null:
+		return ""
+	if offering.type != "vendor":
+		return "Not a vendor"
+	if qty <= 0:
+		return "Invalid quantity"
+	# A soulbound item has no market copy. This is the starter tablet rule, and it
+	# applies to every bound item the schema exposes.
+	if item.is_loss_protected():
+		return "%s is soulbound and cannot be sold" % item.display_name
+	if item.current_stack < qty:
+		return "Not enough items to sell"
+	if not offering.buy_categories.is_empty():
+		if not offering.buy_categories.has(item.item_category):
+			return "This vendor does not buy %s items" % Item.ItemCategory.keys()[item.item_category]
+	if _calculate_sell_price(item, offering, npc_data) < 0:
+		return "This vendor cannot price that item (no location ladder)"
+	return ""
 
 ## == Quartermaster rank gates, one-time offers and top-rank discount =======
 
@@ -476,23 +506,14 @@ func sell_item(player_id: String, offering, npc_data, item_id: String, slot_key:
 	if item == null or item.id != item_id:
 		return _fail("Item not in that slot")
 
-	# A soulbound item has no market copy. This is the starter tablet rule,
-	# and it applies to every bound item the schema exposes.
-	if item.is_loss_protected():
-		return _fail("%s is soulbound and cannot be sold" % item.display_name)
-
-	var owned_qty: int = item.current_stack
-	if owned_qty < qty:
-		return _fail("Not enough items to sell")
-
-	# Check vendor buys this category
-	if not offering.buy_categories.is_empty():
-		if not offering.buy_categories.has(item.item_category):
-			return _fail("This vendor does not buy %s items" % Item.ItemCategory.keys()[item.item_category])
+	# Every gate between the ware and the till is ONE law: the shelf, the pane's
+	# Sell stop and this door ask `sell_refusal`, so a row can never offer a sale
+	# this refuses (and the sentence the pane shows is the sentence this returns).
+	var why: String = sell_refusal(player_id, offering, npc_data, item, qty)
+	if why != "":
+		return _fail(why)
 
 	var sell_price: int = _calculate_sell_price(item, offering, npc_data) * qty
-	if sell_price < 0:
-		return _fail("This vendor cannot price that item (no location ladder)")
 
 	# Execute transaction
 	_remove_item_from_inventory(player_id, slot_key, qty)
