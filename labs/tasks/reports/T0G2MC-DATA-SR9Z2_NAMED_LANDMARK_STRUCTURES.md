@@ -56,6 +56,9 @@ Both are named in `test_content_reachability` and `probe_biome_landmark`, and
 - `probe_biome_landmark`: builds all 6 biome kinds + 7 named kinds (13), keeps
   the weight/fold/palette/height/determinism checks, and proves placement skips
   the dropped Home Ring band and Deep Root world row.
+- Boot closure: the new named-landmark builders take the autoload compile
+  closure to 129,811 lines, so `test_autoload_audit`'s measured ceiling moves
+  from 129,800 to 129,850 (same small-margin pattern as the earlier rounds).
 - Codex graph after merging current `cairn` (which retired The Bench world and
   its leaf): records 1742, edges 7205, orphans/leaves 100 (all listed leaves);
   codex totals/family hash updated in `scripts/test_codex_graph.mjs`, web mirror
