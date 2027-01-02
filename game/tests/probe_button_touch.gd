@@ -42,7 +42,7 @@ func _initialize() -> void:
 
 func _boot() -> void:
 	var boot = load("res://tests/support/globe_boot.gd")
-	_world = await boot.boot(self)
+	_world = await boot.boot(self, boot.HERO_STAGE_M, "")
 	if _world != null:
 		current_scene = _world
 

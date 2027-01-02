@@ -132,7 +132,7 @@ func _initialize() -> void:
 
 func _boot_scene() -> void:
 	_boot = load("res://tests/support/globe_boot.gd")
-	_globe = await _boot.boot(self)
+	_globe = await _boot.boot(self, _boot.HERO_STAGE_M, "")
 	if _globe == null:
 		print("  FAIL: could not boot the globe")
 		_fail += 1

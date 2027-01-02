@@ -80,7 +80,7 @@ func _run() -> void:
 		_check("A2 the Gloamwood record resolves", false, ZONE)
 		_finish()
 		return
-	var globe: Node = await boot.boot(self, OPEN_WORLD_M)
+	var globe: Node = await boot.boot(self, OPEN_WORLD_M, "")
 	var hero = boot.player(globe) if globe != null else null
 	_check("A3 the globe boots with its own player body", globe != null and hero != null,
 		"globe=%s player=%s" % [str(globe != null), str(hero != null)])
