@@ -99,14 +99,17 @@ missing instead of just having holes.
 
 ### The gates on the rebased head
 
-`cairn` moved to `31f87668` while this branch was in review, and the rebase
+`cairn` moved twice while this branch was in review (to `31f87668`, then to
+`6700e204` -- another lane re-cut the same boot budget to 131,862), and the
+rebase
 conflicted only in generated board files (`labs/tasks/SYN.md`,
 `labs/tasks/README.md`, the day index) -- resolved by taking cairn's copy and
 REGENERATING (`creadev-tasks fmt` + `index`), never by hand-merging.
 
 On that head: smoke **29 passed, 0 failed**, `[net]` **60 passed, 0 failed**,
-`--lint-sets` OK (950 runnable tests), and the boot budget unchanged at 315
-files / 131,995 lines.
+`--lint-sets` OK (950 runnable tests). The boot budget re-cut landed on top of
+the other lane's: **131,862 -> 132,011**, the same +149, measured on the merged
+tree (315 files, 13/0).
 
 Two reds shaped the round, both fixed rather than re-run:
 
