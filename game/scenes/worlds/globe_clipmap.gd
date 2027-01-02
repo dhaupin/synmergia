@@ -57,6 +57,14 @@ const TILE_LIFT: float = 0.52
 ## across levels (the stitch law).
 const SEG: int = 128          # angular cells per full circle
 const RSUB: int = 8           # radial cells per level
+## THE SHORELINE SPLIT LAW (r38): a ring quad that straddles the sea line is
+## split this many levels deep at its edge midpoints (each midpoint sampled
+## from the same ground law) before it is emitted, so the drawn coast follows
+## the true shore. Only its land-side part is emitted: base ring ground under
+## the sea line is not drawn (the sea shell is the water there), so the
+## shallow seabed no longer z-fights the translucent shell into a pale apron
+## with straight sawtooth edges along the coast.
+const COAST_SPLIT_LEVELS: int = 4
 const N_LEVELS: int = 5       # annuli 0..4 -> radii r0 .. r0*2^5
 ## Inner radius as a fraction of the planet radius. At R=20000 this is a
 ## ~156 m inner boundary, an ~8 m innermost cell, and level 4 reaches
@@ -1197,7 +1205,10 @@ func _apply_mesh(kind: String, level: int, arrays: Array, water_arrays: Array = 
 	mi.set_surface_override_material(0, _skin_material())
 	if has_water:
 		mi.set_surface_override_material(1, _water_material())
-	_ring_tris[level] = RSUB * SEG * 2
+	# r38: the counted tris are the emitted ground verts (the shoreline split
+	# adds tris near coasts and the sea-side cut drops their underwater part).
+	var gv_count = ga[Mesh.ARRAY_VERTEX] if ga.size() > Mesh.ARRAY_VERTEX else null
+	_ring_tris[level] = int((gv_count as PackedVector3Array).size()) / 3 if gv_count != null else RSUB * SEG * 2
 	_ring_built[level] = true
 	patch_loaded.emit(level)
 
@@ -2053,12 +2064,98 @@ func _ring_row(level: int, ri: int) -> Array:
 ## probe_clipmap G8 measures every surface, G7b the deck.
 func _emit_quad(st: SurfaceTool, upper: Array, lower: Array, ci: int) -> void:
 	var cj: int = (ci + 1) % SEG
-	var a: Dictionary = upper[ci]
-	var b: Dictionary = upper[cj]
-	var c: Dictionary = lower[cj]
-	var d: Dictionary = lower[ci]
-	_emit_base_tri(st, null, a, b, c)
-	_emit_base_tri(st, null, a, c, d)
+	_emit_coast_quad(st, upper[ci], upper[cj], lower[cj], lower[ci], 0)
+
+
+## True when the four corners straddle the sea line (some at/below it and
+## some above): the quad's chord plane would bridge over the water.
+func _straddles_sea4(a: Dictionary, b: Dictionary, c: Dictionary, d: Dictionary) -> bool:
+	var lo: float = float(a["gh"])
+	var hi: float = lo
+	for v in [b, c, d]:
+		var h: float = float(v["gh"])
+		if h < lo:
+			lo = h
+		if h > hi:
+			hi = h
+	return lo <= _sea and hi > _sea
+
+
+func _edge_mid(a: Dictionary, b: Dictionary) -> Dictionary:
+	var dm: Vector3 = ((a["d"] as Vector3) + (b["d"] as Vector3)).normalized()
+	return _vertex_of(dm)
+
+
+## The shoreline split: straddling quads subdivide up to COAST_SPLIT_LEVELS;
+## every other quad emits only its land side (sea-side ground is skipped, so
+## the sea shell is the water at the coast instead of a z-fighting seabed).
+func _emit_coast_quad(st: SurfaceTool, a: Dictionary, b: Dictionary, c: Dictionary, d: Dictionary, depth: int) -> void:
+	if terrain_on and depth < COAST_SPLIT_LEVELS and _straddles_sea4(a, b, c, d):
+		var ab: Dictionary = _edge_mid(a, b)
+		var bc: Dictionary = _edge_mid(b, c)
+		var cd: Dictionary = _edge_mid(c, d)
+		var da: Dictionary = _edge_mid(d, a)
+		var mid: Dictionary = _vertex_of(((ab["d"] as Vector3) + (cd["d"] as Vector3)).normalized())
+		_emit_coast_quad(st, a, ab, mid, da, depth + 1)
+		_emit_coast_quad(st, ab, b, bc, mid, depth + 1)
+		_emit_coast_quad(st, mid, bc, c, cd, depth + 1)
+		_emit_coast_quad(st, da, mid, cd, d, depth + 1)
+		return
+	_emit_land_tri(st, a, b, c)
+	_emit_land_tri(st, a, c, d)
+
+
+## Emit ONE ground triangle's land side: wholly above the sea line it goes
+## through _emit_base_tri; wholly at/below it draws nothing; a straddling
+## triangle is clipped on the sea plane (crossing vertices interpolated from
+## the corners' own samples) and only its land polygon is emitted.
+func _emit_land_tri(st: SurfaceTool, p: Dictionary, q: Dictionary, r: Dictionary) -> void:
+	if not terrain_on:
+		_emit_base_tri(st, null, p, q, r)
+		return
+	var hp: float = float(p["gh"])
+	var hq: float = float(q["gh"])
+	var hr: float = float(r["gh"])
+	var sea: float = _sea
+	if hp <= sea and hq <= sea and hr <= sea:
+		return
+	if hp > sea and hq > sea and hr > sea:
+		_emit_base_tri(st, null, p, q, r)
+		return
+	# Clip the triangle on the sea plane: the land side is a triangle (one
+	# corner above) or a quad (two corners above).
+	var corners: Array = [p, q, r]
+	var hs: Array = [hp, hq, hr]
+	var poly: Array = []
+	for i in range(3):
+		var j: int = (i + 1) % 3
+		var hi_h: float = float(hs[i])
+		var hj_h: float = float(hs[j])
+		if hi_h > sea:
+			poly.append(corners[i])
+		if (hi_h > sea) != (hj_h > sea):
+			var t: float = (sea - hi_h) / (hj_h - hi_h)
+			poly.append(_sea_cross(corners[i], corners[j], t))
+	for i in range(1, poly.size() - 1):
+		_emit_base_tri(st, null, poly[0], poly[i], poly[i + 1])
+
+
+## The vertex where a triangle edge crosses the sea plane, at fraction t from
+## a (above) to b (at/below): height pinned to the sea line, the skin fields
+## interpolated from the two corners' own samples.
+func _sea_cross(a: Dictionary, b: Dictionary, t: float) -> Dictionary:
+	var da: Vector3 = a["d"]
+	var db: Vector3 = b["d"]
+	var d: Vector3 = da.lerp(db, t).normalized()
+	var s2a: Vector2 = a.get("splat2", Vector2.ZERO)
+	var s2b: Vector2 = b.get("splat2", Vector2.ZERO)
+	var ta: Color = a.get("tint", Color(1.0, 1.0, 1.0, 0.0))
+	var tb: Color = b.get("tint", Color(1.0, 1.0, 1.0, 0.0))
+	var ax: Vector2 = a["aux"]
+	var bx: Vector2 = b["aux"]
+	return {"p": d * (radius + draw_lift + _sea), "d": d, "splat": (a["splat"] as Color).lerp(b["splat"], t),
+		"aux": ax.lerp(bx, t), "splat2": s2a.lerp(s2b, t), "tint": ta.lerp(tb, t), "gh": _sea,
+		"ws": a.get("ws", -1.0e9)}
 
 
 ## Emit ONE ground triangle. The corners may be given in any order: the
