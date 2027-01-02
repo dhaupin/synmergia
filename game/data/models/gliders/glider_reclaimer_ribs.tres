@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "glider_reclaimer_ribs"
 display_name = "Reclaimer Ribs"
-description = "Salvaged alloy ribs over patched parchment, the rust showing through every seam. Base at the grip bar, wing skin 0.60 m above it."
+description = "Salvaged alloy ribs over patched parchment, the rust showing through every seam. Base at the grip bar, the salvage 0.63 m above it. Four bare ribs carry torn panels with gaps between them, so the plan reads ragged."
 kind = 1
 asset_path = "res://data/models/gliders/glider_reclaimer_ribs.glb"
 scale = 1.0

@@ -1037,6 +1037,23 @@ next to a styled one. The audit and the migration ladder live in
   lands in the bag while a crafted beast still rides the ledger. The body
   reads the equipped wing FRESH on every wear (`_worn_glider_id`), so an
   unequip cannot leave the last wing in charge of the machine.
+- **A wing's identity is its PLAN, and six wings need six plans.** The six
+  gliders shipped ONE delta scaled to each record's span (aspect 2.75 on all
+  six), so a Drift Kite and a Storm Spine wore the same wing; the icons hid it
+  behind an emblem. `scripts/gen_glider_bodies.py` holds each wing's plan as
+  DATA and emits one Sculta-Pipe source per body -- wide slow kite (2.54),
+  narrow spined blade (4.67), bare ribs with torn salvage (2.85), a gull elbow
+  with a raised tip (the tallest body, 0.960 m), a forked swallow (3.40), a
+  hexagonal kite face (2.29) -- and `test_glider_equip` leg A refuses a family
+  that is one plan scaled: the signature is (aspect, triangle count, projected
+  cover), because a scaled copy keeps all three while a ratio alone does not
+  separate two real plans (the gull and the reclaimer read 3.120 vs 3.113).
+  The record's `span_m`/`lift_m` stay MEASURED facts and move with the body.
+  The sculta laws that cost: a member that merely touches `x = 0` makes
+  `mirror(x)` a shifted-tool boolean (start it 8 cm ACROSS), a grazing or
+  coplanar union is a non-manifold refusal, crossing bare members cannot be one
+  union, and a GLB part is a NODE with its own translation -- read the vertex
+  buffers raw and every wing reports "lift 0.510 m" (the harness's height).
 
 ## READ FIRST
 
