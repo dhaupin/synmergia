@@ -1,0 +1,46 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "nexus_gate_warden_talk"
+npc_id = "npc_nexus_gate_warden"
+display_name = "Vey, the Gate Warden"
+nodes = [
+    {
+        "speaker": "Gate Warden",
+        "text": "The old gate still remembers its own name. I am Vey, and I keep its plaque and threshold.",
+        "choices": [
+            {"text": "Why does Nexus Central matter?", "next_node": 1},
+            {"text": "What should I look for on the gate plaque?", "next_node": 2},
+            {"text": "I will check the Nexus Central gate plaque. (Accept)", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_hook_nexus_central"}}, {"text": "I have read it. (Complete)", "next_node": 0, "action_type": 2, "action_data": {"quest_id": "quest_hook_nexus_central"}}, {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Gate Warden",
+        "text": "Nexus Central was the Convergence's own city before the Silence, and its gate once framed the road into the machine capital. The Synthetic Collective tends these halls and treats every waking machine as kin, while Alliance crafters trade beside the Skill Academy. The gate plaque records what the old world wrote at the threshold, and the lamps still flicker when the grid stirs.",
+        "place_id": "zone_nexus_central",
+        "choices": [
+            {"text": "What should I look for on the gate plaque?", "next_node": 2},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Gate Warden",
+        "text": "Look for the gate plaque on the threshold stone where the conduit lines run beneath the paving. The old-world cut is deeper than the newer marks around it, so read the long line before the short.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Gate Warden",
+        "text": "Read the gate plaque at Nexus Central, then come back and tell me the old world's line is whole.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

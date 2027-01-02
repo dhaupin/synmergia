@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="NPCData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "npc_drowned_causeway_surveyor"
+role_title = "Fen Surveyor"
+faction_id = "faction_human"
+model_id = "npc_merchant_general"
+icon_path = "res://icons/npcs/merchant_general.png"
+display_name = "Bram, the Fen Surveyor"
+description = "He walks the Drowned Causeway with a measuring cord and keeps the fen marker at the bank in sight."
+level = 1
+faction = "friendly"
+scene_path = "res://scenes/npcs/merchant_general.tscn"
+greeting = "The planks are sound where they are dry, and the mire keeps the rest. I am Bram, and I survey the broken crossing."
+farewell = "Keep to the planks on your way out, and do not trust the still water."
+location_type = 1
+buy_multiplier = 0.5
+sell_multiplier = 1.0
+spawn_offset = Vector3(2, 0, 6)
+zone_id = "zone_biome_swamp_causeway"
+includes = [
+  {"type": "dialogue", "dialogue_id": "drowned_causeway_surveyor_talk"},
+  {"type": "quest", "quest_ids": ["quest_hook_drowned_causeway"]}
+]

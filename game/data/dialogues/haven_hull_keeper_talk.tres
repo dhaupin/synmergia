@@ -16,7 +16,7 @@ nodes = [
             {"text": "What is the Haven Sandpit?", "next_node": 3},
             {"text": "Where should I walk next?", "next_node": 2},
             {"text": "Have you work for a traveller?", "next_node": 4},
-            {"text": "I will read the First Stone of Haven. (Accept)", "next_node": 0, "action_type": 1, "action_data": {"quest_id": "quest_hook_haven_shore"}}, {"text": "I have done that. (Complete)", "next_node": 0, "action_type": 2, "action_data": {"quest_id": "quest_hook_haven_shore"}}, {"text": "Farewell.", "next_node": -1},
+            {"text": "Farewell.", "next_node": -1},
             {"text": "What sworn work has the Alliance for me?", "next_node": 11}
         ]
     },

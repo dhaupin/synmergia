@@ -1,0 +1,46 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "haven_shore_warden_talk"
+npc_id = "npc_haven_shore_warden"
+display_name = "Noll, the Shore Warden"
+nodes = [
+    {
+        "speaker": "Shore Warden",
+        "text": "The tide leaves the strand clean at low water. I am Noll, and I keep the First Stone for those who land here.",
+        "choices": [
+            {"text": "Why does Haven Shore matter?", "next_node": 1},
+            {"text": "What should I look for on the First Stone?", "next_node": 2},
+            {"text": "I will read the First Stone of Haven. (Accept)", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_hook_haven_shore"}}, {"text": "I have read it. (Complete)", "next_node": 0, "action_type": 2, "action_data": {"quest_id": "quest_hook_haven_shore"}}, {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Shore Warden",
+        "text": "Haven Shore is the level strand where every tablet-bearer lands, and the First Stone faces the water so the village sees who walks up from the bay. The Human Alliance counts this shore as its starting ground, and the tablet names no owner, only the duty to mend what the old machine left broken. I sweep the stone and relight the landing brazier with Tamsin.",
+        "place_id": "zone_village_center",
+        "choices": [
+            {"text": "What should I look for on the First Stone?", "next_node": 2},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Shore Warden",
+        "text": "Read the tablet on the water side of the First Stone and look for the tablet-bearer's oath cut beneath the first line. The salt has worn the edges, so stand close and keep your shadow off the face.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Shore Warden",
+        "text": "Read the First Stone on Haven Shore, then come back and tell me its words still face the water.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

@@ -1,0 +1,46 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "veldt_totem_keeper_talk"
+npc_id = "npc_veldt_totem_keeper"
+display_name = "Neris, the Totem Keeper"
+nodes = [
+    {
+        "speaker": "Totem Keeper",
+        "text": "The grass is tall and the totem watches the middle ground. I am Neris, and I keep its paint and plaque.",
+        "choices": [
+            {"text": "Why does the Golden Veldt Totem matter?", "next_node": 1},
+            {"text": "What should I look for on the painted plaque?", "next_node": 2},
+            {"text": "I will read the Golden Veldt Totem painted plaque. (Accept)", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_hook_veldt_totem"}}, {"text": "I have read it. (Complete)", "next_node": 0, "action_type": 2, "action_data": {"quest_id": "quest_hook_veldt_totem"}}, {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Totem Keeper",
+        "text": "The Golden Veldt Totem was carved from one trunk before the Concord drew its first rate book, and its rings count the years the grass has not failed. The herders of the veldt hold the ground in common, so the totem answers to no flag. Its painted plaque records each repainting, and fresh paint means a herder has been at the foot of the pole.",
+        "place_id": "zone_biome_savanna_totem",
+        "choices": [
+            {"text": "What should I look for on the painted plaque?", "next_node": 2},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Totem Keeper",
+        "text": "Look for the painted plaque at the foot of the totem where the ochre, red and teal bands meet. The newest strokes dry lighter than the older paint, so read the lines before the sun takes the gloss.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Totem Keeper",
+        "text": "Read the painted plaque at the Golden Veldt Totem, then come back and tell me who renewed the paint.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

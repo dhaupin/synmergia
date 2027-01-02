@@ -1,0 +1,46 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "verdant_shrine_warden_talk"
+npc_id = "npc_verdant_shrine_warden"
+display_name = "Ilyra, the Shrine Warden"
+nodes = [
+    {
+        "speaker": "Shrine Warden",
+        "text": "The canopy keeps the heat close. I am Ilyra, and I keep the shrine's foundation clear of the green.",
+        "choices": [
+            {"text": "Why does the Verdant Shrine matter?", "next_node": 1},
+            {"text": "What should I look for on the plaque?", "next_node": 2},
+            {"text": "I will read the Verdant Shrine foundation plaque. (Accept)", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_hook_verdant_shrine"}}, {"text": "I have read it. (Complete)", "next_node": 0, "action_type": 2, "action_data": {"quest_id": "quest_hook_verdant_shrine"}}, {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Shrine Warden",
+        "text": "The Verdant Shrine was raised when the rainforest belt was young, and each generation of keepers has added cut stones to its outer court. The foundation plaque under the old vine names that first setting, and it is the only record of how the shrine began. Oren and I keep the court open for pilgrims without pulling the oldest blocks down.",
+        "place_id": "zone_biome_jungle_shrine",
+        "choices": [
+            {"text": "What should I look for on the plaque?", "next_node": 2},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Shrine Warden",
+        "text": "Part the leaves at the head of the steps and read the foundation plaque where the oldest cut stones meet the ground. The letters are shallow, so stand close and keep your shadow off the face.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Shrine Warden",
+        "text": "Read the foundation plaque at the Verdant Shrine, then come back and tell me the old cut stones are counted.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

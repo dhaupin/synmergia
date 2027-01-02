@@ -15,7 +15,7 @@ nodes = [
             {"text": "What is the Golden Veldt Totem?", "next_node": 1},
             {"text": "What is the Emberreach Arch?", "next_node": 3},
             {"text": "Where should I walk next?", "next_node": 2},
-            {"text": "I will check the Golden Veldt Totem painted plaque. (Accept)", "next_node": 0, "action_type": 1, "action_data": {"quest_id": "quest_hook_veldt_totem"}}, {"text": "I have done that. (Complete)", "next_node": 0, "action_type": 2, "action_data": {"quest_id": "quest_hook_veldt_totem"}}, {"text": "Farewell.", "next_node": -1},
+            {"text": "Farewell.", "next_node": -1},
             {"text": "Have you work at the totem?", "next_node": 4}
         ]
     },
