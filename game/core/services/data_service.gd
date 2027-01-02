@@ -305,6 +305,7 @@ func load_balance() -> void:
 	_install_cooldown_balance()
 	_install_audio_mix()
 	_install_player_lock_config()
+	_install_log_budget()
 	_install_account_settings()
 	_install_harvest_nodes()
 	_install_village_frames()
@@ -618,6 +619,32 @@ func get_scope_bands() -> ScopeBandData:
 		return record
 	GameLog.warn("DataService: Scope band record not found")
 	return null
+
+## The log sink's resource budget: the ONE place a busy server's log limits
+## live (line size, file size, file count, total bytes, age, ingest rate, burst,
+## pending ceiling). A missing record is not fatal -- the sink keeps the schema
+## defaults, which are still a bound -- and a malformed one is logged so a
+## designer's typo is visible instead of silently ignored.
+func get_log_budget() -> LogBudgetData:
+	var record = _balance.get(LogBudgetData.DATA_ID)
+	if record is LogBudgetData:
+		var problems: PackedStringArray = record.validate()
+		if problems.is_empty():
+			return record
+		GameLog.warn("DataService: log budget refused (%s); the sink uses schema defaults" % ", ".join(problems))
+		return LogBudgetData.new()
+	GameLog.warn("DataService: log budget record not found; the sink uses schema defaults")
+	return LogBudgetData.new()
+
+## Install-time visibility for the same record, so a boot log says which budget
+## the sink runs under (or that the data did not load at all).
+func _install_log_budget() -> void:
+	var record = _balance.get(LogBudgetData.DATA_ID)
+	if record is LogBudgetData and record.validate().is_empty():
+		GameLog.info("DataService: Installed log budget (%d lines/s, %d KiB/file, %d files)" % [
+			record.lines_per_sec, record.max_bytes_per_file / 1024, record.max_files])
+		return
+	GameLog.warn("DataService: log budget record missing or malformed; the sink keeps the schema defaults")
 
 ## The in-game UI token set: type scale, spacing, radii, motion, font paths.
 ## A missing record is not an error -- the UI falls back to the schema
