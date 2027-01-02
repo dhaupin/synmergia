@@ -23,7 +23,7 @@
 >   checks #477 added (`scripts/mesh_bug_broker_test.py`,
 >   `scripts/check_mesh_prod_profile.py`). The PR gate keeps a step-gated soak
 >   that is owed by a promote (mode `full`) or by a dispatch that asks for it
->   (`soak: on`), never by an ordinary PR -- see T0G33M-SYN-0YQ22.
+>   (`soak: on`), never by an ordinary PR -- see T0G34J-SYN-CN0NP.
 >
 > The `|| true` audit table below is still worth reading; two of its rows name
 > line numbers that have since moved.

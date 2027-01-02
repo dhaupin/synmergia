@@ -345,7 +345,7 @@ jobs:
     # max on every PR while the test groups were the same size, so it bought no
     # wall time and cost a full runner for four minutes on changes that cannot
     # touch the mesh. T148-SYN-12RGA gated it on the diff touching the mesh
-    # surface; T0G33M-SYN-0YQ22 found that this made the soak the whole wall of
+    # surface; T0G34J-SYN-CN0NP found that this made the soak the whole wall of
     # exactly the PRs that owed one (the groups finished 90 s before it), so it
     # is now owed where it protects a promote -- mode full, or a dispatch that
     # asks for it (plan.mesh) -- and ci-nightly.yml still owns it on a schedule.

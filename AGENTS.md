@@ -2401,7 +2401,7 @@ full wasm export, `[all-heavy]`) lives in `ci-nightly.yml` on a schedule and
 dispatch that asks for it by name (`soak: on`); an ordinary PR never pays it.
 It used to key off the diff touching a mesh path, and because the groups and
 the soak run in parallel that made the soak the WHOLE wall of exactly the PRs
-that owed one (292 s against a 202 s slowest group, T0G33M-SYN-0YQ22).
+that owed one (292 s against a 202 s slowest group, T0G34J-SYN-CN0NP).
 
 **Two tiers: a push pays the fast sets, a promote pays the matrix.**
 `scripts/testtiers.conf` is the ONE place that says which set is which, and
