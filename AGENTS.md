@@ -1274,20 +1274,18 @@ no-op, and an `index` that never rewrote `labs/tasks/README.md` (CI's `check`
 job then reds on `[stale-index]`). `fmt` is the same no-op through `npx` and
 works through the resolved CLI -- but neither is the door the gate uses now.
 
-**The gate regenerates the index itself.** `labs/tasks/README.md` is DERIVED
-from the rows, so `scripts/tasks_gate.sh` runs `node "$CLI" index labs/tasks`
-before `check --strict`: a lane that adds a row and forgets the index can no
-longer turn `cairn` red for the next lane (three consecutive merges did exactly
-that). When the regeneration changed something the gate says so -- commit the
-file with your row -- and when the ROWS are the problem (a bad status, a
-duplicate key) it prints the CLI's own error and exits 2 rather than blaming
-the index. To write it yourself:
-
-```bash
-CLI=$(npm exec --yes --package=@creadev.org/tasks@0.5.0 -- \
-  sh -c 'readlink -f "$(command -v creadev-tasks)"' | tail -n 1)
-node "$CLI" index labs/tasks && sh scripts/tasks_gate.sh
-```
+**The gate regenerates the index itself, and the index is NOT tracked.**
+`labs/tasks/README.md` is DERIVED from the rows, so `scripts/tasks_gate.sh` runs
+`node "$CLI" index labs/tasks` before `check --strict`. A committed copy bought
+the gate nothing (it regenerates before it looks) and cost every PR: the counts
+are ONE line per lane, so every row's status change rewrote the same line, **75
+of 327 merges in five days rewrote the file**, and every open PR conflicted on
+it -- two rebases in one round touched that file and nothing else. Both indexes
+are gitignored now (`labs/tasks/README.md`, `labs/tasks/log/<date>.md`) and the
+gate writes them locally; the lane files and the round files are the only
+tracked members of the store (T0G360-SYN-J5Z58). When the rows are the problem
+(a bad status, a duplicate key) the gate prints the CLI's own error and exits 2
+rather than blaming the index.
 
 ## Task keys (new work)
 
