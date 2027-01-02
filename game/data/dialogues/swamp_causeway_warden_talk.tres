@@ -13,7 +13,7 @@ nodes = [
         "text": "The planks hold if you keep to the middle and do not run. The mire takes a careless step.",
         "choices": [
             {"text": "What is the Drowned Causeway?", "next_node": 1},
-            {"text": "I will check the Drowned Causeway fen marker. (Accept)", "next_node": 0, "action_type": 1, "action_data": {"quest_id": "quest_hook_drowned_causeway"}}, {"text": "I have done that. (Complete)", "next_node": 0, "action_type": 2, "action_data": {"quest_id": "quest_hook_drowned_causeway"}}, {"text": "Farewell.", "next_node": -1},
+            {"text": "Farewell.", "next_node": -1},
             {"text": "Have you work on the causeway?", "next_node": 2}
         ]
     },

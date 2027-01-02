@@ -1,0 +1,46 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "drowned_causeway_surveyor_talk"
+npc_id = "npc_drowned_causeway_surveyor"
+display_name = "Bram, the Fen Surveyor"
+nodes = [
+    {
+        "speaker": "Fen Surveyor",
+        "text": "The planks are sound where they are dry, and the mire keeps the rest. I am Bram, and I survey the broken crossing.",
+        "choices": [
+            {"text": "Why does the Drowned Causeway matter?", "next_node": 1},
+            {"text": "What should I look for at the fen marker?", "next_node": 2},
+            {"text": "I will check the Drowned Causeway fen marker. (Accept)", "next_node": 3, "action_type": 1, "action_data": {"quest_id": "quest_hook_drowned_causeway"}}, {"text": "I have checked it. (Complete)", "next_node": 0, "action_type": 2, "action_data": {"quest_id": "quest_hook_drowned_causeway"}}, {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Fen Surveyor",
+        "text": "The fen cutters drove oak piles into the marsh when the old road still crossed here, and they left the leaning marker at the bank when the middle span gave way. That marker tells every traveller where the safe ground ends. A Fen Warden mends the planks, and I keep the count of what the water has taken.",
+        "place_id": "zone_biome_swamp_causeway",
+        "choices": [
+            {"text": "What should I look for at the fen marker?", "next_node": 2},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Fen Surveyor",
+        "text": "Look for the fen marker at the edge of the reeds where the planks meet the mud bank. The base should still be firm, and the leaning face should point back toward the causeway.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Fen Surveyor",
+        "text": "Read the fen marker at the Drowned Causeway, then come back and tell me it still stands clear of the reeds.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

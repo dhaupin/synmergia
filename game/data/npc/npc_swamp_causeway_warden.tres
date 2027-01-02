@@ -21,5 +21,5 @@ spawn_offset = Vector3(-4, 0, 2)
 zone_id = "zone_biome_swamp_causeway"
 includes = [
   {"type": "dialogue", "dialogue_id": "swamp_causeway_warden_talk"},
-  {"type": "quest", "quest_ids": ["quest_mire_polyp_clearing", "quest_mire_caps_shade", "quest_mire_word_fieldward", "quest_hook_drowned_causeway"]}
+  {"type": "quest", "quest_ids": ["quest_mire_polyp_clearing", "quest_mire_caps_shade", "quest_mire_word_fieldward"]}
 ]

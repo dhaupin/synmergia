@@ -175,7 +175,7 @@ func _leg_start_and_invite() -> void:
 	_check("In party: the sent invite shows in the pending list",
 		_ui._pending_list.visible and not _ui._pending_empty.visible
 			and _ui._pending_list.item_count == 1
-			and _ui._pending_list.get_item_text(0) == "Invite: %s" % MATE,
+			and _ui._pending_list.get_item_text(0) == "Sent to %s" % MATE,
 		_ui._pending_list.get_item_text(0) if _ui._pending_list.item_count > 0 else "<no rows>")
 	_check("In party: the status line reports the action and its ink is the success green",
 		_ui._status_label.text == "Invite sent to %s." % MATE

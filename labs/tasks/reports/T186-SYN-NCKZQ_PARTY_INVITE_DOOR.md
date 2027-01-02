@@ -1,4 +1,4 @@
-# T185-SYN-NCKZQ -- a party invite can be answered
+# T186-SYN-NCKZQ -- a party invite can be answered
 
 Receipt for the row. Everything below was measured on this branch.
 
@@ -18,6 +18,7 @@ Receipt for the row. Everything below was measured on this branch.
 | `game/core/services/party_service.gd` | `invites_for(player_id)` -- the invitee's rows (id, from, from_name, party, age, expired), oldest first; `_name_of` (body display name, id fallback); `decline_invite(to_id, only_invite_id := "")` |
 | `game/ui/social/party_ui.gd` | one list, both directions (`From <name>` / `Sent to <name>`); section visible with rows regardless of party; "No party yet" card yields to a waiting invite; the ANSWER row (Accept `PrimaryButton` / Decline `GhostButton`) enabled only for a selected received row; status line answers |
 | `game/tests/test_party_invite_door.gd` | new, 5 legs (21 assertions), filed in `[ui]` |
+| `game/tests/test_party_panel.gd` | the leader's sent row now reads `Sent to <name>` (the direction-stated row) |
 
 ## Legs
 
@@ -41,4 +42,4 @@ Receipt for the row. Everything below was measured on this branch.
 
 ## Autoload closure
 
-**131,159 -> 131,205 (+46)**, measured at 131,205. `PartyService` is an autoload, so `invites_for` (+24) and `_name_of` (+14) are boot code; the `decline_invite` door adds the rest. `AUTOLOAD_CLOSURE_LINE_CEILING` moved to 131,205 with its receipt comment, and `test_autoload_audit` passes (314 files, 131,205 lines). `party_ui.gd` is outside the closure.
+**131,170 -> 131,209 (+39)** on the rebased tree, measured at 131,209. `PartyService` is an autoload, so `invites_for` (+24) and `_name_of` (+14) are boot code; the `decline_invite` door adds the rest. `AUTOLOAD_CLOSURE_LINE_CEILING` moved to 131,209 with its receipt comment, and `test_autoload_audit` passes (314 files, 131,209 lines). `party_ui.gd` is outside the closure.

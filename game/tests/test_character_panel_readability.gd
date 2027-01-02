@@ -250,14 +250,17 @@ func _test_long_name_wraps(cs, card: Control) -> void:
 	_check(inside, "the long-named card keeps its dressed width (%.1f <= %.1f)" % [card.get_global_rect().size.x, dressed])
 	if desc != null:
 		_check(desc.autowrap_mode != TextServer.AUTOWRAP_OFF, "the description wraps instead of running out of the card")
-		_check(desc.max_lines_visible == cs.STRIP_COMPACT_DESC_LINES,
-			"the compact description is capped at its lines (%d)" % desc.max_lines_visible)
-		# The law is "an ellipsis, not a hard cut". Either ellipsis form satisfies
-		# it, and the WORD variant is the better one (the trim lands between
-		# words), so both are accepted while a bare character cut is still refused.
-		_check(desc.text_overrun_behavior in [TextServer.OVERRUN_TRIM_ELLIPSIS,
-				TextServer.OVERRUN_TRIM_WORD_ELLIPSIS],
-			"a capped description ends in an ellipsis, not a hard cut (%d)" % desc.text_overrun_behavior)
+		# THE CUT IS TEXT (T184): the dress spends the card's own lines and appends
+		# the ellipsis itself, so nothing hides behind a line cap and a receipt can
+		# grade exactly what a reader sees.
+		_check(desc.max_lines_visible <= 0,
+			"nothing is hidden behind a line cap (%d)" % desc.max_lines_visible)
+		var desc_full := str(desc.get_meta("full_text", desc.text))
+		var desc_cut: bool = desc.text != desc_full
+		var desc_stem: String = desc.text.trim_suffix("...")
+		_check(not desc_cut or (desc.text.ends_with("...") and desc_full.begins_with(desc_stem)
+				and desc_full.substr(desc_stem.length(), 1) == " "),
+			"a capped description ends in an ellipsis at a word, not a hard cut ('%s')" % desc.text)
 	if name_label != null:
 		_check(name_label.autowrap_mode != TextServer.AUTOWRAP_OFF or name_label.clip_text,
 			"a long class name wraps or clips inside the card")

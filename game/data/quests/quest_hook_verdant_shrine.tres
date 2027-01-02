@@ -6,11 +6,11 @@
 script = ExtResource("1")
 id = "quest_hook_verdant_shrine"
 display_name = "The Shrine Foundation"
-description = "Oren asks you to check a rumour that vines have uncovered the old foundation plaque at the Verdant Shrine. Walk the shrine and read the foundation plaque."
+description = "Ilyra, the Shrine Warden, asks you to check a rumour that vines have uncovered the old foundation plaque at the Verdant Shrine. Walk the shrine and read the foundation plaque."
 quest_type = 1
 difficulty = 1
-giver_npc_id = "npc_jungle_shrine_keeper"
-turn_in_npc_id = "npc_jungle_shrine_keeper"
+giver_npc_id = "npc_verdant_shrine_warden"
+turn_in_npc_id = "npc_verdant_shrine_warden"
 next_quest_id = ""
 previous_quest_id = ""
 min_level = 1
