@@ -56,6 +56,14 @@
       "at": "2027-01-02",
       "seq": 7,
       "state": "released"
+    },
+    {
+      "id": "T0G3VD-SYN-DGZED",
+      "lane": "SYN",
+      "owner": "SYN-openhands",
+      "at": "2027-01-02",
+      "seq": 8,
+      "state": "held"
     }
   ]
 }

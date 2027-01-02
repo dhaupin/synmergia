@@ -922,12 +922,6 @@ func _set_status(text: String, visible_now: bool, hide_after: float = -1.0) -> v
 		_chart_label.visible = false
 
 
-## The palette seam the probes read: the chart, the globe detail pass and
-## the minimap radar all resolve their colours through the terrain law.
-func _canvas_color(h: float, sea: float) -> Color:
-	return TerrainGen.map_color(h, sea)
-
-
 ## ============================================================================
 ## CAMERA / GEOMETRY
 ## ============================================================================
