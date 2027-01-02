@@ -328,14 +328,9 @@ func check_gate(player_id: String, scope: String, action: String, context: Dicti
 ## EXPLOIT DETECTION
 ## ============================================================================
 
-## The verdict of ONE exploit check. Three states, because "the check did not
-## run" is not "the action was clean": a caller that cannot tell them apart is
-## a check that silently allows (T0G2W6-SYN-N631A).
-##   cheat          -- the rule denied: the measurement crossed its bound
-##   clean          -- the rule allowed: the measurement is inside it
-##   not_applicable -- there is nothing to measure (no quantity change)
-##   exempt         -- the body is exempt by the ONE exemption list
-##   unevaluated    -- the rule is not registered (or the engine is gone)
+## The verdict of one check: cheat / clean / not_applicable / exempt /
+## unevaluated. "The check did not run" is NOT "the action was clean", and a
+## caller that cannot tell them apart is a check that silently allows.
 const CHECK_CHEAT := "cheat"
 const CHECK_CLEAN := "clean"
 const CHECK_NOT_APPLICABLE := "not_applicable"
@@ -351,10 +346,9 @@ func _check_verdict(code: String, detail: Dictionary = {}) -> Dictionary:
 	}
 
 
-## Ask a check rule, in the engine's own vocabulary: `allow == false` IS the
+## Ask a check rule in the engine's own vocabulary: `allow == false` IS the
 ## violation. A rule that is not registered cannot answer, and says so -- the
-## engine answers `allow: false` for an unknown action, which a `get("allow",
-## false)` reader cannot tell from a real hit.
+## engine also answers `allow: false` for an UNKNOWN action.
 func _evaluate_check(rule_id: String, _context: Dictionary, player_id: String) -> Dictionary:
 	if _rules_engine == null or _rules_engine.get_rule(rule_id).is_empty():
 		GameLog.warn("SecurityService: check '%s' has no rule registered -- the check cannot run" % rule_id)
@@ -365,21 +359,17 @@ func _evaluate_check(rule_id: String, _context: Dictionary, player_id: String) -
 	return _check_verdict(CHECK_CHEAT)
 
 
-## Whether the ONE exemption list (AntiCheatService._exempt_players) covers this
-## body. A GM spawns items and crosses the world by design; a check reads that
-## law instead of keeping a second list of who is allowed to cheat.
+## Read the ONE exemption list (AntiCheatService), never a second copy: a GM
+## spawns items and crosses the world by design.
 func _is_exempt(player_id: String) -> bool:
 	var tree := Engine.get_main_loop() as SceneTree
 	var acs: Node = tree.root.get_node_or_null(NodePath("AntiCheatService")) if tree and tree.root else null
 	return acs != null and acs.has_method("is_exempt") and bool(acs.is_exempt(player_id))
 
 
-## Detect potential item duplication: a body creating more than
-## `GameConfig.Security.MAX_ITEMS_PER_MINUTE` items in a rolling minute.
-##
-## Returns the three-state verdict above, never a bare bool: `false` used to
-## mean both "clean" and "the rule could not run", which is how this check read
-## as working while it answered "clean" for every input.
+## A body creating more than `GameConfig.Security.MAX_ITEMS_PER_MINUTE` items
+## in a rolling minute. Returns the verdict above, never a bool: `false` used to
+## mean both "clean" and "the rule could not run".
 func check_item_duplication(player_id: String, item_id: String, quantity_change: int) -> Dictionary:
 	if quantity_change <= 0:
 		return _check_verdict(CHECK_NOT_APPLICABLE)
@@ -447,10 +437,9 @@ func _item_duplication_predicate(_action: String, context: Dictionary) -> bool:
 	return int(context.get("recent_count", 0)) <= int(context.get("max_allowed", 0))
 
 
-## The permission truth: the caller's level must reach the required one. The
-## old rule was BOTTOM_WINS with default_allow TRUE and no predicate, so
-## `check_permission` answered "yes" for every pair -- an admin door that would
-## have granted everyone the day anything called it.
+## The caller's level must reach the required one. The old rule was
+## BOTTOM_WINS + default_allow TRUE + no predicate, so it answered "yes" for
+## every pair -- an admin door waiting for its first caller.
 func _permission_predicate(_action: String, context: Dictionary) -> bool:
 	return int(context.get("player_level", -1)) >= int(context.get("required_level", 0))
 
@@ -460,12 +449,9 @@ func _report_exploit(player_id: String, exploit_type: String, details: Dictionar
 	GameLog.warn("SecurityService: Exploit detected - %s for player %s: %s" % [
 		exploit_type, player_id, JSON.stringify(details)
 	])
-	# Player-facing notice: the player should know their action was
-	# flagged. We don't block (the *check_X functions returned false
-	# before calling _report_exploit), so SECURITY_WARNING, not
-	# SECURITY_BLOCKED. The message is intentionally generic -- no
-	# internal exploit_type leaked. Dedupe on (player, exploit_type)
-	# so an attacker hammering the same vector collapses to one toast.
+	# The player learns their action was flagged, not the vector: the
+	# message is generic and deduped on (player, exploit_type). A check
+	# does not block (the moderation chain decides), so SECURITY_WARNING.
 	if is_instance_valid(NotificationService):
 		NotificationService.notify(
 			NotifKind.SECURITY_WARNING,
