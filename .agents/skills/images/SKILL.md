@@ -1,6 +1,6 @@
 ---
-name: images
-description: Create story art and menu art for Synmergia: zone and boss splash stills, service interior backdrops, species/class cards, portraits and key art from the concept sheets. Use when adding or regenerating splash art, interiors, card art or key art.
+name: "images"
+description: "Create story art and menu art for Synmergia: zone and boss splash stills, service interior backdrops, species/class cards, portraits and key art from the concept sheets. Use when adding or regenerating splash art, interiors, card art or key art."
 ---
 
 # Images (story and menu art)
@@ -18,8 +18,11 @@ Python for Pillow scripts: `~/.venvs/art/bin/python`.
 
 ## Render a new still
 
-Use the built-in image tool (`generate_image`): prompt <= 2000 chars,
-optional `image_url`, optional `aspect_ratio`; returns a 1024 px JPEG link.
+Host doors first: Freebuff has the built-in image tool (`generate_image`,
+keyless); OpenHands has none and needs inference.sh `belt` logged in -- the
+check, the commands and what fails without a key are in
+`.agents/skills/art-tooling/SKILL.md` sec 1. A prompt is <= 2000 chars with an
+optional reference image and aspect ratio.
 - **Style lock:** pass a style frame cut from a canon concept sheet as
   `image_url` (`ref_style.jpg`, `ref_devourer.jpg`, `ref_clockwork.jpg`,
   `ref_interior.jpg`) and start the prompt with "Use the attached reference

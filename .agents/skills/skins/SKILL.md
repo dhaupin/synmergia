@@ -1,6 +1,6 @@
 ---
-name: skins
-description: Make and check Synmergia's skins: the seven procedural terrain skin tiles and normal maps, the HUD icon skins, and the palette law for UI skins. Use when changing terrain tile look, HUD glyphs, or any UI colour/skin.
+name: "skins"
+description: "Make and check Synmergia's skins: the seven procedural terrain skin tiles and normal maps, the HUD icon skins, and the palette law for UI skins. Use when changing terrain tile look, HUD glyphs, or any UI colour/skin."
 ---
 
 # Skins (terrain tiles, HUD icons, UI palette)
@@ -44,7 +44,7 @@ Rules:
   6 m, so single-pixel speckle reads as noise.
 - Related tests: `sh scripts/godot_test_runner.sh test_terrain_splat_skin
   probe_biome_skin test_export_texture_quality -j 1`. Deeper terrain look
-  work is in `skills/terrain/SKILL.md`.
+  work is in `.agents/skills/terrain/SKILL.md`.
 
 ## HUD icon skins
 

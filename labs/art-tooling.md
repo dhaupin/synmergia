@@ -229,7 +229,7 @@ No API key for any third-party image service is set in the workspace env.
   ground reads clearly beside the hero with the HUD on.
 - **Next:** build the next prop the same way (a second sculta prop, or a
   Blender-built model once a background Blender session works); terrain look
-  work now starts from `skills/terrain/SKILL.md` and `skills/biome/SKILL.md`.
+  work now starts from `.agents/skills/terrain/SKILL.md` and `.agents/skills/biome/SKILL.md`.
   The waystone could later carry the Waystone Ledger recall law
   (`labs/prd-monetization.md` sec 20, not built).
 - **Second wave (2026-12-24):** eleven furnishing props built the same way:
