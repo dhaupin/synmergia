@@ -21,8 +21,9 @@
 >   `pull_request` trigger is no longer path-filtered, so the gate always posts.
 > - The mesh work is nightly: `ci-nightly.yml` runs the soak rungs AND the two
 >   checks #477 added (`scripts/mesh_bug_broker_test.py`,
->   `scripts/check_mesh_prod_profile.py`). The PR gate keeps only a step-gated
->   soak for diffs that touch the mesh surface.
+>   `scripts/check_mesh_prod_profile.py`). The PR gate keeps a step-gated soak
+>   that is owed by a promote (mode `full`) or by a dispatch that asks for it
+>   (`soak: on`), never by an ordinary PR -- see T0G34J-SYN-CN0NP.
 >
 > The `|| true` audit table below is still worth reading; two of its rows name
 > line numbers that have since moved.
