@@ -63,7 +63,9 @@ Each frame shows the named NPC, its nameplate and the landmark behind it.
   `test_world_factions`, `test_quest_completability`,
   `test_world_quest_finding`, `test_data_graph_receipt`,
   `test_data_graph_walker`, `test_npc_anim_roots` (NPC registry
-  count updated from 43 to 49).
+  count updated from 43 to 49), `test_autoload_audit` (closure
+  ceiling re-pinned at 131,110, measured 131,101 from the NPCData
+  fields).
 - `npm run test:codex-graph`: 18/18 PASS. Totals updated: 62 families, 1777
   records, 7833 edges, 100 orphans/leaves; family-count hash updated.
 - `npm run verify:codex`: 19/19 PASS.

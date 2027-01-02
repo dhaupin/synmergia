@@ -68,7 +68,12 @@ const ALLOWLIST := {
 # NetworkManager, which is an autoload, so it is in the boot closure by
 # construction. No new file and no UI screen entered the closure --
 # AUTOLOAD_CLOSURE_BANNED is clean.
-const AUTOLOAD_CLOSURE_LINE_CEILING := 131100
+# T0G32C-DATA-1YXAR raised it to 131,110, measured at 131,101 on the rebased
+# tree (+8 over cairn's 131,093): NPCData is in the boot closure and gained
+# the role_title and faction_id fields for the six named quest-seat NPCs. No
+# new file and no UI screen entered the closure -- AUTOLOAD_CLOSURE_BANNED is
+# clean.
+const AUTOLOAD_CLOSURE_LINE_CEILING := 131110
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [
