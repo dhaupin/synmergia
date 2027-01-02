@@ -7,8 +7,8 @@
 ##
 ##   A. records: all 14 new ModelData records resolve through DataService,
 ##      validate, name their own GLB, and carry the sculta provenance; the gear
-##      folder holds 28 records (12 canon + 14 sculta + the longsword door proof
-##      + the leather chestpiece, the armour half of the same door)
+##      folder holds 29 records (12 canon + 14 sculta + the longsword door proof
+##      + the leather chestpiece and legguards, the armour half of that door)
 ##   B. meshes: every new GLB loads as a PackedScene, has volume, holds the
 ##      origin inside its bounds (the attach point law), and measures the
 ##      authored size
@@ -56,6 +56,7 @@ const NEW_SIZES := {
 	"gear_breather": Vector3(0.344, 0.262, 0.289),
 	"gear_tablet": Vector3(0.216, 0.358, 0.071),
 	"gear_armor_leather_chest": Vector3(0.438, 0.505, 0.34),
+	"gear_armor_leather_legs": Vector3(0.432, 0.36, 0.334),
 }
 
 ## Per-model item counts across data/weapons + data/armors + data/accessories.
@@ -74,7 +75,7 @@ const EXPECTED_COUNTS := {
 	"gear_lance": 2,
 	"gear_scythe": 1,
 	"gear_relic": 2,
-	"gear_legs": 12,
+	"gear_legs": 11,
 	"gear_bracers": 11,
 	"gear_boots_canon": 9,
 	"gear_pauldrons_canon": 7,
@@ -88,6 +89,7 @@ const EXPECTED_COUNTS := {
 	"gear_tablet": 8,
 	"gear_helm_canon": 10,
 	"gear_armor_leather_chest": 1,
+	"gear_armor_leather_legs": 1,
 }
 
 const EQUIP_DIRS := ["res://data/weapons", "res://data/armors", "res://data/accessories"]
@@ -229,7 +231,7 @@ func _run() -> void:
 
 	# --- A. records --------------------------------------------------------
 	var gear_files := _tres_files(GEAR_DIR)
-	_check(gear_files.size() == 28, "the gear model folder holds 28 records (got %d)" % gear_files.size())
+	_check(gear_files.size() == 29, "the gear model folder holds 29 records (got %d)" % gear_files.size())
 	for model_id in NEW_SIZES.keys():
 		var mid := str(model_id)
 		var model: ModelData = _ds.get_model(mid)
