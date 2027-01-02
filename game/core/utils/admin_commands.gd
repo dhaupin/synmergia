@@ -8,6 +8,7 @@ const Layers = preload("res://core/schemas/layer_profile.gd")
 ## gate (GM-class character + role rung + not-banned caller + not-own-account)
 ## rather than the level check alone that `execute_command` performs.
 const BanAuthority = preload("res://core/admin/ban_authority.gd")
+const AdminRank = preload("res://core/admin/admin_rank.gd")
 
 ## ============================================================================
 ## ADMIN COMMANDS REGISTRY
@@ -89,7 +90,7 @@ func _register_commands() -> void:
 			"handler": _cmd_firewall_status
 		},
 		"shutdown": {
-			"permission": GameConfig.Security.ADMIN_LEVEL,
+			"permission": GameConfig.Security.OWNER_LEVEL,
 			"description": "Shutdown the server",
 			"usage": "/shutdown [delay_seconds]",
 			"handler": _cmd_shutdown
@@ -193,7 +194,7 @@ func _register_commands() -> void:
 			"handler": _cmd_godmode
 		},
 		"invalidate_sessions": {
-			"permission": GameConfig.Security.ADMIN_LEVEL,
+			"permission": GameConfig.Security.OWNER_LEVEL,
 			"description": "Invalidate all sessions (for manifest restore)",
 			"usage": "/invalidate_sessions [reason]",
 			"handler": _cmd_invalidate_sessions
@@ -212,6 +213,26 @@ func _audit_log(admin_id: String, command_name: String, modified_target: String,
 	}
 	GameLog.info("AUDIT_ADMIN: %s" % JSON.stringify(log_data))
 
+## The two keys of a privileged power, in ONE place: the account LEVEL (a
+## claim about an account) and the BODY's rank (AdminRank, from the session
+## book). Every door asks this; a door that re-derives either key is a second
+## copy of the law. Returns {ok, reason, message, needed_rank}.
+func admit(cmd_name: String, caller_level: int, rank: int) -> Dictionary:
+	if not _commands.has(cmd_name):
+		return {"ok": false, "reason": "unknown", "needed_rank": int(AdminRank.Rank.NONE),
+			"message": "Unknown command: " + cmd_name}
+	var cmd = _commands[cmd_name]
+	var needed_rank: int = AdminRank.required_for_level(int(cmd["permission"]))
+	if int(caller_level) < int(cmd["permission"]):
+		return {"ok": false, "reason": "level", "needed_rank": needed_rank,
+			"message": "Permission denied"}
+	if not AdminRank.at_least(int(rank), needed_rank):
+		return {"ok": false, "reason": "no_admin_body", "needed_rank": needed_rank,
+			"message": "Refused: %s needs a %s body, and you are %s" % [
+				cmd_name, AdminRank.label(needed_rank), AdminRank.label(int(rank))]}
+	return {"ok": true, "reason": "", "needed_rank": needed_rank, "message": ""}
+
+
 ## Execute a command
 func execute_command(cmd_name: String, args: Array, caller_id: String) -> Dictionary:
 	if not _commands.has(cmd_name):
@@ -220,10 +241,15 @@ func execute_command(cmd_name: String, args: Array, caller_id: String) -> Dictio
 	var cmd = _commands[cmd_name]
 	var caller_level = _get_caller_permission_level(caller_id)
 
-	if caller_level < cmd["permission"]:
+	# Both keys, in one place: the level above is a claim about an ACCOUNT, so
+	# the body rung is read from the session book and judged by `admit`.
+	var rank: int = AdminRank.of_player(caller_id, caller_level)
+	var verdict: Dictionary = admit(cmd_name, caller_level, rank)
+	if not bool(verdict.get("ok", false)):
 		SecurityService.log_permission_denied(caller_id, "admin_command:" + cmd_name, cmd["permission"])
-		_audit_log(caller_id, cmd_name, "", {"result": "permission_denied"})
-		return {"success": false, "message": "Permission denied"}
+		_audit_log(caller_id, cmd_name, "", {"result": str(verdict.get("reason", "")),
+			"rank": rank, "needed": int(verdict.get("needed_rank", 0))})
+		return {"success": false, "message": str(verdict.get("message", "Permission denied"))}
 
 	var handler: Callable = cmd["handler"]
 	_caller = caller_id

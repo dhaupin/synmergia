@@ -52,5 +52,6 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G2JK-SYN-AKY2C | ART: glider_storm_spine reaches a door, priced as the fastest wing | done | art-openhands | 2027-01-01 | #547 |
 | T0G2JK-SYN-CFV2G | ART: the wing silhouette brief -- span and lift carry identity | done | art-openhands | 2027-01-01 | #547 |
 | T0G2JK-SYN-XANEQ | ART: six wing icons, one per glider record, in the mount icon surface | done | art-openhands | 2027-01-01 | #547 |
+| T0G2JW-SYN-HAZST | EXPERIENCES: the admin model -- three ranks, and every privileged power behind a logged-in GM-class body | done | SYN-openhands | 2027-01-01 | #549 |
 | T0G2M0-SYN-NV43D | EXPERIENCES: the web admin dashboard rebuilt on the real ladder -- Guide/GM/Admin from #549, the GM-class body, the Skywarden and the owner key, and the real server commands | todo | - | 2027-01-01 | #549 #551 |
 | T0G2MM-SYN-TVBTF | SCALE: the session follows a handed-off player (stream, sequence, state) | done | SYN-openhands | 2027-01-01 | #554 |

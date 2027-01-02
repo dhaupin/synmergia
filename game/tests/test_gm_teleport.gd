@@ -72,6 +72,11 @@ func _run() -> void:
 
 	var cd_gm = CD.new("human", "gm_human", "Warden")
 	var cd_plain = CD.new("human", "human_warrior", "Hero")
+	# The session book is the BODY key (AdminRank reads it through
+	# WardGateService). A live join fills it; this harness must too, or the
+	# door refuses every caller for having no privileged body at all.
+	gm.notify_player_entered_world("gm_test_body", cd_gm)
+	gm.notify_player_entered_world("plain_test_body", cd_plain)
 
 	# --- G1: a plain character is nobody ------------------------------------
 	pmgr.local_player = plain_body
