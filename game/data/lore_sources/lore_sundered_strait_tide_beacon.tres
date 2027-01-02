@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_sundered_strait_tide_beacon"
+display_name = "Tide Beacon Chart at the Sundered Strait"
+kind = "plaque"
+zone_id = "zone_sundered_sea"
+landmark_id = "landmark_sundered_strait"
+quest_id = ""
+npc_id = "npc_sundered_wreck_diver"
+faction_id = ""
+body = "The tide beacon on the Sundered Strait marks the channel where the deep water cuts between the mainland and Gull Island and the barque run crosses on its schedule. Corwin, the Wreck Diver, reads the water from this deck each low tide, when the ribs of the Broken Keel show through the shoal. The tidecursed swimmers circle the wreck below, and Mag the Salvor will not book another dive until the shoal is called open. The beacon lamp burns amber over the ford and the teal channel panel turns with the barque's mark, so a crew can find the wet crossing in fog. Read the chart, keep your footing on the wet boards, and never swim the shoal alone."
+world_offset = Vector3(1.4, 6.85, 0.9)

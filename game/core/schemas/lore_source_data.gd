@@ -26,7 +26,9 @@ class_name LoreSourceData
 @export var faction_id: String = ""
 ## The readable prose, three to eight sentences in the world's voice.
 @export_multiline var body: String = ""
-## Seat offset in metres (x/z ground). For a hub source it stands from the
-## zone bind point; for a landmark source it stands in the landmark's own
-## tangent frame (x east, z forward on the horizon).
+## Seat offset in metres (x/z ground, y = height above the seat). For a hub
+## source it stands from the zone bind point; for a landmark source it stands
+## in the landmark's own tangent frame (x east, z forward on the horizon).
+## A non-zero y lifts the readable onto a raised deck (the Sundered Strait
+## tide beacon); all ground-seat sources keep y = 0.
 @export var world_offset: Vector3 = Vector3(14, 0, 8)

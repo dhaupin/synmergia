@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_high_tarn_spill_weir"
+display_name = "Stair Cairn Plaque at the High Tarn"
+kind = "plaque"
+zone_id = "zone_dark_highlands"
+landmark_id = "landmark_high_tarn"
+quest_id = ""
+npc_id = "npc_highlands_stair_keeper"
+faction_id = ""
+body = "The spill weir at the High Tarn catches the snowmelt that drains down from the mountain bowl and lets it fall toward the plains in a measured run. Ysolde, the Stair Keeper, tends the dark stone stack beside the channel and sends word down the long stair whenever the cairn road bends out of true. The Akkan clans light embers in the niches at night, and the old blood expects every ash cairn on the climb to stand straight. Wolves have been pulling the cairns down to reach the offerings beneath them, and the snow crusts over the weir lip before the wind scours it clean. Read the plaque, keep the melt channel clear, and follow the stone stair back down to the lit holds."
+world_offset = Vector3(2.0, 0, 3.0)
