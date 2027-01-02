@@ -44,6 +44,10 @@ jobs:
       # true when the diff can move the multi-shard mesh, so the soak below is
       # owed. The nightly lane runs it unconditionally.
       mesh: ${{ steps.plan.outputs.mesh }}
+      # fast | full | explicit: which tier paid for this run. `full` is the
+      # whole matrix and it is reserved for a promote, the `full-ci` label and
+      # the nightly.
+      mode: ${{ steps.plan.outputs.mode }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -63,6 +67,11 @@ jobs:
         # hand-edited or stale file -- the same drift gate the embedded bundle
         # uses, and it needs no Godot.
         run: python3 scripts/gen_hud_icons.py --check
+      - name: Tier coverage lint
+        # The tier map (scripts/testtiers.conf) must file every set in exactly
+        # one tier: a set in neither is one a push never pays for, and a set in
+        # both is a re-tier nobody finished. Plan-only, no Godot, seconds.
+        run: sh ./scripts/test_tier.sh --lint
       - name: Set coverage lint
         # Every runnable test must be in a set or pinned in [untriaged]. A test
         # nobody registers is a test nobody runs -- the exact drift that left
@@ -73,6 +82,9 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          REF_NAME: ${{ github.ref }}
           PUSH_BEFORE: ${{ github.event.before }}
           INPUT_SETS: ${{ inputs.sets }}
           INPUT_GROUPS: ${{ inputs.groups }}
@@ -87,6 +99,30 @@ jobs:
           MAX_GROUPS=8
           base=""
           groups_n=""
+          # THE TIER SPLIT (scripts/testtiers.conf is the map, test_tier.sh the
+          # only reader). A push and a PR pay the FAST sets; the FULL matrix --
+          # every set, ~8 groups -- is reserved for a PROMOTE (a PR into main, a
+          # push to main), a PR carrying the `full-ci` label, and a dispatch
+          # that names its own sets. Measured before the split: one push ran 863
+          # tests in 8 groups for 14m45s of wall time; the fast union is 389 in
+          # 4 groups.
+          mode="fast"
+          case "${EVENT}" in
+            workflow_dispatch) mode="explicit" ;;
+            push)
+              # A push to main is a landed promote: verify the whole matrix.
+              if [ "${REF_NAME}" = "refs/heads/main" ]; then mode="full"; fi
+              ;;
+            pull_request)
+              # A PR INTO main IS the promote, and `full-ci` is the escape hatch
+              # for a lane that wants the deep area before it promotes.
+              if [ "${PR_BASE_REF}" = "main" ]; then mode="full"; fi
+              case ",${PR_LABELS}," in
+                *,full-ci,*) mode="full" ;;
+              esac
+              ;;
+          esac
+          echo "[ci] mode: ${mode}"
           if [ "${EVENT}" = "workflow_dispatch" ]; then
             sets="${INPUT_SETS:-smoke}"
             groups_n="${INPUT_GROUPS:-}"
@@ -117,6 +153,14 @@ jobs:
             # Empty is a real answer only for a diff that touches no game or
             # script path (this workflow's own file); smoke is the gate for it.
             [ -z "${sets}" ] && sets="smoke"
+            # ONE tier decision, one reader: `all` (the selector could not
+            # narrow) becomes the fast tier's union on a push, and the promote
+            # pays the whole matrix whatever the diff said.
+            if [ "${mode}" = "full" ]; then
+              sets="all"
+            else
+              sets="$(sh ./scripts/test_tier.sh filter fast ${sets})"
+            fi
           fi
           args=""
           for s in ${sets}; do args="${args} --set ${s}"; done
@@ -131,6 +175,7 @@ jobs:
           groups="$(sh ./scripts/godot_test_runner.sh --groups "${groups_n}" ${args})"
           echo "groups=${groups}" >> "$GITHUB_OUTPUT"
           echo "sets=${sets}" >> "$GITHUB_OUTPUT"
+          echo "mode=${mode}" >> "$GITHUB_OUTPUT"
           # The soak is owed only when the diff can move the shard mesh. It is
           # a step gate, not a job gate, so the check run still reports: a
           # path-skipped JOB leaves a required check unreported and blocks the
@@ -400,11 +445,12 @@ jobs:
           GROUPS: ${{ needs.test.result }}
           SOAK: ${{ needs.mesh-soak.result }}
           SETS: ${{ needs.plan.outputs.sets }}
+          MODE: ${{ needs.plan.outputs.mode }}
           MATRIX: ${{ needs.plan.outputs.groups }}
         run: |
           set -uo pipefail
           echo "[gate] plan=${PLAN} groups=${GROUPS} soak=${SOAK}"
-          echo "[gate] sets='${SETS}' matrix=${MATRIX}"
+          echo "[gate] mode=${MODE} sets='${SETS}' matrix=${MATRIX}"
           fail=0
           if [ "${PLAN}" != "success" ]; then
             echo "::error::the plan (selection, coverage lint, icon drift) did not pass: ${PLAN}"
