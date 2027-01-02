@@ -17,19 +17,11 @@
 ##     holds what came back) and `Owner` (the neighbour answers, as a DELTA
 ##     after the first borrow).
 ##
-## THE BOX LIST (T0G3AM-SYN-C347A). A request carries EVERY crossing client's
-## box, `[[client_id, [min_cx, max_cx, min_cz, max_cz]], ...]`, and ONE union
-## box. That is what makes N boundary clients cost one message instead of N:
-##   * the owner reads the UNION once -- one tree diff, one hash_subtree, one
-##     encode -- and answers ONE band, because boxes on a seam overlap (clients
-##     stand metres apart inside 250 m boxes) and a per-box answer re-sends the
-##     shared rows;
-##   * the seat SPLITS the answer back per client box in memory
-##     (`Reader.rows_for_box`), which costs no message and no tree read.
-## The batch also makes the DELTA law sound: the owner keeps one baseline root
-## per REQUESTER, so N per-client requests in one tick stole each other's
-## baseline (only the first got a full band, the rest got deltas that did not
-## contain their rows). One request per pair per tick, one baseline.
+## THE BOX LIST (T0G3AM-SYN-C347A): a request carries EVERY crossing client's
+## box plus ONE union box. The owner reads the union once (one diff, one
+## encode) and the seat splits the answer per client box in memory, so N
+## clients cost one message -- and the DELTA law becomes sound, because there
+## is one baseline root per REQUESTER and one request per pair per tick.
 ##
 ## It is a HELPER, not a service: no autoload, no _ready, no tree dependency.
 ## Statics plus two inner classes, so a script-mode harness process builds the
@@ -246,25 +238,20 @@ class Reader:
 	var replies: int = 0
 	var refusals: int = 0
 	var last_refusal: String = ""
-	## The batch receipt: client boxes asked for, and the messages it took.
-	## `boxes_carried / requests` is the number this hop exists to raise.
+	## The batch receipt: `boxes_carried / requests` is the ratio to raise.
 	var boxes_carried: int = 0
 	var rows_received: int = 0
 	var bytes_borrowed: int = 0
 	var deltas_applied: int = 0
 	var fulls_applied: int = 0
-	## Rows thrown away: a refusal (or an undecodable answer) drops the band the
-	## seat held, because a stale band would make the fails-first leg vacuous.
+	## Rows a refusal threw away: a stale band would fake a read.
 	var dropped: int = 0
-	## pair -> {rows: {path: row}, full: bool}. A FULL answer replaces the set, a
-	## DELTA merges into it -- a band does not vanish on the first unchanged tick.
+	## pair -> {rows: {path: row}, full: bool}: a DELTA merges, a FULL replaces.
 	var _held: Dictionary = {}
 	var _inflight: Dictionary = {}
 	var _seq: int = 0
 
-	## Ask the partner for the foreign band of EVERY crossing client at once.
-	## Returns {ok, req_id, boxes, chunk_box}; a coalesced ask is a no-op, not a
-	## failure.
+	## Ask for EVERY crossing client's foreign band at once.
 	func request(bus, from_shard: String, owner_shard: String, scope: String, boxes: Array, pair: String) -> Dictionary:
 		if bus == null:
 			return {"ok": false, "reason": SeamBand.REFUSE_NO_OWNER}
@@ -332,8 +319,7 @@ class Reader:
 				return false
 		return false
 
-	## A DELTA says what CHANGED, so it merges by PATH. A row whose new_hash is
-	## null was deleted on the owner, so it leaves the band.
+	## A DELTA merges by PATH; `new_hash == null` is a deletion.
 	func _merge_delta(pair: String, rows: Array) -> void:
 		var held: Dictionary = _held.get(pair, {})
 		var by_path: Dictionary = held.get("rows", {})
@@ -386,9 +372,7 @@ class Reader:
 		var by_path: Dictionary = (held as Dictionary).get("rows", {})
 		return by_path.size()
 
-	## The seat's HALF of the batch: the union band the owner answered, split to
-	## one client's box. No message and no tree read -- a filter over rows already
-	## in hand.
+	## The seat's HALF of the batch: the union band split to one client's box.
 	func rows_for_box(pair: String, chunk_box: Array, chunk_size: int) -> Array:
 		var rows: Array = borrowed_rows(pair)
 		if rows.is_empty() or chunk_box.size() < 4:
@@ -421,24 +405,17 @@ class Owner:
 	var boxes_served: int = 0
 	var rows_served: int = 0
 	var bytes_served: int = 0
-	## What the SAME answer would have cost one box at a time: boxes on a seam
-	## overlap, so a per-box answer re-sends the shared rows. This is the union's
-	## saving, counted in row payload bytes.
+	## What the SAME answer would have cost one box at a time (the union's saving).
 	var bytes_per_box: int = 0
 	var refusals: int = 0
 	var last_refusal: String = ""
 	var deltas: int = 0
 	var fulls: int = 0
 	var tombstone_rows: int = 0
-	## The rows this owner last TOLD a requester, by path. A DELETED row carries no
-	## position, so the box test cannot place it from the diff alone: it is placed
-	## by where the band said it was, without which a deleted row would linger in
-	## the seat's band forever (one band per pair means the delta is the only
-	## update path).
+	## The rows this owner last TOLD a requester, by path: a DELETED row carries
+	## no position, so it is placed by where the band said it was.
 	var _last_sent: Dictionary = {}
-	## requester shard -> the root it was last answered at, so the next answer is
-	## the rows that CHANGED, not the band again. ONE baseline per request: a batch
-	## request is what makes that sound.
+	## requester shard -> the root it was last answered at (the DELTA baseline).
 	var _last_root: Dictionary = {}
 
 	## Answer one request. `tree` is the local T3, `owner_shard` this shard's id.
@@ -472,9 +449,8 @@ class Owner:
 			source = tree.get_full_scope_snapshot(scope)
 			fulls += 1
 		_last_root[from_shard] = current
-		## ONE selection against the UNION and ONE encode for every client inside it.
-		## A tombstone keeps no position, so it rides when the LAST SENT band had it
-		## inside the union -- that is the only way a deleted row leaves the seat.
+		## ONE selection against the UNION, ONE encode. A tombstone rides when the
+		## LAST SENT band had it inside the union (it carries no position).
 		var sent: Dictionary = _last_sent.get(from_shard, {})
 		var picked: Array = []
 		for entry in source:

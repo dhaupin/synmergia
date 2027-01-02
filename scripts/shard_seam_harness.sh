@@ -12,6 +12,12 @@
 # LEG 1 (read budget on):  shard_1's client straddles the seam; shard_2 serves
 #                          the foreign band; the seat holds rows that exist ONLY
 #                          in shard_2's tree, and the coordinator counts them.
+# LEG control (`--per-client`): the OLD protocol on the SAME clients -- one
+#                          request per client. It must LOSE bands (they share
+#                          one requester's baseline root), which is what the box
+#                          list fixes; a control that served everyone would be
+#                          a receipt for nothing.
+#
 # LEG 2 (COORD_ROUTE_READ_MAX_US=0, the FAILS-FIRST door):
 #                          the coordinator refuses every request by name, the
 #                          seat holds ZERO foreign rows, and the refusal is
@@ -20,9 +26,10 @@
 #
 # Usage:  sh scripts/shard_seam_harness.sh            # both legs, verdict
 #         sh scripts/shard_seam_harness.sh --leg=on   # one leg
+#         sh scripts/shard_seam_harness.sh --clients=32  # a boundary crowd
 #
 # Env: GODOT_BIN (default godot), SEAT_HOLD (8), OWNER_HOLD (14),
-#      COORD_HOLD (30), MESH_BROKER_PORT (allocated), KEEP_LOGS=1
+#      COORD_HOLD (30), CLIENTS (8), MESH_BROKER_PORT (allocated), KEEP_LOGS=1
 set -u
 
 ROOT_DIR=$(cd "$(dirname "$0")/.." && pwd)
@@ -31,14 +38,18 @@ GODOT_BIN=${GODOT_BIN:-godot}
 SEAT_HOLD=${SEAT_HOLD:-8}
 OWNER_HOLD=${OWNER_HOLD:-14}
 COORD_HOLD=${COORD_HOLD:-30}
-LEGS="on off"
+CLIENTS=${CLIENTS:-8}
+LEGS="on off control"
 for arg in "$@"; do
     case "$arg" in
         --leg=on) LEGS="on" ;;
         --leg=off) LEGS="off" ;;
+        --leg=control) LEGS="control" ;;
+        --clients=*) CLIENTS=${arg#--clients=} ;;
         *) echo "shard_seam_harness: unknown arg '$arg'" >&2; exit 2 ;;
     esac
 done
+case "$CLIENTS" in ''|*[!0-9]*) echo "shard_seam_harness: --clients needs a number" >&2; exit 2 ;; esac
 
 if [ ! -d "$GAME_DIR/.godot" ]; then
     echo "shard_seam_harness: no import cache at $GAME_DIR/.godot (run --import once)" >&2
@@ -103,9 +114,11 @@ trap cleanup EXIT INT TERM
 
 run_leg() {
     leg=$1
+    PER_CLIENT=0
     case "$leg" in
         on) CAP=6000 ;;
         off) CAP=0 ;;
+        control) CAP=6000; PER_CLIENT=1 ;;
     esac
     if [ -n "$BROKER_PORT_ENV" ]; then BROKER_PORT=$BROKER_PORT_ENV; else alloc_broker_port; fi
     echo "[seam] === LEG $leg (COORD_ROUTE_READ_MAX_US=$CAP) ==="
@@ -138,7 +151,8 @@ run_leg() {
 
     SHARD_ID=shard_1 SHARD_BUS_BACKEND=tcp MESH_BROKER_HOST=127.0.0.1 MESH_BROKER_PORT="$BROKER_PORT" \
         "$GODOT_BIN" --headless --path "$GAME_DIR" --script res://tests/support/seam_shard.gd \
-        -- --shard=shard_1 --partner=shard_2 --role=seat --hold="$SEAT_HOLD" --rows=4 --out="$SEAT_OUT" \
+        -- --shard=shard_1 --partner=shard_2 --role=seat --hold="$SEAT_HOLD" --rows=4 \
+        --clients="$CLIENTS" --per-client="$PER_CLIENT" --out="$SEAT_OUT" \
         >"$SEAT_LOG" 2>&1 &
     SEAT_PID=$!
     wait_line "$SEAT_LOG" "$SEAT_PID" '^SEAM SHARD READY' 400 || refuse "seat shard never became ready"
