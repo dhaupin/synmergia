@@ -130,3 +130,61 @@ the lane-file header's `log/<date>.md` line, all on
 2. `index --logs` in `scripts/tasks_gate.sh` after `fmt`.
 3. Split the current day's file (`log --split 2026-12-31`) as the worked
    example, so the shape is in the tree and not only in this document.
+
+## Known defect in the CLI: `release` does not release a reservation
+
+Measured 2027-01-02 on `@creadev.org/tasks@0.5.0` (T0G3WJ-SYN-4CF3X).
+
+`labs/tasks/reserved.json` is the allocation ledger. A key is minted `held`;
+the gate (`dist/validate.js`) answers
+
+```
+T0G3VD-SYN-DGZED is done but its reservation is still held; release it or drop the entry [stale-reservation]
+```
+
+whenever a `done` task's entry is not `"state": "released"`. The command that
+message names cannot satisfy it:
+
+```
+$ node .../tasks/dist/cli.js release T0G3VD-SYN-DGZED
+T0G3VD-SYN-DGZED done unowned (nobody held it)
+$ python3 -c "import json;print([r['state'] for r in json.load(open('labs/tasks/reserved.json'))['reservations'] if r['id']=='T0G3VD-SYN-DGZED'])"
+['held']
+```
+
+Three findings, in the order that makes them actionable:
+
+1. **`release` only drops the OWNER, and only when a row has one.** After
+   `set --status done` the owner is already cleared, so the command is a no-op
+   on reservation state while its name and the gate's message both promise
+   otherwise.
+2. **`claim` refuses a `done` row** ("reopen it with `set --status todo` before
+   claiming"), so the re-claim-then-release workaround is a three-step dance
+   that also rewrites the row's status.
+3. **`add` is the one door that consumes a reservation**
+   (`consumeReservation()` in `dist/cli.js`: `add()` flips `held -> released`
+   after it writes the row). A key minted and then filed by `add` needs no
+   release at all -- the defect only bites a row written any other way
+   (`set`, a hand edit, or a lane file restored from history), which is exactly
+   what a merge resolution produces.
+
+### The patch (appstruct, not this repo)
+
+`reserved.json` and its state machine are the CLI's. Two candidate fixes, the
+second better:
+
+```js
+// in release: end the reservation whether or not an owner was left
+markReservation(dir, id, 'released');
+
+// in close / set --status done: the same consume `add` already calls,
+// because "the task is finished" is the same fact however the row got there
+consumeReservation(dir, id);
+```
+
+The first closes the gate warning; the second covers every door. This belongs
+in appstruct beside #138/#139 (the store-tooling issues this repo already files
+there). The repo-side alternative -- a lane file rewritten from history, or a
+hand edit of `held` -- is the workaround this round had to use twice
+(T0G3VD-SYN-DGZED and, before it, any row restored by a merge union), so it
+should not be normalised as policy.
