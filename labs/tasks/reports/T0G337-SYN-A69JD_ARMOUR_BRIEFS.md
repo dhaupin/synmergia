@@ -21,6 +21,7 @@ door without an image service.
 | Per-piece briefs (this file) | 8 prompts with world sizes, targets and identity features |
 | One real mesh through the door | **done, no image service**: `gear_armor_leather_chest`, 24 parts / 576 tris / lint clean, 0.438 x 0.505 x 0.340 m measured, mounted on the real body through `arm_leather_chest` |
 | Its close-range art pass | **done** (T0G35H-SYN-1RHD1): stitched side seam + strap-joint buckle plate, 492 -> 576 tris, same door, same lint |
+| The leather legs | **done** (T0G361-SYN-7GDZD): `gear_armor_leather_legs`, 21 parts / 604 tris / lint clean, **0.432 x 0.360 x 0.334 m measured**, worn by the smithy-sold `arm_leather_legs` |
 | The plate pieces themselves | **BLOCKED ON A KEY** -- see "What is blocked" below |
 
 ## The one thing the pipe proved without a key
@@ -266,3 +267,45 @@ set, the Data row should name all four slots (chest / legs / boots / bracers) or
 the plate round will model three meshes nobody can wear.
 
 **Until that lands, this lane stays on the art pass** -- not on the plate.
+
+## The leather legs (T0G361-SYN-7GDZD)
+
+The second piece of the leather kit, built to the legs row of this brief and
+through the same door.
+
+| fact | value |
+|---|---|
+| authored world size (this brief, legs row) | 0.42 x 0.36 x 0.32 m |
+| **measured** | **0.432 x 0.360 x 0.334 m** (x +12 mm, y exact, z +14 mm) |
+| **part count** | **21** |
+| **triangles** | **604** (the chest is 576, so the family holds) |
+| lint | clean, 0 findings |
+| door | `scripts/model_import.sh ... --kind 1`, same as the longsword and the chest |
+| item that wears it | `arm_leather_legs` (Leather Legguards, level 3, **sold by `vendor_smithy_iron`**) |
+
+**The shape** is a leather fauld of stitched lames, not two trouser legs: a hip
+band with two brass rims, a buckle and tongue at the front, two front lames
+with four brass studs, two side panels, a back panel, two straps over the
+lames, a rivet on the RIGHT and the stitched seam with three thread bars on the
+LEFT. That is the chest's language one slot down, and it is the shape the canon
+`gear_legs` ("Steel Tassets", 0.383 x 0.417 x 0.315 m) already established.
+
+**The fit law did not move.** Origin at the attach point inside the hip band,
+`attach_bone = "hips"`, `gear_fit = GIRTH`, `gear_region = "hip"` -- the canon
+`gear_legs` law, restated in the source header rather than invented. The item
+record was already authored that way; only `gear_model_id` changed.
+
+**Two lint lessons worth carrying into the plate round**, both caught by the
+evaluator on the first two cuts:
+
+- **A bevel pulls a face IN, so a part that butts against it interpenetrates.**
+  The seam ridge was beveled at 3 mm and the thread bars, placed flush with the
+  unbeveled plane, crossed into it (3 x `PART_INTERSECTION`). A thin detail
+  strip stays unbeveled -- that is also what the chest does.
+- **Thread bars sit OUTSIDE the ridge, not inside it.** My first placement put
+  the bars in the ridge's own x span (`-0.212..-0.206` against a ridge at
+  `-0.212..-0.200`), which is a volume overlap, not a seam. A stitch bar starts
+  where the ridge ENDS and runs outward.
+
+Both are the same class of mistake: a butt joint is a *face* meeting a *face*,
+so every offset has to be computed from the face the part actually touches.

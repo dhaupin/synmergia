@@ -100,7 +100,7 @@ a second deep edge, alongside `nodes.choices.action_data.quest_id`.
   DialogueData docs add 35 lines over round 23's 131,163 and the merged cairn
   heads add 10).
 - `npm run test:codex-graph`: 18/18 PASS. Totals updated: 62 families, 1795
-  records after merging cairn's new gear model (1795 before that merge),
+  records after merging cairn's two new gear models (1795 before those merges),
   8183 edges, 100 orphans/leaves; family-count hash updated.
 - `npm run verify:codex`: 19/19 PASS.
 - `npm run check:data`: PASS (mirror current; leaf manifest 100/100).

@@ -274,7 +274,7 @@ test('graph report totals and family counts match the generated declaration', ()
   const decl = loadDeclaration(DECLARATION);
   assert.deepEqual(report.totals, {
     families: 62,
-    records: 1796,
+    records: 1797,
     edges: 8183,
     orphans: 100,
     checkFirst: 0,
@@ -297,7 +297,7 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    '19d13e70b224923a0c324576f3760e0aee737b487ad37937024707bf98b35637',
+    '1ec3bea68ead6b80a8f2360184ba8436e157e1ef5b75e8b4a256b5c31b277a2c',
   );
 });
 
