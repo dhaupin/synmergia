@@ -1479,6 +1479,7 @@ static func coastline_offset(d: Vector3, world_seed: PackedByteArray) -> float:
 	return out
 
 ## The anchor shield: zero on the authored seats and their dry/water anchors.
+static var _coast_valley_busy: bool = false
 static func _coastline_gate(d: Vector3, world_seed: PackedByteArray = PackedByteArray()) -> float:
 	var gate: float = 1.0
 	var ang_spawn: float = d.angle_to(SPAWN_CENTER)
@@ -1514,11 +1515,15 @@ static func _coastline_gate(d: Vector3, world_seed: PackedByteArray = PackedByte
 	gate *= smoothstep(0.32, 0.40, ang_strait)
 	if gate <= 0.0:
 		return 0.0
-	if world_seed.size() > 0:
+	if world_seed.size() > 0 and not _coast_valley_busy:
 		# T149 stone valley + waterfall: keep the seeded major-drop river's
 		# valley corridor off the coastline layer so its dry banks and cliff
 		# face stay the same landmark (its old mouth was a bay before this).
+		# The reentrancy flag lets a backend/hydrology trace that reads the
+		# coast law while the valley pick is being built skip this guard.
+		_coast_valley_busy = true
 		var vpick: Dictionary = major_river_spec(world_seed)
+		_coast_valley_busy = false
 		if not vpick.is_empty():
 			var vpath: PackedVector3Array = vpick["spec"].path
 			var guard_ang: float = maxf(0.030, Hydro.RIVER_RADIUS_ANG * STONE_VALLEY_REACH_K)
