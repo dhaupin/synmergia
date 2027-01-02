@@ -80,6 +80,22 @@
       "at": "2027-01-02",
       "seq": 10,
       "state": "released"
+    },
+    {
+      "id": "T0G3X0-SYN-N13XZ",
+      "lane": "SYN",
+      "owner": "",
+      "at": "2027-01-02",
+      "seq": 11,
+      "state": "held"
+    },
+    {
+      "id": "T0G3X0-SYN-PQK9R",
+      "lane": "SYN",
+      "owner": "",
+      "at": "2027-01-02",
+      "seq": 12,
+      "state": "held"
     }
   ]
 }

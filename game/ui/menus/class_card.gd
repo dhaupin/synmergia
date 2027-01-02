@@ -65,11 +65,16 @@ func setup(c: CharacterClass, _sp: Species) -> void:
 	# reader never reaches them, so the button must speak them. Read the labels
 	# AFTER they are set: reading role_label first announced the scene's
 	# placeholder for every class.
+	#
+	# "Select" is what this button DOES -- it lights the card and enables Enter
+	# World. The detail used to promise "Creates the character and enters the
+	# world", so a blind player pressed it, heard nothing further and waited for
+	# a world that never came.
 	var UIStyles = preload("res://ui/components/ui_styles.gd")
 	UIStyles.apply_accessibility(
 		select_btn,
 		"Play %s" % c.display_name,
-		"%s. %s. %s. %s. Creates the character and enters the world" % [
+		"%s. %s. %s. %s. Picks this class for Enter World." % [
 			role_label.text, resource_label.text, armor_label.text, skills_label.text,
 		]
 	)

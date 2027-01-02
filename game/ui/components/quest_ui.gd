@@ -455,7 +455,8 @@ func _apply_tracker_accessibility() -> void:
 		var spoken_lines: Array[String] = []
 		for raw in _tracker_lines:
 			spoken_lines.append(strip_markup(str(raw)))
-		detail = "%d objectives: %s %s" % [_tracker_lines.size(),
+		detail = "%d objective%s: %s %s" % [_tracker_lines.size(),
+				"" if _tracker_lines.size() == 1 else "s",
 				"; ".join(spoken_lines), detail]
 	UIStyles.apply_accessibility(panel, "Quest tracker: %s" % title, detail, Control.FOCUS_NONE)
 
