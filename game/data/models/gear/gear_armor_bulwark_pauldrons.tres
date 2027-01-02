@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "gear_armor_bulwark_pauldrons"
+display_name = "Bulwark Anchor Plate"
+kind = 1
+asset_path = "res://data/models/gear/gear_armor_bulwark_pauldrons.glb"
+scale = 1.0
+source_path = "game/data/art/src/gear_armor_bulwark_pauldrons/gear_armor_bulwark_pauldrons.sculta"
+generator = "sculta 0.6.0 (https://www.npmjs.com/package/sculta-3d)"
+license = "MIT"
