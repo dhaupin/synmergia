@@ -1313,19 +1313,51 @@ full titles; `--claim <tag>` writes the owner and moves the row to
 filters to this store's lane, `--limit n` bounds the list, `--json` is for a
 script.
 
-**Four rules, and they are the whole process:**
+**Six rules, and they are the whole process.** Rules 3 and 4 are the ones
+that cost rounds: a board is a cache of a distributed fact, and both failures
+were a lane trusting the cache.
 
 1. **One row at a time.** Claim one row, finish it, close it, then claim the
    next. A lane holding three rows is three half-rounds nobody can merge.
 2. **Claim before work.** `next --claim` first, so the board says who is on
    what before the first edit. A row with no owner is unclaimed work, not work
    in progress.
-3. **Close with the PR link.** `close <KEY> --link '#565'` when the PR is
+3. **Look for the other lane before you claim.** A row can read `todo` on cairn
+   while a lane already has it in flight -- the board only learns about a claim
+   when that claim is PUSHED, and a lane that picked the row from the same
+   `todo` a minute earlier has not pushed yet. So the row is not the only
+   signal, and the other two are cheap:
+
+   ```bash
+   sh scripts/task_claim.sh check <KEY>    # open PR titles/branches/bodies + remote branches
+   ```
+
+   It greps every open PR (title, head branch, body) and every remote branch for
+   the key, and exits 1 with what it found. **Skip the row if anything answers**
+   -- then take the next one. This is not hypothetical: `T172-SYN-G1C90` was
+   taken by the Security lane (#560) and `T0G2M0-SYN-NV43D` by Experiences
+   (#555) while this lane read both as `todo`, and a third row
+   (`T173-SYN-K7M2X`) was caught by the check on its first run, by its branch
+   alone. Two of those cost a round each; the third cost nothing.
+4. **A claim only counts once it is PUSHED to cairn.** `creadev-tasks claim`
+   writes a file in your checkout and nothing else: a lane that dies before its
+   first push has claimed nothing, and the board keeps offering the row. Push
+   the claim with the first piece that builds -- and the cheap way is the same
+   script, which does claim + index + gate + commit + push in one call:
+
+   ```bash
+   sh scripts/task_claim.sh claim <KEY> --owner SYN-openhands --branch <slug>
+   ```
+
+   It refuses a key that is already in flight, and it says "the claim is local
+   only" by name if the push fails. Do not claim a row in a branch you do not
+   intend to push within the hour.
+5. **Close with the PR link.** `close <KEY> --link '#565'` when the PR is
    open. The link is a REF, not a URL (`#565`, `dhaupin/appstruct#141`,
    `T052-PAY-EJ2DK`): the CLI refuses a full URL by name. A row that ships
    without its ref is a row nobody can trace back to the change;
    `set <KEY> --link` adds a second one.
-4. **Run the focused gate sets for the touched files before merging.**
+6. **Run the focused gate sets for the touched files before merging.**
    `scripts/test_select.sh` maps a diff to the sets that can see it; run those
    (JOBS=2, one set at a time), plus any gate the change could move. The full
    sweep is CI's job, not a lane's.
