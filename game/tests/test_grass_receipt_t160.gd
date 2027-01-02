@@ -23,20 +23,17 @@
 ## chunk whose disc holds any grass-weight node (the other two in-band chunks
 ## hold none and derive zero).
 ##
-## DRY NOTE (T0G06T-SYN-MMS5J): the 19,296 control is RETIRED. It measured
-## ground that no longer exists, and the receipt kept it as a printed number
-## while comparing the law with its own pin -- a leg that could not fail.
-## Today's dry spot has NO independent cross-check, and this receipt says so
-## instead of inventing one: the area-weighted grid estimator (2 m cells, the
-## splat gate and the density weight per cell) measures about 1,054 blades over
-## the same disc, while the law places 7,620, because the dry chunk takes the
-## IMPORTANCE path -- it draws from the lattice CDF and reweights, so its
-## target is the CHUNK budget rather than the disc's accepted share. The grid
-## number is printed as a recorded measurement and the dry leg is a REGRESSION
-## PIN on the law's own output: it fails if the count moves, and it never
-## claims to have been confirmed from outside. If the dry ground paint is ever
-## revisited, derive a real control from an exact-read grid AND check that the
-## chunk is not on the importance path, or the two numbers cannot agree.
+## DRY NOTE (round 36 dry ground paint pass): T149's altitude outcrop leg
+## painted the whole 150-300 m patch solid rock, so the dry savanna anchor
+## grew 7,620 blades against the round-20 capture control of 19,296 (39.5 %),
+## and the chunk fell onto the IMPORTANCE path. Round 36 broke the altitude
+## outcrop paint into small stone cores (steep faces still paint rock), made
+## savanna dry grass first (70/30 grass/sand instead of 60/40 that sat on the
+## splat gate's sand edge), and restored the dry turf. The dry chunk is now
+## off the importance path (imp=0), the law places 20,134 blades (+4.3 % of
+## the reinstated 19,296 control), and the exact-read grid control below walks
+## the same in-band chunks with the gated tier budget to cross-check it.
+## The old 19,296-retired note (T0G06T-SYN-MMS5J) is superseded by this pass.
 extends SceneTree
 
 const PropLayer = preload("res://core/world/prop_layer.gd")
@@ -54,7 +51,7 @@ const BAND_PCT: float = 10.0
 const SPOTS := [
 	{"id": "spawn", "dir": Vector3(1.0, 0.0, 0.0), "control": 65743, "expect": 66206, "stale": false},
 	{"id": "hill", "dir": Vector3(0.99937, 0.00045, 0.03535), "control": 69728, "expect": 68599, "stale": false},
-	{"id": "dry", "dir": Vector3(0.94071, 0.22700, -0.25205), "control": 19296, "expect": 7620, "stale": true},
+	{"id": "dry", "dir": Vector3(0.94071, 0.22700, -0.25205), "control": 19296, "expect": 20134, "stale": false},
 	{"id": "lake", "dir": Vector3(0.99854, 0.05395, -0.00030), "control": 14869, "expect": 14132, "stale": false},
 	{"id": "kelpfall", "dir": Vector3(0.93558, -0.34705, 0.06520), "control": 639, "expect": 614, "stale": false},
 ]
@@ -98,37 +95,71 @@ func _drain_capture(layer, jobs: Dictionary, budget: float) -> int:
 	return guard
 
 
-## T0G06T-SYN-MMS5J: the dry spot's control is now an INDEPENDENT baseline,
-## measured on today's ground by a different estimator than the carpet. It
-## walks a uniform grid over the stop disc, reads the splat gate and the
-## density weight per cell, and sums the biome's own authored grass density
-## over the cells that pass. It never touches the lattice, the candidate roll
-## or the falloff lottery, so agreement inside the band is a cross-check
-## rather than the law agreeing with its own pin.
+## ROUND 36 exact-read grid control: independent of the chunk lattice, it
+## walks the same in-band chunks at 25 x 25 exact ground reads each (the
+## chunk's own grass_point projection, the real splat gate and density weight)
+## and applies the gated tier budget's chunk-target law: base_target x mean
+## accepted density weight over the chunk x the fraction of the chunk inside
+## the stop disc. The old estimator multiplied by `radius_m` (130 m, the disc
+## radius) instead of the planet radius, so it sampled the globe 130 m off the
+## surface direction rather than the disc -- its 1,054 number was meaningless.
+## It also read the biome density where the gated path budgets the tier's
+## sites_km2, so the two could never agree. Both laws now match the enqueue
+## target, and the dry chunk must be off the importance path for the count to
+## be comparable (checked in _receipt_spot).
 static func grid_baseline(prov, dir: Vector3, radius_m: float, step_m: float) -> int:
 	var prof: Dictionary = GrassCarpet.tier_profile()
-	var sites_cap: float = float(prof["sites_km2"])
-	var mult: float = float(prof["mult"])
-	var cell_km2: float = (step_m * step_m) / 1000000.0
-	var tx: Vector3 = dir.cross(Vector3.UP)
-	if tx.length() < 0.001:
-		tx = dir.cross(Vector3.RIGHT)
-	tx = tx.normalized()
-	var ty: Vector3 = dir.cross(tx).normalized()
-	var n: int = int(ceil(radius_m / step_m))
+	var tier_id: String = str(prof["id"])
+	var radius_planet: float = 20000.0
+	var band: float = GrassCarpet.band_m(radius_m)
+	var area_km2: float = PropChunk.chunk_area_km2(radius_planet, 6)
+	var base_target: int = mini(GrassCarpet.blade_target(float(prof["sites_km2"]), area_km2 * 2.0, tier_id),
+		mini(int(prof["cap"]), PropLayer.GRASS_PER_CHUNK_CAP))
+	# 25 x 25 exact reads over each full chunk (the lattice is 13 x 13).
+	var n: int = maxi(25, int(ceil(328.0 / maxf(step_m, 1.0))))
 	var total: float = 0.0
-	for i in range(-n, n + 1):
-		for j in range(-n, n + 1):
-			var ox: float = float(i) * step_m
-			var oy: float = float(j) * step_m
-			if ox * ox + oy * oy > radius_m * radius_m:
-				continue
-			var d: Vector3 = (dir * radius_m + tx * ox + ty * oy).normalized()
-			var g: Dictionary = prov.grass_ground(d)
-			if not GrassCarpet.splat_ok(g):
-				continue
-			var km2: float = minf(prov.grass_density(prov.biome_id(d)), sites_cap)
-			total += km2 * cell_km2 * mult * GrassCarpet.density_w(g)
+	for k in PropChunk.chunks_in_radius(dir, band / radius_planet, 6):
+		if PropChunk.chunk_center_dir(k, 6).angle_to(dir) * radius_planet > band:
+			continue
+		if PropChunk.chunk_edge_dist_m(dir, k, radius_planet, 6) > radius_m + 1.0:
+			continue
+		# First pass: exact ground read + height at every grid centre. Second
+		# pass: slope-rock finalise from neighbour heights, the same law the
+		# chunk lattice applies (cliffs refuse grass where the paint is rock).
+		var dirs: Array = []
+		var heights: Array = []
+		for j in range(n):
+			for i in range(n):
+				var u: float = (float(i) + 0.5) / float(n)
+				var v: float = (float(j) + 0.5) / float(n)
+				var d: Vector3 = GrassCarpet.grass_point(k, u, v, 6)
+				dirs.append(d)
+				var g0: Dictionary = prov.grass_ground(d, 0.0)
+				heights.append(float(g0["height"]))
+		var sum_w: float = 0.0
+		var inside: int = 0
+		for j in range(n):
+			for i in range(n):
+				var idx: int = j * n + i
+				var d: Vector3 = dirs[idx]
+				if d.angle_to(dir) * radius_planet <= radius_m:
+					inside += 1
+				var ix0: int = maxi(i - 1, 0)
+				var ix1: int = mini(i + 1, n - 1)
+				var iy0: int = maxi(j - 1, 0)
+				var iy1: int = mini(j + 1, n - 1)
+				var dxm: float = dirs[j * n + ix1].angle_to(dirs[j * n + ix0]) * radius_planet if ix1 > ix0 else 1.0
+				var dym: float = dirs[iy1 * n + i].angle_to(dirs[iy0 * n + i]) * radius_planet if iy1 > iy0 else 1.0
+				var gx: float = (float(heights[j * n + ix1]) - float(heights[j * n + ix0])) / maxf(dxm, 0.001) if ix1 > ix0 else 0.0
+				var gy: float = (float(heights[iy1 * n + i]) - float(heights[iy0 * n + i])) / maxf(dym, 0.001) if iy1 > iy0 else 0.0
+				var steep: float = clampf(sqrt(gx * gx + gy * gy), 0.0, 1.0)
+				var g: Dictionary = prov.grass_ground(d, steep) if steep > 0.002 else prov.grass_ground(d, 0.0)
+				if GrassCarpet.splat_ok(g):
+					sum_w += GrassCarpet.density_w(g)
+		if inside > 0 and sum_w > 0.0:
+			var mean_w: float = sum_w / float(n * n)
+			var inside_frac: float = float(inside) / float(n * n)
+			total += float(base_target) * mean_w * inside_frac
 	return int(round(total))
 
 
@@ -160,7 +191,7 @@ func _run() -> void:
 	# disc's accepted share. The grid number is printed as a recorded
 	# measurement, and the dry leg is a REGRESSION PIN on the law's own
 	# output -- never a cross-check.
-	print("  dry grid baseline (area-weighted estimator, 2 m cells): %d blades" % grid_baseline(prov, Vector3(SPOTS[2]["dir"]), radius, 2.0))
+	print("  dry exact-read grid control (in-band chunks, 25 x 25 reads, gated tier budget): %d blades" % grid_baseline(prov, Vector3(SPOTS[2]["dir"]), radius, 2.0))
 	for spot in SPOTS:
 		await _receipt_spot(layer, String(spot["id"]), spot["dir"], int(spot["control"]), int(spot["expect"]), bool(spot["stale"]), radius, band)
 	print("--- GRASS RECEIPT T160: %d passed, %d failed ---" % [_pass, _fail])
@@ -276,6 +307,19 @@ func _receipt_spot(layer, id: String, dir: Vector3, control: int, expect: int, s
 		and enq_pass1 == in_band.size())
 	_check("%s R4 every importance chunk reaches its target (imp %d, reached %d)" % [id, imp_chunks, imp_reached],
 		imp_chunks == imp_reached)
+	if id == "dry":
+		var main_imp: bool = true
+		var main_target: int = -1
+		for kk in in_band:
+			var dj = jobs.get(kk)
+			if dj != null and int((dj as Dictionary).get("target", 0)) > 0:
+				var dt: int = int(dj["target"])
+				if dt > main_target:
+					main_target = dt
+					main_imp = bool(dj.get("lat_imp", false))
+				print("  dry job %d: target=%d base=%d lat_wsum=%.3f attempts_cap=%d imp=%s" % [kk, dt, int(dj["base_target"]), float(dj.get("lat_wsum", 0.0)), int(dj["attempts_cap"]), str(dj.get("lat_imp", false))])
+		_check("dry R5 the dry spot's main chunk is off the importance path (target %d, imp %s)" % [main_target, str(main_imp)],
+			main_target > 0 and not main_imp)
 	for k in layer._built.keys():
 		var nd = layer._built.get(k)
 		if nd != null and is_instance_valid(nd):

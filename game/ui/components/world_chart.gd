@@ -13,9 +13,11 @@
 ## stale chart can never be served for a changed world: it simply is
 ## not found and the cache/bake path runs.
 ##
-## One law, one owner: `TerrainGen.terrain_height` + `TerrainGen.map_color`
-## paint every pixel here, and the minimap radar and the globe fold all
-## read this same image. No second palette exists.
+## One law, one owner: `TerrainGen.land_map_color` paints every pixel here
+## (water/shore depth bands from `map_color`, then the climate biome palette
+## and the real ridge/valley snow law), so the chart shows the ground the
+## player actually sees instead of a height-band snow oval. The minimap radar
+## and the globe fold all read this same image. No second palette exists.
 extends RefCounted
 
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
@@ -39,6 +41,12 @@ const ROWS_PER_CHUNK: int = 12
 const BAKED_DIR: String = "res://data/maps"
 const CACHE_DIR: String = "user://map_cache"
 const FILE_PREFIX: String = "world_chart_"
+## Chart law revision. The chart pixels moved from the height-band `map_color`
+## palette to `land_map_color` (biome palette + ridge/valley snow) without
+## changing the terrain height seeds, so the chart signature carries its own
+## law tag under the terrain ruleset prefix (the old v7 PNG stays untouched as
+## a historical artifact; the new bake gets a new file name).
+const CHART_LAW_VERSION: String = "terrain_v7_snow1"
 ## Deep ocean: the fill a partial runtime bake starts from, and the colour a
 ## sample of a missing chart answers. One constant, so the two cannot drift.
 const OCEAN_COLOR: Color = Color(0.07, 0.20, 0.30)
@@ -57,7 +65,7 @@ static func seed_tag(seed_bytes: PackedByteArray) -> String:
 ## The chart identity. Everything that changes the pixels is in here:
 ## the ruleset version (terrain law), the resolution, the seed.
 static func signature(seed_bytes: PackedByteArray, size: int = SIZE) -> String:
-	return "%s_%d_%s" % [TerrainGen.RULESET_VERSION, size, seed_tag(seed_bytes)]
+	return "%s_%d_%s" % [CHART_LAW_VERSION, size, seed_tag(seed_bytes)]
 
 
 static func baked_path(sig: String) -> String:
@@ -145,7 +153,7 @@ static func build(tree: SceneTree, seed_bytes: PackedByteArray, size: int = SIZE
 				var lon_r: float = deg_to_rad(lon)
 				# Same convention as Spherical.spherical_to_cartesian.
 				var d := Vector3(cy * cos(lon_r), sy, cy * sin(lon_r))
-				img.set_pixel(px, py, TerrainGen.map_color(TerrainGen.terrain_height(d, seed_bytes), sea))
+				img.set_pixel(px, py, TerrainGen.land_map_color(d, seed_bytes, sea))
 		row = last
 		if on_chunk.is_valid():
 			on_chunk.call(row, size)
