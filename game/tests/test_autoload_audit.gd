@@ -40,10 +40,13 @@ const ALLOWLIST := {
 # T162-SYN-8KHHK added core/admin/ban_authority.gd and the ban-ledger doors
 # to AppFirewall/NetworkManager, and T0G2JW added core/admin/admin_rank.gd,
 # which AdminCommands preloads -- both reach the autoloads at boot. Measured
-# on this branch over the newest cairn: 129,811 lines (129,728 before the
-# named-landmark builders). The margin stays small on purpose: the ceiling
-# exists to catch a UI tree slipping back into boot, not to absorb it.
-const AUTOLOAD_CLOSURE_LINE_CEILING := 129850
+# T172-SYN-G1C90 adds ~35 lines to two autoloads (the moderation chain in
+# AutoResponseService and its four flags in GameConfig) after trimming ~50
+# lines of comment out of the same change first. Measured 129,846 over cairn
+# at f0c540dd -- 129,811 before this round, so the +35 is the whole delta and
+# the ceiling moves by 50, not by the ~85 the untrimmed first cut would have
+# asked for. Trim before raising; the margin stays small.
+const AUTOLOAD_CLOSURE_LINE_CEILING := 129900
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [

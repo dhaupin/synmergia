@@ -42,16 +42,13 @@ const _kv_prefix := "auto_response:"
 ## Track if auto-response is enabled
 var _enabled: bool = false
 
-## Set once, the first time a finding arrives while the service is disabled.
-## A dormant brain used to be invisible: `_on_exploit_detected` returned on its
-## first line and nothing said so, so a month of findings reached no moderator
-## and no log line pointed at the switch.
+## Set once when a finding arrives while disabled: a dormant brain that says
+## nothing is how a month of findings reached no moderator.
 var _warned_disabled: bool = false
 
 ## A punitive action needs two INDEPENDENT confirmations, whatever the config
-## says. The floor is code, not a config value, because a typo in a const must
-## not be able to ban a player on a single false positive -- the shipped
-## `AUTO_BAN_*` flags are false precisely so a ban is a decision, not a default.
+## says -- the floor lives in code so a const typo cannot ban on one false
+## positive.
 const MIN_BAN_CONFIRMATIONS: int = 2
 
 ## RulesEngine instance for policy evaluation
@@ -83,18 +80,10 @@ func _init_rules_engine() -> void:
 	# Stack order: innermost first (PlayerScope) to outermost last (WorldScope)
 	_scope_stack = [player_scope, instance_scope, shard_scope, world_scope]
 
-	# Register rules with their resolution strategies.
-	#
-	# T172-SYN-G1C90: the four RESPONSE rules defaulted to DENY, and nothing
-	# anywhere granted them -- so even with the service switched on, the engine
-	# answered "not allowed" for every finding and no handler ever ran. A rule
-	# that denies by default with no override is a gate nobody can open, the
-	# same dormant-brain defect as the switch itself. They default to ALLOW
-	# because the DECISION lives in the handler (the config plus the
-	# confirmation floor); a shard that wants auto-response off for its players
-	# denies the rule at its own scope (`Scope.flip(rule, PREDICATE_GATED)`),
-	# which `_evaluate_top_wins` honours -- `test_anticheat_escalation` drives
-	# both directions.
+	# The RESPONSE rules default to ALLOW because the decision lives in the
+	# handler (config + confirmation floor); denying by default with no grant is
+	# a gate nobody can open. A shard denies a rule at its own scope instead
+	# (`Scope.flip(rule, PREDICATE_GATED)`, honoured by `_evaluate_top_wins`).
 	_rules_engine.register_rule("spam_response", RulesEngineScript.ALL_WINS_WITH_EFFECT, true)
 	_rules_engine.register_rule("speedhack_response", RulesEngineScript.TOP_WINS, true)
 	_rules_engine.register_rule("teleport_hack_response", RulesEngineScript.TOP_WINS, true)
@@ -124,10 +113,8 @@ func _on_exploit_detected(player_id: String, exploit_type: String, details: Dict
 	if not counts.has(exploit_type):
 		counts[exploit_type] = 0
 	counts[exploit_type] += 1
-	# The counter is the evidence a threshold reads, so it is written through
-	# the same store `_load_state` reads. Unnamed on purpose: `test_durable_stores`
-	# pins this file as an AUTHORITY_UNNAMED row -- a moderation counter a client
-	# can reset never fires, so its home is the server's RAM, not a `user://` file.
+	# Written through the store `_load_state` reads. Unnamed on purpose: this
+	# file is an AUTHORITY_UNNAMED row (a counter a client can reset never fires).
 	_persist_exploit_counts(player_id)
 
 	var count = counts[exploit_type]
@@ -256,9 +243,8 @@ func _handle_item_duplication(player_id: String, count: int, context: Dictionary
 	if count >= ban_at:
 		_auto_ban(player_id, "Item duplication (auto-banned after %d confirmations)" % ban_at, "item_duplication")
 
-## How many confirmations a BAN needs: the configured value, clamped up to the
-## floor. An alert may fire on a single finding (that is what an alert is for);
-## a ban may not, so a config that asks for one is refused by name.
+## The configured count, clamped up to the floor. An alert may fire on one
+## finding; a ban may not, so a config that asks for one is refused by name.
 func _ban_confirmations(configured: int, exploit_type: String) -> int:
 	if configured < MIN_BAN_CONFIRMATIONS:
 		GameLog.warn("AutoResponse: %s asked to ban after %d confirmation(s); the floor is %d, so a ban needs %d" % [
