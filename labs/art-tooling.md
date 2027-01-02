@@ -133,6 +133,32 @@ No API key for any third-party image service is set in the workspace env.
   `lint.clean: true`. `npx -y sculta-3d` (the WASM package, also v0.6.0)
   works beside it, so the recipe below runs unchanged. `cargo` is still not
   installed: nothing here needs it.
+- **Six bodies from one generator (2027-01-01, T0G2N3-SYN-FR5VD).** The six
+  gliders used to ship ONE plan scaled to each record's span. The authoring lane
+  is `scripts/gen_glider_bodies.py`: each wing's PLAN is data in `PLANS`
+  (span, chord, the half-plan polygon, and its own feature -- dorsal blades, torn
+  ribs, a gull elbow, a forked tail, a lattice), and the script emits
+  `game/data/art/src/<id>/<id>.sculta`, evals it, and can `--measure` (span/lift
+  from the shipped GLB), `--check` (six distinct plans) and `--sheet` (a
+  labelled iso+plan receipt). Five laws it cost to learn:
+  1. **A member that only TOUCHES `x = 0` makes `mirror(x)` a shifted-tool
+     boolean** (`SCULTA_BOOLEAN_APPROXIMATE ... displacement 4.35 m`, refused).
+     Start every centreline member 8 cm ACROSS the axis: an overlap unions
+     cleanly, a tangency does not.
+  2. **A grazing union is a non-manifold refusal** (`19 bad edges` where a torn
+     panel's corner met a rib's end cap). Stop the panel 3 % inside the tube.
+  3. **A coplanar overlap fails the same way one dimension down** -- two panels
+     sharing a rib line at the same z are one non-manifold sheet. Inset 2 cm.
+  4. **Bare members that cross each other cannot be one union.** The reclaimer's
+     ribs cross at the keel and cross their own panels (`109 bad edges`), so it
+     ships as two parts, `ribs` and `salvage` -- which is what it physically is.
+  5. **A GLB part is a NODE with its own translation** (frame at y 0.51, wing at
+     y 0.60, harness at z -0.16). Reading the vertex buffers without walking the
+     node transforms reports every wing as "lift 0.510 m" (the harness's own
+     height); walk `nodes[].translation/scale/rotation` first.
+  A wing's identity is its PLAN: put the tear, the fork, the spine and the
+  elbow where the TOP view shows them, because the icon is that projection
+  (`gen_glider_icons.py`) and a detail hidden at the keel reads as a slab.
 - **Command cheat sheet:**
   - `sculta spec` -- ~485-token language reference
   - `sculta eval --strict --critique --out out.glb script.sculta` --
@@ -203,7 +229,7 @@ No API key for any third-party image service is set in the workspace env.
   ground reads clearly beside the hero with the HUD on.
 - **Next:** build the next prop the same way (a second sculta prop, or a
   Blender-built model once a background Blender session works); terrain look
-  work now starts from `skills/terrain/SKILL.md` and `skills/biome/SKILL.md`.
+  work now starts from `.agents/skills/terrain/SKILL.md` and `.agents/skills/biome/SKILL.md`.
   The waystone could later carry the Waystone Ledger recall law
   (`labs/prd-monetization.md` sec 20, not built).
 - **Second wave (2026-12-24):** eleven furnishing props built the same way:

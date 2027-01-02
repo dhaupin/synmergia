@@ -208,7 +208,7 @@ def draw_mark(layer: Image.Image, kind: str, centre: tuple[float, float], size: 
 
 
 # --------------------------------------------------------------------- compose
-def compose(rec: dict) -> tuple[Image.Image, dict]:
+def compose(rec: dict, mark_on: bool = False) -> tuple[Image.Image, dict]:
     tris = triangles(ROOT / rec["model"].replace("res://", "game/"))
     mask, extent = plan_mask(tris)
 
@@ -235,13 +235,17 @@ def compose(rec: dict) -> tuple[Image.Image, dict]:
     ring = Image.fromarray(np.where((np.array(grown) > 0) & (np.array(mask) == 0), 255, 0).astype("u1"), "L")
     art.paste(Image.new("RGBA", (WORK, WORK), INK + (255,)), (0, 0), ring)
 
-    # The wing's own mark, centred on the plan it belongs to.
+    # The MARK was the identity carrier while all six bodies shared one plan.
+    # They do not any more (six silhouettes, six aspects -- test_glider_equip
+    # leg A), so the plan is the identity and the emblem only covers it. It is
+    # opt-in now (`--mark`), kept for a future family whose bodies are alike.
     box = mask.getbbox() or (0, 0, WORK, WORK)
-    centre = ((box[0] + box[2]) / 2.0, (box[1] + box[3]) / 2.0)
-    mark = Image.new("RGBA", (WORK, WORK), (0, 0, 0, 0))
-    draw_mark(mark, rec["mark"], centre,
-              max((box[3] - box[1]) * 0.98, (box[2] - box[0]) * 0.34))
-    art = Image.alpha_composite(art, mark)
+    if mark_on:
+        centre = ((box[0] + box[2]) / 2.0, (box[1] + box[3]) / 2.0)
+        mark = Image.new("RGBA", (WORK, WORK), (0, 0, 0, 0))
+        draw_mark(mark, rec["mark"], centre,
+                  max((box[3] - box[1]) * 0.98, (box[2] - box[0]) * 0.34))
+        art = Image.alpha_composite(art, mark)
 
     art = art.crop(box)
     stats = {
@@ -273,7 +277,7 @@ def colours(im: Image.Image) -> int:
 
 # ----------------------------------------------------------------------- sheet
 def sheet(rows: list[dict], out: Path, tile: int = 192) -> Path:
-    """The receipt: every icon at 2x with its name, span and mark."""
+    """The receipt: every icon at 2x with its name, span and plan."""
     pad, label, strip = 18, 34, 76
     cols = 3
     rows_n = (len(rows) + cols - 1) // cols
@@ -310,12 +314,14 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description="Mint one icon per glider record.")
     ap.add_argument("--only", nargs="+", default=None, help="record ids to mint")
     ap.add_argument("--sheet", default=None, help="write a labelled receipt sheet PNG")
+    ap.add_argument("--mark", action="store_true",
+                    help="stamp each wing's emblem over its plan (the six bodies differ now)")
     args = ap.parse_args(argv)
 
     ICON_DIR.mkdir(parents=True, exist_ok=True)
     rows: list[dict] = []
     for rec in records(args.only):
-        art, stats = compose(rec)
+        art, stats = compose(rec, mark_on=args.mark)
         icon = to_icon(art)
         name = rec["id"].replace("glider_", "") + ".png"
         icon.save(ICON_DIR / name, "PNG", optimize=True)

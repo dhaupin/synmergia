@@ -90,6 +90,12 @@ func _init() -> void:
 	for rel in closure:
 		closure_lines += int(closure[rel])
 	_ok("autoload preload closure measured", str(closure.size()) + " files, " + str(closure_lines) + " lines")
+	# The receipt a ceiling needs: the heaviest files in the closure, so a raise
+	# names where the lines came from instead of absorbing a UI tree silently.
+	var ranked := closure.keys()
+	ranked.sort_custom(func(a, b): return int(closure[a]) > int(closure[b]))
+	for i in range(min(10, ranked.size())):
+		print("   closure %6d  %s" % [int(closure[ranked[i]]), ranked[i]])
 	if closure.size() < 200:
 		_fail("autoload preload closure looks truncated", str(closure.size()) + " files")
 	if closure_lines <= AUTOLOAD_CLOSURE_LINE_CEILING:
