@@ -52,8 +52,18 @@ so, in the log, with the number.
 * The gate caught the round's own bug: the count/bytes prune sorted candidates
   NEWEST-first and deleted `game.log.1` before `game.log.5`. Fixed, and the leg
   that found it stays.
-* `[net]` **60 passed, 0 failed**; smoke **28 of 29**, the one failure being
-  `test_autoload_audit`'s boot budget, re-cut 131,846 -> 131,995 and re-run by
-  name (**13 passed, 0 failed**). `--lint-sets` OK (the receipt probe is pinned
+* `[net]` **60 passed, 0 failed**; smoke **29 passed, 0 failed** on the rebased
+  head. Two reds caught and FIXED (never re-run):
+  `test_autoload_audit`'s boot budget re-cut 131,846 -> 131,995 (unchanged by
+  the rebase: 315 files, 131,995 lines), and `test_vacuous_guard` -- which the
+  DISPATCHED CI run found first -- because the receipt probe printed numbers
+  with no verdict; it now prints `verdict=PASS/FAIL` per stage and exits
+  non-zero when the books or the budget do not hold.
+* `--lint-sets` OK, 950 runnable tests (the receipt probe is pinned
   `[untriaged]` with its reason).
 * Receipt: `probe_log_flood_receipt` (one line per stage, never per line).
+* Rebased onto `31f87668` (cairn moved while this branch was in review). The
+  only conflicts were generated board files (`SYN.md`, `README.md`, the day
+  index), resolved by taking cairn's copy and REGENERATING
+  (`creadev-tasks fmt` + `index`), never by hand-merging;
+  `scripts/tasks_gate.sh` passes on the result.

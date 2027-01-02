@@ -97,6 +97,27 @@ missing instead of just having holes.
 | prune disabled (`return 0`) | 2 legs red (`age: the stale file went`, `age: the prune is counted`) |
 | queue ceiling disabled (`if false`) | 6 legs red (`pending is capped -- 100`, `84 of 100 refused -- 0`, ...) |
 
+### The gates on the rebased head
+
+`cairn` moved to `31f87668` while this branch was in review, and the rebase
+conflicted only in generated board files (`labs/tasks/SYN.md`,
+`labs/tasks/README.md`, the day index) -- resolved by taking cairn's copy and
+REGENERATING (`creadev-tasks fmt` + `index`), never by hand-merging.
+
+On that head: smoke **29 passed, 0 failed**, `[net]` **60 passed, 0 failed**,
+`--lint-sets` OK (950 runnable tests), and the boot budget unchanged at 315
+files / 131,995 lines.
+
+Two reds shaped the round, both fixed rather than re-run:
+
+* `test_autoload_audit` refused the +149-line boot closure until the pin carried
+  its reason (the sink is outside the closure; the schema is inside).
+* `test_vacuous_guard` -- found first by the DISPATCHED CI run, because an
+  agent-opened PR raises no `pull_request` workflow run -- refused the receipt
+  probe for printing numbers with no verdict. Each stage now asserts the books
+  balance, the directory stayed inside its budget and the stage exercised its
+  law, prints `verdict=PASS/FAIL`, and exits non-zero otherwise.
+
 ### The gate caught a real bug, in this round
 
 The first `budget:` leg failed: `sort_custom` ordered the prune candidates
