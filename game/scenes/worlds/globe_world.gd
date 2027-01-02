@@ -1777,7 +1777,7 @@ func _process(_delta: float) -> void:
 	_push_sea_sun()
 	if _env == null:
 		return
-	SkyLaw.apply(_env, phase)
+	SkyLaw.apply(_env, phase, _sky_up_dir())
 	_push_sky_moon(phase)
 	_push_trail_fill(phase)
 	_push_night_lamp(phase)
@@ -1815,6 +1815,23 @@ func _tick_readable_seat_arrivals(delta: float) -> void:
 ## Feed the live moon into the sky's glow (SkyLaw.apply_moon): the disc's
 ## direction and lit fraction paint a silver-blue halo on the moon's half of
 ## the night sky. No moon node (or no moon data yet) drops the glow to zero.
+## The viewer's planet-local up in WORLD space (the floating-origin-rebased
+## planet centre to the live body; the camera is the fallback). The sky dome
+## rotates its horizon to this frame so eye-level views on the sphere keep a
+## level horizon instead of a vertical haze wedge.
+func _sky_up_dir() -> Vector3:
+	if player != null and is_instance_valid(player):
+		var p: Vector3 = player.global_position - planet_center
+		if p.length_squared() > 0.000001:
+			return p.normalized()
+	var cam: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
+	if cam != null:
+		var c: Vector3 = cam.global_position - planet_center
+		if c.length_squared() > 0.000001:
+			return c.normalized()
+	return Vector3.ZERO
+
+
 func _push_sky_moon(phase: float) -> void:
 	if _env == null:
 		return

@@ -1193,6 +1193,21 @@ cross-shard handoff law (#548, a base red that blocked every open PR), then
 small on purpose; a screen tree slipping into boot costs thousands of lines,
 not tens.
 
+**The ceiling is a BUDGET, and it is not the lesson.** Measured on 2027-01-02:
+the constant moved **16 times in five days** (129,000 -> 131,170) and **9 of the
+last 40 PRs into cairn carried a re-pin (22.5%)**, typically for ~50 lines,
+because it is one shared scalar compared against each branch's own measurement
+-- so two closure-growing PRs always conflict on that line, and the value ended
+one day at whatever the last rebase wrote (it went DOWN once, 131,159 ->
+131,110). The growth behind it is diffuse: the largest file in the closure is
+3.8% of it and the top three are 6.3%, so **splitting files would not stop the
+pin moving** (T0G354-SYN-271XY, `labs/tasks/log/2027-01-02/T0G354-SYN-271XY.md`).
+What the round DID do: the failure now prints the measured value, the delta and
+the exact line to write (`RE-PIN: const AUTOLOAD_CLOSURE_LINE_CEILING := N`),
+and a pass that sits more than 1,000 lines above the tree prints a note to lower
+it. The rule is still `AUTOLOAD_CLOSURE_BANNED` (a UI screen may never enter the
+closure); a re-cut is normal bookkeeping, not a design decision.
+
 Corollary, and the reason #548 was needed at all: **a merged round that leaves
 a gate red leaves it red for every PR behind it.** `cairn` was failing
 `test_autoload_audit` and `[stale-index]` at the same time, and each looked like
@@ -2396,8 +2411,12 @@ set that grows fans out instead of becoming the critical path. An unclassified
 path under `game/` selects `all` on purpose -- guessing narrow on code nobody
 filed is how a regression ships untested. The heavy tier (the mesh soak, the
 full wasm export, `[all-heavy]`) lives in `ci-nightly.yml` on a schedule and
-`workflow_dispatch`; a PR runs the soak or the export only when its diff
-touches what they cover.
+`workflow_dispatch`. The soak is owed where it protects a promote -- mode
+`full` (a push to main, a PR into main, the `full-ci` label) -- or on a
+dispatch that asks for it by name (`soak: on`); an ordinary PR never pays it.
+It used to key off the diff touching a mesh path, and because the groups and
+the soak run in parallel that made the soak the WHOLE wall of exactly the PRs
+that owed one (292 s against a 202 s slowest group, T0G34J-SYN-CN0NP).
 
 **Two tiers: a push pays the fast sets, a promote pays the matrix.**
 `scripts/testtiers.conf` is the ONE place that says which set is which, and

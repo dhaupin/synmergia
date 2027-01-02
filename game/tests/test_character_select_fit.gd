@@ -118,6 +118,33 @@ func _run() -> void:
 		# A CHOSEN class reads in TWO lines: the identity, then what the choice
 		# unlocks. The band grew to hold both, so a second line that clips is a
 		# defect one line could never show.
+
+		# PROVE THE CUT ON A LONG DESCRIPTION. The authored sentences are short enough
+		# that a two-row strip never has to cut one, so the law is graded on a sentence
+		# that must be cut: a whole-word prefix plus the ellipsis, in the label's TEXT.
+		# No await: the deferred fit pass would re-dress the card at the strip's own
+		# width, and this leg is about what the dress wrote, not about the next frame.
+		if not cards.is_empty():
+			var probe_card: Control = cards[0] as Control
+			var probe_desc: Label = probe_card.get_node_or_null("Margin/VBox/Desc") as Label
+			if probe_desc != null:
+				var long_sentence := "Masters of melee combat who hold the line, spend their own blood to keep an ally standing, and turn a broken formation into a wall of iron and will."
+				probe_desc.set_meta("full_text", long_sentence)
+				screen._dress_card(probe_card, 200.0, true)
+				var shown: String = probe_desc.text
+				_check(shown != long_sentence and shown.length() < long_sentence.length(),
+					"a long description is cut to the compact card (%d of %d chars)" % [shown.length(), long_sentence.length()])
+				_check(shown.ends_with("..."), "the cut wears an ellipsis ('%s')" % shown)
+				var stem := shown.trim_suffix("...")
+				_check(long_sentence.begins_with(stem) and long_sentence.substr(stem.length(), 1) == " ",
+					"the cut lands on a word boundary, not inside one ('%s')" % shown)
+				var probe_font: Font = probe_desc.get_theme_font("font")
+				var probe_fs: int = probe_desc.get_theme_font_size("font_size")
+				var probe_w: float = screen._desc_width(probe_card, 200.0)
+				var drawn_h: float = probe_font.get_multiline_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, probe_w, probe_fs).y if probe_font != null else 0.0
+				var budget: float = probe_font.get_height(probe_fs) * float(screen.STRIP_COMPACT_DESC_LINES) + 1.0 if probe_font != null else 0.0
+				_check(drawn_h <= budget, "the cut fits the card's own lines (%.1f of %.1f)" % [drawn_h, budget])
+				_check(probe_desc.max_lines_visible <= 0, "nothing is hidden behind a line cap")
 		if summary != null and not cards.is_empty():
 			var pick_id := ""
 			for card in cards:
@@ -218,6 +245,7 @@ const MIN_CARD_TOP_VEIL := 0.8
 func _assert_card_legibility(cards: Array, label: String) -> void:
 	var thin: Array = []
 	var mid_word: Array = []
+	var capped: Array = []
 	for card in cards:
 		if card == null or not is_instance_valid(card):
 			continue
@@ -228,15 +256,26 @@ func _assert_card_legibility(cards: Array, label: String) -> void:
 				thin.append("%s=%.2f" % [String(card.name), veil])
 		var desc: Label = (card as Node).get_node_or_null("Margin/VBox/Desc") as Label
 		if desc != null:
-			# A natural card shows the whole sentence; a compact one ellipsises.
-			# The only forbidden state is a LETTER cut, which reads as a broken label.
-			if desc.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS:
-				mid_word.append(String(card.name))
+			# THE CUT IS TEXT, NOT A HIDDEN TAIL. A compact card spends its own lines
+			# and appends the ellipsis itself, so the label holds exactly what a reader
+			# sees. `max_lines_visible` hiding the rest cannot be graded from outside,
+			# and the round-119 frame was the only witness that it cut "slowin..."
+			# mid-word.
+			if desc.max_lines_visible > 0:
+				capped.append(String(card.name))
+			var full := str(desc.get_meta("full_text", desc.text))
+			if desc.text != full:
+				var stem := desc.text.trim_suffix("...")
+				if not desc.text.ends_with("..."):
+					mid_word.append("%s (no ellipsis: '%s')" % [String(card.name), desc.text])
+				elif not full.begins_with(stem) or (full.length() > stem.length() and full.substr(stem.length(), 1) != " "):
+					mid_word.append("%s ('%s')" % [String(card.name), desc.text])
 	_check(thin.is_empty(), "every class card scrims its portrait enough to read (%s)%s"
-			% [label, "" if thin.is_empty() else ": " + ", ".join(thin)])
+		% [label, "" if thin.is_empty() else ": " + ", ".join(thin)])
 	_check(mid_word.is_empty(), "no class description is cut inside a word (%s)%s"
-			% [label, "" if mid_word.is_empty() else ": " + ", ".join(mid_word)])
-
+		% [label, "" if mid_word.is_empty() else ": " + ", ".join(mid_word)])
+	_check(capped.is_empty(), "no class description hides its tail behind a line cap (%s)%s"
+		% [label, "" if capped.is_empty() else ": " + ", ".join(capped)])
 
 func _report_cards(cards: Array, label: String) -> void:
 	for card in cards:

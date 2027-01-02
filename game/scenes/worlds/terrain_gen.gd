@@ -2091,12 +2091,18 @@ static func snow_cover(d: Vector3, temperature: float) -> float:
 	if d.normalized().angle_to(SPAWN_CENTER) <= SPAWN_APRON_OUTER_ANG:
 		return 0.0
 	return clampf((SNOWLINE_T + 0.04 - temperature) / 0.08, 0.0, 1.0)
+static func snowline_shift(d: Vector3, world_seed: PackedByteArray) -> float:
+	var dn: Vector3 = d.normalized()
+	var sw: Vector3 = shape_weights(dn, world_seed)
+	var tongue: float = pow(clampf(1.0 - absf(2.0 * _vnoise(dn, _seed_salt(world_seed, "snowline"), 24.0) - 1.0), 0.0, 1.0), 2.0)
+	return -0.100 * smoothstep(0.12, 0.80, sw.x) - 0.045 * smoothstep(0.45, 0.90, tongue) + 0.110 * smoothstep(0.08, 0.55, sw.y) + 0.050 * (_vnoise(dn, _seed_salt(world_seed, "snowline") + 1, 7.0) - 0.5)
 
+static func snow_cover_shaped(d: Vector3, temperature: float, world_seed: PackedByteArray) -> float:
+	return snow_cover(d.normalized(), temperature + snowline_shift(d.normalized(), world_seed))
 
 ## The snow cover at a direction (the temperature read is cached).
 static func snow_cover_at(d: Vector3, world_seed: PackedByteArray) -> float:
-	return snow_cover(d, climate_temperature(d, world_seed))
-
+	return snow_cover_shaped(d, climate_temperature(d, world_seed), world_seed)
 
 ## TEMPERATURE: latitude in [0, 1] heat (1 at the equator, 0 at the
 ## poles, smoothstep), plus altitude lapse, plus seeded noise jitter.
@@ -2643,7 +2649,7 @@ static func vertex_color(d: Vector3, world_seed: PackedByteArray, lift: float, s
 		c = c.darkened(fracture * 0.30)
 	# Snowline via temperature: below the freeze band, snow takes over
 	# (spawn apron excepted -- the boot stays dry-green).
-	var snow: float = snow_cover(d, gs.temperature)
+	var snow: float = snow_cover_shaped(d, gs.temperature, world_seed)
 	if snow > 0.0:
 		c = c.lerp(Color(0.88, 0.90, 0.93), snow * 0.85)
 	# Wet dimming below the waterline (the ocean shell paints the water
@@ -2756,8 +2762,8 @@ static func _skin_from(weights: Dictionary) -> Color:
 			BiomeId.TUNDRA:
 				w_grass += w
 			BiomeId.SAVANNA:
-				w_grass += w * 0.6
-				w_sand += w * 0.4
+				w_grass += w * 0.70
+				w_sand += w * 0.30
 			BiomeId.ALPINE, BiomeId.BADLANDS:
 				w_rock += w
 			BiomeId.SWAMP:
@@ -2945,7 +2951,8 @@ static func splat_skin_from(gs: GroundSample, world_seed: PackedByteArray, lift:
 	if alt_h > 1.0 and d.angle_to(SPAWN_CENTER) > SPAWN_APRON_OUTER_ANG:
 		var shp: Vector3 = shape_weights(d, world_seed)
 		if shp.z > 0.001:
-			f_out = clampf(shp.z * maxf(smoothstep(0.26, 0.58, steep), smoothstep(22.0, 70.0, alt_h) * 0.85), 0.0, 1.0)
+			var core: float = smoothstep(0.78, 0.94, _vnoise(d, _seed_salt(world_seed, "terrain_shape") + 19, 1275.0))
+			f_out = clampf(shp.z * maxf(smoothstep(0.26, 0.58, steep), smoothstep(22.0, 70.0, alt_h) * 0.85 * core), 0.0, 1.0)
 			var keep_o: float = 1.0 - f_out * 0.88
 			w_grass *= keep_o
 			w_dirt *= keep_o
@@ -2977,7 +2984,7 @@ static func splat_skin_from(gs: GroundSample, world_seed: PackedByteArray, lift:
 		w_rock = w_rock + (1.0 - w_rock) * st_valley * 0.55
 	var aux: Vector2 = Vector2(0.0, 1.0)
 	# THE SNOWLINE (same law: temperature, spawn apron dry-green).
-	aux.x = snow_cover(d, gs.temperature) * 0.85
+	aux.x = snow_cover_shaped(d, gs.temperature, world_seed) * 0.85
 	# THE DIMMING STACK (post-blend leg), folded into aux.y:
 	var cn: Vector4 = gs.crag
 	if lift < sea - 0.2:
@@ -3568,7 +3575,7 @@ static func land_map_color(d: Vector3, world_seed: PackedByteArray, sea: float) 
 	if gs.height < sea + 1.5:
 		return map_color(gs.height, sea)
 	var c: Color = biome_base_color(gs.biome_id)
-	var snow: float = snow_cover(dn, gs.temperature)
+	var snow: float = snow_cover_shaped(dn, gs.temperature, world_seed)
 	if snow > 0.0:
 		c = c.lerp(Color(0.88, 0.90, 0.93), clampf(snow, 0.0, 1.0) * 0.85)
 	return c

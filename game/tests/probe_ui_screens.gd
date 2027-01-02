@@ -590,6 +590,24 @@ func _run() -> void:
 						summary != null and summary.size.y + 0.5 >= summary.get_minimum_size().y,
 						"band=%.1f needs=%.1f" % [summary.size.y if summary != null else 0.0,
 							summary.get_minimum_size().y if summary != null else 0.0])
+			# THE CUT IS TEXT, NOT AN ENGINE FLAG: a sentence longer than the compact
+			# card's lines must end in an ellipsis at a WORD boundary, in the label
+			# itself, so a reader sees exactly what the leg grades.
+			var probe_cards: Array = node.call("_class_cards")
+			if not probe_cards.is_empty():
+				var pc: Control = probe_cards[0] as Control
+				var pd: Label = pc.get_node_or_null("Margin/VBox/Desc") as Label
+				if pd != null:
+					var long_sentence := "Masters of melee combat who hold the line, spend their own blood to keep an ally standing, and turn a broken formation into a wall of iron and will."
+					pd.set_meta("full_text", long_sentence)
+					node.call("_dress_card", pc, 200.0, true)
+					var shown: String = pd.text
+					var stem: String = shown.trim_suffix("...")
+					_check("02b_class_strip: a long description is cut at a word, with an ellipsis",
+						shown != long_sentence and shown.ends_with("...") and long_sentence.begins_with(stem)
+							and long_sentence.substr(stem.length(), 1) == " ",
+						"shown='%s'" % shown)
+
 		_drop(node)
 		await _wait_frames(2)
 

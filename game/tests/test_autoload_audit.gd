@@ -33,58 +33,30 @@ const ALLOWLIST := {
 # The autoload compile closure (T097): every .gd reachable from an autoload
 # script through preload() or a global class_name reference in code compiles
 # before the first frame. T097 moved UI screens, server-only stores and
-# rare-path scripts to first-use load(), cutting the closure by ~19k lines;
-# this scanner then read 303 files / 118,604 lines (split("\n") counts the
-# trailing newline as one more line per file). The ceiling leaves room for
-# growth but catches a UI tree slipping back in.
-# T162-SYN-8KHHK added core/admin/ban_authority.gd and the ban-ledger doors
-# to AppFirewall/NetworkManager, and T0G2JW added core/admin/admin_rank.gd,
-# which AdminCommands preloads -- both reach the autoloads at boot. Measured
-# on this branch over the newest cairn: 129,811 lines (129,728 before the
-# named-landmark builders). The margin stays small on purpose: the ceiling
-# exists to catch a UI tree slipping back into boot, not to absorb it.
-# T172-SYN-G1C90 raised it by 20, measured at 129,870: the moderation ledger
-# lives in the ALREADY-autoloaded AutoResponseService (a detection must count
-# and alert with the switch off, so `_observe`/`_alert_moderators`/
-# `_confirmations_required` sit in the boot closure), and the four lines in
-# BackendFactory name the store it rides. No new file entered the closure and
-# no UI screen did -- AUTOLOAD_CLOSURE_BANNED is clean.
-# T177-SYN-F7N1Y raised it by 770, measured at 130,638: ParcelTradeService is
-# a NEW autoload (a held trade must be reachable from chat, so the service
-# is boot-registered), and the escrow doors it composes are four thin
-# wrappers on MailService. No UI screen entered the closure.
-# T0G2S8-DATA-HDPCX raised it by 20, measured at 130,658: WorldData is in the
-# boot closure and gained the per-world landmark anchor fields and their two
-# accessors, with no new file and no UI screen -- AUTOLOAD_CLOSURE_BANNED is
-# clean.
-# T179-SYN-J4AN7 raised it to 130,740, measured at 130,734 once rebased onto
-# T0G2S8 (130,678 baseline + 56): AntiCheatService grew the telemetry
-# heartbeat, the seat signal, the periodic pass and one guarded log writer,
-# and DELETED the response-time check with its field. No UI screen entered
-# the closure.
-# T0G2YX-SYN-7KPCZ raised it to 131,100, measured at 131,093 on the rebased
-# tree (+148 over cairn's 130,945): the tick's wire codec
-# (encode/decode_wire_payload and the two byte helpers) lives in
-# NetworkManager, which is an autoload, so it is in the boot closure by
-# construction. No new file and no UI screen entered the closure --
-# AUTOLOAD_CLOSURE_BANNED is clean.
-# T184-SYN-E43R5 raised it to 131,159, measured at 131,159 on this head
-# (+62 over cairn's 131,097): the away-note half of the parcel trade is a
-# REAL feature in two autoloads, not drift. MailService gains `system_note`
-# (a service writes a letter into a mailbox -- the only note that survives a
-# logout, committed with the row set) and ParcelTradeService's ONE `_notify`
-# helper now answers an absent player with that letter instead of dropping
-# the toast on the floor. No new file and no UI screen entered the closure.
-# T0G32C-DATA-1YXAR raised it to 131,170, measured at 131,163 after merging
-# that head: NPCData is in the boot closure and gained the role_title and
-# faction_id fields for the six named quest-seat NPCs (+4 lines). No new file
+# rare-path scripts to first-use load(), cutting the closure by ~19k lines.
+# (split("\n") counts the trailing newline as one more line per file.)
+#
+# TWO legs guard it, and only the first one is the rule:
+#   AUTOLOAD_CLOSURE_BANNED -- a UI screen may never sit in the closure.
+#     Exact, and it is what this test is for.
+#   AUTOLOAD_CLOSURE_LINE_CEILING -- a budget: the closure must not jump by a
+#     tree's worth of lines in one change.
+#
+# Read the ceiling as a BUDGET, never as a target. It is one scalar compared
+# against each branch's own measurement, so a feature that legitimately grows
+# the boot path has to re-cut it: 9 of the last 40 PRs into cairn did, and the
+# constant moved 16 times between 2026-12-28 and 2027-01-02 while the tree
+# itself grew 118,622 -> 131,163 lines. The growth is diffuse (the largest
+# file in the closure is 3.8% of it), so a re-cut is normal and the number is
+# not the lesson. When the budget trips, the failure prints the measured value
+# and the exact line to write; the per-file breakdown of the growth is in
+# labs/tasks/log/2027-01-02/T0G354-SYN-271XY.md.
+# Round 24 raised it to 131,212, measured at 131,205 after merging cairn:
+# DialogueData and DialogService are in the boot closure and gained the
+# quest_states hand-off field and its one resolver (+35 lines including docs
+# over round 23's 131,163), and the merged cairn head adds 7 more. No new file
 # and no UI screen entered the closure -- AUTOLOAD_CLOSURE_BANNED is clean.
-# Round 24 raised it to 131,205, measured at 131,198 on this head (+35 over
-# 131,163): DialogueData and DialogService are in the boot closure and gained
-# the quest_states hand-off field and its one resolver (+35 lines including
-# docs). No new file and no UI screen entered the closure --
-# AUTOLOAD_CLOSURE_BANNED is clean.
-const AUTOLOAD_CLOSURE_LINE_CEILING := 131205
+const AUTOLOAD_CLOSURE_LINE_CEILING := 131212
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [
@@ -141,8 +113,14 @@ func _init() -> void:
 		_fail("autoload preload closure looks truncated", str(closure.size()) + " files")
 	if closure_lines <= AUTOLOAD_CLOSURE_LINE_CEILING:
 		_ok("autoload preload closure under ceiling", str(closure_lines), "<= " + str(AUTOLOAD_CLOSURE_LINE_CEILING))
+		var slack := AUTOLOAD_CLOSURE_LINE_CEILING - closure_lines
+		if slack > 1000:
+			print("   note: the ceiling sits ", slack, " lines above this tree -- lower it to ", closure_lines, " while you are here")
 	else:
-		_fail("autoload preload closure over ceiling", str(closure_lines) + " > " + str(AUTOLOAD_CLOSURE_LINE_CEILING))
+		var over := closure_lines - AUTOLOAD_CLOSURE_LINE_CEILING
+		_fail("autoload preload closure over ceiling", str(closure_lines) + " > " + str(AUTOLOAD_CLOSURE_LINE_CEILING) + " (+" + str(over) + ")")
+		print("   RE-PIN: const AUTOLOAD_CLOSURE_LINE_CEILING := ", closure_lines)
+		print("   write that line in game/tests/test_autoload_audit.gd, then say in the commit where the +", over, " lines came from.")
 	for rel in AUTOLOAD_CLOSURE_BANNED:
 		if closure.has(rel):
 			_fail("UI screen in autoload closure (load it at first use)", str(rel))
