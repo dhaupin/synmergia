@@ -74,6 +74,15 @@ OVERCAP=${OVERCAP:-}
 ## peer to rows near it (metres); DELTA=1 sends only changed rows per peer.
 AOI_RADIUS=${AOI_RADIUS:-0}
 DELTA=${DELTA:-1}
+## ROW_SHAPE=tick (T0G2YX-SYN-7KPCZ) drives the PRODUCTION tick door instead of
+## the broadcast snapshot: rows are the state-tree diff's four slots
+## (`path`, `old_hash`, `new_hash`, `value_bytes`) and each peer gets its own
+## AOI slice through `NetworkManager.send_to_peer`. The host then reports the
+## SAME payloads serialized with the wire codec (`tick_bytes_encoded_avg`) and
+## without it (`tick_bytes_plain_avg`), so one run carries the before/after.
+## VALUE_BYTES is the value blob's size (200 B default, near a real entity row).
+ROW_SHAPE=${ROW_SHAPE:-state}
+VALUE_BYTES=${VALUE_BYTES:-200}
 ## Soak RSS assertion thresholds (T143-SYN-JJCNW): active when SECONDS >=
 ## RSS_MIN_SOAK_S. RSS_MAX_GROWTH_MB bounds the total growth since t=60 s and
 ## the largest single 5 s step; RSS_TAIL_SPAN_MB bounds the span of the tail
@@ -172,12 +181,13 @@ if [ -z "${PORT:-}" ]; then
 	PORT=$(free_port) || refuse "no free UDP port in 18320-18460"
 fi
 HOLD=$((SECONDS_RUN + 90))
-echo "[nmscale] port=$PORT host_addr=$HOST_ADDR cap=$CAP clients=$CLIENTS seconds=$SECONDS_RUN churn=$CHURN overcap=$OVERCAP peers_per_proc=$PEERS_PER_PROC aoi_radius=$AOI_RADIUS delta=$DELTA rss_max_growth_mb=$RSS_MAX_GROWTH_MB rss_tail_span_mb=$RSS_TAIL_SPAN_MB rss_min_soak_s=$RSS_MIN_SOAK_S"
+echo "[nmscale] port=$PORT host_addr=$HOST_ADDR cap=$CAP clients=$CLIENTS seconds=$SECONDS_RUN churn=$CHURN overcap=$OVERCAP peers_per_proc=$PEERS_PER_PROC aoi_radius=$AOI_RADIUS delta=$DELTA row_shape=$ROW_SHAPE value_bytes=$VALUE_BYTES rss_max_growth_mb=$RSS_MAX_GROWTH_MB rss_tail_span_mb=$RSS_TAIL_SPAN_MB rss_min_soak_s=$RSS_MIN_SOAK_S"
 
 "$GODOT_BIN" --headless --path "$GAME_DIR" --script res://tests/support/nm_scale_host.gd \
 	-- --port="$PORT" --clients="$CLIENTS" --hold="$HOLD" \
 	--mem_every_ms="$MEM_EVERY_MS" --settle_ms="$SETTLE_MS" \
 	--aoi_radius="$AOI_RADIUS" --delta="$DELTA" \
+	--row_shape="$ROW_SHAPE" --value_bytes="$VALUE_BYTES" \
 	>"$HOST_LOG" 2>&1 &
 HOST_PID=$!
 wait_line "$HOST_LOG" "$HOST_PID" '^HOST READY ' 400 || refuse "the host never printed HOST READY within 40 s"
@@ -335,6 +345,17 @@ check(num(host, "bytes_per_tick_peak", 0) > 0 and num(host, "bytes_sent", 0) > 0
       "the host queued a positive number of bytes",
       "(bytes_per_tick_peak=%s bytes_sent=%s)" % (
           host.get("bytes_per_tick_peak"), host.get("bytes_sent")))
+if host.get("mode") == "tick":
+    # The metric this mode gates: the SAME payloads serialized with the wire
+    # codec (what goes out) against the bare form (what went out before it).
+    check(num(host, "tick_bytes_encoded_avg", 0) > 0,
+          "the tick door reported encoded bytes per sampled tick",
+          "(tick_bytes_encoded_avg=%s samples=%s)" % (
+              host.get("tick_bytes_encoded_avg"), host.get("tick_samples")))
+    check(0 < num(host, "tick_bytes_encoded_avg", 0) < num(host, "tick_bytes_plain_avg", 0),
+          "the wire codec sends fewer bytes than the plain form on the same payloads",
+          "(encoded %s vs plain %s per sampled tick)" % (
+              host.get("tick_bytes_encoded_avg"), host.get("tick_bytes_plain_avg")))
 if host.get("mode") in ("aoi", "aoi_delta"):
     check(num(host, "bytes_per_tick_peak", 0) < num(host, "full_broadcast_bytes_per_tick", 0),
           "AOI/delta scoping sends fewer bytes per tick than full broadcast",
@@ -408,6 +429,16 @@ print("[nmscale] scope: mode=%s aoi_radius=%s delta=%s bytes_per_tick_peak=%s by
     host.get("mode"), host.get("aoi_radius"), host.get("delta"),
     host.get("bytes_per_tick_peak"), host.get("bytes_per_tick_avg"),
     host.get("full_broadcast_bytes_per_tick")))
+if host.get("mode") == "tick":
+    enc = num(host, "tick_bytes_encoded_avg", 0)
+    plain = num(host, "tick_bytes_plain_avg", 1)
+    print("[nmscale] tick wire: row_shape=%s value_bytes=%s samples=%s encoded_avg=%s plain_avg=%s encoded_max=%s plain_max=%s ratio=%.3f encoded_mb_s=%.2f plain_mb_s=%.2f tick_send_p50_ms=%.2f tick_send_p99_ms=%.2f" % (
+        host.get("row_shape"), host.get("value_bytes"), host.get("tick_samples"),
+        host.get("tick_bytes_encoded_avg"), host.get("tick_bytes_plain_avg"),
+        host.get("tick_bytes_encoded_max"), host.get("tick_bytes_plain_max"),
+        (float(enc) / plain) if plain else 0.0,
+        enc * 20.0 / (1024.0 * 1024.0), plain * 20.0 / (1024.0 * 1024.0),
+        num(host, "tick_send_p50_us") / 1000.0, num(host, "tick_send_p99_us") / 1000.0))
 print("[nmscale] join queue: queued=%s promoted=%s refused_timeout=%s refused_full=%s peak=%s max=%s timeout_ms=%s" % (
     host.get("queue_queued"), host.get("queue_promoted"),
     host.get("queue_refused_timeout"), host.get("queue_refused_full"),
