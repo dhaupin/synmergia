@@ -1,10 +1,12 @@
 # The log treadmill: one file per lane per day
 
-**Status:** proposed (2026-12-31). The writer is `@creadev.org/tasks`, so this
-needs a CLI change, filed as
-[dhaupin/appstruct#138](https://github.com/dhaupin/appstruct/issues/138) -- see
-"What the CLI needs" below. Until it lands, "Until it lands" is the working
-rule.
+**Status:** SHIPPED repo-side (2027-01-01, T0G2R6-SYN-0FEVS) as the
+design below with the file keyed by the ROUND instead of the lane -- every task
+key in this repo is lane `SYN`, so a per-lane file would put every round back in
+one file. `scripts/tasks_log.py` owns the append, the split and the day index,
+and `scripts/tasks_gate.sh` regenerates the indexes. The CLI-side pieces
+(`log --lane`, `index --logs`, the lane-file header's log path) stay filed as
+[dhaupin/appstruct#138](https://github.com/dhaupin/appstruct/issues/138).
 
 **Task key:** `T166-SYN-9WZCJ`.
 
@@ -98,15 +100,29 @@ Filed on appstruct. Four pieces, in order of need:
    the index. Existing day files are append-only history and are NOT rewritten;
    a date is split once, by hand, when someone wants it.
 
-## Until it lands
+## What shipped, and what is left
 
-- Resolve a log conflict as a **union of both sides**, then
-  `creadev-tasks fmt labs/tasks`. Never rewrite text that is already there: the
-  union resolution is only safe because the file is append-only.
-- Land the round's log append in the round's **last** PR where practical, so at
-  most one PR per lane carries the log hunk at a time.
-- Expect one conflict per merge and budget for it. The conflict is not a
-  mistake; it is the file layout.
+The layout is in the tree and the conversion is done:
+
+```
+labs/tasks/log/<date>.md          <- GENERATED index (do not edit)
+labs/tasks/log/<date>/<round>.md  <- one round, written once
+```
+
+- `scripts/tasks_log.py append --key K --title T` writes the round file (body on
+  stdin) and regenerates the day index in the same write.
+- `scripts/tasks_log.py index --all [--check]` regenerates (or verifies) every
+  day index; `scripts/tasks_gate.sh` runs it, so a stale index is repaired with
+  a warning instead of blocking a merge.
+- `scripts/tasks_log.py split --date D` is the one-shot conversion: 41 dated
+  files became 573 round files with every heading and body line verified
+  present.
+- The old "resolve a union, then `fmt`" rule is dead: two rounds are two files,
+  so there is no shared hunk to union.
+
+Still upstream (`@creadev.org/tasks`): `log --lane <slug>`, `index --logs`, and
+the lane-file header's `log/<date>.md` line, all on
+[dhaupin/appstruct#138](https://github.com/dhaupin/appstruct/issues/138).
 
 ## Adoption, once the CLI ships
 

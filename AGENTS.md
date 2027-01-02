@@ -18,6 +18,17 @@
 > [SECURITY.md](./SECURITY.md) · [CREDITS.md](./CREDITS.md) ·
 > [TRADEMARK.md](./TRADEMARK.md) · [LICENSE](./LICENSE).
 
+> **Repo skills:** the eight how-to packets (art-tooling, models, images,
+> icons, skins, terrain, biome, props) live in
+> [`.agents/skills/`](./.agents/skills/), which is where an agent runtime
+> loads them from -- OpenHands reads `.agents/skills/<name>/SKILL.md` (older
+> builds read `.openhands/skills/`). [`skills/README.md`](./skills/README.md)
+> is only the index. A folder anywhere else is invisible to the loader, and a
+> SYMLINK does not work either: the loader skips a skill path that resolves
+> through one, so a move is `git mv` into `.agents/skills/`, never a link. A
+> running conversation keeps the copy it booted with, so a new or edited skill
+> reaches an agent only when a NEW conversation starts.
+
 ## Recent rounds -- moved to `labs/AGENTS_LOG.md`
 
 This file is a stable reference. The dated round logs that used to sit at the
@@ -1085,6 +1096,23 @@ next to a styled one. The audit and the migration ladder live in
   lands in the bag while a crafted beast still rides the ledger. The body
   reads the equipped wing FRESH on every wear (`_worn_glider_id`), so an
   unequip cannot leave the last wing in charge of the machine.
+- **A wing's identity is its PLAN, and six wings need six plans.** The six
+  gliders shipped ONE delta scaled to each record's span (aspect 2.75 on all
+  six), so a Drift Kite and a Storm Spine wore the same wing; the icons hid it
+  behind an emblem. `scripts/gen_glider_bodies.py` holds each wing's plan as
+  DATA and emits one Sculta-Pipe source per body -- wide slow kite (2.54),
+  narrow spined blade (4.67), bare ribs with torn salvage (2.85), a gull elbow
+  with a raised tip (the tallest body, 0.960 m), a forked swallow (3.40), a
+  hexagonal kite face (2.29) -- and `test_glider_equip` leg A refuses a family
+  that is one plan scaled: the signature is (aspect, triangle count, projected
+  cover), because a scaled copy keeps all three while a ratio alone does not
+  separate two real plans (the gull and the reclaimer read 3.120 vs 3.113).
+  The record's `span_m`/`lift_m` stay MEASURED facts and move with the body.
+  The sculta laws that cost: a member that merely touches `x = 0` makes
+  `mirror(x)` a shifted-tool boolean (start it 8 cm ACROSS), a grazing or
+  coplanar union is a non-manifold refusal, crossing bare members cannot be one
+  union, and a GLB part is a NODE with its own translation -- read the vertex
+  buffers raw and every wing reports "lift 0.510 m" (the harness's height).
 
 ## READ FIRST
 
@@ -1216,9 +1244,42 @@ node "$CLI" index labs/tasks && sh scripts/tasks_gate.sh
 
 Work lives in the task store at `labs/tasks/` -- one lane file
 (`labs/tasks/SYN.md`), one row per task, session notes in
-`labs/tasks/log/<date>.md`. The board that used to be `labs/TASKS.md` is
+`labs/tasks/log/<date>/<round>.md`. A row is claimed with
+`creadev-tasks next labs/tasks --claim <tag>` (see "Claiming work" below). The board that used to be `labs/TASKS.md` is
 retired (2026-12-31) and is a pointer now; its prose moved into the log
 verbatim.
+
+**A round is a FILE, not an append.** The log used to be one append-per-date
+file, so every lane that finished a round appended at the same end-of-file line
+and git could never merge two of them -- one round conflicted four times in a
+day (`labs/prd-task-logs.md`). Now:
+
+```
+labs/tasks/log/
+  2027-01-01.md              <- GENERATED index of the day (do not edit)
+  2027-01-01/
+    T0G2MM-SYN-TVBTF.md      <- one round, written once, by one branch
+    2027-01-01b.md
+```
+
+`scripts/tasks_log.py append --key T0G2XX-SYN-SCALE-ABCDE --title "..."` writes
+the round file from stdin and regenerates the day index; `index --all`
+regenerates every day index (the gate runs it, and a stale one is repaired
+rather than merged by hand); `split --date D` is the one-shot conversion the
+dated files went through. A round file is never appended to, so two branches
+cannot touch the same bytes -- the conflict is gone by construction, not by
+discipline. `creadev-tasks log` still writes the OLD path and must not be used
+until appstruct ships `log --lane` (dhaupin/appstruct#138).
+
+**A key can carry the WORK lane as a tag.** `T0G2XX-SYN-SCALE-ABCDE` is lane
+`SYN`, tag `SCALE`, nonce `ABCDE`: the same shape the CLI already parses
+(`LANE_PATH_RE`), with the tag a WORD and never a hex chunk. The tag is the
+same word the title leads with (`SCALE:`, `ART:`, `SECURITY:`, `EXP:`,
+`ENG:`, `UX:`), so a reader and a filter agree. The store's own check still
+refuses a tagged key in its lane file as `wrong-lane` on the pinned CLI
+(0.5.0/0.5.1); `dhaupin/appstruct` carries the rule that a key's lane may be its
+file's lane plus a declared tag, and rows switch to the tagged form when that
+release lands.
 
 Mint the key with the CLI, never by hand and never with a number. The `npx`
 spelling below is the SILENT NO-OP described above -- resolve the CLI first and
@@ -1234,11 +1295,48 @@ Keys are the **slot** family (`T0G06Q-SYN-VX2AK`): the token after `T` is a
 minute slot, so two clones cannot mint the same key. `labs/tasks/tasks.config.json`
 sets that family and still reads the serial history (`T###-SYN-<nonce>`).
 
-The worker receives the key in its launch prompt and stops if it is missing;
-it never picks its own. Put the full key in the branch slug, the PR title, the
-commit subject, and the report or receipt filename under
-`labs/tasks/reports/` (the graded directory -- `labs/reports/` holds T001..T162,
-whose keys are history). `sh scripts/tasks_gate.sh`
+### Claiming work: `next --claim` is the door, and the row IS the brief
+
+A lane PICKS ITS OWN WORK from the store. Nothing is handed to it in a launch
+prompt, and no brief is written by hand -- the row already carries the goal (its
+title), the context (its links) and the key (its id).
+
+```bash
+creadev-tasks next labs/tasks --claim SYN-SCALE   # what can start now, claimed in one call
+creadev-tasks next labs/tasks                     # just look, claim nothing
+creadev-tasks close <KEY> --link '#565'           # close it with the PR that shipped it
+```
+
+`next` lists the rows that can start NOW (open, prerequisites met) with their
+full titles; `--claim <tag>` writes the owner and moves the row to
+`in_progress` in the same call, so two lanes cannot take one row. `--lane SYN`
+filters to this store's lane, `--limit n` bounds the list, `--json` is for a
+script.
+
+**Four rules, and they are the whole process:**
+
+1. **One row at a time.** Claim one row, finish it, close it, then claim the
+   next. A lane holding three rows is three half-rounds nobody can merge.
+2. **Claim before work.** `next --claim` first, so the board says who is on
+   what before the first edit. A row with no owner is unclaimed work, not work
+   in progress.
+3. **Close with the PR link.** `close <KEY> --link '#565'` when the PR is
+   open. The link is a REF, not a URL (`#565`, `dhaupin/appstruct#141`,
+   `T052-PAY-EJ2DK`): the CLI refuses a full URL by name. A row that ships
+   without its ref is a row nobody can trace back to the change;
+   `set <KEY> --link` adds a second one.
+4. **Run the focused gate sets for the touched files before merging.**
+   `scripts/test_select.sh` maps a diff to the sets that can see it; run those
+   (JOBS=2, one set at a time), plus any gate the change could move. The full
+   sweep is CI's job, not a lane's.
+
+**If a row cannot be started as written, fix the ROW** -- `creadev-tasks set
+<KEY> --title "..."` -- and claim it. A brief written somewhere else is a second
+copy of the board that drifts the moment the row changes.
+
+Put the full key in the branch slug, the PR title, the commit subject, and the
+report or receipt filename under `labs/tasks/reports/` (the graded directory --
+`labs/reports/` holds T001..T162, whose keys are history). `sh scripts/tasks_gate.sh`
 (`npx @creadev.org/tasks@0.5.0 check labs/tasks --strict`) is the gate;
 `.github/workflows/task-ids.yml` runs it, plus `python3 scripts/task_ids.py
 check --legacy`, which keeps the artifact-mention and frozen-session rules.

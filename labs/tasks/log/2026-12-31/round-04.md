@@ -1,0 +1,6 @@
+# Round: one veil, one alpha (2026-12-01)
+
+- **The six dim alphas were not six answers to one question.** 0.55/0.55/0.6 were the modal scrim (three sites, two values); 0.7 and 0.9 were `background_overlay` palette entries with ZERO readers; 0.3 was a toast's progress trough; 0.8/0.9 were text outlines. Only the scrim was drift, so only the scrim got a token.
+- **`UIThemeData.scrim_alpha` (0.6) + `UIStyles.scrim(weight)`.** A softer veil is a weight (`scrim(0.5)` = 0.30 for the toast trough, the exact value it held), not a second alpha. High contrast multiplies by 1.5 -> 0.9, the retired high-contrast palette value.
+- **The high-contrast toggle was the second dead write.** `UIStyles.is_high_contrast_enabled()` read only `OS.has_feature("high_contrast")` while `settings_panel` wrote the account setting -- the same defect `reduce_motion` had. It reads `PlayerConfig` now, and `scrim()` is its first real caller.
+- **Gate leg:** `test_ui_theme` scans every `game/ui/**.gd` for a `Color(0, 0, 0, 0.x)` literal outside `ui_styles.gd`, skipping lines that name an outline or shadow, and self-tests the matcher (synthetic offender caught, outline allowed). Negative control run: putting `Color(0, 0, 0, 0.55)` back in `interaction_modal.gd` fails the leg and names the file.

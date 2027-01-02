@@ -37,6 +37,7 @@
     "build:embedded": "node scripts/build_embedded_bundle.mjs",
     "check:embedded": "node scripts/build_embedded_bundle.mjs --check",
     "test:pck-serving": "node scripts/web_probe/test_pck_serving.mjs",
+    "test:staging-pack": "node scripts/web_probe/test_staging_pack.mjs",
     "verify:pack": "node scripts/web_probe/verify_pack_live.mjs"
   },
   "dependencies": {

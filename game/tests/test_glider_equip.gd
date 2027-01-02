@@ -127,12 +127,38 @@ func _records() -> void:
 			wrong_span.append("%s has no model record" % id)
 			continue
 		var m := _measure(str(model.asset_path))
+		# The receipt: each wing's MEASURED read beside its record.
+		print("   %-24s span %.3f / %.3f   lift %.3f / %.3f" % [
+			id, m.x, float(rec.span_m), m.y, float(rec.lift_m)])
 		if absf(m.x - float(rec.span_m)) > SPAN_TOLERANCE_M:
 			wrong_span.append("%s record %.3f vs mesh %.3f" % [id, float(rec.span_m), m.x])
 		if absf(m.y - float(rec.lift_m)) > LIFT_TOLERANCE_M:
 			wrong_lift.append("%s record %.3f vs mesh %.3f" % [id, float(rec.lift_m), m.y])
 	_check(wrong_span.is_empty(), "every authored span IS the shipped mesh's span %s" % str(wrong_span))
 	_check(wrong_lift.is_empty(), "every authored lift IS the shipped mesh's skin height %s" % str(wrong_lift))
+
+	# SIX WINGS, SIX SILHOUETTES. The six bodies used to be ONE plan scaled to
+	# each record's span (aspect 2.75 on all six), so a Drift Kite and a Storm
+	# Spine wore the same wing and the identity lived only in the numbers. A
+	# scaled copy keeps its ASPECT, so six distinct aspects is the leg that
+	# refuses a re-scaled family; the triangle count catches a copied mesh.
+	var signatures: Array = []
+	for id in WINGS:
+		var model = _ds.get_model(id)
+		if model == null:
+			continue
+		var plan := _plan_stats(str(model.asset_path))
+		signatures.append(plan)
+		print("   %-24s plan aspect %.2f, %d tris, cover %.2f"
+			% [id, plan.x, int(plan.y), plan.z])
+	_check(signatures.size() == WINGS.size(), "every wing's plan was measured (%d/%d)"
+		% [signatures.size(), WINGS.size()])
+	_check(_plans_distinct(signatures), "six wings fly six distinct PLANS %s" % str(signatures))
+	# Negative control: the checker must refuse a family that IS one plan
+	# scaled -- a duplicated signature is exactly what that drift looks like.
+	var copies := signatures.duplicate()
+	copies[1] = copies[0]
+	_check(not _plans_distinct(copies), "negative control: a duplicated plan is refused")
 
 	# A WING'S ICON IS ITS OWN. All six records pointed `icon_path` at a BEAST's
 	# icon (icons/mounts/gullwing.png), so a bag row or a stable row could not
@@ -595,6 +621,60 @@ func _measure(path: String) -> Vector2:
 	if is_inf(xlo) or is_inf(xhi):
 		return Vector2.ZERO
 	return Vector2(xhi - xlo, hi)
+
+
+## A mesh's plan signature: aspect (span / chord), triangle count, and the
+## projected COVER (triangle area projected on the ground / the plan's bounding
+## box, both faces counted, so a solid sail reads near 2.0) -- three numbers a
+## scaled copy keeps and a different silhouette does not.
+func _plan_stats(path: String) -> Vector3:
+	var packed = load(path)
+	if not (packed is PackedScene):
+		return Vector3.ZERO
+	var inst = (packed as PackedScene).instantiate()
+	var lo := Vector3(INF, INF, INF)
+	var hi := Vector3(-INF, -INF, -INF)
+	var tris := 0
+	var area := 0.0
+	for m in _meshes(inst):
+		var xf: Transform3D = _xf(inst, m)
+		var aabb: AABB = (m as MeshInstance3D).get_aabb()
+		for i in range(8):
+			var corner: Vector3 = aabb.position + Vector3(aabb.size.x * float(i & 1),
+				aabb.size.y * float((i >> 1) & 1), aabb.size.z * float((i >> 2) & 1))
+			var wp: Vector3 = xf * corner
+			lo = Vector3(minf(lo.x, wp.x), minf(lo.y, wp.y), minf(lo.z, wp.z))
+			hi = Vector3(maxf(hi.x, wp.x), maxf(hi.y, wp.y), maxf(hi.z, wp.z))
+		var mesh: Mesh = (m as MeshInstance3D).mesh
+		if mesh != null:
+			var faces: PackedVector3Array = mesh.get_faces()
+			tris += faces.size() / 3
+			for i in range(0, faces.size() - 2, 3):
+				var a: Vector3 = xf * faces[i]
+				var b: Vector3 = xf * faces[i + 1]
+				var c: Vector3 = xf * faces[i + 2]
+				area += absf((b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z)) * 0.5
+	inst.queue_free()
+	if is_inf(lo.x):
+		return Vector3.ZERO
+	var span := hi.x - lo.x
+	var chord := hi.z - lo.z
+	if chord <= 0.0 or span <= 0.0:
+		return Vector3.ZERO
+	return Vector3(span / chord, float(tris), area / (span * chord))
+
+
+## True when every pair of plan signatures differs in at least one measure.
+## A scaled copy keeps all three (aspect, triangles, fill); a different
+## silhouette changes at least one -- so the pair rule is "any one differs".
+func _plans_distinct(signatures: Array) -> bool:
+	for i in range(signatures.size()):
+		for j in range(i + 1, signatures.size()):
+			var a: Vector3 = signatures[i]
+			var b: Vector3 = signatures[j]
+			if absf(a.x - b.x) < 0.10 and absf(a.y - b.y) < 1.0 and absf(a.z - b.z) < 0.04:
+				return false
+	return true
 
 
 func _meshes(node: Node) -> Array:
