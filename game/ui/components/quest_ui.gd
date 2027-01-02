@@ -659,19 +659,44 @@ func _setup_content() -> void:
 	# Initialize with empty state
 	_show_empty_detail()
 
-## A centered empty card instead of a lone line at the top of a blank list.
+## An empty card instead of a lone line at the top of a blank list.
+##
+## `fill_width` is the DETAIL column's shape: the card spans the column and is
+## centred between two expand spacers. A CenterContainer sizes its child to the
+## child's own minimum, so the detail's card used to be a ~220 px column in a
+## ~900 px empty pane (1280x720 frame): legible, but a stray note rather than the
+## column's own answer.
 func _make_empty_state(title_text: String, hint_text: String,
-		min_height: float = 0.0, min_width: float = 160.0) -> CenterContainer:
-	var center := CenterContainer.new()
-	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	center.custom_minimum_size.y = min_height
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		min_height: float = 0.0, min_width: float = 160.0,
+		fill_width: bool = false) -> Control:
+	var host: Control
+	if fill_width:
+		var column := VBoxContainer.new()
+		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		column.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		for _i in 2:
+			var spacer := Control.new()
+			spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			column.add_child(spacer)
+		host = column
+	else:
+		var center := CenterContainer.new()
+		center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		center.custom_minimum_size.y = min_height
+		center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		host = center
 	var card := PanelContainer.new()
 	card.theme_type_variation = "CardPanel"
-	card.custom_minimum_size.x = min_width
+	card.custom_minimum_size.x = 0.0 if fill_width else min_width
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL if fill_width else Control.SIZE_SHRINK_CENTER
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	center.add_child(card)
+	# A fill card is added BETWEEN the two spacers, so it is centred vertically.
+	host.add_child(card)
+	if fill_width:
+		host.move_child(card, 1)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", int(UIStyles.space("xs")))
 	card.add_child(box)
@@ -688,7 +713,7 @@ func _make_empty_state(title_text: String, hint_text: String,
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	box.add_child(hint)
-	return center
+	return host
 
 func _connect_signals() -> void:
 	if _questservice():
@@ -1172,7 +1197,7 @@ func _show_empty_detail() -> void:
 
 	_quest_detail.add_child(_make_empty_state("Select a quest",
 		"Pick a quest on the left to see its objectives, rewards and actions.",
-		280.0, 220.0))
+		280.0, 220.0, true))
 
 func _get_quest_type_color(state: int) -> Color:
 	match state:
