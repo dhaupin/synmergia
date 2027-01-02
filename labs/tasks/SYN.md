@@ -27,6 +27,7 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T180-SYN-QM4VT | UX: the empty states read -- the journal's empty card spans its column and the class strip's summary says what the choice unlocks, with the screen audit re-run at both scales | done | ux-openhands | 2027-01-02 | #583 |
 | T181-SYN-XJZ1K | TEST: the screen audit measures a screen in its real pane, not the staged rect -- a 500x450 journal is judged by 500x450, and a stray outside its pane is named | in progress | ux-openhands | 2027-01-02 | - |
 | T182-SYN-Q7W3N | UX: an empty journal column shows its card instead of its scroll -- the card fills the column and centres, and the pane stays its authored 500x450 (a grow-to-content seat had left it 1147 then 569 tall) | in progress | ux-openhands | 2027-01-02 | - |
+| T183-SYN-WFHQ9 | UX: a Buy the purse cannot cover says how much is missing and will not fire -- the greyed stop reads 'Need N more', the press refuses on the same shortfall, and the class strip's summary reads in two lines | in progress | ux-openhands | 2027-01-02 | - |
 | T0G06T-SYN-2MQPM | WORLD: housing, mail, quests and title IDs -- every system already has a row, a service and a test | done | world-freebuff | 2026-12-31 | #492 |
 | T0G06T-SYN-7JY32 | DATA: dead content and honest reachability -- every quest, item, recipe and gate reaches a door that reads its own fields | done | data-buffy | 2026-12-31 | #496 |
 | T0G06T-SYN-B0SCT | SECURITY: gate the baseline sweep and close the untrusted-input boundary | done | - | 2026-12-31 | #501 #499 #500 |
