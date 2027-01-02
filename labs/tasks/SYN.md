@@ -35,7 +35,6 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T188-SYN-NV81P | UX: the screen audit runs with no display -- the measure pass is headless on the player's canvas, the ink pass is skipped by name, and the audit is a CI gate in [ui] | done | ux-openhands | 2027-01-02 | #623 |
 | T189-SYN-HANKS | UX: the dialogue's seat is measured under the HUD that hosts it -- bottom-wide 50/320/160, the same canvas at 800x450, and a re-flowed small canvas as the control; T175 verified and closed | done | ux-openhands | 2027-01-02 | #630 |
 | T192-SYN-4QK7D | UX: a pane is seated in the box a player gets -- the seat box was the root window's square canvas, so the audit printed the journal at y 415 on a 720-tall screen (a number no player sees); the shipped client, driven with Playwright at 1280x720, says (390, 135) | done | ux-openhands | 2027-01-02 | #647 |
-
 | T0G06T-SYN-2MQPM | WORLD: housing, mail, quests and title IDs -- every system already has a row, a service and a test | done | world-freebuff | 2026-12-31 | #492 |
 | T0G06T-SYN-7JY32 | DATA: dead content and honest reachability -- every quest, item, recipe and gate reaches a door that reads its own fields | done | data-buffy | 2026-12-31 | #496 |
 | T0G06T-SYN-B0SCT | SECURITY: gate the baseline sweep and close the untrusted-input boundary | done | - | 2026-12-31 | #501 #499 #500 |
@@ -112,4 +111,4 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G3W0-SYN-YTKTP | ART: the Bulwark Anchor Plate, the first plate piece -- 0.400 x 0.400 x 0.300 m asset, pair spans 0.884 m worn, 23 parts, 596 tris, bought from Dagr at Gate-Warden | done | SYN-openhands | 2027-01-02 | #638 |
 | T0G3WJ-SYN-4CF3X | TOOLING: the CLI's release door cannot release a reservation (note for appstruct) | in progress | SYN-openhands | 2027-01-02 | - |
 | T0G3WJ-SYN-Y3ZCV | TOOLING: task_ids.py next asks the store's mint door, never the retired board | in progress | SYN-openhands | 2027-01-02 | - |
-| T0G3X0-SYN-N13XZ | EXPERIENCES: the E-prompt answers for what the key opens -- the tracker's first instruction ("Talk to Village Elder") had no on-screen how, both authored include shapes resolve, and a screen reader hears the prompt itself | in progress | openhands-synmergia-experiences | 2027-01-02 | - |
+| T0G3X0-SYN-N13XZ | EXPERIENCES: the E-prompt answers for what the key opens -- the tracker's first instruction ("Talk to Village Elder") had no on-screen how, both authored include shapes resolve, and a screen reader hears the prompt itself | done | - | 2027-01-02 | #645 |
