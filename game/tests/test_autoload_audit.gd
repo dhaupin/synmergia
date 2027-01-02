@@ -68,12 +68,7 @@ const ALLOWLIST := {
 # NetworkManager, which is an autoload, so it is in the boot closure by
 # construction. No new file and no UI screen entered the closure --
 # AUTOLOAD_CLOSURE_BANNED is clean.
-# T0G2YG-SYN-CPTEN raised it to 131,110, measured at 131,110 on the merged
-# tree (131,093 from T0G2YX + 17): the panel is a LAZY screen and did NOT
-# enter the closure -- the 17 lines are ChatService's `/ptrade` door and the
-# `_open_ptrade_panel` helper, which now open the panel through MenuManager
-# instead of only forwarding the verb list. No new autoload, no new file.
-const AUTOLOAD_CLOSURE_LINE_CEILING := 131110
+const AUTOLOAD_CLOSURE_LINE_CEILING := 131100
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [

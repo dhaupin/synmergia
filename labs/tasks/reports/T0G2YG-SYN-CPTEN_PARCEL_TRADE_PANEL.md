@@ -27,11 +27,10 @@ on the pattern the mailbox and the character transfer already use:
 
 1. **The panel id.** `ptrade` in `MenuManager.LAZY_PANELS` at z 500 -- one lazy
    build, the open-panel book, the z-stack and `open(player_id)`.
-2. **The doors.** The menu bar carries a `Parcel Trade` row (a touch or web
-   player has no key), and a bare `/ptrade` in chat opens the panel through the
-   same `MenuManager.open_menu` call. The verbs
-   (`open|deposit|confirm|cancel|list`) stay for scripts and the agent door;
-   the panel calls the same service methods, so the two doors cannot disagree.
+2. **The door.** The menu bar carries a `Parcel Trade` row (a touch or web
+   player has no key), and `_get_panel` -- the one reader every door ends in --
+   answers the built panel. See "Two dead doors this round found" below: the
+   chat door the first cut added never opened anything and is deleted.
 3. **No body, no verbs.** With no live body (or no service) the sheet NAMES the
    reason and every verb is disabled.
 4. **A verb names its precondition.** Deposit is disabled until a trade is open
@@ -41,6 +40,32 @@ on the pattern the mailbox and the character transfer already use:
 5. **The service's own words.** A refusal (self trade, unknown counterparty,
    closed trade, double confirm) is shown as `refusal_words(reason)` -- the pane
    writes no second copy of the law.
+
+## Two dead doors this round found, and the law each one taught
+
+**1. `/root/MenuManager` does not exist.** The first cut opened the panel from
+`ChatService` with `get_node_or_null("/root/MenuManager")` and `open_menu`. But
+`MenuManager` is not an autoload: it is a `CanvasLayer` child of `HudLayer`
+with a `class_name` and a STATIC `instance`/`open_menu`. The path resolved to
+null, so a bare `/ptrade` silently fell back to the service and no panel ever
+opened. `settings_panel.gd` already documents the same path as one "that does
+not [exist]", and `action_menu.gd` records the earlier fix. Worse, an autoload
+may not reach that screen by class name either -- `ui/components/menu_manager.gd`
+is in `AUTOLOAD_CLOSURE_BANNED`, so the correct shape does not exist for a chat
+command. The door is DELETED, not shipped: the panel is opened from the menu
+bar row, which is the visible door, and the `/ptrade` verbs stay for scripts and
+the agent door. Deleting it also keeps this round's autoload closure delta at
+ZERO (see the measurement below), so no ceiling moves on our side.
+
+**2. A `LAZY_PANELS` entry is not a reachable panel.** `_get_panel` has an
+explicit `match` ladder with a `_: return null` default, and `_open_menu_internal`
+answers a null with `_refuse_menu` ("No panel named 'ptrade'."). The first cut
+added the registry entry and the menu row and NOTHING ELSE, so the panel was
+BUILT on the first ask and then refused -- a row that does nothing, the exact
+"a door that is never opened" shape this repo keeps finding. A lazy panel needs
+four touch points in `menu_manager.gd`: the `LAZY_PANELS` entry, the member
+(`var _ptrade_panel: Control`), the `_store_panel` case and the `_get_panel`
+case. All four are in, and leg G now proves the LAST one by CALLING it.
 
 ## Receipts
 
@@ -56,30 +81,37 @@ service with two real bodies, two real bags and the real `MailService`:
 | D | the counterparty's deposit APPEARS on the sheet through the service signal |
 | E | confirm once -> waiting; their confirm -> the receipt line names both MailService receipts and the trade is completed |
 | F | a disabled verb names its reason, and a self trade shows the service's refusal words and writes nothing |
-| G | the panel is registered at z 500, the menu bar names it, `/ptrade` opens it through `MenuManager.open_menu` |
+| G | the panel is registered at z 500, the menu bar names it, and `_get_panel("ptrade")` really ANSWERS the built `ParcelTradeUI` at z 500 (built once, second ask the same node) -- and `ChatService` carries no `/root/MenuManager` door |
 
-**Fails-first, three mutations, each restored:**
+**Fails-first, four mutations, each restored:**
 
 - the service-signal refresh made a no-op -> **D and E red**;
 - the row-sourced receipt branch deleted -> **E red**;
-- `_set_verb` never disabling -> **A, B and F red**.
+- `_set_verb` never disabling -> **A, B and F red**;
+- the `"ptrade": return _ptrade_panel` case deleted from `_get_panel`, registry
+  entry and menu row left in place -> **G red** with "a LAZY_PANELS id with no
+  match case is refused", which is the defect the first cut shipped.
 
-**The gates that had to move with it:**
+**The gate that had to move, and the one that did not:**
 
 - `test_panel_a11y` surveys every `UIPanel` subclass and failed the day the
   panel landed ("every UIPanel subclass is surveyed by this gate"). The panel
   is now in `PANELS`; the survey passes with it built, every control named.
-- `test_autoload_audit` measured **130,751** over a ceiling of 130,740. The
-  panel is a LAZY screen and did NOT enter the closure: the eleven lines are
-  `ChatService`'s `/ptrade` door. Ceiling raised to the measured 130,751 with
-  that receipt in the comment.
+- `test_autoload_audit` did NOT have to move, and the reason is the deleted
+  chat door: with it, this round added 17 lines to `ChatService` (an autoload,
+  so in the boot closure) and the ceiling had to follow. With it gone, the
+  closure inputs are BYTE-IDENTICAL to cairn -- `git diff origin/cairn -- game/core
+  game/adapters game/entities game/scenes` is empty -- and the measured closure on
+  this head is **131,097** against cairn's own **131,100** ceiling: PASS, no
+  bump from this side, so this round cannot collide with the DATA lane's ceiling
+  work.
 - `scripts/testsets.conf` files the test in `[economy]`;
   `gen_fleet_packs.mjs` regenerated the packs; `--lint-sets` green
   (882 names, 932 runnable, 50 pinned).
 
-Sets run: `--set economy --set ui --set smoke` (both failures above were the
-only red, and both are green after their fix). `test_parcel_trade`,
-`test_panel_a11y` and `test_autoload_audit` re-run individually: green.
+Sets run on the merged head: `--set economy --set ui --set smoke`; and
+individually `test_parcel_trade`, `test_parcel_trade_panel` (7/7),
+`test_panel_a11y`, `test_autoload_audit` (131,097 <= 131,100).
 
 ## What this round deliberately does NOT do
 
@@ -102,7 +134,9 @@ only red, and both are green after their fix). `test_parcel_trade`,
 - `game/tests/test_parcel_trade_panel.gd` (new)
 - `game/ui/components/menu_manager.gd` -- `ptrade` in `LAZY_PANELS`
 - `game/ui/components/main_menu_bar.gd` -- the `Parcel Trade` row
-- `game/core/services/chat_service.gd` -- a bare `/ptrade` opens the panel
 - `game/tests/test_panel_a11y.gd` -- the panel surveyed
-- `game/tests/test_autoload_audit.gd` -- ceiling 130,751 (measured)
+- `game/ui/components/menu_manager.gd` -- all four lazy touch points (registry,
+  member, `_store_panel`, `_get_panel`)
+- NOT touched: `game/core/services/chat_service.gd` (the dead door, deleted
+  before it shipped) and `game/tests/test_autoload_audit.gd` (no ceiling move)
 - `scripts/testsets.conf`, `packs/public/unfiled-fleet/main.mjs` (regenerated)

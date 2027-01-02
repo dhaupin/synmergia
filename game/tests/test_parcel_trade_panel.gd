@@ -20,8 +20,10 @@
 ##   F. REFUSALS ARE THE SERVICE'S. A deposit with nothing chosen and a self
 ##      trade both show the service's own refusal words and move nothing.
 ##   G. THE DOORS. The panel is registered in MenuManager's LAZY_PANELS at
-##      z 500, the menu bar carries a row for it, and a bare `/ptrade` opens
-##      the panel through that one door.
+##      z 500, the menu bar carries a row for it, and `_get_panel` -- the one
+##      reader every door ends in -- really ANSWERS the built panel (a
+##      registered id with no match case there is refused, which is a row
+##      that does nothing).
 ##
 ## Run: godot --headless --path game --script res://tests/test_parcel_trade_panel.gd
 extends SceneTree
@@ -365,22 +367,51 @@ func _leg_refusals_are_the_services() -> void:
 ## --- G: the doors -----------------------------------------------------------
 
 func _leg_doors() -> void:
-	var mm := FileAccess.get_file_as_string("res://ui/components/menu_manager.gd")
-	if not mm.contains('"ptrade": ["res://ui/social/parcel_trade_ui.gd", "ParcelTradeUI", 500]'):
+	var mm_src := FileAccess.get_file_as_string("res://ui/components/menu_manager.gd")
+	if not mm_src.contains('"ptrade": ["res://ui/social/parcel_trade_ui.gd", "ParcelTradeUI", 500]'):
 		_fail("G: the panel must be registered in LAZY_PANELS at z 500")
 		return
 	var bar := FileAccess.get_file_as_string("res://ui/components/main_menu_bar.gd")
 	if not bar.contains('{"id": "ptrade", "text": "Parcel Trade"}'):
 		_fail("G: the menu bar must carry a Parcel Trade row")
 		return
+	# REGISTRATION IS NOT REACHABILITY. `_get_panel` is the reader every door
+	# ends in and its match ladder has a `_: return null` default, so an id in
+	# LAZY_PANELS with no case there BUILDS the panel and then refuses the open
+	# ("No panel named ..."). The first cut had the registry entry and the row
+	# and neither door could open it.
+	var mm_script: GDScript = load("res://ui/components/menu_manager.gd")
+	if mm_script == null:
+		_fail("G: menu_manager.gd must load")
+		return
+	var mm = mm_script.new()
+	var panel = mm._get_panel("ptrade")
+	if panel == null:
+		_fail("G: _get_panel('ptrade') must answer the panel -- a LAZY_PANELS id with no match case is refused")
+		return
+	if not (panel is Control):
+		_fail("G: the door must answer a Control")
+		return
+	if str(panel.name) != "ParcelTradeUI":
+		_fail("G: the built panel must carry the registered node name (got '%s')" % str(panel.name))
+		return
+	if int(panel.z_index) != 500:
+		_fail("G: the built panel must sit at z 500 (got %d)" % int(panel.z_index))
+		return
+	if mm._get_panel("ptrade") != panel:
+		_fail("G: the lazy build is once -- a second ask must answer the same panel")
+		return
+	# A dead door stays dead. The first cut opened the panel from ChatService
+	# through "/root/MenuManager", a path that does not exist (MenuManager is a
+	# child of HudLayer with a static `instance`), so `/ptrade` silently fell
+	# back to the service; and an autoload may not reach a banned UI screen by
+	# class name either.
 	var chat := FileAccess.get_file_as_string("res://core/services/chat_service.gd")
-	if not chat.contains("_open_ptrade_panel"):
-		_fail("G: a bare /ptrade must open the panel through the one panel door")
+	if chat.contains("/root/MenuManager"):
+		_fail("G: ChatService must not carry a /root/MenuManager door -- that path does not exist")
 		return
-	if not chat.contains('mm.open_menu("ptrade")'):
-		_fail("G: the chat door must go through MenuManager.open_menu")
-		return
-	_ok("G: the panel is registered at z 500, the menu bar names it, /ptrade opens it")
+	mm.free()
+	_ok("G: LAZY_PANELS + the menu-bar row + _get_panel answers the panel at z 500 (built once)")
 
 
 ## --- harness ----------------------------------------------------------------
