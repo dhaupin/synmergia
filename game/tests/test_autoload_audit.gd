@@ -68,12 +68,18 @@ const ALLOWLIST := {
 # NetworkManager, which is an autoload, so it is in the boot closure by
 # construction. No new file and no UI screen entered the closure --
 # AUTOLOAD_CLOSURE_BANNED is clean.
-# T0G32C-DATA-1YXAR raised it to 131,110, measured at 131,101 on the rebased
-# tree (+8 over cairn's 131,093): NPCData is in the boot closure and gained
-# the role_title and faction_id fields for the six named quest-seat NPCs. No
-# new file and no UI screen entered the closure -- AUTOLOAD_CLOSURE_BANNED is
-# clean.
-const AUTOLOAD_CLOSURE_LINE_CEILING := 131110
+# T184-SYN-E43R5 raised it to 131,159, measured at 131,159 on this head
+# (+62 over cairn's 131,097): the away-note half of the parcel trade is a
+# REAL feature in two autoloads, not drift. MailService gains `system_note`
+# (a service writes a letter into a mailbox -- the only note that survives a
+# logout, committed with the row set) and ParcelTradeService's ONE `_notify`
+# helper now answers an absent player with that letter instead of dropping
+# the toast on the floor. No new file and no UI screen entered the closure.
+# T0G32C-DATA-1YXAR raised it to 131,170, measured at 131,163 after merging
+# that head: NPCData is in the boot closure and gained the role_title and
+# faction_id fields for the six named quest-seat NPCs (+4 lines). No new file
+# and no UI screen entered the closure -- AUTOLOAD_CLOSURE_BANNED is clean.
+const AUTOLOAD_CLOSURE_LINE_CEILING := 131170
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [
