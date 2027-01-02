@@ -1,7 +1,7 @@
 # T0G2X6-SYN-SNW5K -- world lane round 36: shaped snowline, level sky horizon, dry ground paint
 
 Task key: `T0G2X6-SYN-SNW5K`. Branch `freebuff/t0g36` off `cairn` at `6157f0bc`.
-PR into `cairn`, merged with a merge commit when the checks are green.
+PR #609 into `cairn`, merged with a merge commit when the checks are green.
 
 ## What changed
 

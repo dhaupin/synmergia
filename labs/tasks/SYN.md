@@ -19,13 +19,13 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T172-SYN-G1C90 | SECURITY: the moderation brain is off -- AutoResponse is disabled by default, so a cheat detection counts nothing, alerts no moderator and bans nobody | done | openhands-synmergia-experiences | 2027-01-01 | #482 #573 |
 | T173-SYN-K7M2X | UX: the first ten minutes read -- the class strip, the journal's empty state and the interior-pane header band, with an audit instrument and frames | done | ux-openhands | 2027-01-01 | #558 |
 | T174-SYN-XHV37 | WORLD: the ground-riding sweep -- one seat law (`GroundSeat`), the capitol belt that stood 9 km off it, and a probe that fails a hand-set Y | done | SYN-openhands | 2027-01-02 | #562 |
-| T175-SYN-6P55H | UX: price before the press -- a shop or stable row states the till's refusal before the click, at the trade's own quantity | in progress | ux-openhands | 2027-01-02 | - |
+| T175-SYN-6P55H | UX: price before the press -- a shop or stable row states the till's refusal before the click, at the trade's own quantity | in progress | ux-openhands | 2027-01-02 | #609 |
 | T176-SYN-3CZ2M | ART: a visual PR carries frames -- `shot_scene.sh` takes them at fixed spots outside the repo, and `gl_stage.sh` is the one staging owner (Mesa + Xvfb, no root) | done | SYN-openhands | 2027-01-02 | #574 |
 | T177-SYN-F7N1Y | EXPERIENCES: player-to-player parcel trading with escrow -- both sides put an item and gold into one trade, both confirm, and the goods move in one step with a receipt, on the mail (#432) bag/gold/receipt pattern | done | openhands-synmergia-experiences | 2027-01-01 | #432 #577 |
-| T178-SYN-PK885 | CI: two tiers -- a push pays the fast sets and a promote pays the matrix; `scripts/testtiers.conf` is the one map and `test_tier.sh` its only reader | in progress | SYN-openhands | 2027-01-02 | - |
+| T178-SYN-PK885 | CI: two tiers -- a push pays the fast sets and a promote pays the matrix; `scripts/testtiers.conf` is the one map and `test_tier.sh` its only reader | in progress | SYN-openhands | 2027-01-02 | #609 |
 | T179-SYN-J4AN7 | SECURITY: AntiCheat's dormant inputs -- mark agent seats, wire GM exemption and the periodic pass, and DELETE the checks no shard can ever feed, so a clean gate means clean | done | openhands-synmergia-experiences | 2027-01-03 | #405 #582 |
 | T180-SYN-QM4VT | UX: the empty states read -- the journal's empty card spans its column and the class strip's summary says what the choice unlocks, with the screen audit re-run at both scales | done | ux-openhands | 2027-01-02 | #583 |
-| T181-SYN-XJZ1K | TEST: the screen audit measures a screen in its real pane, not the staged rect -- a 500x450 journal is judged by 500x450, and a stray outside its pane is named | in progress | ux-openhands | 2027-01-02 | - |
+| T181-SYN-XJZ1K | TEST: the screen audit measures a screen in its real pane, not the staged rect -- a 500x450 journal is judged by 500x450, and a stray outside its pane is named | in progress | ux-openhands | 2027-01-02 | #609 |
 | T182-SYN-Q7W3N | UX: an empty journal column shows its card instead of its scroll -- the card fills the column and centres, and the pane stays its authored 500x450 (a grow-to-content seat had left it 1147 then 569 tall) | done | ux-openhands | 2027-01-02 | #593 |
 | T183-SYN-WFHQ9 | UX: a Buy the purse cannot cover says how much is missing and will not fire -- the greyed stop reads 'Need N more', the press refuses on the same shortfall, and the class strip's summary reads in two lines | done | ux-openhands | 2027-01-02 | #595 |
 | T184-SYN-E43R5 | EXPERIENCES: an incoming parcel trade reaches the other side -- a toast while they are online and a durable mail note when they are away, so a deposit is never silent | done | openhands-synmergia-experiences | 2027-01-03 | #586 #600 |
@@ -39,7 +39,7 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G06V-SYN-26635 | TASKS: adopt the slot store -- migrate the board, gate it in CI | done | openhands | 2026-12-31 | #487 |
 | T0G06V-SYN-2MJ1T | EXPERIENCES: the finished experiences the systems add up to | done | SYN-openhands | 2026-12-31 | #491 |
 | T0G06V-SYN-VPQ1A | ENGINEERING: keep the gates honest -- the full 831-test run, the playthrough driver, the terrain probes and the heal on write | done | engineering-openhands | 2026-12-31 | #490 |
-| T0G08A-SYN-P142B | SCALE: cross-shard handoff and a real long 100-client soak | done | SYN-openhands | 2027-01-01 | - |
+| T0G08A-SYN-P142B | SCALE: cross-shard handoff and a real long 100-client soak | done | SYN-openhands | 2027-01-01 | #609 |
 | T0G08Q-SYN-6515B | SCALE: the 6x100 soak asserts a fixed 100 while the derived cap varies under load | done | SYN-openhands | 2026-12-31 | #488 #497 |
 | T0G09F-SYN-P6RNN | WORLD: swamp biome site -- The Drowned Causeway (landmark, lore and hub chain) | done | world-freebuff | 2026-12-31 | #504 |
 | T0G09G-SYN-4ZZY9 | DATA: content depth -- quests, items and recipes the hubs and biomes do not have yet | done | data-buffy | 2026-12-31 | #503 |
@@ -78,7 +78,7 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G2TQ-SYN-MY165 | BOARD: a claim is checked against open PRs and only counts once it is pushed -- scripts/task_claim.sh | done | SYN-openhands | 2027-01-01 | #571 |
 | T0G2W3-SYN-SES4E | NET: per-peer AOI/diff scoping for the tick -- scope each peer's updates to what it can see, diff against what it was last sent, and re-run the ladder so the budget is measured again (today one row per client reaches every client: 952 KB/tick, 19 MB/s at 100 peers) | done | SYN-openhands | 2027-01-01 | #581 |
 | T0G2WA-SYN-9PF5E | ART: the gear pipe carries a real mesh end to end -- six weapon and two armour references cropped and briefed, and a sculta longsword through the import door | done | SYN-openhands | 2027-01-01 | #574 |
-| T0G2X6-SYN-SNW5K | WORLD: snowline follows ridges and valleys, the eye-level sky horizon is level, and dry ground grass closes its gap | done | world-freebuff | 2027-01-02 | - |
+| T0G2X6-SYN-SNW5K | WORLD: snowline follows ridges and valleys, the eye-level sky horizon is level, and dry ground grass closes its gap | done | world-freebuff | 2027-01-02 | #609 |
 | T0G2YG-SYN-CPTEN | EXPERIENCES: the parcel-trade panel -- pick a counterparty, drop a parcel and gold into your side, watch their side appear, confirm once and read the receipt, behind the panel gates (z-stack, service seam, a11y rows) | done | openhands-synmergia-experiences | 2027-01-01 | #432 #586 |
 | T0G2YR-SYN-Y55BE | WORLD: the 100 m bench stage is retired -- every test names the ground it stands on; content stages on world_main, the hero on HERO_STAGE_M, and the arity is gated | done | SYN-openhands | 2027-01-01 | #584 |
 | T0G2YX-SYN-7KPCZ | NET: a tick's bytes ride as base64, and the client decodes them so apply_diff works (path interning retired on its own 2% measurement) | done | SYN-openhands | 2027-01-01 | #587 |
