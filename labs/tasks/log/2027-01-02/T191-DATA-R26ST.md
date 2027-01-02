@@ -19,6 +19,6 @@ orphans-leaves, hash `83bb71c7690f33421a102fabeed1d72628e6d812be324f22a688c1ab7a
 Focused Godot tests (10 files), check:data, codex graph 18/18, verify:codex
 19/19, check:docs-graph, gen_icons --check and the task gates PASS. Branch
 `freebuff/story-round26-regions` from `cairn` `717a64d9`, merged with latest
-`cairn` `313d878f`, commit `95f2c899`. PR #641.
+`cairn` heads through `6351d5a5`, commit `95f2c899`. PR #641.
 
 Report: [T191-DATA-R26ST_REGIONS_ONE_STORY.md](../../reports/T191-DATA-R26ST_REGIONS_ONE_STORY.md)
