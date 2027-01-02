@@ -51,7 +51,11 @@ const ALLOWLIST := {
 # not the lesson. When the budget trips, the failure prints the measured value
 # and the exact line to write; the per-file breakdown of the growth is in
 # labs/tasks/log/2027-01-02/T0G354-SYN-271XY.md.
-const AUTOLOAD_CLOSURE_LINE_CEILING := 131170
+# T0G2W6-SYN-N631A re-cut it to 131,173 (+3): the blind-check warning is the
+# only line the boot closure gained -- the refusal receipt itself loads on
+# first refusal and stays out of it. Breakdown:
+# labs/tasks/log/2027-01-03/T0G2W6-SYN-N631A.md
+const AUTOLOAD_CLOSURE_LINE_CEILING := 131173
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [
