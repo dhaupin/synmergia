@@ -40,7 +40,7 @@ ROOT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 MODELS_DIR="$ROOT_DIR/game/data/models"
 
 usage() {
-	        echo "usage: sh scripts/model_import.sh <asset.glb|asset.blend> <id> <family> [--clips a,b] [--scale N] [--kind N] [--source PATH] [--generator STR] [--display NAME] [--check]" >&2
+	echo "usage: sh scripts/model_import.sh <asset.glb|asset.blend> <id> <family> [--clips a,b] [--scale N] [--kind N] [--source PATH] [--generator STR] [--display NAME] [--check]" >&2
 	exit 2
 }
 
