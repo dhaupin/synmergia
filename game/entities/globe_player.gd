@@ -3045,9 +3045,16 @@ func _handle_ankh_action(kind: String, target_id: String) -> void:
 				"Ankh", "ankh_bind:%s:refused" % target_id, {"ankh_id": target_id})
 
 
-## The HUD's E-prompt for the nearest Concord prop within reach ("" when
-## none). Same order as _try_interact's prop legs; each entity owns its own
-## words ("[E] Read the waystone", "[E] Watch the sky", ...).
+## The HUD's E-prompt for what the press in reach will open ("" when none).
+## Same order as _try_interact's legs; each entity owns its own words
+## ("[E] Read the waystone", "[E] Talk to Village Elder", ...).
+##
+## The NPC MENU leg reads the SAME resolver the press does
+## (_menu_target_in_reach), because a prompt that names one body while the key
+## opens another is worse than no prompt. This law was props-only, so the first
+## instruction the game gives a new player -- the tracker's "Talk to Village
+## Elder" -- answered no on-screen how at all: the elder's own
+## NPCEntity.get_interaction_prompt had no reader on the globe.
 func nearest_interact_prompt() -> String:
 	for group in ["ancient_doors", "concord_stones", "waystones", "readables", "defend_sites", "escort_posts", "house_doors"]:
 		var n: Node3D = _nearest_in_group(group)
@@ -3055,7 +3062,33 @@ func nearest_interact_prompt() -> String:
 			var text: String = str(n.call("get_interaction_prompt")).strip_edges()
 			if text != "":
 				return text
+	var menu_target = _menu_target_in_reach()
+	if menu_target != null:
+		var node = menu_target.node
+		if node != null and is_instance_valid(node) and node.has_method("get_interaction_prompt"):
+			return str(node.call("get_interaction_prompt")).strip_edges()
 	return ""
+
+
+## The NPC / gate body the press would open the context menu for (null when
+## none). ONE resolver: _try_target_context_interact opens the menu on it and
+## nearest_interact_prompt reads its words off it, so the prompt and the key
+## cannot disagree about who they mean.
+func _menu_target_in_reach():
+	var tm := _tm()
+	if tm == null or not tm.has_method("get_nearest_targetable_by_types"):
+		return null
+	var types: Array[int] = [Entity.EntityType.NPC, Entity.EntityType.TELEPORT]
+	var cur = tm.get_current_target()
+	# A live target in range outranks the nearest scan -- the player SAID who
+	# they meant.
+	if cur != null and types.has(cur.entity_type) and is_instance_valid(cur.node) \
+			and cur.node is Node3D \
+			and global_position.distance_to((cur.node as Node3D).global_position) <= INTERACT_MENU_RANGE:
+		if "npc_data" in cur.node:
+			cur.npc_data = cur.node.npc_data
+		return cur
+	return tm.get_nearest_targetable_by_types(global_position, types, INTERACT_MENU_RANGE)
 
 
 ## Interact dispatch (E / gamepad A / touch ACT). The Concord loop's
@@ -3208,19 +3241,10 @@ func _try_target_context_interact() -> bool:
 	var tm := _tm()
 	if tm == null:
 		return false
-	var types: Array[int] = [Entity.EntityType.NPC, Entity.EntityType.TELEPORT]
-	var info = tm.get_nearest_targetable_by_types(global_position, types, INTERACT_MENU_RANGE)
-	var cur = tm.get_current_target()
-	if cur != null and types.has(cur.entity_type):
-		# A live target in range outranks the nearest scan -- the player
-		# SAID who they meant.
-		if is_instance_valid(cur.node) and cur.node is Node3D \
-				and global_position.distance_to((cur.node as Node3D).global_position) <= INTERACT_MENU_RANGE:
-			if "npc_data" in cur.node:
-				cur.npc_data = cur.node.npc_data
-			info = cur
+	var info = _menu_target_in_reach()
 	if info == null:
 		return false
+	var cur = tm.get_current_target()
 	if cur == null or cur.id != info.id:
 		tm.set_target(
 			info.id, info.schema_id, info.display_name, info.world_position,

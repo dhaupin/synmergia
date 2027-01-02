@@ -173,7 +173,13 @@ func _test_guard_entity_defaults() -> void:
 	guard._ready()
 	_assert(guard.entity_type == guard.EntityType.NPC, "guard overrides Enemy's ENEMY type")
 	_assert(guard.relation == guard.Relation.FRIENDLY, "guard overrides Enemy's HOSTILE relation")
-	_assert(guard.get_interaction_prompt() == "Talk", "guard offers the NPC interaction prompt")
+	var words := str(guard.get_interaction_prompt())
+	_assert(words.begins_with("[E] Talk to "),
+		"a guard speaks the key hint and a name (got '%s')" % words)
+	guard.display_name = "Gate Guard"
+	var named := str(guard.get_interaction_prompt())
+	_assert(named == "[E] Talk to Gate Guard",
+		"a named guard names its own body (got '%s')" % named)
 	guard.free()
 
 
