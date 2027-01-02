@@ -9,9 +9,19 @@
 # enforce (labs/prd-models.md).
 #
 # Usage:
-#   sh scripts/model_import.sh <asset.glb|asset.blend> <id> <family> [--clips idle,walk] [--scale N] [--check]
+#   sh scripts/model_import.sh <asset.glb|asset.blend> <id> <family> [--clips idle,walk] [--scale N]
+#                               [--kind N] [--source PATH] [--generator STR] [--display NAME] [--check]
 #
-#   <family>  a directory under game/data/models/ (enemies, npcs, players, blocks, ...)
+#   <family>  a directory under game/data/models/ (enemies, npcs, players, gear, ...)
+#   --kind    ModelData.Kind: 0 ACTOR (default), 1 PROP, 2 BLOCK. GEAR IS PROP
+#             (kind 1) -- editing kind by hand after the door is exactly the
+#             drift this option removes.
+#   --source  the authored source beside the art tree (`game/data/art/src/<id>/
+#             <id>.sculta`); the art families assert it, so it is recorded
+#   --generator  the tool that made the mesh (`sculta 0.6.0 (...)`); default is
+#             this script. The gear probe refuses a sculta model whose
+#             provenance does not name its generator.
+#   --display the player-facing name; default is the id
 #   --clips   comma-separated clip names; each maps to itself in the record
 #   --scale   the body scale the record carries (default 1.0). This is the ONE
 #             place a resolved model's size lives: enemy.gd::_body_scale()
@@ -30,7 +40,7 @@ ROOT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 MODELS_DIR="$ROOT_DIR/game/data/models"
 
 usage() {
-	echo "usage: sh scripts/model_import.sh <asset.glb|asset.blend> <id> <family> [--clips a,b] [--scale N] [--check]" >&2
+	        echo "usage: sh scripts/model_import.sh <asset.glb|asset.blend> <id> <family> [--clips a,b] [--scale N] [--kind N] [--source PATH] [--generator STR] [--display NAME] [--check]" >&2
 	exit 2
 }
 
@@ -39,6 +49,10 @@ ID=""
 FAMILY=""
 CLIPS=""
 SCALE="1.0"
+KIND=""
+SOURCE=""
+GENERATOR=""
+DISPLAY=""
 CHECK="0"
 SKIP="0"
 for arg in "$@"; do
@@ -48,9 +62,13 @@ for arg in "$@"; do
 	if [ "$SKIP" = "1" ]; then SKIP="0"; continue; fi
 	case "$arg" in
 		--check) CHECK="1" ;;
-		--clips|--scale) SKIP="1" ;;
+		--clips|--scale|--kind|--source|--generator|--display) SKIP="1" ;;
 		--clips=*) CLIPS="${arg#--clips=}" ;;
 		--scale=*) SCALE="${arg#--scale=}" ;;
+		--kind=*) KIND="${arg#--kind=}" ;;
+		--source=*) SOURCE="${arg#--source=}" ;;
+		--generator=*) GENERATOR="${arg#--generator=}" ;;
+		--display=*) DISPLAY="${arg#--display=}" ;;
 		-*) echo "[import] REFUSED: unknown option '$arg'" >&2; usage ;;
 		*)
 			if [ -z "$SRC" ]; then SRC="$arg"
@@ -61,11 +79,15 @@ for arg in "$@"; do
 			;;
 	esac
 done
-# support `--clips idle,walk` and `--scale 1.7` (space form)
+# support the space forms (`--clips idle,walk`, `--scale 1.7`, ...)
 prev=""
 for arg in "$@"; do
 	if [ "$prev" = "--clips" ]; then CLIPS="$arg"; fi
 	if [ "$prev" = "--scale" ]; then SCALE="$arg"; fi
+	if [ "$prev" = "--kind" ]; then KIND="$arg"; fi
+	if [ "$prev" = "--source" ]; then SOURCE="$arg"; fi
+	if [ "$prev" = "--generator" ]; then GENERATOR="$arg"; fi
+	if [ "$prev" = "--display" ]; then DISPLAY="$arg"; fi
 	prev="$arg"
 done
 [ -n "$SRC" ] && [ -n "$ID" ] && [ -n "$FAMILY" ] || usage
@@ -76,6 +98,19 @@ done
 case "$SCALE" in
 	''|*[!0-9.]*|0|0.0|.) echo "[import] REFUSED: --scale must be a positive number (got '$SCALE')" >&2; exit 2 ;;
 esac
+# kind is a closed enum (ModelData.Kind): a wrong one is a record the runtime
+# reads as an actor and a gun-sized prop drawn at body scale.
+case "$KIND" in
+	'') ;;
+	0|1|2) ;;
+	*) echo "[import] REFUSED: --kind must be 0 (ACTOR), 1 (PROP) or 2 (BLOCK), got '$KIND'" >&2; exit 2 ;;
+esac
+# A named source must EXIST: the record promises the authored file sits beside
+# the art tree, and the art families read that promise back.
+if [ -n "$SOURCE" ] && [ ! -f "$ROOT_DIR/$SOURCE" ]; then
+	echo "[import] REFUSED: --source '$SOURCE' does not exist (path is repo-relative)" >&2
+	exit 2
+fi
 
 # THE ID RULE: the asset's basename (without extension) IS the record id.
 BASE="$(basename -- "$SRC")"
@@ -102,8 +137,14 @@ if [ "$CHECK" = "1" ]; then
 	echo "[import] asset present: ${DEST_GLB#$ROOT_DIR/}"
 elif [ "$EXT" = "glb" ]; then
 	mkdir -p "$DEST_DIR"
-	cp "$SRC" "$DEST_GLB"
-	echo "[import] copied $(basename "$SRC") -> ${DEST_GLB#$ROOT_DIR/}"
+	if [ "$SRC" -ef "$DEST_GLB" ]; then
+		# Re-running the door on an asset that is already landed: cp refuses a
+		# self-copy, so the idempotent path has to say so instead of failing.
+		echo "[import] asset already landed: ${DEST_GLB#$ROOT_DIR/}"
+	else
+		cp "$SRC" "$DEST_GLB"
+		echo "[import] copied $(basename "$SRC") -> ${DEST_GLB#$ROOT_DIR/}"
+	fi
 else
 	# .blend: one export, no scene edits, through the installed Blender.
 	BLENDER="${BLENDER:-}"
@@ -147,6 +188,18 @@ if [ "$CHECK" = "1" ]; then
 		grep -q "^animation_clips = {$want}$" "$RECORD" || { echo "[import] DIFF: animation_clips is not {$want}"; bad=1; }
 	fi
 	grep -q "^scale = $SCALE$" "$RECORD" || { echo "[import] DIFF: scale is not $SCALE"; bad=1; }
+	if [ -n "$KIND" ]; then
+		grep -q "^kind = $KIND$" "$RECORD" || { echo "[import] DIFF: kind is not $KIND"; bad=1; }
+	fi
+	if [ -n "$SOURCE" ]; then
+		grep -q "^source_path = \"$SOURCE\"$" "$RECORD" || { echo "[import] DIFF: source_path is not '$SOURCE'"; bad=1; }
+	fi
+	if [ -n "$GENERATOR" ]; then
+		grep -q "^generator = \"$GENERATOR\"$" "$RECORD" || { echo "[import] DIFF: generator is not '$GENERATOR'"; bad=1; }
+	fi
+	if [ -n "$DISPLAY" ]; then
+		grep -q "^display_name = \"$DISPLAY\"$" "$RECORD" || { echo "[import] DIFF: display_name is not '$DISPLAY'"; bad=1; }
+	fi
 	if [ "$bad" = "0" ]; then
 		echo "[import] OK: record matches (${RECORD#$ROOT_DIR/})"
 		exit 0
@@ -156,7 +209,9 @@ fi
 
 	if [ -f "$RECORD" ]; then
 	echo "[import] record exists; validating instead of rewriting (${RECORD#$ROOT_DIR/})"
-	exec sh "$0" "$SRC" "$ID" "$FAMILY" --check ${CLIPS:+--clips "$CLIPS"} --scale "$SCALE"
+	exec sh "$0" "$SRC" "$ID" "$FAMILY" --check ${CLIPS:+--clips "$CLIPS"} --scale "$SCALE" \
+		${KIND:+--kind "$KIND"} ${SOURCE:+--source "$SOURCE"} \
+		${GENERATOR:+--generator "$GENERATOR"} ${DISPLAY:+--display "$DISPLAY"}
 fi
 
 mkdir -p "$DEST_DIR"
@@ -168,12 +223,13 @@ mkdir -p "$DEST_DIR"
 	echo '[resource]'
 	echo 'script = ExtResource("1")'
 	echo "id = \"$ID\""
-	echo "display_name = \"$ID\""
-	echo 'kind = 0'
+	echo "display_name = \"${DISPLAY:-$ID}\""
+	echo "kind = ${KIND:-0}"
 	echo "asset_path = \"$ASSET_PATH\""
 	echo "scale = $SCALE"
 	if [ -n "$CLIPS" ]; then echo "animation_clips = {$(want_clips)}"; fi
-	echo "generator = \"scripts/model_import.sh\""
+	if [ -n "$SOURCE" ]; then echo "source_path = \"$SOURCE\""; fi
+	echo "generator = \"${GENERATOR:-scripts/model_import.sh}\""
 	echo 'license = "MIT"'
 } >"$RECORD"
 echo "[import] wrote ${RECORD#$ROOT_DIR/}"

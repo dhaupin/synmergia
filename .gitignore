@@ -121,3 +121,7 @@ srv/rust-bridge/target/
 
 # UX lane: browser walk frames (local receipts, not committed)
 ux-shots/
+
+# Art scratch (renders, crops, contact sheets). The RECEIPT is the numbers in
+# labs/tasks/reports; generated images never enter the tree.
+artifacts/art_work/
