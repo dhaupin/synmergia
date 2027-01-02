@@ -533,7 +533,7 @@ tree; a `literal` field is explicitly not a reference.
 | `zones` | `npcs` | nested | `models`, `npc` | yes |
 | `zones` | `world_id` | ref | `worlds` | yes |
 
-### 4.2 Literal fields (not references) (13)
+### 4.2 Literal fields (not references) (15)
 
 | Family | Field |
 |---|---|
@@ -544,11 +544,13 @@ tree; a `literal` field is explicitly not a reference.
 | `dialogues` | `nodes.choices` |
 | `factions` | `rival_faction_id` |
 | `hordes` | `instance_scope` |
+| `lore_sources` | `landmark_anchor_id` |
 | `mail_posts` | `delivery_id` |
 | `npc_offerings` | `service_id` |
 | `quests` | `objectives.target` |
 | `territories` | `active_war_id` |
 | `territories` | `boss_ids` |
+| `worlds` | `landmark_anchor_id` |
 | `worlds` | `terrain_backend_id` |
 
 ### 4.3 Acknowledged breaks (0)

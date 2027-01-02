@@ -634,6 +634,8 @@ func _handle_command(sender_id: String, channel: Channel, command: String, targe
 			return _cmd_mail(sender_id, "claimmail", args)
 		"mailreceipt":
 			return _cmd_mail(sender_id, "mailreceipt", args)
+		"ptrade":
+			return _cmd_ptrade(sender_id, args)
 		"marketoffer":
 			return _cmd_market_offer(sender_id, args)
 		"marketoffers":
@@ -1630,6 +1632,14 @@ func _cmd_housing(sender_id: String, command: String, args: Array) -> bool:
 
 ## Command: /mail /sendmail /claimmail /mailreceipt. MailService is registered
 ## after ChatService: lazy resolution.
+
+## Command: /ptrade (parcel trading with escrow). ParcelTradeService is
+## registered after ChatService: lazy resolution, like the mail door.
+func _cmd_ptrade(sender_id: String, args: Array) -> bool:
+	var svc = get_node_or_null(NodePath("/root/ParcelTradeService"))
+	if svc != null and svc.has_method("handle_trade_command"):
+		return svc.handle_trade_command(sender_id, "ptrade", args)
+	return false
 func _cmd_mail(sender_id: String, command: String, args: Array) -> bool:
 	var ds = get_node_or_null(NodePath("/root/MailService"))
 	if ds != null and ds.has_method("handle_mail_command"):

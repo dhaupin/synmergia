@@ -250,7 +250,7 @@ func _load_receipts(raw: Variant) -> void:
 		if entry is Dictionary and int((entry as Dictionary).get("id", 0)) > 0:
 			var rec: Dictionary = (entry as Dictionary).duplicate(true)
 			rec["id"] = int(rec.get("id", 0))
-			for key in ["at", "mail_id", "parcel_items", "cash", "cod_price", "gold_moved"]:
+			for key in ["at", "mail_id", "parcel_items", "cash", "cod_price", "gold_moved", "trade_id", "gold"]:
 				if rec.has(key):
 					rec[key] = int(rec.get(key, 0))
 			rec["ok"] = bool(rec.get("ok", false))
@@ -986,6 +986,141 @@ func claim_mail(player, mail_id: int) -> Dictionary:
 		"mail": mail.duplicate(true), "gold_moved": gold_moved,
 		"receipt": receipt, "receipt_id": int(receipt["id"])}
 
+
+## ------------------------------------------------------------------
+## ESCROW DOORS (T177-SYN-F7N1Y)
+##
+## A parcel TRADE holds goods between two players. It composes these doors
+## instead of re-implementing the bag, purse and receipt laws, so this service
+## stays their only owner: a deposit takes goods out, a settle puts them in, and
+## every row a player reads comes from the one receipt book.
+## ------------------------------------------------------------------
+
+## Take `parcel` + `gold` OUT of a player's bag and purse (a deposit into a held
+## trade). All-or-nothing: a short bag or a short purse moves nothing.
+func take_goods(player_id: String, player, parcel: Array, gold: int) -> Dictionary:
+	var norm: Array = _normalize_parcel(parcel)
+	if norm.size() < (parcel as Array).size():
+		return {"ok": false, "reason": "invalid_parcel"}
+	var body = player if player != null else _live_body(player_id)
+	var bag = _bag_of(player_id)
+	if not norm.is_empty():
+		if bag == null:
+			return {"ok": false, "reason": "no_inventory"}
+		for entry in norm:
+			var item_id := str((entry as Dictionary).get("item_id", ""))
+			var qty := int((entry as Dictionary).get("quantity", 1))
+			if _item_record(item_id) == null:
+				return {"ok": false, "reason": "invalid_parcel"}
+			if _bag_count(bag, item_id) < qty:
+				return {"ok": false, "reason": "parcel_missing"}
+	if gold > 0:
+		var held := _read_gold(player_id, body)
+		if held < 0 or held < gold:
+			return {"ok": false, "reason": "insufficient_gold"}
+	var removed: Array = []
+	for entry in norm:
+		var item_id2 := str((entry as Dictionary).get("item_id", ""))
+		var qty2 := int((entry as Dictionary).get("quantity", 1))
+		if not bag.remove_item_by_id(item_id2, qty2):
+			for taken in removed:
+				var rec = _item_record(str((taken as Dictionary).get("item_id", "")))
+				if rec != null and bag.has_method("add_item"):
+					bag.add_item(rec, int((taken as Dictionary).get("quantity", 1)))
+			return {"ok": false, "reason": "parcel_missing"}
+		removed.append({"item_id": item_id2, "quantity": qty2})
+	if gold > 0 and not _debit_gold(player_id, body, gold):
+		for taken in removed:
+			var rec2 = _item_record(str((taken as Dictionary).get("item_id", "")))
+			if rec2 != null and bag.has_method("add_item"):
+				bag.add_item(rec2, int((taken as Dictionary).get("quantity", 1)))
+		return {"ok": false, "reason": "insufficient_gold"}
+	return {"ok": true, "reason": "", "parcel": norm, "gold": gold}
+
+## Can this player receive `parcel` + `gold` right now? "" when they can.
+func can_receive(player_id: String, player, parcel: Array, gold: int) -> String:
+	var body = player if player != null else _live_body(player_id)
+	if gold > 0 and not _has_purse(player_id, body):
+		return "no_purse"
+	var norm: Array = _normalize_parcel(parcel)
+	if norm.is_empty():
+		return ""
+	var bag = _bag_of(player_id)
+	if bag == null:
+		return "no_inventory"
+	for entry in norm:
+		var item = _item_record(str((entry as Dictionary).get("item_id", "")))
+		if item == null:
+			return "invalid_parcel"
+		if not bag.can_add(item, int((entry as Dictionary).get("quantity", 1))):
+			return "bag_full"
+	return ""
+
+## Put `parcel` + `gold` INTO a player's bag and purse. All-or-nothing.
+func give_goods(player_id: String, player, parcel: Array, gold: int) -> Dictionary:
+	var refusal := can_receive(player_id, player, parcel, gold)
+	if refusal != "":
+		return {"ok": false, "reason": refusal}
+	var body = player if player != null else _live_body(player_id)
+	var bag = _bag_of(player_id)
+	var norm: Array = _normalize_parcel(parcel)
+	var added: Array = []
+	for entry in norm:
+		var item_id := str((entry as Dictionary).get("item_id", ""))
+		var qty := int((entry as Dictionary).get("quantity", 1))
+		var item = _item_record(item_id)
+		if item == null or not bag.add_item(item, qty):
+			for put in added:
+				bag.remove_item_by_id(str((put as Dictionary).get("item_id", "")), int((put as Dictionary).get("quantity", 1)))
+			return {"ok": false, "reason": "bag_full"}
+		added.append({"item_id": item_id, "quantity": qty})
+	if gold > 0 and not _credit_gold(player_id, body, gold):
+		for put in added:
+			bag.remove_item_by_id(str((put as Dictionary).get("item_id", "")), int((put as Dictionary).get("quantity", 1)))
+		return {"ok": false, "reason": "transfer_failed"}
+	return {"ok": true, "reason": ""}
+
+## BOTH directions in ONE step: A's held goods to B and B's to A, one receipt
+## per party, one commit. Nothing moves unless BOTH sides can receive, and a
+## failed second leg undoes the first, so a settle cannot half-happen.
+func settle_exchange(a_id: String, a_body, a_parcel: Array, a_gold: int,
+		b_id: String, b_body, b_parcel: Array, b_gold: int, trade_id: int) -> Dictionary:
+	var a_refusal := can_receive(a_id, a_body, b_parcel, b_gold)
+	if a_refusal != "":
+		return {"ok": false, "reason": a_refusal, "side": a_id}
+	var b_refusal := can_receive(b_id, b_body, a_parcel, a_gold)
+	if b_refusal != "":
+		return {"ok": false, "reason": b_refusal, "side": b_id}
+	var to_b: Dictionary = give_goods(b_id, b_body, a_parcel, a_gold)
+	if not bool(to_b.get("ok", false)):
+		return to_b
+	var to_a: Dictionary = give_goods(a_id, a_body, b_parcel, b_gold)
+	if not bool(to_a.get("ok", false)):
+		var back: Dictionary = take_goods(b_id, b_body, a_parcel, a_gold)
+		if not bool(back.get("ok", false)):
+			return {"ok": false, "reason": "settle_rollback_failed"}
+		return to_a
+	var receipt_a := _write_receipt("trade", true, "",
+			"%s received %s and %d gold from %s in trade #%d." % [
+				a_id, _parcel_summary(b_parcel), b_gold, b_id, trade_id],
+			0, a_id, b_id, "", "",
+			{"trade_id": trade_id, "parcel": (b_parcel as Array).duplicate(true), "gold": b_gold})
+	var receipt_b := _write_receipt("trade", true, "",
+			"%s received %s and %d gold from %s in trade #%d." % [
+				b_id, _parcel_summary(a_parcel), a_gold, a_id, trade_id],
+			0, b_id, a_id, "", "",
+			{"trade_id": trade_id, "parcel": (a_parcel as Array).duplicate(true), "gold": a_gold})
+	_commit()
+	return {"ok": true, "reason": "", "receipt_ids": {a_id: int(receipt_a["id"]), b_id: int(receipt_b["id"])}}
+
+## A receipt row in the ONE receipt book, for a trade deposit, return or refusal.
+func escrow_receipt(kind: String, ok: bool, reason: String, sentence: String,
+		actor_id: String, counterparty_id: String, trade_id: int, extra: Dictionary = {}) -> Dictionary:
+	var body: Dictionary = extra.duplicate(true)
+	body["trade_id"] = trade_id
+	var receipt := _write_receipt(kind, ok, reason, sentence, 0, actor_id, counterparty_id, "", "", body)
+	_commit()
+	return receipt
 
 ## ------------------------------------------------------------------
 ## CHAT COMMANDS (/mail /sendmail /claimmail /mailreceipt)

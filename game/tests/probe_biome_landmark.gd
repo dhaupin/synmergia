@@ -42,6 +42,8 @@ const DIRS := {
 	"sundered_strait": Vector3(-0.2545, 0.7634, 0.5937),
 	"novo_concord": Vector3(0.9988, 0.0488, 0),
 	"nexus_central": Vector3(0.9988, 0.04898, 0),
+	"home_ring": Vector3(0.86981, 0.364583, 0.33243),
+	"deep_root": Vector3(0, 1, 0),
 }
 
 var _pass: int = 0
@@ -211,9 +213,11 @@ func _leg_refusals(BL: GDScript, host: Node3D) -> void:
 	_check("W1 kind_for_landmark maps a known id", BL.kind_for_landmark("landmark_biome_badlands_arch") == "badlands_arch")
 	_check("W1 kind_for_landmark refuses an unknown slug", BL.kind_for_landmark("landmark_biome_lava_falls") == "")
 	_check("W1 kind_for_landmark maps a named landmark", BL.kind_for_landmark("landmark_haven_shore") == "haven_shore")
-	_check("W1 kind_for_landmark refuses the dropped Home Ring band", BL.kind_for_landmark("landmark_home_ring") == "")
-	_check("W1 kind_for_landmark refuses the dropped world-level Deep Root", BL.kind_for_landmark("landmark_deep_root") == "")
+	_check("W1 kind_for_landmark maps the Home Ring band to home_ring", BL.kind_for_landmark("landmark_home_ring") == "home_ring")
+	_check("W1 kind_for_landmark maps a Home Ring anchor key to home_ring", BL.kind_for_landmark("landmark_home_ring__home_ring_saddle") == "home_ring")
+	_check("W1 kind_for_landmark maps the Deep Root world-level entry to deep_root", BL.kind_for_landmark("landmark_deep_root") == "deep_root")
 	_check("W1 kind_for_landmark refuses a foreign id", BL.kind_for_landmark("landmark_does_not_exist") == "")
+	_check("W1 kind_for_landmark maps a composite band key by its base landmark id", BL.kind_for_landmark("landmark_home_ring__nowhere") == "home_ring")
 
 
 func _leg_placement(BL: GDScript, host: Node3D) -> void:
@@ -233,7 +237,11 @@ func _leg_placement(BL: GDScript, host: Node3D) -> void:
 		{"id": "landmark_biome_jungle_shrine", "world_id": "underworld", "dir": Vector3(0.2, 0.3, 0.9)},
 		{"id": "landmark_haven_shore", "world_id": "main", "dir": Vector3(1, 0, 0)},
 		{"id": "landmark_gull_island", "world_id": "main", "dir": Vector3(0.866, 0, 0.5)},
-		{"id": "landmark_home_ring", "world_id": "main", "dir": Vector3.ZERO},
+		{"id": "landmark_home_ring", "world_id": "main", "dir": Vector3.ZERO, "anchor_points": [
+			{"id": "home_ring_saddle", "dir": Vector3(0.86981, 0.364583, 0.33243)},
+			{"id": "home_ring_pass", "dir": Vector3(0.914436, -0.292083, 0.280169)},
+			{"id": "home_ring_high_shoulder", "dir": Vector3(0.868459, -0.341417, 0.359463)},
+		]},
 		{"id": "landmark_deep_root", "world_id": "underworld", "dir": Vector3.ZERO},
 	]
 	var flat: float = 2.0
@@ -243,9 +251,11 @@ func _leg_placement(BL: GDScript, host: Node3D) -> void:
 	await process_frame
 	var keys: Array = built.keys()
 	keys.sort()
-	var expected: Array = ["landmark_biome_badlands_arch", "landmark_biome_taiga_stela", "landmark_biome_tundra_cairn", "landmark_gull_island", "landmark_haven_shore"]
-	_check("W2 only the known main-world rows build (got %s)" % str(keys), keys == expected)
-	_check("W2 the shelf holds exactly five structures (got %d)" % shelf.get_child_count(), shelf.get_child_count() == 5)
+	var expected: Array = ["landmark_biome_badlands_arch", "landmark_biome_taiga_stela", "landmark_biome_tundra_cairn", "landmark_gull_island", "landmark_haven_shore",
+		"landmark_home_ring__home_ring_high_shoulder", "landmark_home_ring__home_ring_pass", "landmark_home_ring__home_ring_saddle"]
+	expected.sort()
+	_check("W2 only the known main-world rows and band anchors build (got %s)" % str(keys), keys == expected)
+	_check("W2 the shelf holds exactly eight structures (got %d)" % shelf.get_child_count(), shelf.get_child_count() == 8)
 	var seat_ok := true
 	for id in expected:
 		var n: Node3D = built.get(id)
@@ -261,7 +271,7 @@ func _leg_placement(BL: GDScript, host: Node3D) -> void:
 			seat_ok = false
 	_check("W2 each built node is named by its landmark id and seated at R + lift + ground_h", seat_ok)
 	var none: Dictionary = BL.place_landmarks(shelf, [], PLANET_R, LIFT, ground_h_at)
-	_check("W2 an empty atlas builds nothing", none.is_empty() and shelf.get_child_count() == 5)
+	_check("W2 an empty atlas builds nothing", none.is_empty() and shelf.get_child_count() == 8)
 	shelf.queue_free()
 	await process_frame
 

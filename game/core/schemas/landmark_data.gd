@@ -21,6 +21,13 @@
 ## geometry. A zero `dir` is legal and means "no single point" -- a band
 ## (The Home Ring) or a whole world (The Deep Root). `has_position()` is the
 ## read for callers that need a point.
+##
+## A PLACE WITHOUT ONE POINT still has a real seat:
+##   - a BAND carries `anchor_points`: named points on the band (a saddle, a
+##     pass, a high shoulder), each `{id, label, kind, dir}`. Its structures
+##     and readables stand at those points; the band itself stays point-free.
+##   - a WORLD-LEVEL entry carries no point here: the world's own anchor
+##     (`WorldData.landmark_anchor_id` / `landmark_anchor_dir`) seats it.
 extends Resource
 class_name LandmarkData
 
@@ -55,6 +62,9 @@ enum Discover {
 
 ## Owning zone (empty for a band or a world-level landmark).
 @export var zone_id: String = ""
+## Named anchor points of a BAND landmark. Empty for a point landmark.
+## Each row: {"id": String, "label": String, "kind": String, "dir": Vector3}.
+@export var anchor_points: Array[Dictionary] = []
 ## Map glyph family ("settlement", "peak", "lake", ...). Presentation only.
 @export var map_icon: String = "site"
 @export var discover: Discover = Discover.VISIBLE
@@ -82,6 +92,28 @@ func dir_normalized() -> Vector3:
 ## A landmark is travel-relevant only by naming a real gateway.
 func is_travel_point() -> bool:
 	return gateway_id != ""
+
+
+## A band has named anchor points instead of a single dir.
+func has_anchors() -> bool:
+	return not anchor_points.is_empty()
+
+
+## One anchor row by id, or {} when this band carries no such point.
+func anchor_by_id(anchor_id: String) -> Dictionary:
+	for row in anchor_points:
+		if row is Dictionary and str(row.get("id", "")) == anchor_id:
+			return row
+	return {}
+
+
+## Unit direction of a named anchor point, or ZERO when it is absent/empty.
+func anchor_dir(anchor_id: String) -> Vector3:
+	var row: Dictionary = anchor_by_id(anchor_id)
+	var d: Variant = row.get("dir", Vector3.ZERO)
+	if d is Vector3 and (d as Vector3).length_squared() > 0.000001:
+		return (d as Vector3).normalized()
+	return Vector3.ZERO
 
 
 func kind_name() -> String:

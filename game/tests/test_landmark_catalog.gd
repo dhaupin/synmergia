@@ -74,9 +74,42 @@ func _run() -> void:
 
 	var ring = ds.get_landmark("landmark_home_ring")
 	_check("Home Ring is a band, not a point", ring != null and not ring.has_position())
+	var ring_ids: Array = []
+	var ring_bad: Array = []
+	if ring != null:
+		for row in ring.anchor_points:
+			if not (row is Dictionary):
+				ring_bad.append("non-dictionary anchor")
+				continue
+			var aid: String = str(row.get("id", ""))
+			var label: String = str(row.get("label", ""))
+			var akind: String = str(row.get("kind", ""))
+			var ad: Variant = row.get("dir", Vector3.ZERO)
+			if aid == "" or label == "" or akind == "" or ring_ids.has(aid):
+				ring_bad.append("bad anchor row '%s'" % aid)
+			ring_ids.append(aid)
+			if not (ad is Vector3) or (ad as Vector3).length_squared() < 0.000001 or absf((ad as Vector3).length() - 1.0) > 0.001:
+				ring_bad.append("%s: anchor dir not unit length" % aid)
+	_check("Home Ring carries three distinct named anchor points (saddle, pass, high shoulder) -- ids %s bad %s" % [str(ring_ids), str(ring_bad)],
+		ring_ids.size() == 3 and ring_bad.is_empty() and ring_ids.has("home_ring_saddle")
+			and ring_ids.has("home_ring_pass") and ring_ids.has("home_ring_high_shoulder"))
 	var deep = ds.get_landmark("landmark_deep_root")
 	_check("Deep Root is world-level (underworld)",
 		deep != null and deep.world_id == "underworld" and not deep.has_position())
+	var uw = load("res://data/worlds/world_underworld.tres")
+	_check("the underworld declares a root_camp landmark anchor (unit dir)",
+		uw != null and uw.has_landmark_anchor() and str(uw.landmark_anchor_id) == "root_camp"
+			and str(uw.landmark_anchor_name) != ""
+			and absf(uw.landmark_anchor_dir.length() - 1.0) < 0.001
+			and deep != null and deep.anchor_points.is_empty())
+	# Point landmarks must not carry band anchors, and bands must not carry a dir.
+	var seat_shape_bad: Array = []
+	for lm in all:
+		if lm.has_position() and lm.has_anchors():
+			seat_shape_bad.append("%s: point with anchors" % lm.id)
+		if not lm.has_position() and lm.dir.length_squared() > 0.000001:
+			seat_shape_bad.append("%s: non-point with dir" % lm.id)
+	_check("only a band carries anchor_points; a point never does (%s)" % str(seat_shape_bad), seat_shape_bad.is_empty())
 
 	var haven = ds.get_landmark("landmark_haven_shore")
 	_check("Haven Shore sits at SPAWN_CENTER (1,0,0)",

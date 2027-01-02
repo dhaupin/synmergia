@@ -9,6 +9,7 @@ display_name = "The Home Ring"
 description = "The mountain range that rings the homeland, rising from the near slopes to the far wall of peaks -- a band of ridgelines, not a single point."
 kind = 1
 dir = Vector3(0, 0, 0)
+anchor_points = [{"id": "home_ring_saddle", "label": "The Saddle", "kind": "saddle", "dir": Vector3(0.86981, 0.364583, 0.33243)}, {"id": "home_ring_pass", "label": "The Pass", "kind": "pass", "dir": Vector3(0.914436, -0.292083, 0.280169)}, {"id": "home_ring_high_shoulder", "label": "The High Shoulder", "kind": "high_shoulder", "dir": Vector3(0.868459, -0.341417, 0.359463)}]
 world_id = "main"
 zone_id = ""
 map_icon = "peak"

@@ -43,7 +43,26 @@ const ALLOWLIST := {
 # on this branch over the newest cairn: 129,811 lines (129,728 before the
 # named-landmark builders). The margin stays small on purpose: the ceiling
 # exists to catch a UI tree slipping back into boot, not to absorb it.
-const AUTOLOAD_CLOSURE_LINE_CEILING := 129850
+# T172-SYN-G1C90 raised it by 20, measured at 129,870: the moderation ledger
+# lives in the ALREADY-autoloaded AutoResponseService (a detection must count
+# and alert with the switch off, so `_observe`/`_alert_moderators`/
+# `_confirmations_required` sit in the boot closure), and the four lines in
+# BackendFactory name the store it rides. No new file entered the closure and
+# no UI screen did -- AUTOLOAD_CLOSURE_BANNED is clean.
+# T177-SYN-F7N1Y raised it by 770, measured at 130,638: ParcelTradeService is
+# a NEW autoload (a held trade must be reachable from chat, so the service
+# is boot-registered), and the escrow doors it composes are four thin
+# wrappers on MailService. No UI screen entered the closure.
+# T0G2S8-DATA-HDPCX raised it by 20, measured at 130,658: WorldData is in the
+# boot closure and gained the per-world landmark anchor fields and their two
+# accessors, with no new file and no UI screen -- AUTOLOAD_CLOSURE_BANNED is
+# clean.
+# T179-SYN-J4AN7 raised it to 130,740, measured at 130,734 once rebased onto
+# T0G2S8 (130,678 baseline + 56): AntiCheatService grew the telemetry
+# heartbeat, the seat signal, the periodic pass and one guarded log writer,
+# and DELETED the response-time check with its field. No UI screen entered
+# the closure.
+const AUTOLOAD_CLOSURE_LINE_CEILING := 130740
 ## UI screens that must never sit in the autoload compile closure: preloading
 ## one from an entity or service drags the whole HUD/menu tree into boot.
 const AUTOLOAD_CLOSURE_BANNED := [

@@ -19,7 +19,7 @@ extends SceneTree
 const Families = preload("res://core/data/relation_families.gd")
 const DECL_PATH := "res://data/relations.json"
 const FAMILY_COUNT := 62
-const EDGE_COUNT := 157
+const EDGE_COUNT := 159
 const LEAF_COUNT := 100
 const FAMILY_HASH := "f413a70347c61b4e56236d847bd3e1546c8c0e1ce8be15009d6bb41d62f1fc53"
 ## Round 14 added mail_posts delivery/parcel/quest edges and events.affected_zones;
@@ -28,7 +28,8 @@ const FAMILY_HASH := "f413a70347c61b4e56236d847bd3e1546c8c0e1ce8be15009d6bb41d62
 ## Round 18 adds gliders.model_path -> models (cuts the 6 glider model leaves)
 ## and quests.objectives.record_id -> oceans (one swim quest names its pool).
 ## tea_kelp_broth is linked by the Causeway Reliquary loot table (100 leaves).
-const EDGE_HASH := "dade93ed163d13975e220cf98fc707ac2d14b3fdf5b85224a6e75f7c535c4b4f"
+## Round 20 adds two literal anchors (lore_sources/worlds.landmark_anchor_id).
+const EDGE_HASH := "3082d4b3b36dabdd382fabeecb59f5d3a75c71ceed6f18fdf93ceae13351e586"
 
 const KEPT_RESIDUE := {
 	"enemies.secondary_loot_table_id": ["ref", "loot_tables"],
@@ -47,6 +48,8 @@ const KEPT_RESIDUE := {
 	"balance.rolls.roll_id": ["literal", ""],
 	"balance.skus.sku_id": ["literal", ""],
 	"worlds.terrain_backend_id": ["literal", ""],
+	"worlds.landmark_anchor_id": ["literal", ""],
+	"lore_sources.landmark_anchor_id": ["literal", ""],
 	"zones.horde_config_id": ["ref", "hordes"],
 	"factions.rival_faction_id": ["literal", ""],
 }

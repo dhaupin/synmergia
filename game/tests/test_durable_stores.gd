@@ -51,6 +51,25 @@
 ##        * Receipt: labs/reports/T162-SYN-8KHHK_SECURITY_BAN_SOURCE.md
 ##          ("who may write the row", and the fail-closed rule).
 ##
+##      THE SECOND NAMED AUTHORITY ROW (T172-SYN-G1C90): the moderation ledger
+##      (`core/services/auto_response_service.gd`, store "auto_responses"). Its
+##      pin is deleted on purpose, and this is the receipt the message asks for:
+##        * WHAT may be written: one row per player holding exploit counts --
+##          `{exploit_type: count}`. A count only ever RAISES a response; no row
+##          can grant a privilege, and no row is read to admit anyone.
+##        * WHO may write it: the service, on the AUTHORITATIVE server, from
+##          `SecurityService.exploit_detected`. The client carries the same
+##          autoload, so its copy is advisory: a client that rewrites its own
+##          counts can only suppress ITS OWN auto-response -- it cannot ban,
+##          mute or admit anybody, because every action runs on the server that
+##          reads its own row.
+##        * WHY named: a count that dies with the process is a suspicion score a
+##          restart forgives. The row also used to be written by NOBODY
+##          (`_persist_exploit_counts` had zero callers), so the ledger was
+##          empty even before a restart; the store name and the write are one
+##          change.
+##        * Receipt: labs/tasks/reports/T172-SYN-G1C90_MODERATION_LEDGER.md
+##
 ## Run: godot --headless --path . --script res://tests/test_durable_stores.gd
 
 extends SceneTree
@@ -104,6 +123,12 @@ const NAMED_SERVICES := {
 	# consumer while every write went through "default".
 	"premium_orders": ["res://core/services/premium_shop_service.gd"],
 	"territories": ["res://core/services/territory_service.gd"],
+	# T172-SYN-G1C90: the moderation ledger. Its pin said the counters "TRIGGER
+	# moderation" and needed a server-side backend -- true, and the answer was to
+	# name the store so a server backend CAN hold it, not to leave it in a store
+	# that dies with the process. The receipt is in this file's header.
+	"auto_responses": ["res://core/services/auto_response_service.gd"],
+	"parcel_trades": ["res://core/services/parcel_trade_service.gd"],
 }
 ## The key prefixes each named store owns, for leg D. A LIST because one book
 ## can carry two services' prefixes: "trade_history" holds the vendor's
@@ -129,6 +154,8 @@ const STORE_PREFIX := {
 	"sky_signs": ["signs:"],
 	"premium_orders": ["premium:order:"],
 	"territories": ["territory:state:"],
+	"auto_responses": ["auto_response:"],
+	"parcel_trades": ["parcel_trade:"],
 }
 
 ## Files whose rows are AUTHORITY rows: they stay unnamed on purpose, and this
@@ -144,8 +171,6 @@ const AUTHORITY_UNNAMED := {
 		"bans, mutes and restrictions ARE the decision; a banned player who can delete the row is not banned. Needs STORAGE_BACKEND=postgres, not a user:// snapshot.",
 	"core/services/anticheat_service.gd":
 		"suspicion scores and ban records are the decision input; a client-editable score is a cheat. Needs a server-side backend.",
-	"core/services/auto_response_service.gd":
-		"exploit counters that TRIGGER moderation; a counter the client can reset never fires. Needs a server-side backend.",
 	"core/services/fairness_service.gd":
 		"trust/action/session rows feed authorization (who is throttled, who is reviewed). A client-writable trust score is a privilege.",
 	"core/economy/webhook_payment_provider.gd":

@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2027-01-02T01:20:46.274Z",
+  "lastSyncedAt": "2027-01-02T02:17:13.179Z",
   "counts": {
     "accessories": 54,
     "achievements": 40,
@@ -28,7 +28,7 @@
     "items": 36,
     "landmarks": 15,
     "loot_tables": 30,
-    "lore_sources": 27,
+    "lore_sources": 29,
     "mail_posts": 14,
     "models": 120,
     "mounts": 11,
@@ -1811,6 +1811,12 @@
       },
       {
         "family": "lore_sources",
+        "field": "landmark_anchor_id",
+        "kind": "literal",
+        "required": false
+      },
+      {
+        "family": "lore_sources",
         "field": "landmark_id",
         "target": "landmarks",
         "kind": "ref",
@@ -2422,6 +2428,12 @@
         "target": "npc",
         "kind": "nested",
         "required": true
+      },
+      {
+        "family": "worlds",
+        "field": "landmark_anchor_id",
+        "kind": "literal",
+        "required": false
       },
       {
         "family": "worlds",
@@ -26959,9 +26971,9 @@
       "description": "The high mountain bowl cupped in the Home Ring, where snowmelt gathers and drains low toward the plains.",
       "kind": 2,
       "dir": {
-        "x": 0.2811,
-        "y": 0.261,
-        "z": 0.9235
+        "x": 0.853926,
+        "y": 0.427417,
+        "z": 0.296859
       },
       "world_id": "main",
       "zone_id": "zone_dark_highlands",
@@ -26985,6 +26997,44 @@
         "y": 0,
         "z": 0
       },
+      "anchor_points": [
+        {
+          "id": "home_ring_saddle",
+          "label": "The Saddle",
+          "kind": "saddle",
+          "dir": {
+            "v3": [
+              0.86981,
+              0.364583,
+              0.33243
+            ]
+          }
+        },
+        {
+          "id": "home_ring_pass",
+          "label": "The Pass",
+          "kind": "pass",
+          "dir": {
+            "v3": [
+              0.914436,
+              -0.292083,
+              0.280169
+            ]
+          }
+        },
+        {
+          "id": "home_ring_high_shoulder",
+          "label": "The High Shoulder",
+          "kind": "high_shoulder",
+          "dir": {
+            "v3": [
+              0.868459,
+              -0.341417,
+              0.359463
+            ]
+          }
+        }
+      ],
       "world_id": "main",
       "zone_id": "",
       "map_icon": "peak",
@@ -29833,6 +29883,28 @@
       "_sourceFile": "game/data/lore_sources/lore_dark_highlands_gate_plaque.tres",
       "_scriptClass": "LoreSourceData"
     },
+    "lore_deep_root_root_arch": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_deep_root_root_arch",
+      "display_name": "The Root Arch of the Deep Root",
+      "kind": "plaque",
+      "zone_id": "zone_deep_root_camp",
+      "landmark_id": "landmark_deep_root",
+      "landmark_anchor_id": "root_camp",
+      "quest_id": "quest_listen_to_the_deep",
+      "npc_id": "npc_deep_warden",
+      "faction_id": "",
+      "body": "The Root Arch marks the standing seat of the Deep Root, where the first root broke through the shell and The Root Camp grew around its shelter. The Deep Warden keeps the arch swept and reads the glow tide on its inner face before every circuit of the outer bands. Travellers who take the quest Listen to the Deep are sent here to stand beneath the arch and give the darkness one honest ear. The rootstone is warm to the touch even when the tide sleeps, and the old wardens carved no owner's mark on it, only the count of days the hearth stayed lit. Read the plaque at the arch before you climb back to the camp shelf, and leave the rootway clear for those who follow.",
+      "world_offset": {
+        "x": -2,
+        "y": 0,
+        "z": 3
+      },
+      "_sourceFile": "game/data/lore_sources/lore_deep_root_root_arch.tres",
+      "_scriptClass": "LoreSourceData"
+    },
     "lore_drowned_causeway_crossing": {
       "script": {
         "_extResource": "1"
@@ -30017,6 +30089,28 @@
         "z": 3
       },
       "_sourceFile": "game/data/lore_sources/lore_high_tarn_spill_weir.tres",
+      "_scriptClass": "LoreSourceData"
+    },
+    "lore_home_ring_saddle_stone": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_home_ring_saddle_stone",
+      "display_name": "The Saddle Stone of the Home Ring",
+      "kind": "plaque",
+      "zone_id": "zone_dark_highlands",
+      "landmark_id": "landmark_home_ring",
+      "landmark_anchor_id": "home_ring_saddle",
+      "quest_id": "quest_highlands_cairn_count",
+      "npc_id": "npc_highlands_gateward",
+      "faction_id": "",
+      "body": "The Saddle Stone stands at the low neck of the Home Ring, where the near ridge dips between two higher shoulders and the old road crosses the Dark Highlands. Bran, the Gateward, keeps the stone's face clear of ash so the clan marks stay legible to every traveller climbing from Haven. The wolves that pull down the cairns along this saddle come for the offerings left beneath the slabs, and Bran counts their tracks on the dark rock each morning. A path of stacked cairns runs east to the pass and west to the high shoulder, tying the three named points of the ring into one road. Read the stone before you cross the saddle, and keep to the high ground when the wind carries ash down from the peaks.",
+      "world_offset": {
+        "x": 3,
+        "y": 0,
+        "z": 2.5
+      },
+      "_sourceFile": "game/data/lore_sources/lore_home_ring_saddle_stone.tres",
       "_scriptClass": "LoreSourceData"
     },
     "lore_jungle_shrine_foundation": {
@@ -62601,6 +62695,13 @@
       "orbit_phase_rad": 0,
       "orbit_inclination_rad": 0,
       "lore": "A planet inside the planet. Its sky is the inside of the world above, and it has never had a sun -- only the glow of strata, and tides that follow the far-off weather.",
+      "landmark_anchor_id": "root_camp",
+      "landmark_anchor_name": "The Root Camp",
+      "landmark_anchor_dir": {
+        "x": 0,
+        "y": 1,
+        "z": 0
+      },
       "_sourceFile": "game/data/worlds/world_underworld.tres",
       "_scriptClass": "WorldData"
     }

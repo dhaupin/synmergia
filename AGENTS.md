@@ -396,6 +396,54 @@ back to `id`. Five traps, each with the file that owns it:
   is why an offline character survives a restart now and why a test must not
   inherit one (`adapters/persistence/durable_store.gd`, `SYN_DURABLE=1|0`).
 
+## A visual PR carries frames, and the frames are taken ONE way
+
+A change to terrain, a landmark, a prop family or a panel is a claim about what
+is DRAWN, and a diff cannot show it. So a visual PR includes two or three real
+pictures, taken with the one script that owns the walk:
+
+```bash
+sh scripts/shot_scene.sh                      # every fixed spot
+sh scripts/shot_scene.sh plaza capitol        # named spots only
+sh scripts/shot_scene.sh --list               # the spots and their aims
+OUT=~/syn_shots/my-round sh scripts/shot_scene.sh plaza
+sh scripts/shot_scene.sh --probe probe_biome_hub_frames   # a probe's own frames
+```
+
+- **The frames land OUTSIDE the repo.** `$OUT` defaults to
+  `~/syn_shots/<date>/<lane>`; nothing is committed, and `game/captures/` is
+  gitignored anyway. Attach the PNGs to the PR description (or link the folder
+  path in a comment) -- never commit them.
+- **The spots are fixed so two rounds are comparable.** `plaza`, `village`,
+  `capitol`, `pans`, `causeway`, `arch`, each a `WaypointMarks` mark plus a
+  camera aim in the door's milliradian units (`spot_mark` / `spot_look` in the
+  script). A new place to look is a new row there, not a new script.
+- **The body is PLACED, never walked** (`go_to`), because a frame is not a
+  movement test; `SETTLE` (12 s default) is the clipmap's stream time before the
+  sample, and the capture waits out any `Loading ...` overlay first -- a frame
+  of the loader is not a frame of the place.
+- **The capture is the engine's** (`see`, `provider: "engine"`). Do not add a
+  third path: `scripts/test_see_parity.mjs` fails a rig that screenshots the
+  page itself.
+- **`scripts/gl_stage.sh` is the ONE staging owner.** `play_native.sh` and
+  `shot_scene.sh` both source it. It stages Mesa (lavapipe) and, on a host with
+  no X server, Xvfb itself -- by apt-downloading the host's OWN suite into
+  `/tmp/play-gl/root` and extracting it, which needs no dpkg lock and no root.
+  Two traps it already pays for: a bare Xvfb has no GLX (so Vulkan on lavapipe
+  is the default renderer), and a staged Xvfb runs `XKB_BIN_DIR + "xkbcomp"`
+  from a COMPILE-TIME path, so with no `/usr/bin/xkbcomp` the keymap compile is
+  a fatal startup error -- the script repoints that string in a copy of the
+  binary rather than requiring root.
+- **A slow verb is not a refusal.** Entering the world and `go_to` can outlive
+  the door's HTTP budget (a 504 at 1 fps on lavapipe); the driver treats an
+  empty answer as "unknown" and decides on STATE (`observe`), and a `see` that
+  times out polls the capture dir for the PNG it still wrote.
+- **Say which evidence you used.** A frame proves what is DRAWN, not what is
+  simulated: pixels for looks, `observe()`/events for state. On a software
+  renderer the content boot is slow, so an early frame may show a placeholder
+  body -- raise `SETTLE` rather than claiming the model is missing.
+
+
 ## The ground seat contract: props ride the DRAWN surface, not the law
 
 `GlobeClipmap` draws its mesh at `radius + draw_lift + ground_height(dir)`
@@ -1265,19 +1313,51 @@ full titles; `--claim <tag>` writes the owner and moves the row to
 filters to this store's lane, `--limit n` bounds the list, `--json` is for a
 script.
 
-**Four rules, and they are the whole process:**
+**Six rules, and they are the whole process.** Rules 3 and 4 are the ones
+that cost rounds: a board is a cache of a distributed fact, and both failures
+were a lane trusting the cache.
 
 1. **One row at a time.** Claim one row, finish it, close it, then claim the
    next. A lane holding three rows is three half-rounds nobody can merge.
 2. **Claim before work.** `next --claim` first, so the board says who is on
    what before the first edit. A row with no owner is unclaimed work, not work
    in progress.
-3. **Close with the PR link.** `close <KEY> --link '#565'` when the PR is
+3. **Look for the other lane before you claim.** A row can read `todo` on cairn
+   while a lane already has it in flight -- the board only learns about a claim
+   when that claim is PUSHED, and a lane that picked the row from the same
+   `todo` a minute earlier has not pushed yet. So the row is not the only
+   signal, and the other two are cheap:
+
+   ```bash
+   sh scripts/task_claim.sh check <KEY>    # open PR titles/branches/bodies + remote branches
+   ```
+
+   It greps every open PR (title, head branch, body) and every remote branch for
+   the key, and exits 1 with what it found. **Skip the row if anything answers**
+   -- then take the next one. This is not hypothetical: `T172-SYN-G1C90` was
+   taken by the Security lane (#560) and `T0G2M0-SYN-NV43D` by Experiences
+   (#555) while this lane read both as `todo`, and a third row
+   (`T173-SYN-K7M2X`) was caught by the check on its first run, by its branch
+   alone. Two of those cost a round each; the third cost nothing.
+4. **A claim only counts once it is PUSHED to cairn.** `creadev-tasks claim`
+   writes a file in your checkout and nothing else: a lane that dies before its
+   first push has claimed nothing, and the board keeps offering the row. Push
+   the claim with the first piece that builds -- and the cheap way is the same
+   script, which does claim + index + gate + commit + push in one call:
+
+   ```bash
+   sh scripts/task_claim.sh claim <KEY> --owner SYN-openhands --branch <slug>
+   ```
+
+   It refuses a key that is already in flight, and it says "the claim is local
+   only" by name if the push fails. Do not claim a row in a branch you do not
+   intend to push within the hour.
+5. **Close with the PR link.** `close <KEY> --link '#565'` when the PR is
    open. The link is a REF, not a URL (`#565`, `dhaupin/appstruct#141`,
    `T052-PAY-EJ2DK`): the CLI refuses a full URL by name. A row that ships
    without its ref is a row nobody can trace back to the change;
    `set <KEY> --link` adds a second one.
-4. **Run the focused gate sets for the touched files before merging.**
+6. **Run the focused gate sets for the touched files before merging.**
    `scripts/test_select.sh` maps a diff to the sets that can see it; run those
    (JOBS=2, one set at a time), plus any gate the change could move. The full
    sweep is CI's job, not a lane's.

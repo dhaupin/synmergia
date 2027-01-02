@@ -29,9 +29,13 @@
 ##
 ## Round 19 adds the seven placed main-world landmarks that are not biome
 ## kinds: Haven Shore, Gloamwood Meadow, Gull Island, the High Tarn, the
-## Sundered Strait, Novo Concord and Nexus Central. `landmark_home_ring` (a
-## band of ridgelines, zero dir) and `landmark_deep_root` (a whole underworld,
-## zero dir) have no single point and are deliberately not built here.
+## Sundered Strait, Novo Concord and Nexus Central.
+##
+## Round 20 closes the two seats that have no single point. `landmark_home_ring`
+## is a band: its `anchor_points` (saddle, pass, high shoulder) each carry a
+## `home_ring` structure at that point, keyed `<landmark>__<anchor>`. The
+## `landmark_deep_root` world-level entry carries `deep_root`; the underworld
+## globe builds it at the world's own `landmark_anchor_dir` (Root Camp).
 extends RefCounted
 
 const PropCollider = preload("res://entities/prop_collider.gd")
@@ -60,6 +64,8 @@ const NAMED_KINDS: Array[String] = [
 	"sundered_strait",
 	"novo_concord",
 	"nexus_central",
+	"home_ring",
+	"deep_root",
 ]
 const NAMED_KIND_BY_ID: Dictionary = {
 	"landmark_haven_shore": "haven_shore",
@@ -69,6 +75,8 @@ const NAMED_KIND_BY_ID: Dictionary = {
 	"landmark_sundered_strait": "sundered_strait",
 	"landmark_novo_concord": "novo_concord",
 	"landmark_nexus_central": "nexus_central",
+	"landmark_home_ring": "home_ring",
+	"landmark_deep_root": "deep_root",
 }
 ## Authored tangent offsets (metres: x = tangent east, z = tangent forward of
 ## `surface_basis`) for named landmarks whose record dir is already occupied by
@@ -77,6 +85,7 @@ const SEAT_OFFSETS: Dictionary = {
 	"haven_shore": Vector3(10.0, 0.0, 18.0),
 	"novo_concord": Vector3(-29.4, 0.0, 17.0),
 	"nexus_central": Vector3(31.2, 0.0, 18.0),
+	"deep_root": Vector3(12.0, 0.0, 6.0),
 }
 
 ## One warning per unknown kind (a world boot asks once per atlas row).
@@ -185,15 +194,31 @@ static var _NEX_PALE: StandardMaterial3D = _make_mat(Color(0.58, 0.57, 0.52))
 static var _NEX_GLOW: StandardMaterial3D = _make_glow(Color(0.35, 0.88, 0.95), Color(0.18, 0.72, 0.86), 1.0)
 static var _NEX_AMBER: StandardMaterial3D = _make_glow(Color(0.95, 0.68, 0.28), Color(1.0, 0.52, 0.16), 1.0)
 
+# Home Ring anchor: highland slate, pale crest stone, heather, ember light.
+static var _RING_SLATE: StandardMaterial3D = _make_mat(Color(0.24, 0.26, 0.30))
+static var _RING_CREST: StandardMaterial3D = _make_mat(Color(0.62, 0.64, 0.66))
+static var _RING_HEATHER: StandardMaterial3D = _make_mat(Color(0.42, 0.30, 0.42))
+static var _RING_GLOW: StandardMaterial3D = _make_glow(Color(0.96, 0.62, 0.28), Color(1.0, 0.48, 0.16), 1.0)
+
+# Deep Root anchor: root bark, dark bark, shell basalt, strata glow.
+static var _ROOT_BARK: StandardMaterial3D = _make_mat(Color(0.34, 0.25, 0.18))
+static var _ROOT_BARK_DARK: StandardMaterial3D = _make_mat(Color(0.20, 0.14, 0.10))
+static var _ROOT_STONE: StandardMaterial3D = _make_mat(Color(0.20, 0.19, 0.24))
+static var _ROOT_GLOW: StandardMaterial3D = _make_glow(Color(0.45, 0.86, 0.62), Color(0.22, 0.76, 0.48), 1.1)
+
 
 ## The kind slug a landmark id names, or "" when the id is not a biome
 ## landmark or names a kind this builder does not own.
 static func kind_for_landmark(id: String) -> String:
-	if NAMED_KIND_BY_ID.has(id):
-		return str(NAMED_KIND_BY_ID[id])
-	if not id.begins_with(PREFIX):
+	var base_id: String = id
+	var cut: int = base_id.find("__")
+	if cut >= 0:
+		base_id = base_id.substr(0, cut)
+	if NAMED_KIND_BY_ID.has(base_id):
+		return str(NAMED_KIND_BY_ID[base_id])
+	if not base_id.begins_with(PREFIX):
 		return ""
-	var slug: String = id.substr(PREFIX.length())
+	var slug: String = base_id.substr(PREFIX.length())
 	if not KINDS.has(slug):
 		return ""
 	return slug
@@ -234,6 +259,10 @@ static func palette(kind: String) -> Array:
 			return [_CON_STONE, _CON_DARK, _CON_BRONZE, _CON_BANNER, _CON_GLOW, _CON_WOOD]
 		"nexus_central":
 			return [_NEX_METAL, _NEX_DARK, _NEX_COPPER, _NEX_PALE, _NEX_GLOW, _NEX_AMBER]
+		"home_ring":
+			return [_RING_SLATE, _RING_CREST, _RING_HEATHER, _RING_GLOW]
+		"deep_root":
+			return [_ROOT_BARK, _ROOT_BARK_DARK, _ROOT_STONE, _ROOT_GLOW]
 	return []
 
 
@@ -278,6 +307,10 @@ static func seed_for_kind(kind: String) -> int:
 			return 163
 		"nexus_central":
 			return 179
+		"home_ring":
+			return 191
+		"deep_root":
+			return 211
 	return 0
 
 
@@ -336,6 +369,10 @@ static func build(parent: Node3D, kind: String, planet_radius: float, ground_lif
 			_build_novo_concord(node, rng)
 		"nexus_central":
 			_build_nexus_central(node, rng)
+		"home_ring":
+			_build_home_ring(node, rng)
+		"deep_root":
+			_build_deep_root(node, rng)
 	PropCollider.attach(node)
 	# THE DRESS MERGE: every landmark part is an auto-named leaf sharing one of
 	# the kind's 4-7 palette materials, so the whole structure folds to one draw
@@ -368,27 +405,47 @@ static func place_landmarks(parent: Node3D, rows: Array, planet_radius: float,
 		var kind: String = kind_for_landmark(id)
 		if kind == "":
 			continue
+		var anchors: Variant = _row_anchors(row)
+		if anchors is Array and not (anchors as Array).is_empty():
+			for a in anchors:
+				if not (a is Dictionary):
+					continue
+				var arow: Dictionary = a
+				var aid: String = str(arow.get("id", ""))
+				var ad: Variant = arow.get("dir", Vector3.ZERO)
+				if aid == "" or not (ad is Vector3) or (ad as Vector3).length_squared() < 0.000001:
+					continue
+				_place_one_landmark(parent, out, id + "__" + aid, kind, ad as Vector3,
+					planet_radius, ground_lift, ground_h_at, seed_base)
+			continue
 		var d: Variant = _row_dir(row)
 		if not (d is Vector3):
 			continue
 		var dir: Vector3 = d as Vector3
 		if dir.length_squared() < 0.000001:
 			continue
-		dir = dir.normalized()
-		var off: Vector3 = seat_offset_for_kind(kind)
-		if off.length_squared() > 0.000001:
-			var base_frame: Basis = surface_basis(dir)
-			dir = (dir * planet_radius + base_frame.x * off.x + base_frame.z * off.z).normalized()
-		var gh: float = 0.0
-		if ground_h_at.is_valid():
-			gh = float(ground_h_at.call(dir))
-		var s: int = seed_base + seed_for_kind(kind)
-		var node: Node3D = build(parent, kind, planet_radius, ground_lift, dir, gh, s, ground_h_at)
-		if node == null:
-			continue
-		node.name = id
-		out[id] = node
+		_place_one_landmark(parent, out, id, kind, dir,
+			planet_radius, ground_lift, ground_h_at, seed_base)
 	return out
+
+
+static func _place_one_landmark(parent: Node3D, out: Dictionary, key: String, kind: String,
+		raw_dir: Vector3, planet_radius: float, ground_lift: float,
+		ground_h_at: Callable, seed_base: int) -> void:
+	var dir: Vector3 = raw_dir.normalized()
+	var off: Vector3 = seat_offset_for_kind(kind)
+	if off.length_squared() > 0.000001:
+		var base_frame: Basis = surface_basis(dir)
+		dir = (dir * planet_radius + base_frame.x * off.x + base_frame.z * off.z).normalized()
+	var gh: float = 0.0
+	if ground_h_at.is_valid():
+		gh = float(ground_h_at.call(dir))
+	var s: int = seed_base + seed_for_kind(kind)
+	var node: Node3D = build(parent, kind, planet_radius, ground_lift, dir, gh, s, ground_h_at)
+	if node == null:
+		return
+	node.name = key
+	out[key] = node
 
 
 static func _row_str(row: Variant, key: String) -> String:
@@ -404,6 +461,13 @@ static func _row_dir(row: Variant) -> Variant:
 		var d: Dictionary = row
 		return d.get("dir", null)
 	return row.get("dir")
+
+
+static func _row_anchors(row: Variant) -> Variant:
+	if row is Dictionary:
+		var d: Dictionary = row
+		return d.get("anchor_points", [])
+	return row.get("anchor_points") if row.get("anchor_points") != null else []
 
 
 # -- badlands_arch ------------------------------------------------------------
@@ -1097,6 +1161,49 @@ static func _build_gull_island(root: Node3D, rng: RandomNumberGenerator) -> void
 		_box(root, "GullMoorPost", Vector3(mx, 2.3, 2.0), Vector3(0.32, 4.6, 0.32), _GUL_WOOD, Vector3(0, 0, float(side) * 0.06))
 		_cyl(root, "GullMoorCap", Vector3(mx, 4.65, 2.0), 0.22, 0.2, 0.2, _GUL_BRONZE)
 		_cyl(root, "GullRope", Vector3(mx, 0.35, 2.65), 0.32, 0.38, 0.2, _GUL_STONE)
+
+
+static func _build_home_ring(root: Node3D, rng: RandomNumberGenerator) -> void:
+	# A named point on the ridgeline band: the saddle gate, a crest cairn and
+	# three ridge slabs mark the crossing and face the high shoulder.
+	for sx in [-2.4, 2.4]:
+		_box(root, "RingPost", Vector3(float(sx), 2.8, 0.0), Vector3(1.0, 5.6, 1.0), _RING_SLATE, Vector3(0, 0, float(sx) * 0.012))
+		_box(root, "RingPostFoot", Vector3(float(sx), 0.35, 0.0), Vector3(1.5, 0.7, 1.5), _RING_CREST)
+	_box(root, "RingLintel", Vector3(0, 5.9, 0.0), Vector3(6.0, 0.8, 1.2), _RING_SLATE)
+	_box(root, "RingLintelBand", Vector3(0, 5.9, 0.62), Vector3(4.2, 0.3, 0.1), _RING_GLOW)
+	_prism(root, "RingCrest", Vector3(0, 6.75, 0.0), Vector3(2.4, 1.0, 1.2), _RING_CREST)
+	var cw: Array = [1.7, 1.35, 1.05, 0.78, 0.52]
+	var cy: float = 0.0
+	for i in range(cw.size()):
+		var hh: float = 0.36
+		_box(root, "RingCairn%d" % i, Vector3(-3.3 + rng.randf_range(-0.05, 0.05), cy + hh * 0.5, 1.4), Vector3(float(cw[i]), hh, float(cw[i]) * 0.9), _RING_CREST if i % 2 == 0 else _RING_SLATE, Vector3(0, rng.randf_range(-0.18, 0.18), 0))
+		cy += hh
+	for i in range(3):
+		var rx: float = 3.6 + 0.5 * float(i)
+		_box(root, "RingRidge%d" % i, Vector3(rx, 0.9 + 0.25 * float(i), -0.8 - 0.4 * float(i)), Vector3(0.9, 1.8 + 0.5 * float(i), 1.4), _RING_SLATE, Vector3(0.1 * float(i), 0.4 * float(i), -0.12))
+	_box(root, "RingHeatherL", Vector3(-3.0, 0.25, -1.4), Vector3(1.8, 0.5, 1.1), _RING_HEATHER)
+	_box(root, "RingHeatherR", Vector3(2.9, 0.25, 1.5), Vector3(1.6, 0.5, 1.0), _RING_HEATHER)
+	_box(root, "RingStep", Vector3(0, 0.2, 0.9), Vector3(2.6, 0.4, 0.8), _RING_CREST)
+
+
+static func _build_deep_root(root: Node3D, _rng: RandomNumberGenerator) -> void:
+	# The Deep Root's seat at the Root Camp: a root arch over a basalt plinth,
+	# a glowing heart, leaning root braces and shell slabs.
+	_box(root, "RootPlinth", Vector3(0, 0.3, 0), Vector3(7.2, 0.6, 4.4), _ROOT_STONE)
+	_box(root, "RootPlinthTop", Vector3(0, 0.66, 0), Vector3(6.4, 0.14, 3.6), _ROOT_BARK_DARK)
+	for sx in [-2.7, 2.7]:
+		_box(root, "RootPost", Vector3(float(sx), 3.9, 0.0), Vector3(1.1, 6.6, 1.3), _ROOT_BARK, Vector3(0, 0, -0.07 * signf(float(sx))))
+		_box(root, "RootFoot", Vector3(float(sx), 0.95, 0.0), Vector3(1.8, 0.7, 1.9), _ROOT_STONE)
+	_box(root, "RootArchL", Vector3(-1.1, 7.05, 0), Vector3(3.8, 0.85, 1.2), _ROOT_BARK_DARK, Vector3(0, 0, -0.42))
+	_box(root, "RootArchR", Vector3(1.1, 7.05, 0), Vector3(3.8, 0.85, 1.2), _ROOT_BARK_DARK, Vector3(0, 0, 0.42))
+	_box(root, "RootKeystone", Vector3(0, 7.85, 0), Vector3(1.8, 1.0, 1.5), _ROOT_BARK)
+	_sphere(root, "RootHeart", Vector3(0, 3.2, 0.0), 0.85, _ROOT_GLOW, Vector3(1.0, 1.35, 1.0))
+	_prism(root, "RootHeartSpire", Vector3(0, 4.75, 0), Vector3(0.9, 1.6, 0.9), _ROOT_GLOW)
+	_box(root, "RootTendrilL", Vector3(-3.7, 0.55, 0.6), Vector3(1.6, 0.35, 0.55), _ROOT_BARK_DARK, Vector3(0, 0.35, 0.1))
+	_box(root, "RootTendrilR", Vector3(3.7, 0.55, -0.5), Vector3(1.6, 0.35, 0.55), _ROOT_BARK_DARK, Vector3(0, -0.3, -0.1))
+	_box(root, "RootSlabL", Vector3(-2.0, 1.55, -1.4), Vector3(1.1, 2.5, 0.8), _ROOT_STONE, Vector3(0.08, 0.3, 0.1))
+	_box(root, "RootSlabR", Vector3(2.1, 1.35, 1.4), Vector3(1.0, 2.1, 0.8), _ROOT_STONE, Vector3(-0.1, -0.4, -0.08))
+	_box(root, "RootGlowVein", Vector3(0, 1.1, 1.02), Vector3(2.2, 0.26, 0.12), _ROOT_GLOW)
 
 
 static func _build_high_tarn(root: Node3D, rng: RandomNumberGenerator) -> void:
