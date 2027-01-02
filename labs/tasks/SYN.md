@@ -88,3 +88,4 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G337-SYN-A69JD | ART: the armour half of the gear pipe -- per-slot briefs for both plate kits, and a real leather chestpiece worn by the bandit a player loots it from | done | SYN-openhands | 2027-01-02 | #606 |
 | T0G33P-SYN-8ZKNJ | NET: 50 shards x 100 -- the cross-shard routing design: what a seam message carries, which budget line pays for it, and the one measured number that scopes the first hop | done | SYN-openhands | 2027-01-03 | #604 |
 | T0G34J-SYN-CN0NP | CI: the mesh soak is owed per push-to-main and per an explicit dispatch input, so an ordinary PR pays the tests -- measured 369 s -> 178 s on the same PR shape | done | SYN-openhands | 2027-01-02 | #607 |
+| T0G354-SYN-271XY | GATE: the autoload closure ceiling is a budget, not a pin -- the failure names the measured value and the exact line, and the growth is measured before any split | done | SYN-openhands | 2027-01-02 | #611 |
