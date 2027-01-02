@@ -350,10 +350,11 @@ synmergia-client/staging/terrain/*  synmergia-client/staging/audio/*  synmergia-
 ```
 
 `functions/game/r2-key.js` decides which object a request may read. Production
-reads the bare key. A `staging.` host reads `staging/<key>` first, and only the
+reads the bare key. A preview host reads `staging/<key>` first, and only the
 engine binary, terrain, audio and models fall back to the shared object. **The
-pack never falls back**: a staging host with no `staging/game.pck` answers 404
-naming the fix, instead of serving production's content under staging's shell.
+pack never reads the bare key on a preview**: a mis-published `game.pck` cannot
+leak into a preview by accident. When a preview has no binding at all (the free
+tier), it proxies the same path to production -- see below.
 
 **How it updates.** Reload the page. A staging host always revalidates the pack
 (`public, max-age=0, must-revalidate`) because staging publishes no hash: a
@@ -361,39 +362,42 @@ hash commit-back on `staging` would leave it one commit ahead of `main` and brea
 `staging-ff-sync.yml`. `main` keeps its content-addressed `?v=<sha256>` URL and
 its one-year immutable entry, unchanged.
 
-**One dashboard step, and it is per environment.** The Pages PREVIEW environment
-has no R2 binding, so the Function cannot read the bucket at all. This is a
-Cloudflare dashboard action, not a repo change -- do it once:
+**No dashboard step: a preview proxies to production.** Cloudflare Pages' free
+tier binds R2 to the PRODUCTION environment only -- preview-environment bindings
+and secrets are not available -- so `staging.synmergia.pages.dev` runs these
+Functions with `env.R2_GAME_WASM` undefined and cannot read the bucket at all.
+A second Pages project would need a hand-made project (the lanes have no
+Cloudflare credentials), so the preview takes the smaller door: it fetches the
+SAME path from the production deployment and streams it back
+(`proxyToProduction` in `functions/game/r2-key.js`).
 
-1. Open <https://dash.cloudflare.com/> and pick the account that owns Pages.
-2. **Workers & Pages** -> the **synmergia** project -> **Settings**.
-3. **Bindings** -> **Add** -> **R2 bucket**.
-4. Variable name: `R2_GAME_WASM` (exactly this; both Functions read that name).
-5. R2 bucket: `synmergia-client`.
-6. Set the environment to **Preview** (Production already has it), then **Save**.
+- The browser still talks to its own origin, so there is no CORS and no shell
+  change; the hop is server-to-server.
+- All five streamed families take that door (pack, engine binary, terrain,
+  audio, models), so a preview is a complete client, not a shell with holes.
+- `X-Synmergia-Pack-Source: production-proxy` says the body came from
+  production. When a plan binds R2 on Preview, `staging/<key>` wins and the
+  proxy is never reached -- no code change needed then.
+- The pack still never reads the shared bucket's bare key on a preview: a
+  mis-published `game.pck` cannot leak into a preview by accident.
 
-No redeploy is needed: a binding applies to the next request the preview
-deployment serves.
-
-What changes when it is added, measured against this host:
+What a visitor gets, measured against this host:
 
 | request | before | after |
 |---|---|---|
-| `GET /game/game.pck` | `404` "game.pck missing from both R2 and the bundled assets" | `200`, `36 MB`, `x-synmergia-pack-source: staging/game.pck` |
-| `GET /game/game.wasm` | `503` "R2_GAME_WASM binding missing" | `200`, `38 MB`, the shared `game.wasm` |
-| `/` (the shell) | `200` | `200`, unchanged |
+| `GET /game/game.pck` | `404` | `200`, ~36 MB, `x-synmergia-pack-source: production-proxy` |
+| `GET /game/game.wasm` | `503` R2_GAME_WASM binding missing | `200`, ~39 MB, the production engine |
+| `GET /game/terrain?tile=grass` | `404` | `200`, the production tile |
 
-Verify (the header is the receipt that the pack came from the staging object,
-not from production's):
+The content a preview shows is therefore the newest PROMOTED build (production's),
+not the branch's own pack: a promote is what publishes `staging/game.pck`, and
+until the branch is promoted there is nothing else to show. Verify:
 
 ```bash
 curl -s -o /dev/null -w '%{http_code}\n' https://staging.synmergia.pages.dev/game/game.pck
 curl -s -I https://staging.synmergia.pages.dev/game/game.pck | grep -i x-synmergia-pack-source
-# expect 200 and: x-synmergia-pack-source: staging/game.pck
+# expect 200 and: x-synmergia-pack-source: production-proxy
 ```
-
-Until the binding exists, a staging host refuses by name rather than falling back
-to production's pack, and the 404 body says so.
 
 `scripts/web_probe/test_staging_pack.mjs` pins both directions offline: staging
 reads the staging key, production reads its own, and the pack does not fall back.

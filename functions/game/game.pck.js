@@ -26,7 +26,7 @@
 // Function (../rate-limiter.js) — sized for solo play; fail-open.
 import { RateLimiter, rateGate } from "../rate-limiter.js";
 import { revalidationPrecondition, r2GetOptions, isNotModified } from "../r2-revalidate.js";
-import { packKeys, packCacheControl, isStagingHost } from "./r2-key.js";
+import { packKeys, packCacheControl, isPreviewHost, proxyToProduction } from "./r2-key.js";
 const PCK_LIMIT = new RateLimiter({ maxRequests: 60, windowMs: 60000 });
 
 function parseRange(header) {
@@ -102,6 +102,16 @@ export const onRequest = async (ctx) => {
 		}
 	}
 
+	// A PREVIEW deployment cannot read the bucket at all (Cloudflare Pages' free
+	// tier binds R2 to the production environment only), so it serves the
+	// production deployment's response for the SAME path: one server-to-server
+	// fetch, no CORS, no shell change. A plan that binds R2 on Preview never
+	// reaches this -- the `staging/` object above wins.
+	if (isPreviewHost(ctx.request.url)) {
+	        const proxied = await proxyToProduction(ctx.request, packCacheControl(ctx.request.url));
+	        if (proxied) return proxied;
+	}
+
 	// Fallback: stream the bundled (possibly stale) copy from dist/.
 	// env.ASSETS routes past the function; a LOCAL build still copies
 	// web/game.pck into dist/game/ (it is gitignored, so a deployed site
@@ -115,14 +125,13 @@ export const onRequest = async (ctx) => {
 		return out;
 	}
 
-		if (isStagingHost(ctx.request.url)) {
-			return new Response(
-				"staging/game.pck is not in R2. The publish step runs on every push to staging "
-				+ "(.github/workflows/web-ci.yml). If it never ran, the Pages PREVIEW deployment "
-				+ "may have no R2_GAME_WASM binding: Settings -> Bindings -> R2, Preview environment "
-				+ "(DEPLOY_WEB.md section 4).",
-				{ status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } }
-			);
+		if (isPreviewHost(ctx.request.url)) {
+		        return new Response(
+		                "staging/game.pck is not in R2, and the production deployment has no pack "
+		                + "either. The publish step runs on every push to staging "
+		                + "(.github/workflows/web-ci.yml).",
+		                { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } }
+		        );
 		}
 	return new Response(
 		"game.pck missing from both R2 and the bundled assets. Run: npm run r2:put:pck (DEPLOY_WEB.md §3b).",
