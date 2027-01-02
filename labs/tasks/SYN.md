@@ -64,3 +64,4 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G2RP-SYN-7GJ4B | ENGINEERING: the journey probe waits on the world, not on a clock -- cairn's g8 red was a 12 s wall bound, not a broken flow | done | SYN-openhands | 2027-01-01 | #564 |
 | T0G2RV-SYN-01Q6P | BOARD: staging publishes a playable web build, and a lane claims its own row (next --claim) instead of a hand-written brief | done | SYN-openhands | 2027-01-01 | #563 #565 |
 | T0G2SJ-SYN-WSM9N | BOARD: a preview proxies the pack, the engine and the tiles from production, so a promote is playable with no dashboard step | done | SYN-openhands | 2027-01-01 | #565 |
+| T0G2SV-SYN-AY1Y3 | DOCS: the eight repo skills live where OpenHands loads them, and the image steps name a tool both agents have | in progress | art-openhands | 2027-01-01 | #567 |

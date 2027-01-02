@@ -1,14 +1,14 @@
 ---
-name: biome
-description: Make and tune Synmergia's biomes: the main world's seventeen climate bands, their palette and scatter densities in world_content_main.tres, the six-layer skin weights and tint, biome landmarks, and the conjured worlds' BiomeBand records. Use when adding or tuning a biome, its colours, its scatter or its landmark.
+name: "biome"
+description: "Make and tune Synmergia's biomes: the main world's seventeen climate bands, their palette and scatter densities in world_content_main.tres, the six-layer skin weights and tint, biome landmarks, and the conjured worlds' BiomeBand records. Use when adding or tuning a biome, its colours, its scatter or its landmark."
 ---
 
 # Biomes
 
 Canon: `labs/prd-terrain.md` (climate and biome law), `labs/prd-terrain-aaa.md`
 (3.1, 3.3 skin weights and tint), `labs/art-direction.md` (palette and look).
-Related skills: `skills/terrain/` (renderer, tiles, shader),
-`skills/props/` (solid props, landmarks' collider law).
+Related skills: `.agents/skills/terrain/` (renderer, tiles, shader),
+`.agents/skills/props/` (solid props, landmarks' collider law).
 
 ## Main world: climate bands
 
@@ -114,5 +114,5 @@ godot --headless --path game --import
 sh scripts/godot_test_runner.sh probe_biome_skin probe_terrain_climate test_biome_reachability test_biome_bands test_swamp_biome probe_biome_landmark test_biome_sites test_world_biome_records test_prop_biome_dress -j 1
 ```
 
-Terrain skin / shader gates live in `skills/terrain/SKILL.md`. Do not call a
+Terrain skin / shader gates live in `.agents/skills/terrain/SKILL.md`. Do not call a
 biome change better without a viewed frame; name what the frame shows.
