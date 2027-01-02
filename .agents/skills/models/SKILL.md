@@ -1,6 +1,6 @@
 ---
-name: models
-description: Build and wire 3D models for Synmergia: a sculta (or Blender) source to GLB, import through scripts/model_import.sh into a ModelData record, prove it with a probe, and place it in the world near Haven. Use when adding or changing a prop, actor body or landmark mesh.
+name: "models"
+description: "Build and wire 3D models for Synmergia: a sculta (or Blender) source to GLB, import through scripts/model_import.sh into a ModelData record, prove it with a probe, and place it in the world near Haven. Use when adding or changing a prop, actor body or landmark mesh."
 ---
 
 # Models (Synmergia)
@@ -22,7 +22,7 @@ Families in use: `enemies`, `npcs`, `players`, `blocks`, `markers`, `props`,
 ## 1. Model it
 
 **Sculta (worked, zero install):** `npx -y sculta-3d` v0.4.7. Copy the
-waystone recipe from `skills/art-tooling/SKILL.md` sec 2 and the source
+waystone recipe from `.agents/skills/art-tooling/SKILL.md` sec 2 and the source
 `game/data/art/src/waystone/waystone.sculta`:
 - `_name` helper volumes, `cut` from the host part first, then re-use helpers
   as named parts with `mat(...)` so contacts are flush (`lint.clean: true`).
@@ -85,7 +85,7 @@ in `village_props.gd` only sets name, position and radial basis): the entity
 resolves the record through DataService (`resolve_model`), instantiates
 `asset_path`, scales by `model.scale`, adds a small `OmniLight3D` halo, and
 calls `PropCollider.attach(self)` in `_ready()` so the prop is solid (box
-0.98 x 2.66 x 0.98). Interact wiring: `skills/props/SKILL.md`.
+0.98 x 2.66 x 0.98). Interact wiring: `.agents/skills/props/SKILL.md`.
 
 Haven placement (2026-12-22): `CONCORD_BATCH` in `village_props.gd` holds
 `["waystone", "HavenWaystone", 180.0, 8.0]` (meter reach from the spawn

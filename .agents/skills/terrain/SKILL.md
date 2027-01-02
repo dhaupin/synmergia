@@ -1,13 +1,13 @@
 ---
-name: terrain
-description: Make and tune Synmergia's terrain look: procedural ground skin tiles and normal maps, the clipmap splat shader, near-field detail, quality tiers and terrain gates. Use when the ground reads flat, blurry or repetitive, or when changing terrain textures, shader uniforms or sampling.
+name: "terrain"
+description: "Make and tune Synmergia's terrain look: procedural ground skin tiles and normal maps, the clipmap splat shader, near-field detail, quality tiers and terrain gates. Use when the ground reads flat, blurry or repetitive, or when changing terrain textures, shader uniforms or sampling."
 ---
 
 # Terrain (generation, skins, shader)
 
 Canon: `labs/prd-terrain-aaa.md` (engine shape 3.1-3.8, Round 11-15 fixes,
 Workflows), `labs/prd-clipmap.md`, `labs/prd-terrain.md`. Related skills:
-`skills/skins/` (tile generators), `skills/biome/` (climate and biomes).
+`.agents/skills/skins/` (tile generators), `.agents/skills/biome/` (climate and biomes).
 Python for asset scripts: plain `python3` (stdlib only).
 
 ## The one law
@@ -120,7 +120,7 @@ force VRAM compression; native Linux ships terrain locally lossless.
 
 `labs/prd-terrain-aaa.md` sec 5: preview the noon rig (`SYN_SKY_PHASE=0.25`),
 or build the web pack and capture a live frame through
-`SynmergiaAgent.see({inline:true})` (see `skills/models/SKILL.md` sec 5).
+`SynmergiaAgent.see({inline:true})` (see `.agents/skills/models/SKILL.md` sec 5).
 Do not call terrain "better" without a viewed frame; name what the frame
 shows.
 

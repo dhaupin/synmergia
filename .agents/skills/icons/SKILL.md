@@ -1,6 +1,6 @@
 ---
-name: icons
-description: Paint and ship the flat placeholder icons as hand-painted Gemini-style icons in Synmergia: style reference sheet, fixed prompt, white-ground cutout, provenance archive, contact-sheet review and gates. Use when an icon under game/icons/ is flat, missing, or a new icon id is added.
+name: "icons"
+description: "Paint and ship the flat placeholder icons as hand-painted Gemini-style icons in Synmergia: style reference sheet, fixed prompt, white-ground cutout, provenance archive, contact-sheet review and gates. Use when an icon under game/icons/ is flat, missing, or a new icon id is added."
 ---
 
 # Icons (painted Gemini-style pack)
@@ -38,9 +38,11 @@ title, subject, prompt, size, source URL). Gate:
    `~/.venvs/art/bin/python scripts/icon_art.py --list --pending --prompt`.
 2. Style sheet (once): `~/.venvs/art/bin/python scripts/icon_art.py
    --style-sheet artifacts/art_work/icons/style_ref_sheet.png`; get its link
-   with `cloud_image_link`.
-3. Render 1:1 (1024 px) with the built-in image tool, style sheet as
-   `image_url`. Fixed prompt:
+   with `cloud_image_link` (Freebuff) or pass the PNG path as the app's
+   reference input (`belt`, OpenHands -- see `art-tooling` sec 1).
+3. Render 1:1 (1024 px) with whichever image door the host has (Freebuff:
+   `generate_image`; OpenHands: `belt app run`, see `art-tooling` sec 1), style
+   sheet as the reference. Fixed prompt:
    "Use the attached reference sheet ONLY for its art style: hand-painted 2D
    fantasy game icons with thick dark ink outlines, chunky bold silhouettes,
    rich saturated colours, smooth painterly shading and crisp small
