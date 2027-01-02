@@ -128,6 +128,18 @@ purely union + split + wire bookkeeping.)
 Union vs per-box on the wire (in-process leg B2): 4 rows vs 9 for the same three
 clients; `bytes_per_box > bytes` on every answer.
 
+### What this hop does NOT bound: the request PAYLOAD
+
+The union keeps the ANSWER small, but the REQUEST still carries every client's
+box (~40 bytes each with its id), so at the 1,984-client fit the message is
+~80 KB of box list and the answer is still 3 rows. That is the next constraint,
+and it is the same lever the next hop already has: the owner needs only the
+UNION box (it answers one band) -- the id->box mapping is the seat's, for the
+split -- so an id-free box list, or a union plus a count, shrinks the request to
+bytes. Not done here because `bytes_per_box` (the receipt that makes the union
+choice measurable) and a future per-box answer both need the boxes, and this hop
+was scoped to the message count, not the payload.
+
 ## 5. Receipts to reproduce
 
 ```bash
