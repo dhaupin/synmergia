@@ -101,8 +101,8 @@ changes:
 - Codex: `test:codex-graph` 18/18; `verify:codex` 19/19; `check:data` sync
   mirror current; `check:leaf-manifest` 100/100.
 - Rendered receipt probe: `LandmarkFrames: 29 passed, 0 failed`.
-- `scripts/tasks_gate.sh`: run after the task row/report/log update (see
-  merge commit / task row).
+- `scripts/tasks_gate.sh`: PASS (53 tasks, 3 open; row `T0G2S8-DATA-HDPCX`
+  closed with `#568`).
 
 Board format note: the board on `cairn` still uses the old per-lane table and
 date log file, not the one-log-per-round `T0G2MC-SYN-DATA-XXXXX` format. The
