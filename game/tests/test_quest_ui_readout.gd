@@ -324,7 +324,7 @@ func _run() -> void:
 	# --- the empty states name themselves ---------------------------------
 	_ui.refresh_quest_list()
 	await process_frame
-	var empty_rows: Array = _texts(_ui._quest_list, [])
+	var empty_rows: Array = _texts(_ui._list_empty_host, [])
 	_check("an empty tab says so",
 		_any_contains(empty_rows, "No quests"), "lines=%s" % str(empty_rows))
 	# ONE empty state at a time. The detail's card says "pick a quest on the
@@ -333,7 +333,7 @@ func _run() -> void:
 	# column with nothing in it (1280x720 frame, no hero / no quests).
 	_ui._show_empty_detail()
 	await process_frame
-	var empty_detail: Array = _texts(_ui._quest_detail, [])
+	var empty_detail: Array = _texts(_ui._detail_empty_host, [])
 	_check("an empty list draws NO detail card (one empty state at a time)",
 		not _any_contains(empty_detail, "Select a quest"), "lines=%s" % str(empty_detail))
 
@@ -346,7 +346,7 @@ func _run() -> void:
 	await process_frame
 	_ui._show_empty_detail()
 	await process_frame
-	var back_detail: Array = _texts(_ui._quest_detail, [])
+	var back_detail: Array = _texts(_ui._detail_empty_host, [])
 	_check("an unselected detail says so while the list has a quest",
 		_any_contains(back_detail, "Select a quest"), "lines=%s" % str(back_detail))
 
@@ -362,7 +362,7 @@ func _run() -> void:
 	# CenterContainer, which sizes a child to the child's own minimum: a 220 px
 	# card floating in a ~900 px pane (1280x720 frame). It now sits between two
 	# expand spacers and stretches, so the WIDTH comes from the column.
-	var hosts: Array = _ui._quest_detail.get_children()
+	var hosts: Array = _ui._detail_empty_host.get_children()
 	var host: Node = hosts[hosts.size() - 1] if not hosts.is_empty() else null
 	var card: Control = null
 	if host != null and host.get_child_count() == 3:
@@ -380,32 +380,45 @@ func _run() -> void:
 			and (host.get_child(0) as Control).size_flags_vertical == Control.SIZE_EXPAND_FILL
 			and (host.get_child(2) as Control).size_flags_vertical == Control.SIZE_EXPAND_FILL,
 		"host=%s" % str(host))
-	# A COLUMN WITH NOTHING TO SCROLL FILLS ITS VIEWPORT. The spacers above are only
-	# centred if the host has the column's HEIGHT to expand into, and a ScrollContainer
-	# sizes its child to the child's minimum: measured on the real 500x450 pane the host
-	# was 101 px in a 322 px column, so the card read as a stray note over a blank area.
-	# The law is the scroll MODE: DISABLED while the column is empty (nothing to scroll),
-	# AUTO the moment it holds a quest (a long description must still scroll).
+	_check("the card is centred vertically by both spacers",
+		host != null and host.get_child_count() == 3
+			and (host.get_child(0) as Control).size_flags_vertical == Control.SIZE_EXPAND_FILL
+			and (host.get_child(2) as Control).size_flags_vertical == Control.SIZE_EXPAND_FILL,
+		"host=%s" % str(host))
+	_check("the card is centred vertically by both spacers",
+		host != null and host.get_child_count() == 3
+			and (host.get_child(0) as Control).size_flags_vertical == Control.SIZE_EXPAND_FILL
+			and (host.get_child(2) as Control).size_flags_vertical == Control.SIZE_EXPAND_FILL,
+		"host=%s" % str(host))
+	_check("the card is centred vertically by both spacers",
+		host != null and host.get_child_count() == 3
+			and (host.get_child(0) as Control).size_flags_vertical == Control.SIZE_EXPAND_FILL
+			and (host.get_child(2) as Control).size_flags_vertical == Control.SIZE_EXPAND_FILL,
+		"host=%s" % str(host))
+	# AN EMPTY COLUMN SHOWS ITS CARD INSTEAD OF ITS SCROLL. The card used to be built
+	# inside the column's ScrollContainer, which sizes a child to the child's MINIMUM, so
+	# the card's expand spacers had nothing to expand into (measured on the real 500x450
+	# pane: a 101 px host at the top of a 322 px column). The card is a SIBLING of the
+	# scroller now, and the two swap.
 	_ui._show_empty_detail()
 	await process_frame
-	_check("an empty detail column fills its viewport (no scroll to give)",
-			_ui._detail_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED,
-			"mode=%d" % int(_ui._detail_scroll.vertical_scroll_mode))
+	_check("an empty detail column shows its card instead of its scroll",
+		not _ui._detail_scroll.visible and _ui._detail_empty_host.visible,
+		"scroll=%s host=%s" % [str(_ui._detail_scroll.visible), str(_ui._detail_empty_host.visible)])
 	_ui._show_quest_detail(QUEST_ID)
 	await process_frame
 	_check("a filled detail column scrolls again",
-			_ui._detail_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_AUTO,
-			"mode=%d" % int(_ui._detail_scroll.vertical_scroll_mode))
-	# The list column follows the same law, read off `_list_selectable` -- the one
-	# answer the rebuild sets, whichever branch it took.
+		_ui._detail_scroll.visible and not _ui._detail_empty_host.visible,
+		"scroll=%s host=%s" % [str(_ui._detail_scroll.visible), str(_ui._detail_empty_host.visible)])
+	# The list column follows the same law, read off `_list_selectable`.
 	_ui._list_selectable = false
 	_ui._sync_column_fill()
-	_check("an empty list column fills its viewport",
-			_ui._list_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED,
-			"mode=%d" % int(_ui._list_scroll.vertical_scroll_mode))
+	_check("an empty list column shows its card instead of its scroll",
+		not _ui._list_scroll.visible and _ui._list_empty_host.visible,
+		"scroll=%s host=%s" % [str(_ui._list_scroll.visible), str(_ui._list_empty_host.visible)])
 	_ui._list_selectable = true
 	_ui._sync_column_fill()
 	_check("a list with rows scrolls again",
-			_ui._list_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_AUTO,
-			"mode=%d" % int(_ui._list_scroll.vertical_scroll_mode))
+		_ui._list_scroll.visible and not _ui._list_empty_host.visible,
+		"scroll=%s host=%s" % [str(_ui._list_scroll.visible), str(_ui._list_empty_host.visible)])
 	_finish()

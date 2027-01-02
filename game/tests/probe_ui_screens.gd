@@ -388,49 +388,57 @@ func _audit_shop_offer(screen: String, node: Control) -> void:
 ## width against its COLUMN's, staged in the state a player meets it: a list
 ## with something to pick and nothing picked.
 func _audit_empty_card(screen: String, node: Control) -> void:
-	var detail = node.get("_quest_detail")
-	if detail == null or not (detail is Control):
-		print("  SKIP empty-card (no detail column on %s)" % screen)
+	var host := node.get("_detail_empty_host") as Control
+	if host == null:
+		# A FAIL, not a skip: the empty card is a SIBLING of the scroller, so a journal
+		# that builds it inside the scroll again would silently drop every leg below.
+		_check("%s: the empty column has a host beside its scroll" % screen, false,
+			"no _detail_empty_host on the journal")
 		return
-	# THE COLUMN'S OWN VIEWPORT IS THE BOARD. Staged at its natural size the journal's
-	# detail column is 212 px, so the card filled it either way and the measure proved
-	# nothing about the WIDTH -- and nothing at all about the HEIGHT, which is where the
-	# card was a stray note: 93 px tall at the top of a 322 px column.
+	# Stage the screen at the CANVAS, the way the probe stages every other screen: a
+	# node left at 0x0 makes the panel's seat law grow it to its content and the column
+	# measured is not the one a player sees.
+	(node as Control).size = root.get_visible_rect().size
 	if not bool(node.get("_list_selectable")):
 		node.set("_list_selectable", true)
 	if node.has_method("_show_empty_detail"):
 		node.call("_show_empty_detail")
 	await _wait_frames(3)
+	if not host.visible:
+		print("  SKIP empty-card (the detail column shows its scroll on %s)" % screen)
+		return
 	var pane := _pane_of(node)
-	var column := detail as Control
-	var scroll := node.get("_detail_scroll") as Control
-	var host: Control = null
+	var split := host.get_parent() as Control
 	var card: Control = null
-	for h in column.get_children():
+	for h in host.get_children():
 		for child in h.get_children():
 			if child is PanelContainer:
-				host = h as Control
 				card = child as Control
 	if card == null:
 		print("  SKIP empty-card (the detail column drew no card on %s)" % screen)
 		return
-	var pane := _pane_of(node)
-	print("  %s: pane=%s empty-card=%.0f/%.0f wide, host=%.0f/%.0f tall" % [screen,
+	print("  DIAG3 root=%s canvas=%s node=%s pane_pos=%s pane_min=%s" % [str(root.size),
+		str(root.get_visible_rect().size), str((node as Control).size),
+		str(pane.position) if pane != null else "-",
+		str(pane.get_combined_minimum_size()) if pane != null else "-"])
+	print("  %s: pane=%s empty-card=%s host=%s split=%s" % [screen,
 		("%.0fx%.0f" % [pane.size.x, pane.size.y]) if pane != null else "full-screen",
-		card.size.x, column.size.x, host.size.y, scroll.size.y if scroll != null else 0.0])
-	# WIDTH: the card takes the column's width (T180-SYN-QM4VT).
+		("%.0fx%.0f" % [card.size.x, card.size.y]),
+		("%.0fx%.0f" % [host.size.x, host.size.y]),
+		("%.0fx%.0f" % [split.size.x, split.size.y]) if split != null else "-"])
+	# THE CARD OWNS ITS COLUMN. The card is a SIBLING of the scroller (an empty column
+	# has nothing to scroll), so it must take the column's width, take the split's
+	# height, and centre its card -- the three shapes that failed when it was built
+	# inside a ScrollContainer (a 212x93 card at the top of a 212x322 column).
 	_check("%s: the empty card takes the column's width" % screen,
-		card.size.x >= column.size.x - 2.0, "card=%.0f column=%.0f" % [card.size.x, column.size.x])
-	if scroll != null:
-		# HEIGHT: a column with nothing to scroll FILLS its viewport, and the card is
-		# centred in it. Top-aligned in a tall empty column is the defect this measures.
-		var fills := host.size.y >= scroll.size.y - 2.0
-		var top_gap := card.global_position.y - host.global_position.y
-		var bottom_gap := (host.global_position.y + host.size.y) - (card.global_position.y + card.size.y)
-		_check("%s: the empty host fills the column's viewport" % screen, fills,
-			"host=%.0f viewport=%.0f" % [host.size.y, scroll.size.y])
-		_check("%s: the empty card is centred in its column" % screen,
-			absf(top_gap - bottom_gap) <= 2.0, "top=%.0f bottom=%.0f" % [top_gap, bottom_gap])
+		card.size.x >= host.size.x - 2.0, "card=%.0f column=%.0f" % [card.size.x, host.size.x])
+	if split != null:
+		_check("%s: the empty column fills the split's height" % screen,
+			host.size.y >= split.size.y - 2.0, "host=%.0f split=%.0f" % [host.size.y, split.size.y])
+	var top_gap := card.global_position.y - host.global_position.y
+	var bottom_gap := (host.global_position.y + host.size.y) - (card.global_position.y + card.size.y)
+	_check("%s: the empty card is centred in its column" % screen,
+		absf(top_gap - bottom_gap) <= 2.0, "top=%.0f bottom=%.0f" % [top_gap, bottom_gap])
 
 
 ## The trade total the pane prints ("... (total: 24)"). -1 when the line states
