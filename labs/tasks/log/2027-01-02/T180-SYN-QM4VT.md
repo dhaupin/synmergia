@@ -47,3 +47,16 @@ round started from. What remained were the two shapes a box-measure cannot name:
   live-client observation; giving the probe a per-screen size would close that.
 - The class strip's hint is still dim grey over the backdrop (readable now, but
   the ink is the muted rung).
+
+## Closed
+
+Merged as **#583**, merge commit `a964f83b8661996391fb43e5fc4422a367811d97`
+(2027-01-02T05:21:33Z), after two rebases onto a moving `cairn` (board conflicts
+resolved by taking cairn's `labs/tasks/README.md` and day index and re-inserting
+only this lane's row).
+
+One correction to the report above, from `T181-SYN-XJZ1K` (#590): the probe's
+`empty-card=212/212 (100%)` was measured against the staged FULL_RECT, not the
+journal's own pane, so that line could never fire. Re-measured in the real
+500x450 pane it still reads 212/212, so the fill law is right -- but it repaired
+a law, not a visible defect, and the wide-pane claim from #558 does not hold.
