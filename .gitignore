@@ -118,3 +118,6 @@ srv/mycelium-bridge/data/
 # Rust bridge build artifacts (srv/rust-bridge is its own Cargo workspace)
 srv/rust-bridge/target/
 .lane-logs/
+
+# UX lane: browser walk frames (local receipts, not committed)
+ux-shots/
