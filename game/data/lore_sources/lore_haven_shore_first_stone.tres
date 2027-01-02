@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_haven_shore_first_stone"
+display_name = "The First Stone of Haven"
+kind = "plaque"
+zone_id = "zone_village_center"
+landmark_id = "landmark_haven_shore"
+quest_id = ""
+npc_id = "npc_haven_hull_keeper"
+faction_id = ""
+body = "The first stone of Haven marks the level shore where every tablet-bearer lands, and its tablet faces the water so the village sees who walks up from the strand. Tamsin, the Hull Keeper, keeps the stone swept and relights the brazier on its landing when the bay wind tears the flame sideways. The great fallen limb over the plaza still shifts with the weather, and the posts beside the stone carry the same rope the harbor crew uses to steady a load. The Human Alliance counts this shore as its starting ground, and the tablet names no owner, only the duty to mend what the old machine left broken. Read the stone before you climb into the square, and give the hull a wide berth while the rib timber dries."
+world_offset = Vector3(14.2, 0, 20.4)

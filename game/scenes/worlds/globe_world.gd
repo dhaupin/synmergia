@@ -2068,7 +2068,9 @@ func _spawn_landmark_lore_prop(VP: GDScript, ds, src) -> bool:
 	node.name = "Readable_" + str(src.id)
 	node.call("setup", "lore", str(src.id), str(src.zone_id), str(src.display_name), str(src.kind))
 	world_root.add_child(node)
-	node.position = spot * (planet_radius + TILE_LIFT + h)
+	# world_offset.y lifts a readable onto a raised structure deck (the
+	# Sundered Strait tide beacon); every ground-seat source leaves it 0.
+	node.position = spot * (planet_radius + TILE_LIFT + h + offset.y)
 	_align_radial(node, spot)
 	return true
 ## The village's plaza fill and the law that owns its energy (round 41).
