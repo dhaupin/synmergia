@@ -2,7 +2,8 @@
 
 This board is closed. Work is tracked in the task store at
 [`labs/tasks/`](./tasks/README.md), and the session notes that used to live
-here were carried into `labs/tasks/log/<date>.md`, one file per day.
+here were carried into `labs/tasks/log/<date>/<round>.md`, one file per round
+(each day's `log/<date>.md` is the generated index of its rounds).
 
 - The store's generated index: [`labs/tasks/README.md`](./tasks/README.md)
 - The lane: [`labs/tasks/SYN.md`](./tasks/SYN.md)
@@ -37,4 +38,4 @@ stays as the legacy checker (an artifact still needs a mention somewhere, and
 the frozen session ids still must not collide); its allocator is superseded by
 the CLI.
 
-What shipped belongs in `labs/tasks/log/<date>.md`, not in a row.
+What shipped belongs in `labs/tasks/log/<date>/<round>.md`, not in a row.
