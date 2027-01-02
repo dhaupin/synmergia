@@ -69,12 +69,16 @@ func _run() -> void:
 	var sword := _ware("vendor_probe_sword", 1, 10, 1.0)
 	var arrow := _ware("vendor_probe_arrow", 20, 2, 0.0)
 	var anvil := _ware("vendor_probe_anvil", 1, 5, 500.0)
+	# 900 gold apiece: one relic is inside a 920-gold purse and two are not, so the
+	# qty-aware gates are the only thing that can refuse the pair.
+	var relic := _ware("vendor_probe_relic", 1, 900, 1.0)
 	# The item catalog loads lazily since T096: warm it first so the probe
 	# wares are not wiped by the first get_item() scan.
 	ds._ensure(["items"])
 	ds._items[sword.id] = sword
 	ds._items[arrow.id] = arrow
 	ds._items[anvil.id] = anvil
+	ds._items[relic.id] = relic
 
 	var shelf := NPCOffering.new()
 	shelf.id = "vendor_probe_shelf"
@@ -83,6 +87,7 @@ func _run() -> void:
 	shelf.unlimited_stock = true
 	shelf.catalog_items = [
 		{"item_id": sword.id}, {"item_id": arrow.id}, {"item_id": anvil.id},
+		{"item_id": relic.id},
 	]
 
 	var pid := "vendor_probe_buyer"
@@ -137,9 +142,33 @@ func _run() -> void:
 	_check("the blade left the bag", bag.find_item("vendor_probe_blade") < 0)
 	_check("the sale paid out", bag.get_gold() > gold_before)
 
+	# --- E. the row's reason IS the till's reason, at the QUANTITY asked -------
+	# The shelf prints one refusal per ware; the till charges `unit * qty`. Both
+	# now ask ONE function, so a row judged at one unit can never light a Buy the
+	# till refuses. 920 gold, a 500-gold anvil: qty 1 is affordable, qty 2 is not.
+	# The weight cap from section C is still on the bag, so it is lifted first:
+	# the pair must be refused for GOLD, or another gate answers and hides the
+	# purse (the first cut of this leg measured 'Inventory full' instead).
+	bag.set_max_weight(5000.0)
+	var one_why: String = vendor.trade_refusal(pid, shelf, null, relic, 1)
+	_check("the shelf says nothing about one affordable relic (why='%s')" % one_why, one_why == "")
+	var two_why: String = vendor.trade_refusal(pid, shelf, null, relic, 2)
+	# The sentence is the till's own, built from the live purse (the earlier sale
+	# moved it), so this leg pins the SHAPE and the numbers together.
+	var want: String = "Not enough gold (need 1800, have %d)" % bag.get_gold()
+	_check("the shelf refuses TWO relics in the till's words ('%s')" % two_why, two_why == want)
+	r = vendor.buy_item(pid, shelf, null, relic.id, 2)
+	_check("the till refuses that same trade with the same sentence ('%s')" % str(r.get("message", "")),
+		not bool(r.get("success", true)) and str(r.get("message", "")) == two_why)
+	var three_why: String = vendor.trade_refusal(pid, shelf, null, sword, 3)
+	r = vendor.buy_item(pid, shelf, null, sword.id, 3)
+	_check("an affordable trade reads no reason and succeeds at the till ('%s')" % str(r.get("message", "")),
+		three_why == "" and bool(r.get("success", false)))
+
 	ds._items.erase(sword.id)
 	ds._items.erase(arrow.id)
 	ds._items.erase(anvil.id)
+	ds._items.erase(relic.id)
 	inv_svc.unregister_inventory(pid)
 	inv_svc.persist_inventory(pid)
 	bag.queue_free()
